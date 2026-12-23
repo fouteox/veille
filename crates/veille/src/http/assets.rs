@@ -5,7 +5,11 @@ use axum::Router;
 /// content, so a browser never asks for it again. It checks the others each time.
 #[cfg(dashboard)]
 pub fn router() -> Router {
-    use axum::http::{HeaderValue, StatusCode, header::CACHE_CONTROL};
+    use axum::{
+        http::{HeaderValue, StatusCode, header::CACHE_CONTROL},
+        response::Redirect,
+        routing::{any, get},
+    };
     use static_serve::{embed_asset, embed_assets};
     use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -18,8 +22,10 @@ pub fn router() -> Router {
     // The page draws every address that is not a file.
     let page = embed_asset!("dashboard/build/index.html", compress = true);
     static_router()
+        // The page can do it too, but only once its script has run and has asked for what this address shows.
+        .route("/", get(Redirect::temporary("/issues")))
         // An old page must not take the new one for its script.
-        .route("/_app/{*path}", axum::routing::any(StatusCode::NOT_FOUND))
+        .route("/_app/{*path}", any(StatusCode::NOT_FOUND))
         .fallback_service(page)
         .layer(SetResponseHeaderLayer::if_not_present(
             CACHE_CONTROL,

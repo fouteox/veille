@@ -49,6 +49,8 @@ export default defineConfig({
     paraglideVitePlugin({project: './project.inlang'}),
     sveltekit({
       adapter: adapter({fallback: 'index.html'}),
+      // Together, the screens are so small that many files cost more than the code they avoid.
+      output: {bundleStrategy: 'single'},
       // What an application sends to Veille is only text: nothing else than our own files may run here.
       // The one style attribute is that of SvelteKit, on the text it reads aloud after a change of screen.
       csp: {directives: {'default-src': ['self'], 'style-src-attr': ['unsafe-inline']}},

@@ -40,7 +40,7 @@ VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix
 |---|---|---|
 | The package, at the root | `composer check` | `VEILLE_BINARY=$PWD/target/debug/veille composer test:integration` |
 | The program, at the root | `cargo fmt --check`, `cargo clippy --all-targets` | `cargo test` |
-| The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e` |
+| The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e`, then `npm run size` |
 
 `composer lint`, `cargo fmt` and `npm run format` fix the style.
 

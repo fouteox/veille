@@ -54,6 +54,9 @@ npm ci --prefix site && npm run dev --prefix site
 
 `composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 
+When a coding agent runs them, [Laravel PAO](https://github.com/laravel/pao) shortens the output of Pest and PHPStan.
+`PAO_DISABLE=1` gives the whole output back, with the seed that replays the random order of the tests.
+
 The end-to-end tests send some traffic to a **new** Veille, then read it back:
 
 ```bash

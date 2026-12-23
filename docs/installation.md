@@ -6,6 +6,7 @@
 | Docker, Compose, Sail, Coolify, Dokploy | [Docker](#docker) |
 | k3s or another Kubernetes | [Kubernetes](kubernetes.md) |
 | A Laravel for Go application | [Laravel for Go](#laravel-for-go) |
+| A Laravel for Rust application | [Laravel for Rust](#laravel-for-rust) |
 
 Veille needs Laravel 13.16 and PHP 8.4, or later. It runs on Linux, x86-64 or ARM64, and on Macs with Apple silicon.
 One installation follows one application.
@@ -99,10 +100,47 @@ func main() {
 The web server, the queue workers and the scheduler are then all followed. If they run in containers, they must see the
 folder `/run/veille` as above. The traces still reach the exporter of the `OTEL_*` variables, if you have one.
 
+## Laravel for Rust
+
+Start Veille with [Docker](#docker), without its last step, or in [Kubernetes](kubernetes.md). Then add the crate to the
+application, which needs Laravel for Rust 0.5 or later:
+
+```bash
+cargo add veille --git https://github.com/fouteox/veille
+```
+
+```rust
+// src/app.rs
+use veille::laravel::VeilleServiceProvider;
+
+Application::configure().with_providers(|providers| {
+    providers.add(VeilleServiceProvider::new());
+})
+```
+
+The web server, the queue workers and the scheduler are then all followed. If they run in containers, they must see the
+folder `/run/veille` as above.
+
+Two things are optional:
+
+- `VeilleServiceProvider::new().users::<User>()` counts how many users meet an error, with the type that your application
+  signs in.
+- An issue names the line of an error, and the functions that led to it. For the line of each call, add the debug information
+  to the program:
+
+  ```toml
+  # Cargo.toml
+  [profile.release]
+  debug = "line-tables-only"
+  ```
+
+  The first error then loads this information, and the process keeps it: about 100 MB of memory in a small application,
+  against 30 MB without it. Leave room for it under a memory limit.
+
 ## Check the connection
 
-The package stays silent when it cannot send anything, so that it never disturbs the application. This command says what is
-wrong. Run it under the account of PHP:
+The package stays silent when it cannot send anything, so that it never disturbs the application. In PHP, this
+command says what is wrong. Run it under the account of PHP:
 
 ```bash
 sudo -u www-data php artisan veille:check

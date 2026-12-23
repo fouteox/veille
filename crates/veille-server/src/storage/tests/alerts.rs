@@ -269,7 +269,7 @@ fn an_unusual_silence_is_told_until_traffic_returns() {
         messages[0].body,
         "Nothing since 2024-10-04 10:30 UTC, while about 25 HTTP requests usually come in during that time.\n\
          The application is down, or nothing reaches Veille any more. In that second case, \
-         \"php artisan veille:check\" tells why.\nAnother message will tell when it is over."
+         \"php artisan veille:check\" tells why for a PHP application.\nAnother message will tell when it is over."
     );
     // Days later, the silence still goes on.
     store.now += 3 * DAY;
@@ -377,7 +377,7 @@ fn a_stopped_scheduler_is_told_once_a_task_is_late() {
     let messages = store.messages(0);
     assert_eq!(messages[0].subject, "the scheduler is stopped");
     let start = "Its last run was on 2024-10-04 10:30 UTC. These tasks should have been launched since:\n\
-                 backup\nreport\n\n\"php artisan schedule:run\" is no longer launched every minute";
+                 backup\nreport\n\nThe scheduler is no longer launched, or nothing reaches Veille any more.";
     assert!(messages[0].body.starts_with(start), "{}", messages[0].body);
     store.now += DAY;
     assert!(store.alerts().is_empty());

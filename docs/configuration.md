@@ -73,3 +73,9 @@ The Go package reads `VEILLE_SOCKET`, `VEILLE_SAMPLE_PERCENT`, `VEILLE_MASK_MESS
   default, the socket is `/run/veille/events.sock`.
 - `VEILLE_RELEASE` is the commit that `go build` writes in the program. In an image built without the `.git` folder, there is
   none: set it.
+
+## Laravel for Rust
+
+The crate reads the same settings as the Go package, `VEILLE_SOCKET=none` included. `VEILLE_RELEASE` has no default: Cargo
+does not write the commit in a program. The application can also set them in its code, in the `Veille` section of its
+configuration.

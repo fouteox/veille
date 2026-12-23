@@ -137,6 +137,15 @@ pub struct Settings {
     )]
     pub ca_key: Option<SecretString>,
 
+    /// Token of the coding assistants, 64 hexadecimal characters [default: none until "veille mcp" creates one]
+    #[arg(
+        long,
+        env = "VEILLE_ASSISTANT_KEY",
+        value_name = "KEY",
+        hide_env_values = true
+    )]
+    pub assistant_key: Option<SecretString>,
+
     /// Kubernetes secret where the relays find their key
     #[arg(long, env = "VEILLE_RELAY_SECRET", value_name = "NAME")]
     pub relay_secret: Option<String>,
@@ -204,6 +213,7 @@ mod tests {
             "--alert-smtp",
             "--key",
             "--ca-key",
+            "--assistant-key",
         ];
         let args = secrets.map(|name| [name, "hidden-value"]).concat();
         assert!(!format!("{:?}", Settings::from_args(&args)).contains("hidden-value"));
@@ -216,6 +226,7 @@ mod tests {
                 "key",
                 "ca",
                 "ca_key",
+                "assistant_key",
             ];
             let secret = secrets.contains(&name);
             assert_eq!(argument.is_hide_env_values_set(), secret, "{name}");

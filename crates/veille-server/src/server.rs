@@ -43,8 +43,9 @@ pub async fn check(settings: &Settings) -> Result<()> {
 pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) -> Result<()> {
     credentials::prepare()?;
     certificate::prepare()?;
-    // Even without any relay, a wrong key is said at the start.
+    // Even without any relay or assistant, a wrong key is said at the start.
     let access = credentials::relay_access(&settings)?;
+    credentials::assistant_key(settings.assistant_key.as_ref())?;
     if let Some(secret) = settings.relay_secret.clone() {
         tokio::spawn(kubernetes::share_access(secret, access));
     }

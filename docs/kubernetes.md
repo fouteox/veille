@@ -145,7 +145,8 @@ EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
 ```
 
-Create a secret from `veille.env`, with `VEILLE_PASSWORD` if you choose it too, and name it in `envFrom`. `relay.env` is
+Create a secret from `veille.env`, and name it in `envFrom`. Add `VEILLE_PASSWORD` if you choose it too, and
+`VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)` if [coding assistants](assistants.md) may read Veille. `relay.env` is
 only for [relays in pods](#a-relay-in-each-pod).
 
 A relay reads its key when it starts. After a change of these keys, restart Veille, then the relays of the nodes:

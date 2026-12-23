@@ -124,6 +124,37 @@ fn an_assistant_enters_with_its_own_token_only() {
 }
 
 #[test]
+fn a_chosen_token_replaces_ours_and_is_revoked_where_it_was_chosen() {
+    let mut veille = Installation::new();
+    let status = |veille: &Installation, token: &str| {
+        let request = question(veille, "tools/list", &json!({}));
+        request
+            .header(AUTHORIZATION, token)
+            .send()
+            .unwrap()
+            .status()
+    };
+    let running = veille.start();
+    let ours = Assistant::of(&veille).authorization;
+    running.stop();
+
+    let key = "0123456789abcdef".repeat(4);
+    veille = veille.with("VEILLE_ASSISTANT_KEY", &key);
+    let _running = veille.start();
+    let chosen = Assistant::of(&veille).authorization;
+    assert_eq!(chosen, format!("Bearer {key}"));
+    assert_eq!(status(&veille, &chosen), StatusCode::OK);
+    assert_eq!(status(&veille, &ours), StatusCode::UNAUTHORIZED);
+
+    let output = veille.run(&["mcp", "--revoke"]);
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(!output.status.success());
+    assert!(error.contains("VEILLE_ASSISTANT_KEY"), "{error}");
+    // Ours does not come back once the setting is removed.
+    assert!(!veille.path("data/assistant.key").exists());
+}
+
+#[test]
 fn an_access_that_cannot_be_closed_is_not_said_closed() {
     let veille = Installation::new();
     let _running = veille.start();

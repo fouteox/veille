@@ -10,9 +10,11 @@ export const githubMarkdown = defineMdastPlugin({
     if (node.depth === 1) context.removeNode(node)
   },
   link(node, context) {
+    const locale = context.fileURL?.pathname.includes('/fr/') === true ? '/fr' : ''
     const page = /^([\w-]+)\.md(#.*)?$/.exec(node.url)
-    if (page) context.setField(node, 'url', `/docs/${page[1]}/${page[2] ?? ''}`)
-    if (node.url.startsWith('../')) context.setField(node, 'url', `${repository}/blob/HEAD/${node.url.slice(3)}`)
+    if (page) context.setField(node, 'url', `${locale}/docs/${page[1]}/${page[2] ?? ''}`)
+    const file = /^(?:\.\.\/)+(.+)$/.exec(node.url)
+    if (file) context.setField(node, 'url', `${repository}/blob/HEAD/${file[1]}`)
   },
   // As tall as needed, so that its text can be read in the column of the page, on a phone too.
   code(node, context) {

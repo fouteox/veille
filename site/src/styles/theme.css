@@ -62,6 +62,10 @@
 button[data-open-modal] > kbd {
   display: none !important;
 }
+/* As wide as the longest name of a language. */
+starlight-lang-select select {
+  width: auto;
+}
 /* This line stands before the choice of a theme, that the system makes here. */
 .social-icons::after {
   display: none;

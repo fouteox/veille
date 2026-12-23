@@ -7,13 +7,14 @@ import {githubMarkdown} from './src/markdown.ts'
 
 export default defineConfig({
   site: 'https://veille.fadogen.app',
-  redirects: {'/docs': '/docs/installation/'},
+  redirects: {'/docs': '/docs/installation/', '/fr/docs': '/fr/docs/installation/'},
   // Without it, Astro removes the space between the end of a line and a link.
   compressHTML: true,
   markdown: {processor: satteri({mdastPlugins: [githubMarkdown]})},
   integrations: [
     starlight({
       title: 'Veille',
+      locales: {root: {label: 'English', lang: 'en'}, fr: {label: 'Français', lang: 'fr'}},
       // The page after Laravel is Laravel for Go, which nobody reads next.
       pagination: false,
       logo: {src: '../dashboard/static/favicon.svg'},
@@ -40,12 +41,21 @@ export default defineConfig({
         {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
         {
           label: 'Run Veille',
+          translations: {fr: 'Exploiter Veille'},
           items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/limits']
         },
-        {label: 'Customize', items: ['docs/configuration', 'docs/alerts', 'docs/assistants']},
-        {label: 'Internals', items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']}
+        {
+          label: 'Customize',
+          translations: {fr: 'Personnaliser'},
+          items: ['docs/configuration', 'docs/alerts', 'docs/assistants']
+        },
+        {
+          label: 'Internals',
+          translations: {fr: 'Fonctionnement interne'},
+          items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']
+        }
       ],
-      plugins: [starlightLinksValidator()]
+      plugins: [starlightLinksValidator({errorOnInconsistentLocale: true})]
     })
   ]
 })

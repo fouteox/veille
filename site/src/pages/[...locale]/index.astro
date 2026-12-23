@@ -1,0 +1,152 @@
+---
+import {Code} from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import type {GetStaticPaths} from 'astro'
+import {getCollection} from 'astro:content'
+import {getRelativeLocaleUrl} from 'astro:i18n'
+import Screenshot from '../../components/Screenshot.astro'
+import {screens} from '../../screens.ts'
+import {textsIn} from '../../texts.ts'
+
+// The home page exists in the languages of the documentation, which can be that of a release older than this file.
+export const getStaticPaths = (async () => {
+  const translated = await getCollection('docs', ({id}) => id.startsWith('fr/'))
+  return [undefined, ...(translated.length ? ['fr'] : [])].map(locale => ({params: {locale}}))
+}) satisfies GetStaticPaths
+
+const language = Astro.params.locale ?? 'en'
+const texts = textsIn(language)
+const {issues, trace} = screens(language)
+const guide = (page: string) => getRelativeLocaleUrl(language, `docs/${page}/`)
+const packages = [
+  {
+    name: 'Laravel',
+    code: 'composer require fouteox/veille',
+    href: guide('laravel'),
+    needs: texts.frameworks.needs.laravel
+  },
+  {
+    name: 'Laravel for Go',
+    code: 'go get github.com/fouteox/veille/go',
+    href: guide('laravel-go'),
+    needs: texts.frameworks.needs.go
+  },
+  {
+    name: 'Laravel for Rust',
+    code: 'cargo add veille',
+    href: guide('laravel-rust'),
+    needs: texts.frameworks.needs.rust
+  }
+]
+---
+
+<StarlightPage
+  frontmatter={{
+    title: texts.title,
+    description: texts.description,
+    template: 'splash',
+    hero: {},
+    editUrl: false
+  }}
+>
+  <div class="home not-content">
+    <section>
+      <h2>{texts.issues.title}</h2>
+      <p>{texts.issues.text}</p>
+      <Screenshot {...issues} alt={texts.issues.image} />
+    </section>
+
+    <section>
+      <h2>{texts.trace.title}</h2>
+      <p>{texts.trace.text}</p>
+      <Screenshot {...trace} alt={texts.trace.image} />
+    </section>
+
+    <section>
+      <h2>{texts.before.title}</h2>
+      <dl>
+        {texts.before.points.map(({name, text}) => (
+          <div>
+            <dt>{name}</dt>
+            <dd set:html={text} />
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    <section>
+      <h2>{texts.frameworks.title}</h2>
+      <ul class="packages">
+        {packages.map(({name, code, href, needs}) => (
+          <li>
+            <h3>
+              <a {href}>{name}</a>
+            </h3>
+            <Code lang="bash" {code} />
+            <p>{needs}</p>
+          </li>
+        ))}
+      </ul>
+      <p set:html={texts.frameworks.platforms} />
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6rem;
+    padding-top: 3rem;
+  }
+  h2 {
+    font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  section > p {
+    max-width: 62ch;
+    margin-block: 0.75rem 2rem;
+    font-size: var(--sl-text-lg);
+    color: var(--muted);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 2.25rem 4rem;
+    margin: 2rem 0 0;
+  }
+  dt {
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  dd {
+    max-width: 52ch;
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+  }
+  /* The links that come with the texts too. */
+  .home :global(a) {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+  .packages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 2rem 1.25rem;
+    margin: 2rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  h3 {
+    margin-bottom: 0.75rem;
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  li p {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-sm);
+    color: var(--muted);
+  }
+</style>

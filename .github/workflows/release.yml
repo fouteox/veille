@@ -134,6 +134,10 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
     steps:
+      # crates.io trusts this workflow in this environment, and gives it a token that ends with the job. Asked first: a
+      # refusal then stops the job before anything is public.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: crates-io
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -200,9 +204,6 @@ jobs:
         run: |
           gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" --field ref="refs/tags/go/$TAG" --field sha="$SHA" ||
               test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/go/$TAG" --jq .object.sha)" = "$SHA"
-      # crates.io trusts this workflow in this environment, and gives it a token that ends with the job.
-      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-        id: crates-io
       # Compiled by the CI, away from the token. A second run skips what the first one published.
       - name: Publish the crates
         env:

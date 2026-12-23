@@ -62,18 +62,13 @@ pub(crate) struct LastEntries {
 }
 
 /// Starts the thread, which stops with the last copy of its queue.
-pub(crate) fn start(socket: PathBuf, origin: Origin) -> Queue {
+pub(crate) fn start(transport: Transport, origin: Origin) -> Queue {
     let (messages, received) = mpsc::channel();
     let pressure = Arc::<Pressure>::default();
     let work = {
         let pressure = pressure.clone();
         move || {
-            work(
-                &received,
-                &pressure,
-                &Encoder::new(origin),
-                Transport::new(socket),
-            );
+            work(&received, &pressure, &Encoder::new(origin), transport);
         }
     };
     let started = thread::Builder::new().name("veille".to_owned()).spawn(work);
@@ -129,7 +124,7 @@ impl Drop for LastEntries {
         // Ends its pause.
         thread.iter().for_each(Thread::unpark);
         if asked && sent.recv_timeout(self.limit).is_err() {
-            Transport::new(self.socket.clone()).lose(pressure.waiting.load(Relaxed));
+            Transport::new(self.socket.clone(), "").lose(pressure.waiting.load(Relaxed));
         }
     }
 }
@@ -186,7 +181,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("events.sock");
         let listener = UnixListener::bind(&path).unwrap();
-        let queue = start(path.clone(), Origin::default());
+        let queue = start(Transport::new(path.clone(), ""), Origin::default());
         let last_entries = queue.last_entries(path);
         for index in 0..100 {
             queue.send(finished(&format!("GET /{index}")));

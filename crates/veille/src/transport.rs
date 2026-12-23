@@ -1,6 +1,6 @@
 //! The Unix stream to Veille. Nothing is sent twice, unless the kernel refused everything because Veille
 //! restarted. What cannot be sent is counted, then dropped.
-use crate::entry::Frames;
+use crate::{entry::Frames, masking::Text};
 #[cfg(not(unix))]
 use elsewhere::UnixStream;
 #[cfg(unix)]
@@ -12,6 +12,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use veille_protocol::{MAX_NAME, encode_application};
 
 /// Veille reads at once. One that hangs must not hold the queue.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -24,6 +25,8 @@ const MAX_REPORT: u64 = 1 << 20;
 
 pub(crate) struct Transport {
     path: PathBuf,
+    /// Begins each stream.
+    greeting: Frames,
     /// With the date of its last send.
     stream: Option<(UnixStream, Instant)>,
     refused_at: Option<Instant>,
@@ -32,9 +35,13 @@ pub(crate) struct Transport {
 }
 
 impl Transport {
-    pub fn new(path: PathBuf) -> Self {
+    /// The name of the application goes before what it sends. Without one, Veille takes it for its first application.
+    pub fn new(path: PathBuf, application: &str) -> Self {
+        let name = Text::line(application, MAX_NAME).value;
+        let name = Some(name.trim()).filter(|name| !name.is_empty());
         Self {
             path,
+            greeting: Frames::one(name.and_then(encode_application)),
             stream: None,
             refused_at: None,
             lost: 0,
@@ -102,8 +109,9 @@ impl Transport {
         if self.refused_at.is_some_and(|at| at.elapsed() < RETRY) {
             return None;
         }
-        let stream = UnixStream::connect(&self.path).and_then(|stream| {
+        let stream = UnixStream::connect(&self.path).and_then(|mut stream| {
             stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
+            stream.write_all(&self.greeting.bytes)?;
             Ok(stream)
         });
         self.refused_at = stream.is_err().then(Instant::now);
@@ -193,7 +201,7 @@ mod tests {
     #[test]
     fn a_restart_between_two_sends_loses_nothing() {
         let (_folder, path) = socket();
-        let mut transport = Transport::new(path.clone());
+        let mut transport = Transport::new(path.clone(), "");
         for byte in 1..=2 {
             let listener = UnixListener::bind(&path).unwrap();
             transport.send(&frame(byte));
@@ -208,10 +216,30 @@ mod tests {
     }
 
     #[test]
+    fn each_stream_begins_with_the_name_of_the_application() {
+        let (_folder, path) = socket();
+        let shop = Frames::one(encode_application("Shop")).bytes;
+        for (name, greeting) in [("Shop", &shop), (" Shop\n", &shop), ("\n", &vec![])] {
+            let mut transport = Transport::new(path.clone(), name);
+            for byte in 1..=2 {
+                let listener = UnixListener::bind(&path).unwrap();
+                transport.send(&frame(byte));
+                transport.send(&frame(byte));
+                let (mut client, _) = listener.accept().unwrap();
+                let mut read = vec![0; greeting.len() + 6];
+                client.read_exact(&mut read).unwrap();
+                assert_eq!(read, [greeting, &[0, 1, byte, 0, 1, byte][..]].concat());
+                fs::remove_file(&path).unwrap();
+            }
+        }
+        assert_eq!(lost(&path), 0);
+    }
+
+    #[test]
     fn a_silent_stream_is_opened_again() {
         let (_folder, path) = socket();
         let listener = UnixListener::bind(&path).unwrap();
-        let mut transport = Transport::new(path);
+        let mut transport = Transport::new(path, "");
         transport.send(&frame(1));
         let (mut first, _) = listener.accept().unwrap();
         if let Some((_, sent_at)) = &mut transport.stream {
@@ -227,7 +255,7 @@ mod tests {
     #[test]
     fn without_veille_the_losses_wait_for_it() {
         let (_folder, path) = socket();
-        let mut transport = Transport::new(path.clone());
+        let mut transport = Transport::new(path.clone(), "");
         transport.send(&frame(1));
         transport.send(&frame(2));
         assert_eq!(lost(&path), 2);
@@ -241,7 +269,7 @@ mod tests {
     #[test]
     fn losses_that_cannot_be_reported_are_kept_for_the_next_time() {
         let (_folder, path) = socket();
-        let mut transport = Transport::new(path.clone());
+        let mut transport = Transport::new(path.clone(), "");
         let report = path.with_added_extension("lost");
         let locked = File::create(&report).unwrap();
         locked.lock().unwrap();
@@ -260,7 +288,7 @@ mod tests {
     fn a_folder_that_is_missing_is_never_created() {
         let folder = tempfile::tempdir().unwrap();
         let missing = folder.path().join("missing");
-        Transport::new(missing.join("events.sock")).send(&frame(1));
+        Transport::new(missing.join("events.sock"), "").send(&frame(1));
         assert!(!missing.exists());
     }
 
@@ -268,7 +296,7 @@ mod tests {
     fn a_send_that_is_cut_only_counts_what_is_missing() {
         let (_folder, path) = socket();
         let listener = UnixListener::bind(&path).unwrap();
-        let mut transport = Transport::new(path.clone());
+        let mut transport = Transport::new(path.clone(), "");
         // Nobody reads: the buffer is full before the end.
         let one = [&[4, 0][..], &[7; 1024]].concat();
         let frames = Frames {

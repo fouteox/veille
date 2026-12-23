@@ -13,6 +13,7 @@
 //   - VEILLE_SAMPLE_PERCENT is the share of the traces that keep their queries and outgoing requests, 100 by default.
 //     Every entry is counted, and errors and requests of more than one second are always kept.
 //   - VEILLE_MASK_MESSAGES masks the whole message of the errors.
+//   - VEILLE_APP_NAME is the name of the application in Veille, that of Laravel by default: APP_NAME.
 //   - VEILLE_SERVER_NAME is the name shown for this server, its host name by default.
 //   - VEILLE_RELEASE is the version shown with each entry. By default, it is the commit that Go keeps in the program.
 //
@@ -99,7 +100,8 @@ func (i *installation) Register(app *laravel.Registrar) error {
 		r.transport = nil
 		return nil
 	}
-	r.transport = transport.New(socket)
+	name, _ := mask.Line(env.String("VEILLE_APP_NAME", cfg.App.Name), protocol.MaxShortText)
+	r.transport = transport.New(socket, protocol.AppendApplication(nil, strings.TrimSpace(name)))
 
 	app.Errors(web.Errors{Report: r.report})
 	app.LogHandler(r.logHandler)

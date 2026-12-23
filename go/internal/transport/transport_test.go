@@ -98,7 +98,7 @@ func losses(t *testing.T, socket string) int {
 func TestWhatIsSentArrivesInOrder(t *testing.T) {
 	socket := newSocket(t)
 	listener := listen(t, socket)
-	sender := transport.New(socket)
+	sender := transport.New(socket, nil)
 
 	sender.Send(message(frame(3), frame(40_000)))
 	sender.Send(message(frame(5)))
@@ -113,7 +113,7 @@ func TestWhatIsSentArrivesInOrder(t *testing.T) {
 func TestShutdownSendsWhatWaits(t *testing.T) {
 	socket := newSocket(t)
 	listener := listen(t, socket)
-	sender := transport.New(socket)
+	sender := transport.New(socket, nil)
 	for range 100 {
 		sender.Send(message(frame(10)))
 	}
@@ -126,18 +126,19 @@ func TestShutdownSendsWhatWaits(t *testing.T) {
 
 func TestARestartOfVeilleIsNotNoticed(t *testing.T) {
 	socket := newSocket(t)
+	greeting := frame(4)
 	first := listen(t, socket)
-	sender := transport.New(socket)
+	sender := transport.New(socket, greeting)
 	sender.Send(message(frame(1)))
 	conn := accept(t, first)
-	receive(t, conn, frame(1))
+	receive(t, conn, append(greeting, frame(1)...))
 	_ = conn.Close()
 	_ = first.Close()
 
 	second := listen(t, socket)
 	sender.Send(message(frame(2)))
 
-	receive(t, accept(t, second), frame(2))
+	receive(t, accept(t, second), append(greeting, frame(2)...))
 	shutdown(t, sender)
 	if lost := losses(t, socket); lost != 0 {
 		t.Errorf("%d events lost", lost)
@@ -146,7 +147,7 @@ func TestARestartOfVeilleIsNotNoticed(t *testing.T) {
 
 func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 	socket := newSocket(t)
-	sender := transport.New(socket)
+	sender := transport.New(socket, frame(4))
 
 	sender.Send(message(frame(1), frame(2)))
 	sender.Send(message(frame(3)))
@@ -160,7 +161,7 @@ func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 
 func TestLossesAreCountedBeforeVeilleHasEverStarted(t *testing.T) {
 	socket := testsocket.New(t)
-	sender := transport.New(socket)
+	sender := transport.New(socket, nil)
 
 	sender.Send(message(frame(1), frame(2)))
 	shutdown(t, sender)
@@ -172,7 +173,7 @@ func TestLossesAreCountedBeforeVeilleHasEverStarted(t *testing.T) {
 
 func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
 	socket := newSocket(t)
-	sender := transport.New(socket)
+	sender := transport.New(socket, nil)
 
 	sender.Send(transport.Message{Events: 5, Encode: func() []byte { return bytes.Join([][]byte{frame(1), frame(2)}, nil) }})
 	shutdown(t, sender)
@@ -185,7 +186,7 @@ func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
 func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 	socket := newSocket(t)
 	listener := listen(t, socket)
-	sender := transport.New(socket)
+	sender := transport.New(socket, nil)
 	sender.Send(message(frame(1)))
 	conn := accept(t, listener)
 	const messages = 5000
@@ -211,7 +212,7 @@ func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 }
 
 func TestAMissingFolderChangesNothing(t *testing.T) {
-	sender := transport.New(filepath.Join(t.TempDir(), "missing", "events.sock"))
+	sender := transport.New(filepath.Join(t.TempDir(), "missing", "events.sock"), nil)
 	sender.Send(message(frame(1)))
 	shutdown(t, sender)
 }

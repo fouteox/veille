@@ -38,8 +38,10 @@ type Message struct {
 
 // Transport is safe for concurrent use.
 type Transport struct {
-	path    string
-	waiting chan Message
+	path string
+	// greeting begins each connection.
+	greeting []byte
+	waiting  chan Message
 	// dropped counts the events that did not find room, until the background reports them.
 	dropped atomic.Int64
 
@@ -53,10 +55,11 @@ type Transport struct {
 	retryAt time.Time
 }
 
-// New returns the transport to the socket at path. It connects when it has something to send.
-func New(path string) *Transport {
+// New returns the transport to the socket at path. It connects when it has something to send, and says greeting first.
+func New(path string, greeting []byte) *Transport {
 	return &Transport{
 		path:     path,
+		greeting: greeting,
 		waiting:  make(chan Message, maxWaiting),
 		stopping: make(chan struct{}),
 		stopped:  make(chan struct{}),
@@ -182,7 +185,7 @@ func (t *Transport) connect() bool {
 	if time.Now().Before(t.retryAt) {
 		return false
 	}
-	conn, err := net.DialTimeout("unix", t.path, maxWrite)
+	conn, err := t.dial()
 	if err != nil {
 		t.retryAt = time.Now().Add(retryAfter)
 
@@ -191,6 +194,21 @@ func (t *Transport) connect() bool {
 	t.conn = conn
 
 	return true
+}
+
+func (t *Transport) dial() (net.Conn, error) {
+	conn, err := net.DialTimeout("unix", t.path, maxWrite)
+	if err != nil {
+		return nil, err
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(maxWrite))
+	if _, err := conn.Write(t.greeting); err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
 }
 
 func (t *Transport) close() {

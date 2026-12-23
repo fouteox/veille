@@ -1,6 +1,5 @@
-# syntax=docker/dockerfile:1
-
 # From the root of the repository: docker build --file site/Dockerfile .
+# Everything here has a fixed version, so that only a merge changes the site. Dependabot proposes the next ones.
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS site
 WORKDIR /src/site
 COPY site/package.json site/package-lock.json site/.npmrc ./
@@ -10,8 +9,7 @@ COPY dashboard/static/favicon.svg ../dashboard/static/
 COPY site ./
 RUN npm run build
 
-# Without a digest: the image is built again each week, to receive the fixes of Caddy.
-FROM caddy:2-alpine AS server
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS server
 # The copy loses the right to open the ports under 1024: a container without any right could not start it.
 RUN cp /usr/bin/caddy /caddy
 

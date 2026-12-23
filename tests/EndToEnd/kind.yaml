@@ -1,4 +1,4 @@
-# A cluster of one node that sees this repository, for the job of kubernetes.yaml.
+# A cluster of one node that sees this repository, for the jobs of kubernetes.yaml and restricted.yaml.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:

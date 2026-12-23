@@ -126,20 +126,24 @@ fn share(path: &Path) -> io::Result<AgentSocket> {
 }
 
 /// The current folder, that of the socket, when nothing else uses it: any account can then go through it, and
-/// only that of this program can write to it. Another one, such as `/run`, stays as it is, and must already be
-/// closed.
+/// only that of this program can write to it. Without the rights of root, the one that root opened for this program,
+/// such as a volume of Kubernetes, stays as it is: whoever can write to it can also replace the socket. Another one,
+/// such as `/run`, stays as it is too, and must already be closed.
 fn take(folder: &File, socket: &OsStr) -> io::Result<()> {
     let meta = folder.metadata()?;
-    let mut shared = meta.mode() & STICKY != 0;
+    let mut alone = true;
     for entry in fs::read_dir(".")? {
         let name = entry?.file_name();
-        shared |= !is_beside(socket, &name);
+        alone &= is_beside(socket, &name);
     }
-    let ours = geteuid().as_raw();
-    if !shared {
-        return give(folder, ours, 0o711);
+    let (account, owner) = (geteuid(), Uid::from_raw(meta.uid()));
+    if alone && owner.is_root() && !account.is_root() {
+        return Ok(());
     }
-    if meta.uid() != ours || meta.mode() & 0o022 != 0 {
+    if alone && meta.mode() & STICKY == 0 && (owner == account || account.is_root()) {
+        return give(folder, account.as_raw(), 0o711);
+    }
+    if owner != account || meta.mode() & 0o022 != 0 {
         return Err(io::Error::other(
             "this folder has another use, and belongs to another account or can be written by one: expected a folder of \
              its own",

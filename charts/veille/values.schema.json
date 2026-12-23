@@ -192,6 +192,12 @@
     "podLabels": {
       "$ref": "#/$defs/strings"
     },
+    "podSecurityContext": {
+      "$ref": "#/$defs/map"
+    },
+    "securityContext": {
+      "$ref": "#/$defs/map"
+    },
     "resources": {
       "$ref": "#/$defs/map"
     },

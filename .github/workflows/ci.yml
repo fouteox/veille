@@ -282,10 +282,25 @@ jobs:
         run: |
           kubectl apply --namespace veille --filename tests/EndToEnd/kubernetes.yaml
           kubectl wait --namespace veille --for=condition=complete --timeout=3m job/end-to-end
+      - name: Install the chart in a namespace that gives no right
+        run: |
+          kubectl create namespace restricted
+          kubectl label namespace restricted pod-security.kubernetes.io/enforce=restricted
+          helm install veille charts/veille --namespace restricted --set relay.enabled=false \
+              --set image.tag=latest --set settings.VEILLE_PASSWORD=end-to-end-password --wait --timeout 2m
+          helm test veille --namespace restricted
+      - name: Run an application with its own relay in this namespace
+        run: |
+          kubectl exec --namespace restricted deployment/veille -- veille relay-env veille > relay.env
+          kubectl create secret generic relay --namespace restricted --from-env-file=relay.env
+          kubectl apply --namespace restricted --filename tests/EndToEnd/restricted.yaml
+          kubectl wait --namespace restricted --for=condition=complete --timeout=3m job/end-to-end
       - run: |
           kubectl get pods --all-namespaces
-          kubectl logs --namespace veille job/end-to-end || true
-          kubectl logs --namespace veille deployment/veille || true
+          for namespace in veille restricted; do
+              kubectl logs --namespace "$namespace" job/end-to-end --all-containers || true
+              kubectl logs --namespace "$namespace" deployment/veille || true
+          done
           kubectl logs --namespace veille daemonset/veille-relay || true
         if: failure()
 

@@ -363,10 +363,8 @@ impl Assistant {
     #[tool(annotations(read_only_hint = true))]
     async fn slow_routes(&self, Parameters(asked): Parameters<Span>) -> Answer {
         let storage = self.storage(asked.application)?;
-        let routes = storage.list(List::Routes, asked.period).await;
-        let mut routes: Vec<RouteRow> = read(routes.and_then(|rows| parse(&rows)))?;
-        routes.sort_by_key(|route| Reverse(route.p95_us));
-        page(routes)
+        let routes = storage.list(List::SlowRoutes, asked.period).await;
+        page::<RouteRow>(read(routes.and_then(|rows| parse(&rows)))?)
     }
 
     /// List the SQL queries by total duration, those that cost the most first. `trace_id` is a recent example.

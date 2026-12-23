@@ -30,20 +30,18 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "veille.serviceAccountName" . }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           image: {{ include "veille.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # Root takes the volume, because "fsGroup" would open the keys to a group. The program then becomes an
-          # account without any right.
+          {{- with .Values.securityContext }}
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: [ALL]
-              add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
-            seccompProfile:
-              type: RuntimeDefault
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
             - name: VEILLE_RELAY_SECRET
               value: {{ include "veille.relayName" . }}

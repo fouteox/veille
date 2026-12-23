@@ -35,6 +35,7 @@ All of them are in [values.yaml](../charts/veille/values.yaml). The most useful 
 | `envFrom` | Where to read those that are secrets, such as the password or the webhook of the alerts |
 | `persistence` | Size and class of the volume. A local disk or a block volume, never NFS |
 | `ingress` | A domain name for the dashboard, always with a certificate |
+| `podSecurityContext`, `securityContext` | Account and [rights](#rights) of Veille |
 | `relay.hostPath` | Folder of the socket on the nodes |
 
 For example, to receive the alerts:
@@ -48,12 +49,16 @@ helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --res
 
 ## Rights
 
-The relays open a folder of their node, and both programs start as root, the time to take their files. A cluster that
-enforces the Pod Security Standards must allow it in this namespace:
+Veille runs under an account without any right, and respects the `restricted` level of the
+[Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/). The relays do not: they
+open a folder of their node, and start as root, the time to take it. A cluster that enforces these standards must allow
+it in this namespace:
 
 ```bash
 kubectl label namespace veille pod-security.kubernetes.io/enforce=privileged
 ```
+
+If nobody can allow it, put [a relay in each pod](#a-relay-in-each-pod) instead.
 
 ## Several applications
 
@@ -73,7 +78,7 @@ kubectl create secret generic veille-relay --namespace veille --from-env-file=re
 
 When a relay is replaced, at each new version of Veille, the measures of its node are lost for about a second, and counted.
 Some namespaces also forbid `hostPath`. In both cases, a relay can go with each pod instead. It starts before the application
-and stops after it. Set `relay.enabled` to `false`, then:
+and stops after it, under an account of its own and without any right. Set `relay.enabled` to `false`, then:
 
 ```yaml
 spec:
@@ -85,6 +90,13 @@ spec:
           restartPolicy: Always
           envFrom:
             - secretRef: {name: veille-relay} # From relay.env, in this namespace.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
           startupProbe:
             exec: {command: [veille, health]}
             periodSeconds: 1
@@ -92,7 +104,13 @@ spec:
             - {name: veille, mountPath: /run/veille}
       volumes:
         - name: veille
-          emptyDir: {}
+          emptyDir: {} # On the disk: Veille refuses a volume in memory, open to all as /tmp is.
 ```
 
-Inside the cluster, the address to give to `veille relay-env` is `veille.veille`: the service, then its namespace.
+Give the secret to the namespace of the application, here `shop`. Inside the cluster, the address of Veille is
+`veille.veille`: the service, then its namespace.
+
+```bash
+kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
+kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
+```

@@ -2,7 +2,7 @@
 use crate::agent::Agent;
 use nix::{
     sys::signal::{Signal, kill},
-    unistd::Pid,
+    unistd::{Pid, geteuid},
 };
 use reqwest::{
     Method, StatusCode,
@@ -11,8 +11,9 @@ use reqwest::{
 use rustls::crypto::aws_lc_rs;
 use serde_json::Value;
 use std::{
-    fs::{self, File},
+    fs::{self, File, Permissions},
     net::TcpListener,
+    os::unix::{fs::PermissionsExt, process::CommandExt},
     path::PathBuf,
     process::{Child, Command, ExitStatus, Output, Stdio},
     thread,
@@ -46,6 +47,7 @@ pub fn client() -> ClientBuilder {
 pub struct Installation {
     folder: TempDir,
     settings: Vec<(String, String)>,
+    account: u32,
 }
 
 impl Installation {
@@ -54,6 +56,7 @@ impl Installation {
         let mut bare = Self {
             folder: tempfile::tempdir().unwrap(),
             settings: vec![],
+            account: geteuid().as_raw(),
         };
         for (name, path) in [
             ("VEILLE_DATA", "data"),
@@ -78,6 +81,14 @@ impl Installation {
         self
     }
 
+    /// Started by root under another account, which can write in this folder.
+    pub fn without_rights(mut self) -> Self {
+        self.account = 10001;
+        let open = Permissions::from_mode(0o777);
+        fs::set_permissions(self.folder.path(), open).unwrap();
+        self
+    }
+
     pub fn setting(&self, name: &str) -> &str {
         let mut settings = self.settings.iter();
         &settings.find(|(known, _)| known == name).unwrap().1
@@ -95,6 +106,7 @@ impl Installation {
         let mut command = Command::new(env!("CARGO_BIN_EXE_veille"));
         command
             .args(arguments)
+            .uid(self.account)
             .env_clear()
             .envs(self.settings.clone());
         command

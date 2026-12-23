@@ -1,0 +1,81 @@
+# The same tests in a namespace that enforces the "restricted" Pod Security Standard: a relay in the pod, and an account
+# without rights for each of them.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: repository
+spec:
+  accessModes: [ReadOnlyMany]
+  capacity: {storage: 1Gi}
+  storageClassName: repository
+  # A pod of this namespace cannot open a folder of the node by itself.
+  hostPath:
+    path: /veille
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: repository
+spec:
+  accessModes: [ReadOnlyMany]
+  resources:
+    requests: {storage: 1Gi}
+  storageClassName: repository
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: end-to-end
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: veille
+          image: ghcr.io/fouteox/veille:latest
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          envFrom:
+            - secretRef: {name: relay}
+          securityContext: &restricted
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            exec: {command: [veille, health]}
+            periodSeconds: 1
+          volumeMounts:
+            - {name: socket, mountPath: /run/veille}
+      containers:
+        - name: end-to-end
+          image: php:8.4-cli-alpine
+          command: [php, vendor/bin/pest, --testsuite=EndToEnd]
+          workingDir: /veille
+          env:
+            - name: VEILLE_SOCKET
+              value: /run/veille/events.sock
+            - name: VEILLE_URL
+              value: http://veille:end-to-end-password@veille:8345/
+            # The folder where Laravel writes it belongs to another account.
+            - name: APP_SERVICES_CACHE
+              value: /tmp/services.php
+          securityContext:
+            <<: *restricted
+            # Not the account of the relay.
+            runAsUser: 1000
+          volumeMounts:
+            - {name: repository, mountPath: /veille, readOnly: true}
+            - {name: socket, mountPath: /run/veille}
+            - {name: temporary, mountPath: /tmp}
+      volumes:
+        - name: repository
+          persistentVolumeClaim: {claimName: repository}
+        - name: socket
+          emptyDir: {}
+        - name: temporary
+          emptyDir: {}

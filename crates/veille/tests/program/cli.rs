@@ -284,6 +284,48 @@ fn a_shared_folder_is_never_taken_for_the_socket() {
     }
 }
 
+/// As in a pod: the volume belongs to root and is open to all, and nothing runs as root.
+#[test]
+fn an_account_without_rights_listens_in_the_folder_that_root_opened_for_it() {
+    if !getuid().is_root() {
+        return;
+    }
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    let opened = |mode: u32| {
+        let veille = Installation::new().without_rights();
+        let folder = veille.path("run");
+        fs::create_dir(&folder).unwrap();
+        fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+        (veille, folder)
+    };
+    // An empty volume of Kubernetes, then one with a group.
+    for before in [0o777, 0o2777] {
+        let (veille, folder) = opened(before);
+        // Started again, it finds its own files.
+        for _ in 0..2 {
+            let _running = veille.start();
+            assert_eq!(mode(&folder), before, "{before:o}");
+            assert_eq!(mode(&folder.join("events.sock")), 0o622);
+        }
+    }
+    // An agent that came first noted its losses in a file of its own.
+    let (veille, folder) = opened(0o777);
+    let losses = folder.join("events.sock.lost");
+    fs::write(&losses, "").unwrap();
+    let _running = veille.start();
+    assert_eq!(mode(&losses), 0o622);
+
+    // As "/tmp", or a volume in memory: an agent that came first would keep the file of its losses for itself.
+    let (sticky, _) = opened(0o1777);
+    // Its owner is not root, and could replace the socket.
+    let (theirs, folder) = opened(0o777);
+    chown(&folder, Some(10002), None).unwrap();
+    for veille in [sticky, theirs] {
+        let error = refusal(&veille);
+        assert!(error.contains("a folder of its own"), "{error}");
+    }
+}
+
 #[test]
 fn a_second_program_takes_neither_the_socket_nor_the_data_of_the_first() {
     let veille = Installation::bare();

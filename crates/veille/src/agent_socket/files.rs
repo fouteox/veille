@@ -57,12 +57,24 @@ pub fn lock(path: &Path) -> io::Result<File> {
 /// The file where an agent counts the events it could not send. It stays open, because Veille changes its
 /// account after that when it starts as root.
 fn open_losses(socket: &Path) -> io::Result<File> {
+    let path = sibling(socket, ".lost");
+    create_losses(&path).or_else(|error| {
+        if error.kind() != io::ErrorKind::PermissionDenied {
+            return Err(error);
+        }
+        // In a folder open to all, an agent that came first has created it for its own account.
+        fs::remove_file(&path)?;
+        create_losses(&path)
+    })
+}
+
+fn create_losses(path: &Path) -> io::Result<File> {
     let file = File::options()
         .read(true)
         .append(true)
         .create(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(sibling(socket, ".lost"))?;
+        .open(path)?;
     file.set_permissions(Permissions::from_mode(WRITE_ONLY))?;
     Ok(file)
 }

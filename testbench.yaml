@@ -3,6 +3,10 @@ laravel: '@testbench'
 env:
   - APP_KEY=base64:QmVuY2hLZXlGb3JUaGVUZXN0c09mVGhpc1BhY2thZ2U=
 
+# The tests read the output of Artisan as users get it, even when a coding agent runs them.
+dont-discover:
+  - laravel/pao
+
 providers:
   - Veille\VeilleServiceProvider
   - Workbench\App\Providers\WorkbenchServiceProvider

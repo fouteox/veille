@@ -15,7 +15,7 @@ fn each_application_has_its_own_screens() {
     let _server = veille.start();
     let relay = veille.relay();
     let _relay = relay.start();
-    let unnamed = json!([{"id": 1, "name": "", "todo": 0}]);
+    let unnamed = json!([{"id": 1, "name": "", "todo": 0, "received": false}]);
     assert_eq!(veille.json("/api/applications"), unnamed);
 
     // A package from before the names, then the same application with its name.

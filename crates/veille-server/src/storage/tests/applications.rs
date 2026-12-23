@@ -92,6 +92,16 @@ async fn each_application_has_its_own_events_even_after_a_restart() {
 }
 
 #[tokio::test]
+async fn an_application_is_known_to_have_sent_something_from_its_first_event() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    let received = async || applications.list().await.unwrap()[0].received;
+    assert!(!received().await);
+    send(&applications, 1, vec![share("", vec![entry(now(), 7)])]).await;
+    assert!(received().await);
+}
+
+#[tokio::test]
 async fn the_first_name_takes_over_what_had_none() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());

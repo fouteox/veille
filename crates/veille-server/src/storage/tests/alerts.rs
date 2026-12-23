@@ -277,7 +277,7 @@ fn an_unusual_silence_is_told_until_traffic_returns() {
         messages[0].body,
         "Nothing since 2024-10-04 10:30 UTC, while about 25 HTTP requests usually come in during that time.\n\
          The application is down, or nothing reaches Veille any more. In that second case, \
-         \"php artisan veille:check\" tells why for a PHP application.\nAnother message will tell when it is over."
+         check the connection of the application (see the documentation of its package).\nAnother message will tell when it is over."
     );
     // Days later, the silence still goes on.
     store.now += 3 * DAY;

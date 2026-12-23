@@ -202,6 +202,18 @@ test('an issue missing from a list that the server cut is not announced as new',
   await expect(page.getByText('new issue')).toHaveCount(0)
 })
 
+test('a list is only good news once something was received', async ({page, api}) => {
+  const shop = {id: 1, name: '', todo: 0}
+  api.answers['issues?state=todo'] = []
+  api.answers['traffic'] = {...traffic, todo: []}
+  api.answers['applications'] = [{...shop, received: false}]
+  await page.goto('/issues')
+  await expect(page.getByText('Nothing received yet.')).toBeVisible()
+  api.answers['applications'] = [{...shop, received: true}]
+  await page.clock.runFor(minute)
+  await expect(page.getByText('Nothing to do.')).toBeVisible()
+})
+
 test('an empty list fills itself, except in a hidden tab', async ({page, api}) => {
   api.answers['issues?state=todo'] = []
   api.answers['traffic'] = {...traffic, todo: []}

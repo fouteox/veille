@@ -199,13 +199,14 @@ func (t *Transport) close() {
 }
 
 // report leaves the count in a file that Veille reads when it is back. The processes of the application share it:
-// appending four bytes is atomic, and Veille locks the file while it empties it.
+// appending four bytes is atomic, and Veille locks the file while it empties it. Veille creates this file, and lets the
+// other accounts write in it but not read it.
 func (t *Transport) report(lost int64) {
 	if lost == 0 {
 		return
 	}
 	path := t.path + ".lost"
-	lock := flock.New(path, flock.SetPermissions(0o644))
+	lock := flock.New(path, flock.SetFlag(os.O_WRONLY))
 	ctx, cancel := context.WithTimeout(context.Background(), maxWrite)
 	defer cancel()
 	if locked, err := lock.TryRLockContext(ctx, time.Millisecond); err != nil || !locked {

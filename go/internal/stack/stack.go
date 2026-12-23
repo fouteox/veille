@@ -99,7 +99,8 @@ type Formatter struct {
 	module string
 }
 
-// New returns the formatter of an application: the folder and the module that hold its code.
+// New returns the formatter of an application: the module that holds its code, and the folder of this module as the
+// compiler names it. With -trimpath, this folder is the path of the module.
 func New(root, module string) *Formatter {
 	return &Formatter{root: strings.TrimRight(root, "/") + "/", module: module}
 }

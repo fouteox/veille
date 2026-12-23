@@ -23,6 +23,24 @@ func message(frames ...[]byte) transport.Message {
 	return transport.Message{Events: len(frames), Encode: func() []byte { return bytes.Join(frames, nil) }}
 }
 
+// newSocket returns the path of a socket beside the file of the losses, as Veille leaves them: another account can only
+// write in this file.
+func newSocket(t *testing.T) string {
+	t.Helper()
+	// macOS refuses a path of more than 104 bytes, which t.TempDir can reach.
+	dir, err := os.MkdirTemp("", "veille")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "events.sock")
+	if err := os.WriteFile(socket+".lost", nil, 0o200); err != nil {
+		t.Fatal(err)
+	}
+
+	return socket
+}
+
 func listen(t *testing.T, path string) net.Listener {
 	t.Helper()
 	listener, err := net.Listen("unix", path)
@@ -67,8 +85,11 @@ func shutdown(t *testing.T, sender *transport.Transport) {
 // losses returns the count that Veille reads when it is back.
 func losses(t *testing.T, socket string) int {
 	t.Helper()
+	if err := os.Chmod(socket+".lost", 0o600); err != nil {
+		t.Fatal(err)
+	}
 	contents, err := os.ReadFile(socket + ".lost")
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil {
 		t.Fatal(err)
 	}
 	total := 0
@@ -80,7 +101,7 @@ func losses(t *testing.T, socket string) int {
 }
 
 func TestWhatIsSentArrivesInOrder(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "events.sock")
+	socket := newSocket(t)
 	listener := listen(t, socket)
 	sender := transport.New(socket)
 
@@ -95,7 +116,7 @@ func TestWhatIsSentArrivesInOrder(t *testing.T) {
 }
 
 func TestShutdownSendsWhatWaits(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "events.sock")
+	socket := newSocket(t)
 	listener := listen(t, socket)
 	sender := transport.New(socket)
 	for range 100 {
@@ -109,7 +130,7 @@ func TestShutdownSendsWhatWaits(t *testing.T) {
 }
 
 func TestARestartOfVeilleIsNotNoticed(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "events.sock")
+	socket := newSocket(t)
 	first := listen(t, socket)
 	sender := transport.New(socket)
 	sender.Send(message(frame(1)))
@@ -129,7 +150,7 @@ func TestARestartOfVeilleIsNotNoticed(t *testing.T) {
 }
 
 func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "events.sock")
+	socket := newSocket(t)
 	sender := transport.New(socket)
 
 	sender.Send(message(frame(1), frame(2)))
@@ -143,7 +164,7 @@ func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 }
 
 func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "events.sock")
+	socket := newSocket(t)
 	listener := listen(t, socket)
 	sender := transport.New(socket)
 	sender.Send(message(frame(1)))

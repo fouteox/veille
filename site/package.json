@@ -16,7 +16,7 @@
     "test": "playwright test"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "0.4.7",
+    "@astrojs/markdown-satteri": "0.5.0",
     "@astrojs/starlight": "0.43.4",
     "astro": "7.5.3",
     "pele": "1.13.0",

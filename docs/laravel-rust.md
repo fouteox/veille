@@ -38,16 +38,21 @@ providers.add(VeilleServiceProvider::new().users::<User>());
 
 ## Line numbers in stack traces
 
-An issue shows the line of an error and the functions that led to it. To also get the line of each call, add debug
-information to the release profile:
+An issue shows the line of an error and the functions that led to it. To also get the line of each call in your code, add
+debug information to the release profile, without that of the dependencies:
 
 ```toml
 # Cargo.toml
 [profile.release]
 debug = "line-tables-only"
+
+[profile.release.package."*"]
+debug = false
 ```
 
-The process loads this information at the first error and keeps it. Allow for it if you set a memory limit.
+The process loads this information at the first error and keeps it. In a small application, memory then goes from 28 to
+44 MB. With the lines of the dependencies too, it goes from 26 to 196 MB, and the program from 48 to 185 MB. Both grow
+with the application: allow for them if you set a memory limit.
 
 ## Settings
 

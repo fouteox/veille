@@ -126,7 +126,7 @@ for (const {path, cells, red = [], links, asked, scale = '10'} of lists)
     const row = table.locator('tbody tr').first()
     await expect(row.locator('td.red')).toHaveText(red.map(title => cells[title] ?? ''))
     expect(await row.getByRole('link').evaluateAll(all => all.map(link => link.getAttribute('href')))).toEqual(links)
-    expect(api.asked.toSorted()).toEqual([...asked, 'losses?period=7d', 'traffic'].toSorted())
+    expect(api.asked.toSorted()).toEqual([...asked, 'applications', 'losses?period=7d', 'traffic'].toSorted())
     await expect(page.locator('.chart svg > text').first()).toHaveText(scale)
     // The line whose chart is shown.
     await expect(table.locator('.chosen')).toHaveCount(path.includes('key=') ? 1 : 0)

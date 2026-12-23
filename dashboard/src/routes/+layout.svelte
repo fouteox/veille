@@ -2,9 +2,11 @@
   import '../app.css'
   import {onMount} from 'svelte'
   import {afterNavigate, beforeNavigate, invalidate, snapshot} from '$app/navigation'
-  import {updated} from '$app/state'
+  import {page, updated} from '$app/state'
+  import ApplicationSwitch from '#lib/components/ApplicationSwitch.svelte'
   import LanguageSwitch from '#lib/components/LanguageSwitch.svelte'
   import Menu from '#lib/components/Menu.svelte'
+  import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {trail} from '#lib/trail.svelte.ts'
   import type {LayoutProps} from './$types'
@@ -20,7 +22,7 @@
   })
   // Read again, or found again with the button "back" of the browser, a trace still knows where it was opened from.
   snapshot({
-    capture: () => ({screen: trail.screen, issues: trail.issues, period: trail.period}),
+    capture: () => ({app: trail.app, screen: trail.screen, issues: trail.issues, period: trail.period}),
     restore: left => {
       Object.assign(trail, left)
     }
@@ -39,10 +41,12 @@
 
 <svelte:document onvisibilitychange={look} />
 <a class="skip" href="#content">{m.nav_skip()}</a>
-<Menu traffic={data.traffic} />
+<Menu traffic={data.traffic} applications={data.applications} />
 <main id="content" tabindex="-1">
-  {@render children()}
-  <!-- The menu of a small screen has no room for it. -->
+  <!-- The menu of a small screen has no room for the two choices. -->
+  <div class="small"><ApplicationSwitch applications={data.applications} /></div>
+  <!-- Nothing of what the reader left open or typed goes on with another application. -->
+  {#key appOf(page.url)}{@render children()}{/key}
   <footer><LanguageSwitch /></footer>
 </main>
 
@@ -68,6 +72,7 @@
   main:focus {
     outline: none;
   }
+  .small,
   footer {
     display: none;
   }
@@ -76,8 +81,11 @@
       /* The last line climbs above the lamp. */
       padding: 0 16px 164px;
     }
+    .small,
     footer {
       display: block;
+    }
+    footer {
       margin-top: 20px;
     }
   }

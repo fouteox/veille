@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {page} from '$app/state'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import FailuresCell from '#lib/components/FailuresCell.svelte'
   import List from '#lib/components/List.svelte'
@@ -17,7 +18,7 @@
 
 {#snippet cells(job: PageProps['data']['rows'][number])}
   <td class="text">
-    <a href={link(`/runs/${job.kind}/${job.key}`, {period: data.period})} title={m.jobs_open()}>
+    <a href={link(page.url, `/runs/${job.kind}/${job.key}`, {period: data.period})} title={m.jobs_open()}>
       <em>{kindName[job.kind]()}</em> <code>{job.label}</code>
     </a>
   </td>

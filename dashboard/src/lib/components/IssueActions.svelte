@@ -1,14 +1,16 @@
 <script lang="ts">
   import {tick} from 'svelte'
   import {invalidate} from '$app/navigation'
+  import {page} from '$app/state'
   import {advice} from '#lib/api/advice.ts'
   import {setIssueState} from '#lib/api/client.ts'
   import type {Issue, IssueState} from '#lib/api/schemas.ts'
   import {decisions} from '#lib/decisions.svelte.ts'
+  import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
 
   let {issue, readAt}: {issue: Issue; readAt: number} = $props()
-  let current = $derived(decisions.stateOf(issue, readAt))
+  let current = $derived(decisions.stateOf(appOf(page.url), issue, readAt))
   let group = $state<HTMLElement>()
   let busy = $state(false)
   let failure = $state('')
@@ -28,14 +30,15 @@
   }
 
   async function choose(state: IssueState) {
-    // The answer may come when another issue is on the screen.
+    // The answer may come when another issue, or another application, is on the screen.
     const {id} = issue
+    const {url} = page
     busy = true
     failure = ''
     try {
-      await setIssueState(id, state)
+      await setIssueState(url, id, state)
       const focused = group?.contains(document.activeElement)
-      decisions.record(id, state)
+      decisions.record(appOf(url), id, state)
       await tick()
       // The chosen button is gone: keep the keyboard here, unless it left in the meantime.
       if (focused === true) group?.querySelector('button')?.focus()

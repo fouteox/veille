@@ -41,7 +41,7 @@ test('the first screen gathers what is to do, without a period or a chart', asyn
 test('a screen asks for each thing once', async ({page, api}) => {
   await page.goto('/issues')
   await settled(page)
-  expect(api.asked.toSorted()).toEqual(['issues?state=todo', 'losses?period=24h', 'traffic'])
+  expect(api.asked.toSorted()).toEqual(['applications', 'issues?state=todo', 'losses?period=24h', 'traffic'])
 })
 
 test('the keyboard can skip the menu', async ({page}) => {

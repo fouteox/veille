@@ -3,7 +3,7 @@
   import type {Snippet} from 'svelte'
   import {refreshAll} from '$app/navigation'
   import {navigating, page} from '$app/state'
-  import {link} from '#lib/links.ts'
+  import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {PERIODS, periodName, periodOf} from '#lib/period.ts'
   import {sectionOf} from '#lib/screens.ts'
@@ -27,6 +27,11 @@
   let heading = $state<HTMLElement>()
   let period = $derived(periodOf(page.url))
   let views = $derived(back === undefined ? (sectionOf(page.url.pathname)?.views ?? []) : [])
+  // Only said when there are several.
+  let application = $derived.by(() => {
+    const {applications = []} = page.data
+    return applications.length > 1 ? applications.find(({id}) => String(id) === appOf(page.url))?.name : ''
+  })
   let refreshing = $state(false)
   // What is shown stays true, and in place, until the answer.
   let busy = $derived(refreshing || navigating.to !== null)
@@ -38,7 +43,7 @@
   }
 </script>
 
-<svelte:head><title>{title} · Veille</title></svelte:head>
+<svelte:head><title>{[title, application, 'Veille'].filter(Boolean).join(' · ')}</title></svelte:head>
 
 <header>
   {#if back !== undefined}<a class="back" href={back}>{m.nav_back()}</a>{/if}
@@ -46,7 +51,10 @@
   {#if views.length}
     <nav aria-label={m.nav_views()}>
       {#each views as view (view.path)}
-        <a href={link(view.path, {period})} aria-current={view.path === page.url.pathname ? 'page' : undefined}>
+        <a
+          href={link(page.url, view.path, {period})}
+          aria-current={view.path === page.url.pathname ? 'page' : undefined}
+        >
           {view.title()}
         </a>
       {/each}

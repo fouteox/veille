@@ -4,13 +4,19 @@ import {read, readChart} from './client.ts'
 import {Losses} from './schemas.ts'
 
 const answering = (body: string, status = 200) => vi.fn<typeof fetch>(async () => new Response(body, {status}))
-const said = (fetch: typeof globalThis.fetch) => read(fetch, Losses, 'losses').then(() => 'read', advice)
+const asker = (fetch: typeof globalThis.fetch, address = '/routes') => ({
+  fetch,
+  url: new URL(address, 'http://veille.test')
+})
+const said = (fetch: typeof globalThis.fetch) => read(asker(fetch), Losses, 'losses').then(() => 'read', advice)
 
 test('a read asks for one address and gives what it answers', async () => {
   const losses = [{reason: 'agent', events: 3, last_seen: '2026-12-21T23:12:09Z'}]
   const fetch = answering(JSON.stringify(losses))
-  expect(await read(fetch, Losses, 'losses', {period: '7d'})).toEqual(losses)
+  expect(await read(asker(fetch), Losses, 'losses', {period: '7d'})).toEqual(losses)
   expect(fetch.mock.lastCall?.[0]).toBe('/api/losses?period=7d')
+  await read(asker(fetch, '/routes?app=2&key=5'), Losses, 'losses')
+  expect(fetch.mock.lastCall?.[0]).toBe('/api/losses?app=2')
 })
 
 test('a failed read says what to do', async () => {
@@ -38,5 +44,5 @@ test('an answer of another version, or of something else than Veille, is refused
 })
 
 test('a chart that cannot be read does not take the list with it', async () => {
-  expect(await readChart(answering('', 502), 'routes', {period: '24h'})).toBeNull()
+  expect(await readChart(asker(answering('', 502)), 'routes', {period: '24h'})).toBeNull()
 })

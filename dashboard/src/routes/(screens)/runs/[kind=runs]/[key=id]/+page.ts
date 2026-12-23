@@ -6,12 +6,13 @@ import type {PageLoad} from './$types'
 
 const Order = fallback(picklist(['latest', 'errors', 'longest']), 'latest')
 
-export const load: PageLoad = async ({fetch, url, params: {kind, key}}) => {
-  const period = periodOf(url)
-  const order = parse(Order, url.searchParams.get('order'))
+export const load: PageLoad = async event => {
+  const {kind, key} = event.params
+  const period = periodOf(event.url)
+  const order = parse(Order, event.url.searchParams.get('order'))
   const [runs, chart] = await Promise.all([
-    read(fetch, Runs, `runs/${kind}/${key}`, {period, order}),
-    readChart(fetch, `runs-${kind}`, {period, key})
+    read(event, Runs, `runs/${kind}/${key}`, {period, order}),
+    readChart(event, `runs-${kind}`, {period, key})
   ])
   return {runs, chart, period}
 }

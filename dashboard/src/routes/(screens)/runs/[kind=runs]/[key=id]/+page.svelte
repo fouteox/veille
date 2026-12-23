@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {page} from '$app/state'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import List from '#lib/components/List.svelte'
   import Screen from '#lib/components/Screen.svelte'
@@ -30,7 +31,7 @@
     chart={data.chart}
     period={data.period}
     title={m.runs_heading()}
-    all={link('/jobs', {period: data.period})}
+    all={link(page.url, '/jobs', {period: data.period})}
     runs
   />
   <List

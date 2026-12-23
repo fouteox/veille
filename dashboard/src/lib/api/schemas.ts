@@ -206,6 +206,17 @@ const TraceEvent = v.object({
 export type TraceEvent = v.InferOutput<typeof TraceEvent>
 export const Trace = v.array(TraceEvent)
 
+export const Applications = v.array(
+  v.object({
+    id: v.number(),
+    /** Empty when it gives none. */
+    name: v.string(),
+    /** How many issues are to do. */
+    todo: count
+  })
+)
+export type Application = v.InferOutput<typeof Applications>[number]
+
 /** The traffic of the moment, compared with the usual traffic of the site. */
 export const Traffic = v.object({
   /** The ids of the issues to do. */

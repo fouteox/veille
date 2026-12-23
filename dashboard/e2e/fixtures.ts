@@ -19,7 +19,10 @@ class Api {
     const status = this.failures[path] ?? this.failures[path.split('/', 1).join('')]
     if (request.method() === 'PATCH') {
       const body: unknown = request.postDataJSON()
-      this.changes.push({id: path.replace('issues/', ''), state: body})
+      this.changes.push({
+        id: [path.replace('issues/', ''), searchParams.toString()].filter(Boolean).join('?'),
+        state: body
+      })
       return route.fulfill({status: status ?? 204})
     }
     this.asked.push([path, searchParams.toString()].filter(Boolean).join('?'))

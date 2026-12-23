@@ -158,9 +158,9 @@ fn describe(tx: &Transaction, row: &Row) -> Result<String> {
     } else if row.get::<_, u8>("entry_kind")? == u8::from(Kind::Request) {
         // Only an HTTP request has a real status.
         let status: u16 = row.get("status")?;
-        format!("Response {status} without an exception")
+        format!("Response {status} without a reported error")
     } else {
-        "Failure without an exception".into()
+        "Failure without a reported error".into()
     };
     let back = if row.get("is_back")? {
         "Back again: "

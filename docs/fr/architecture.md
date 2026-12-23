@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 23819ffecc70befd6ee1a400285de5a5df7e4009 -->
+<!-- Translated from docs/architecture.md, git blob ba9a00e83eb8396f5db8ea3f244a5351f63aeb54 -->
 
 # Architecture
 
@@ -36,9 +36,9 @@ La première entrée d'une trace, qui est une requête, un job, une commande ou 
 échantillonnée. Une entrée qui échoue ou dépasse une seconde garde ses propres détails dans tous les cas, mais pas ceux
 du reste de la trace.
 
-Une erreur est une réponse 5xx, une exception signalée ou une erreur journalisée. Veille regroupe les erreurs par classe
-et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un job, une
-commande ou une tâche en échec est aussi regroupé par son nom.
+Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
+classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un
+job, une commande ou une tâche en échec est aussi regroupé par son nom.
 
 ### Laravel for Go
 

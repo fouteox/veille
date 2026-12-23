@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob 2a8be0c9abcab65c735d564411ec20ba37403a25 -->
+<!-- Translated from docs/laravel-rust.md, git blob fa46206c830a46f092f64b0ed5941e74af148bd1 -->
 
 # Laravel for Rust
 
@@ -79,6 +79,7 @@ Application::configure()
 - L'attente d'un job. Laravel for Rust ne la donne pas.
 - Ce qui s'exécute dans une tâche `tokio::spawn` sans le span de sa requête. Ajoutez `.instrument(Span::current())` à la
   tâche.
+- Un appel sortant qui ne passe pas par le client HTTP de Laravel.
 - L'erreur d'un job dont le contenu est illisible, et une requête SQL en échec dont l'application ne signale pas
   l'erreur.
 - La durée d'une requête SQL qui échoue.

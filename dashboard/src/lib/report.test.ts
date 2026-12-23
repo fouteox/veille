@@ -37,7 +37,7 @@ afterEach(() => overwriteGetLocale(() => baseLocale))
 test('a copied issue can be read on its own, without Veille', () => {
   const [head, facts, stack, steps, latest, last] = report(whole).split('\n\n')
   expect(head).toBe('App\\Refusal\nCard "..." refused\napi.test answered 503')
-  expect(plain(facts ?? '')).toBe(`Exception, 1,234 times, more than 100 users, came back
+  expect(plain(facts ?? '')).toBe(`Error, 1,234 times, more than 100 users, came back
 First time: December 20, 2026 at 09:00:00 GMT+1, version v1
 Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
   expect(stack).toBe(`Stack:\n\`\`\`\n${refusal.stack}\n\`\`\``)
@@ -55,7 +55,7 @@ Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
 test('it speaks the language of the screen', () => {
   overwriteGetLocale(() => 'fr')
   const text = plain(report(whole))
-  expect(text).toContain(`Exception, 1 234 fois, plus de 100 utilisateurs, réapparu
+  expect(text).toContain(`Erreur, 1 234 fois, plus de 100 utilisateurs, réapparu
 Première fois : 20 décembre 2026 à 09:00:00 UTC+1, version v1`)
   expect(text).toContain('\n15/12 16:00 : 9\n')
   expect(text).toContain('22/12 00:12:09 · App\\Jobs\\Pay · Échec définitif · 1,5 ms · Refused · essai 2')

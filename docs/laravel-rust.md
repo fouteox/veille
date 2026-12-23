@@ -76,6 +76,7 @@ Application::configure()
 - Anything on Windows, where the application compiles but the crate records nothing.
 - How long a job waited. Laravel for Rust does not tell.
 - What runs in a `tokio::spawn` task without the span of its request. Add `.instrument(Span::current())` to the task.
+- An outgoing request that does not use the HTTP client of Laravel.
 - The error of a job whose payload cannot be read, and a failed query whose error the application does not report.
 - The duration of a query that fails.
 - A deployment command that succeeds, such as `migrate`.

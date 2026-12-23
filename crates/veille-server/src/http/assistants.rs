@@ -323,7 +323,7 @@ impl Assistant {
         Err(format!("Give the name of an application, among: {names}"))
     }
 
-    /// List the issues of the application: exceptions, failed jobs, slow requests, repeated queries (N+1) and missed
+    /// List the issues of the application: errors, failed jobs, slow requests, repeated queries (N+1) and missed
     /// scheduled tasks. Errors come first, then the latest ones.
     #[tool(annotations(read_only_hint = true))]
     async fn list_issues(&self, Parameters(asked): Parameters<Issues>) -> Answer {

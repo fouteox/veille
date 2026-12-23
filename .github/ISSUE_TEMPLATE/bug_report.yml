@@ -22,14 +22,14 @@ body:
     id: installation
     attributes:
       label: How is Veille installed?
-      options: ['php artisan veille', 'Docker', 'Kubernetes', 'Other']
+      options: ['Docker', 'Kubernetes', 'php artisan veille', 'The program alone', 'Other']
     validations:
       required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: Veille, PHP, Laravel, and Octane or Horizon if you use them.
+      description: Veille, Laravel and its language, and Octane or Horizon if you use them.
       placeholder: Veille 0.1.0, PHP 8.5, Laravel 13.17
     validations:
       required: true
@@ -37,5 +37,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: What Veille says, and the answer of "php artisan veille:check".
+      description: What Veille says and, in PHP, the answer of "php artisan veille:check".
       render: text

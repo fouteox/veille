@@ -91,17 +91,20 @@ impl Files {
         Ok(tx.commit()?)
     }
 
-    /// Without any event left, in the days or in the hours.
+    /// Without anything left of what an application sent. Each batch leaves its number in the file of its day, even
+    /// when it only holds a run of the scheduler.
     pub fn is_unused(&self) -> Result<bool> {
         let has_none = |db: Connection, table: &str| {
             let any = format!("SELECT NOT EXISTS (SELECT 1 FROM {table})");
             db.query_row(&any, [], |row| row.get::<_, bool>(0))
         };
-        if !has_none(self.read_durable()?, "hour")? {
-            return Ok(false);
+        for table in ["hour", "issue"] {
+            if !has_none(self.read_durable()?, table)? {
+                return Ok(false);
+            }
         }
         for day in self.days()? {
-            if !has_none(self.read_day(day)?, "minute")? {
+            if !has_none(self.read_day(day)?, "sender")? {
                 return Ok(false);
             }
         }

@@ -8,6 +8,7 @@ use super::{Storage, writer::Part};
 use crate::{
     alerts::{Message, Outbox},
     ingest::{BatchStore, Group},
+    protocol::Share,
 };
 use anyhow::{Context, Result};
 use futures_util::{
@@ -136,7 +137,8 @@ impl Applications {
         Ok(Some(storage))
     }
 
-    async fn write(&self, batches: Group) -> Result<()> {
+    /// Gives the number of events that come from an application beyond the limit.
+    async fn write(&self, batches: Group) -> Result<u64> {
         let mut names = Vec::new();
         for share in batches.iter().flat_map(|batch| &batch.envelope.shares) {
             if !names.contains(&share.application) {
@@ -171,7 +173,11 @@ impl Applications {
         .await?;
         // The last one: a relay forgets a batch once this file knows it.
         first.is_first = true;
-        self.first.write(batches, first).await
+        let shares = batches.iter().flat_map(|batch| &batch.envelope.shares);
+        let refused = shares.filter(|share| first.refused.contains(&share.application));
+        let refused = refused.map(Share::event_count).sum::<usize>() as u64;
+        self.first.write(batches.clone(), first).await?;
+        Ok(refused)
     }
 }
 
@@ -193,7 +199,7 @@ fn numbers(folder: &Path) -> Result<BTreeSet<u32>> {
 }
 
 impl BatchStore for Applications {
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<()>> {
+    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>> {
         self.write(batches).boxed()
     }
 

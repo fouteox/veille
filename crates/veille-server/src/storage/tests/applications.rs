@@ -3,7 +3,12 @@ use super::{
     super::{Applications, applications::Application},
     *,
 };
-use crate::{alerts::Outbox, clock::now, ingest::BatchStore, protocol::Loss};
+use crate::{
+    alerts::Outbox,
+    clock::now,
+    ingest::{Admission, BatchStore, Intake},
+    protocol::Loss,
+};
 use rusqlite::Connection;
 use std::{fs, path::Path};
 
@@ -170,18 +175,29 @@ async fn a_relay_learns_that_a_batch_is_stored_whatever_its_application() {
 #[tokio::test]
 async fn beyond_the_limit_the_events_of_a_new_application_are_counted_as_lost() {
     let folder = tempfile::tempdir().unwrap();
-    let applications = open(folder.path());
+    let applications = Arc::new(open(folder.path()));
+    let (intake, writer) = Intake::with_writer(applications.clone(), 1);
+    tokio::spawn(writer);
     let names = (0..52).map(|n| format!("App {n}"));
     let shares = names.map(|name| share(&name, vec![entry(now(), 7); 2]));
-    let batch = Arc::new(QueuedBatch::new(Envelope {
+    let envelope = Envelope {
         sender: 3,
         sequence: 1,
         losses: vec![(Loss::Refused, 5)],
         shares: shares.collect(),
-    }));
-    for _ in 0..2 {
-        applications.insert(vec![batch.clone()]).await.unwrap();
-    }
+    };
+    intake.recognize(3).await.unwrap();
+    assert_eq!(intake.admit(envelope.clone()), Ok(Admission::Admitted));
+    let mut counters = intake.counters.subscribe();
+    let settled = counters.wait_for(|totals| totals.stored > 0).await;
+    let totals = *settled.unwrap();
+    assert_eq!(
+        (totals.accepted, totals.stored, totals.failed),
+        (104, 100, 4)
+    );
+    // Written again after a doubt, it is not counted twice.
+    let again = Arc::new(QueuedBatch::new(envelope));
+    applications.insert(vec![again]).await.unwrap();
     assert_eq!(applications.all().len(), 50);
     let losses = applications.first().list(List::Losses, Period::Day).await;
     let losses = pick_all(&to_rows(losses.unwrap()), ["reason", "events"]);
@@ -192,16 +208,25 @@ async fn beyond_the_limit_the_events_of_a_new_application_are_counted_as_lost() 
 async fn an_application_without_any_data_left_disappears() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());
-    for (sequence, name) in (1..).zip(["Shop", "Old", "Blog", "Recent"]) {
+    for (sequence, name) in (1..).zip(["Shop", "Old", "Hours", "Issues", "Recent"]) {
         send(&applications, sequence, vec![failing(name)]).await;
     }
+    let schedule = Schedule {
+        start_us: now() * 1_000_000,
+        tasks: vec![("backup".into(), 0)],
+    };
+    let nightly = Share {
+        application: "Scheduler".into(),
+        schedules: vec![schedule],
+        ..Share::default()
+    };
+    send(&applications, 6, vec![nightly]).await;
+    applications.all()[3].track_issues().await.unwrap();
     drop(applications);
     let file = |id, name: &str| folder.path().join(format!("applications/{id}/{name}"));
-    let today = format!("days/{}.db", now() / DAY);
-    // Everything has expired, then only the hours are left.
-    for id in [2, 3] {
-        let day = Connection::open(file(id, &today)).unwrap();
-        day.execute_batch("DELETE FROM minute").unwrap();
+    // The days have expired: nothing is left, or only an hour, or only an issue.
+    for id in [2, 3, 4] {
+        fs::remove_dir_all(file(id, "days")).unwrap();
     }
     let hours = Connection::open(file(3, "veille.db")).unwrap();
     let hour = "INSERT INTO hour VALUES (1, ?1, 7, 1, 0, 1, 0, 1, 0, x'')";
@@ -211,7 +236,10 @@ async fn an_application_without_any_data_left_disappears() {
     fs::create_dir(folder.path().join("applications/9")).unwrap();
     let names = open(folder.path()).all().into_iter();
     let names = names.map(|storage| storage.name().to_string());
-    assert_eq!(names.collect::<Vec<_>>(), ["Shop", "Blog", "Recent"]);
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        ["Shop", "Hours", "Issues", "Recent", "Scheduler"]
+    );
     assert!(!folder.path().join("applications/2").exists());
     assert!(!folder.path().join("applications/9").exists());
 }

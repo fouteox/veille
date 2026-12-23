@@ -1,5 +1,5 @@
 //! The scheduled tasks: their names, and when each must run next.
-use super::running::Running;
+use super::{launch, running::Running};
 use crate::{masking, worker::Queue};
 use laravel::{
     event::Event,
@@ -36,6 +36,13 @@ struct Listed {
 
 pub(crate) async fn starting(event: Event<ScheduledTaskStarting>) {
     rename(&event.task);
+    let Some(running) = Running::current() else {
+        return;
+    };
+    if let Some(trace) = launch::trace_of(&event.task, running.trace().sample_percent) {
+        running.update(|entry| entry.trace = trace);
+        running.share_trace();
+    }
 }
 
 /// Without a start when what decides whether the task runs has failed.

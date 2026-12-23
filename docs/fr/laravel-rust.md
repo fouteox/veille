@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob fa46206c830a46f092f64b0ed5941e74af148bd1 -->
+<!-- Translated from docs/laravel-rust.md, git blob b12f32503d6c419c9bcc2ee0887eb42f37d51574 -->
 
 # Laravel for Rust
 
@@ -85,4 +85,6 @@ Application::configure()
 - La durée d'une requête SQL qui échoue.
 - Une commande de déploiement qui réussit, comme `migrate`.
 
-Une commande planifiée a sa propre trace, car Laravel la lance dans un autre processus.
+Sous Linux, une commande planifiée fait partie de la trace de sa tâche, et son échec ne fait qu'un problème. Il faut la
+déclarer avec `schedule.command()` : lancée par `shell()` ou `exec()`, elle a sa propre trace et compte à part de sa
+tâche. Il en va de même de toute commande planifiée sous macOS.

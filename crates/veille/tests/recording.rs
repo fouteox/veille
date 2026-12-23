@@ -6,6 +6,8 @@
     reason = "Laravel awaits what an application gives it"
 )]
 
+mod support;
+
 use laravel::{
     Application,
     auth::{Auth, AuthConfig, Authenticatable, RememberToken, UserProvider},
@@ -18,59 +20,13 @@ use laravel::{
     routing::Params,
     testing::{MakesConsoleRequests, MakesHttpRequests},
 };
-use std::{
-    io::Read,
-    os::unix::net::UnixListener,
-    sync::{Arc, Condvar, LazyLock, Mutex},
-    time::Duration,
-};
+use std::{os::unix::net::UnixListener, sync::LazyLock, time::Duration};
+use support::Received;
 use tokio::runtime::Runtime;
 use veille::laravel::VeilleServiceProvider;
-use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag, parse_frame};
-
-/// What Veille received.
-#[derive(Clone, Default)]
-struct Received(Arc<(Mutex<Vec<Frame>>, Condvar)>);
+use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag};
 
 impl Received {
-    fn listen(&self, listener: UnixListener) {
-        let received = self.clone();
-        std::thread::spawn(move || {
-            for mut client in listener.incoming().map(Result::unwrap) {
-                let mut length = [0; 2];
-                while client.read_exact(&mut length).is_ok() {
-                    let mut frame = vec![0; u16::from_be_bytes(length).into()];
-                    client.read_exact(&mut frame).unwrap();
-                    let (frames, arrived) = &*received.0;
-                    frames.lock().unwrap().push(parse_frame(&frame).unwrap());
-                    arrived.notify_all();
-                }
-            }
-        });
-    }
-
-    /// Waits for the first frame that has an answer.
-    fn find<T>(&self, answer: impl Fn(&Frame) -> Option<T>) -> T {
-        let (frames, arrived) = &*self.0;
-        let mut found = None;
-        let missing = |frames: &mut Vec<Frame>| {
-            found = frames.iter().find_map(&answer);
-            found.is_none()
-        };
-        let wait = Duration::from_secs(5);
-        let (frames, _) = arrived
-            .wait_timeout_while(frames.lock().unwrap(), wait, missing)
-            .unwrap();
-        found.unwrap_or_else(|| panic!("nothing among {frames:#?}"))
-    }
-
-    fn event(&self, is_expected: impl Fn(&Event) -> bool) -> Event {
-        self.find(|frame| match frame {
-            Frame::Event(event) if is_expected(event) => Some(*event.clone()),
-            _ => None,
-        })
-    }
-
     fn entry(&self, kind: Kind, label: &str) -> Event {
         self.event(|event| event.kind == kind && event.label == label)
     }

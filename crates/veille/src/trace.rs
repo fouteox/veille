@@ -13,12 +13,16 @@ pub(crate) struct Trace {
 }
 
 impl Trace {
-    /// The whole trace is kept or not: the choice is made once, by its first entry.
     pub fn start(sample_percent: u8) -> Self {
+        Self::new(random(), sample_percent)
+    }
+
+    /// The whole trace is kept or not: its number decides, which is drawn at random.
+    pub fn new(id: u64, sample_percent: u8) -> Self {
         Self {
-            id: random(),
+            id,
             sample_percent,
-            kept: random() % 100 < sample_percent.into(),
+            kept: id % 100 < sample_percent.into(),
             user: 0,
         }
     }

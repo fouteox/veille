@@ -81,4 +81,6 @@ Application::configure()
 - The duration of a query that fails.
 - A deployment command that succeeds, such as `migrate`.
 
-A scheduled command has a trace of its own, because Laravel runs it in another process.
+On Linux, a scheduled command belongs to the trace of its task, and its failure is a single issue. The command must be
+declared with `schedule.command()`: started by `shell()` or `exec()`, it has a trace of its own and counts apart from its
+task. So does every scheduled command on macOS.

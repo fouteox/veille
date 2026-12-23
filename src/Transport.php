@@ -37,11 +37,11 @@ final class Transport
 
     private int $retryAt = 0;
 
-    /** The connection outlives the request, in the PHP-FPM process. */
+    /** The connection outlives the request, in the PHP-FPM process, which may serve several applications. */
     private readonly bool $persistent;
 
     /**
-     * @param  bool  $fpmPersistent  keep the connection between two PHP-FPM requests
+     * @param  bool  $fpmPersistent  keep the connection between two PHP-FPM requests, if the application has a name
      * @param  ?string  $localPath  socket to move to as soon as "php artisan veille" has started, even after this process
      * @param  string  $name  the frame that names the application, which begins each send
      */
@@ -51,7 +51,7 @@ final class Transport
         private ?string $localPath = null,
         private readonly string $name = '',
     ) {
-        $this->persistent = $fpmPersistent && PHP_SAPI === 'fpm-fcgi';
+        $this->persistent = $fpmPersistent && $name !== '' && PHP_SAPI === 'fpm-fcgi';
     }
 
     /** @param int $events how many events these bytes hold, to count a loss */

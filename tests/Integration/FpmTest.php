@@ -47,8 +47,10 @@ it('keeps its connection between two requests, until the worker is replaced', fu
         ->and($veille->read())->not->toBe('');
 });
 
-it('opens a connection for each request by default', function () {
-    $application = new Application;
+// In a stream that another application has opened, a request without a name would pass for one of that application.
+it('opens a connection for each request', function (array $environment) {
+    /** @var array<string, string> $environment */
+    $application = new Application($environment);
     $fpm = $application->serveWithFpm();
     $seen = [];
     foreach (range(1, 2) as $_) {
@@ -59,7 +61,10 @@ it('opens a connection for each request by default', function () {
     $application->stop();
 
     expect($seen)->toBe([[1, true, true], [1, true, true]]);
-});
+})->with([
+    'by default' => [[]],
+    'without a name' => [['VEILLE_FPM_PERSISTENT' => 'true', 'VEILLE_APP_NAME' => ' ']],
+]);
 
 it('answers while Veille is absent, counts the losses, then sends again', function () {
     $fpm = $this->application->serveWithFpm();

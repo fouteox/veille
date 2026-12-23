@@ -119,6 +119,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # What crates.io will receive, compiled with a database, that the application chooses.
+      - run: cargo package --locked --package veille-protocol --package veille --features laravel/database-sqlite
       - name: Test what the program does as root
         if: runner.os == 'Linux'
         # An account without rights has to reach the program.

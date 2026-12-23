@@ -84,5 +84,6 @@ Everywhere:
 
 [Release Please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its
 changelog, from the titles of the merged pull requests. Merging it builds the binaries and the image, then waits for the
-approval of the `release` environment. Once approved, it publishes the image, the chart, the crates, the binaries, then the
-tags that Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version is proposed.
+approval of the `release` environment. Once approved, it publishes the image, the chart, the crates, the binaries, then
+the tags that Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version
+is proposed.

@@ -122,7 +122,7 @@ func TestScheduledTasksAreEntriesAndTheirNextDatesAreAnnounced(t *testing.T) {
 		Schedule: func(_ context.Context, s *schedule.Schedule) {
 			s.Command("orders:import").EveryMinute()
 			s.Call("cleanup", func(context.Context) error { return errors.New("cleanup failed") }).EveryMinute()
-			s.Exec("/bin/true", "secret-canary").EveryMinute()
+			s.Exec("/usr/bin/true", "secret-canary").EveryMinute()
 			s.Shell("echo secret-canary").EveryMinute()
 			s.Call("elsewhere", func(context.Context) error { return nil }).EveryMinute().Environments("production")
 		},

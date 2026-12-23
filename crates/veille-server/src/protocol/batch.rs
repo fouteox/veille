@@ -1,12 +1,13 @@
 //! A batch of frames, from a relay to the server.
 use super::{
-    Event, Frame, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule, parse_frame,
-    read_frames,
+    Event, Frame, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule, encode_application,
+    parse_frame, read_frames,
 };
 use rmp::{
     decode::{read_array_len, read_int},
     encode::{write_array_len, write_uint},
 };
+use std::sync::Arc;
 use zstd::bulk;
 
 const VERSION: u8 = 1;
@@ -26,7 +27,13 @@ pub enum Push {
 #[derive(Default)]
 pub struct Batch {
     data: Vec<u8>,
-    count: u16,
+    /// Those that name an application included.
+    frames: u16,
+    events: u16,
+    /// The first event comes from an application that gives no name.
+    starts_unnamed: bool,
+    /// Where the last event comes from.
+    application: Arc<str>,
 }
 
 #[derive(Clone)]
@@ -36,17 +43,22 @@ pub struct Wire {
 }
 
 impl Batch {
-    fn fits(&self, count: u16, bytes: usize) -> bool {
-        usize::from(self.count + count) <= MAX_EVENTS
+    fn fits(&self, frames: u16, bytes: usize) -> bool {
+        usize::from(self.frames + frames) <= MAX_EVENTS
             && self.data.len() + bytes <= MAX_PLAIN - ENVELOPE
     }
 
-    /// Changes neither batch when there is not enough room.
+    /// Changes neither batch when there is not enough room. No frame takes a name back: without one, the events of
+    /// the other batch would join the last application of this one.
     pub fn append_if_fits(&mut self, other: &Self) -> bool {
-        let fits = self.fits(other.count, other.data.len());
+        let fits = self.fits(other.frames, other.data.len())
+            && (!other.starts_unnamed || self.application.is_empty());
         if fits {
+            self.starts_unnamed |= self.is_empty() && other.starts_unnamed;
             self.data.extend_from_slice(&other.data);
-            self.count += other.count;
+            self.frames += other.frames;
+            self.events += other.events;
+            self.application = other.application.clone();
         }
         fits
     }
@@ -56,22 +68,34 @@ impl Batch {
     }
 
     pub fn event_count(&self) -> u16 {
-        self.count
+        self.events
     }
 
     pub fn is_empty(&self) -> bool {
-        self.count == 0
+        self.events == 0
     }
 
-    pub fn push(&mut self, data: &[u8]) -> Push {
+    pub fn push(&mut self, application: &Arc<str>, data: &[u8]) -> Push {
         if parse_frame(data).is_none() {
             return Push::Invalid;
         }
-        if !self.fits(1, data.len()) {
+        let name = if *application == self.application {
+            Vec::new()
+        } else if application.is_empty() {
+            return Push::Full;
+        } else {
+            encode_application(application).unwrap_or_default()
+        };
+        let frames = if name.is_empty() { 1 } else { 2 };
+        if !self.fits(frames, name.len() + data.len()) {
             return Push::Full;
         }
+        self.starts_unnamed |= self.is_empty() && application.is_empty();
+        self.data.extend(name);
         self.data.extend_from_slice(data);
-        self.count += 1;
+        self.frames += frames;
+        self.events += 1;
+        self.application = application.clone();
         Push::Added
     }
 
@@ -93,7 +117,7 @@ impl Batch {
             write_uint(&mut plain, *loss as u64)?;
             write_uint(&mut plain, *events)?;
         }
-        write_array_len(&mut plain, self.count.into())?;
+        write_array_len(&mut plain, self.frames.into())?;
         plain.extend_from_slice(&self.data);
         if plain.len() >= MIN_COMPRESSED {
             let body = bulk::compress(&plain, 1)?;
@@ -108,27 +132,74 @@ impl Batch {
     }
 }
 
+/// What one application sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Share {
+    /// Its name, empty when it gives none.
+    pub application: Arc<str>,
+    pub events: Vec<Event>,
+    /// The runs of the scheduler, which also count as events.
+    pub schedules: Vec<Schedule>,
+}
+
+impl Share {
+    pub fn event_count(&self) -> usize {
+        self.events.len() + self.schedules.len()
+    }
+}
+
+/// Of an application that gives no name.
+#[cfg(test)]
+impl From<Vec<Event>> for Share {
+    fn from(events: Vec<Event>) -> Self {
+        Self {
+            events,
+            ..Self::default()
+        }
+    }
+}
+
 /// A batch as the server admits it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Envelope {
     pub sender: u64,
     pub sequence: u64,
     pub losses: Losses,
-    pub events: Vec<Event>,
-    /// The runs of the scheduler, which also count as events.
-    pub schedules: Vec<Schedule>,
+    /// One for each application.
+    pub shares: Vec<Share>,
 }
 
 impl Envelope {
-    pub fn push(&mut self, frame: Frame) {
+    pub fn push(&mut self, application: &Arc<str>, frame: Frame) {
+        // There are few of them, and the last one is often the right one.
+        let known = self
+            .shares
+            .iter()
+            .rposition(|share| share.application == *application);
+        let last = self.shares.len();
+        if known.is_none() {
+            self.shares.push(Share {
+                application: application.clone(),
+                ..Share::default()
+            });
+        }
+        let Some(share) = self.shares.get_mut(known.unwrap_or(last)) else {
+            return;
+        };
         match frame {
-            Frame::Event(event) => self.events.push(*event),
-            Frame::Schedule(schedule) => self.schedules.push(schedule),
+            Frame::Event(event) => share.events.push(*event),
+            Frame::Schedule(schedule) => share.schedules.push(schedule),
+            Frame::Application(_) => {}
         }
     }
 
     pub fn event_count(&self) -> usize {
-        self.events.len() + self.schedules.len()
+        self.shares.iter().map(Share::event_count).sum()
+    }
+
+    #[cfg(test)]
+    pub fn events(&self) -> impl Iterator<Item = &Event> {
+        self.shares.iter().flat_map(|share| &share.events)
     }
 }
 
@@ -161,12 +232,16 @@ fn read_envelope(mut input: &[u8]) -> Option<Envelope> {
         ..Envelope::default()
     };
     let count = read_array_len(input).ok()? as usize;
-    if count > MAX_EVENTS || (count == 0 && envelope.losses.is_empty()) {
+    if count > MAX_EVENTS {
         return None;
     }
-    envelope.events.reserve_exact(count);
-    read_frames(input, count, |frame| envelope.push(frame))?;
-    Some(envelope)
+    let mut application = Arc::default();
+    read_frames(input, count, |frame| match frame {
+        Frame::Application(name) => application = name.into(),
+        frame => envelope.push(&application, frame),
+    })?;
+    let says_something = envelope.event_count() > 0 || !envelope.losses.is_empty();
+    says_something.then_some(envelope)
 }
 
 fn read_losses(input: &mut &[u8]) -> Option<Losses> {

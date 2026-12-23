@@ -21,6 +21,8 @@ use webhook::Webhook;
 /// A message that waits for its delivery.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Message {
+    pub application: u32,
+    /// Its number for this application.
     pub id: i64,
     /// Unix seconds.
     pub created_at: u64,
@@ -40,7 +42,7 @@ pub type Channels = Vec<Arc<dyn Channel>>;
 pub trait Outbox: Send + Sync {
     /// The oldest one for this channel.
     fn next_alert(&self, channel: &'static str) -> BoxFuture<'_, Result<Option<Message>>>;
-    fn alert_sent(&self, id: i64) -> BoxFuture<'_, Result<()>>;
+    fn alert_sent<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>>;
 }
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -120,7 +122,7 @@ async fn empty(channel: &dyn Channel, outbox: &dyn Outbox) -> Result<()> {
         } else {
             deliver(channel, &message).await?;
         }
-        outbox.alert_sent(message.id).await?;
+        outbox.alert_sent(&message).await?;
     }
     Ok(())
 }
@@ -131,6 +133,7 @@ pub async fn test(channels: &[Arc<dyn Channel>]) -> Result<String> {
         bail!("no channel: set VEILLE_ALERT_WEBHOOK, or VEILLE_ALERT_EMAIL and VEILLE_ALERT_SMTP");
     }
     let message = Message {
+        application: 0,
         id: 0,
         created_at: 0,
         subject: "test message".into(),

@@ -122,6 +122,9 @@ fn an_error_is_a_problem_in_json() {
         ("/api/no/where", 404),
         ("/api/issues/1", 404),
         ("/api/issues/x", 400),
+        ("/api/routes?app=x", 400),
+        ("/api/routes?app=2", 404),
+        ("/api/issues/1?app=2", 404),
     ] {
         let response = veille.get(path);
         assert_eq!(response.status(), expected, "{path}");

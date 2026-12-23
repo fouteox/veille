@@ -106,7 +106,7 @@ async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
     let (intake, router) = single_slot().await;
     let valid = || {
         let mut batch = Batch::default();
-        batch.push(&sample_event(200, 1).encode().unwrap());
+        batch.push(&Arc::default(), &sample_event(200, 1).encode().unwrap());
         let wire = batch.into_wire(3, 41, &[]).unwrap();
         request(Body::from(wire.body), None)
     };
@@ -130,12 +130,12 @@ async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
 #[tokio::test(start_paused = true)]
 async fn a_choice_that_never_ends_gives_its_slot_back() {
     let folder = tempfile::tempdir().unwrap();
-    let storage = Storage::open(folder.path().into(), 7).unwrap();
+    let applications = Applications::open(folder.path().into(), 7).unwrap();
     let pending = Body::from_stream(stream::pending::<Result<Bytes, Infallible>>());
     let request = Request::patch("/issues/1").header(header::CONTENT_TYPE, "application/json");
     let request = request.body(pending).unwrap();
     let start = Instant::now();
-    let answer = api::router(Arc::new(storage)).oneshot(request);
+    let answer = api::router(Arc::new(applications)).oneshot(request);
     let answer = timeout(Duration::from_mins(1), answer).await.unwrap();
     assert_eq!(answer.unwrap().status(), StatusCode::REQUEST_TIMEOUT);
     assert_eq!(start.elapsed(), Duration::from_secs(2));

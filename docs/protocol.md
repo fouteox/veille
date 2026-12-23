@@ -4,8 +4,8 @@ The [schema](../protocol/v1.json) contains the format and its test vectors. The 
 read this file, along with the expected [stack traces](../protocol/stacks.json) and [masking](../protocol/masking.json).
 Integers and string lengths may use any MessagePack width.
 
-Until the first stable version, the format may change in any release, so the package and Veille must have the same
-version.
+Until the first stable version, the format may change in any release. Veille reads what older packages and relays send,
+back to version 0.2.0, but not the reverse: update Veille first, then its relays, then the packages.
 
 ## Package to Veille
 
@@ -18,9 +18,14 @@ two bytes in network order. Nothing is acknowledged.
 | 1 | Entry | A request, job, command or scheduled task. Always sent, even if its trace is not kept |
 | 2 | Detail | A SQL query or an outgoing request. Sent only if its entry is kept, in the same write |
 | 3 | Schedule | Sent by each run of the scheduler before it starts any task: the start time, then the name and next run date of each task that can run on this machine |
+| 4 | Application | The name of the application that sends the next frames of this connection, until another name. Optional |
+
+Send the name before the first entry of a connection. Entries without a name go to the first application of the
+installation, as do those of the packages up to version 0.2.0, which have no name to send.
 
 | Field | Contents |
 |---|---|
+| `application` | One line, exactly as the dashboard shows it. Another name is another application |
 | `trace_id` | Shared by a request and the jobs it dispatches, or by a scheduled task and its command |
 | `entry_id` | Unique to each entry. Details carry the `entry_id` of their entry |
 | `start_us`, `duration_us` | Microseconds. For a request, counted from its arrival in the application. The maximum duration means "71 minutes or more" |
@@ -100,9 +105,10 @@ the body smaller, it is compressed and sent with `Content-Encoding: zstd`.
 - **Sender**: a random 64-bit identifier, new each time the relay starts.
 - **Sequence**: starts at 1 and increases with each batch. Sender and sequence identify a batch.
 - **Losses**: a list of `[reason, number of events]`. The reasons are 1 for the package, 2 for an invalid frame, 3 for a
-  full relay and 4 for a refused batch. Reason 5, storage, is used by the server only. The number of events is between 1
-  and 2^63 - 1.
-- **Events**: the arrays described above, without their length prefix.
+  full relay and 4 for a refused batch, or for the events of an application beyond the first 50. Reason 5, storage, is
+  used by the server only. The number of events is between 1 and 2^63 - 1.
+- **Events**: the arrays described above, without their length prefix. A name applies to the next events of the batch.
+  It counts among the 1,024 events.
 
 | Response | Meaning | What the relay does |
 |---|---|---|

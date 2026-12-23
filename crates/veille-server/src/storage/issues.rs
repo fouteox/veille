@@ -38,6 +38,23 @@ pub struct IssuePage {
 /// The last entry and the last run of the scheduler examined in a file.
 type Examined = (u64, u64);
 
+/// The issues that wait for a decision.
+const TODO: &str = "FROM issue WHERE raised_us > 0 AND state = 0";
+
+pub fn count_todo(files: &Files) -> Result<u64> {
+    let count = format!("SELECT count(*) {TODO}");
+    Ok(files
+        .read_durable()?
+        .query_row(&count, [], |row| row.get(0))?)
+}
+
+/// Their identifiers.
+pub fn todo(db: &Connection) -> Result<Vec<u64>> {
+    let mut todo = db.prepare(&format!("SELECT id {TODO}"))?;
+    let todo = todo.query_map([], |row| row.get(0))?;
+    Ok(todo.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Examines the entries that arrived since the last call. `started`: the start of Veille, or the end of a full disk.
 /// `closed`: the end of the last computed hour.
 pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {

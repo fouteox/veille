@@ -264,12 +264,13 @@ impl Outbox {
 mod tests {
     use super::*;
     use crate::protocol::{Envelope, MAX_EVENTS, Push, decode_wire, testing::sample_event};
+    use std::sync::Arc;
 
     fn batch(n: usize, duration: u32) -> Batch {
         let mut batch = Batch::default();
         for _ in 0..n {
             let event = sample_event(200, duration).encode().unwrap();
-            assert_eq!(batch.push(&event), Push::Added);
+            assert_eq!(batch.push(&Arc::default(), &event), Push::Added);
         }
         batch
     }
@@ -288,7 +289,7 @@ mod tests {
     }
 
     fn durations(envelope: &Envelope) -> Vec<u32> {
-        envelope.events.iter().map(|e| e.duration_us).collect()
+        envelope.events().map(|e| e.duration_us).collect()
     }
 
     #[tokio::test(start_paused = true)]
@@ -359,7 +360,7 @@ mod tests {
         queue.offer(batch(1, 7));
         for expected in [320, 1] {
             let envelope = sent(&queue).await.unwrap();
-            assert_eq!(envelope.events.len(), expected);
+            assert_eq!(envelope.event_count(), expected);
             queue.admitted(envelope.sequence);
         }
     }
@@ -385,7 +386,7 @@ mod tests {
         assert!(queue.bytes() <= 2 * size);
         let first = sent(&queue).await.unwrap();
         assert_eq!(first.losses, [(Loss::Relay, 3 * MAX_EVENTS as u64)]);
-        assert_eq!(first.events[0].duration_us, 0);
+        assert_eq!(durations(&first)[0], 0);
         // The server has not received anything.
         assert_eq!(queue.unsent(), 5 * MAX_EVENTS as u64);
     }
@@ -420,7 +421,7 @@ mod tests {
         assert_eq!(queue.pending.borrow().len(), 2);
         tokio::time::advance(REPLAY).await;
         let report = sent(&queue).await.unwrap();
-        assert_eq!((report.sequence, report.events.len()), (1, 0));
+        assert_eq!((report.sequence, report.event_count()), (1, 0));
         assert_eq!(report.losses, [(Loss::Relay, 5)]);
     }
 
@@ -432,7 +433,7 @@ mod tests {
         assert_eq!(sent(&queue).await.unwrap().sequence, 1);
         queue.refused(1);
         let report = sent(&queue).await.unwrap();
-        assert_eq!((report.sequence, report.events.len()), (2, 0));
+        assert_eq!((report.sequence, report.event_count()), (2, 0));
         assert_eq!(report.losses, [(Loss::Refused, 3), (Loss::Agent, 5)]);
     }
 }

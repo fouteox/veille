@@ -1,5 +1,6 @@
 //! The answers to small cases computed by hand.
 mod alerts;
+mod applications;
 mod charts;
 mod files;
 mod issue_pages;
@@ -19,13 +20,16 @@ use super::{
     lists::{List, Order, RunKind},
     period::Period,
     window::Reader,
-    writer::Writer,
+    writer::{Part, Writer},
 };
 use crate::{
     clock::{DAY, HOUR, MINUTE},
     ingest::QueuedBatch,
-    protocol::{ERROR_ONLY, Envelope, Event, Kind, Schedule, flag, key, testing::sample_event},
+    protocol::{
+        ERROR_ONLY, Envelope, Event, Kind, Schedule, Share, flag, key, testing::sample_event,
+    },
 };
+use anyhow::Result;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use tempfile::TempDir;
@@ -85,7 +89,7 @@ impl Store {
         self.send(vec![Envelope {
             sender: 3,
             sequence: self.sequence,
-            events,
+            shares: vec![events.into()],
             ..Envelope::default()
         }]);
     }
@@ -96,7 +100,10 @@ impl Store {
         self.send(vec![Envelope {
             sender: 3,
             sequence: self.sequence,
-            schedules: schedules(runs),
+            shares: vec![Share {
+                schedules: schedules(runs),
+                ..Share::default()
+            }],
             ..Envelope::default()
         }]);
     }
@@ -104,7 +111,17 @@ impl Store {
     fn send(&mut self, batches: Vec<Envelope>) {
         let batches = batches.into_iter().map(QueuedBatch::new).map(Arc::new);
         let batches = batches.collect::<Vec<_>>();
-        self.writer.insert(&self.files, self.now, &batches).unwrap();
+        self.write(self.now, &batches).unwrap();
+    }
+
+    /// As the first application, without a name.
+    fn write(&mut self, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<()> {
+        let part = Part {
+            names: vec![Arc::default()],
+            is_first: true,
+            refused: vec![],
+        };
+        self.writer.insert(&self.files, now, batches, &part)
     }
 
     fn refresh(&mut self) {

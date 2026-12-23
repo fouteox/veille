@@ -45,24 +45,54 @@ const CHECK_AGENT: &str = "nothing reaches Veille any more. In that second case,
     tells why for a PHP application.";
 const END_TO_COME: &str = "Another message will tell when it is over.";
 
+/// Whose alerts these are.
+#[derive(Default)]
+pub struct Subject {
+    pub application: String,
+    /// Veille follows other applications: the subject of each message gives the name of this one.
+    pub among_others: bool,
+    /// Whether to tell that the disk is almost full, which only one of them does.
+    pub tells_room: bool,
+}
+
 struct Text {
     subject: String,
     body: String,
 }
 
 /// True when a message waits for its delivery.
-pub fn write_alerts(files: &Files, now: u64, started: u64, channels: &[&str]) -> Result<bool> {
+pub fn write_alerts(
+    files: &Files,
+    now: u64,
+    started: u64,
+    channels: &[&str],
+    about: &Subject,
+) -> Result<bool> {
     let mut db = files.write_durable()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let mut texts = Vec::from_iter(room(&tx, files, now)?);
+    let has_room = files.ensure_room(now);
+    let mut about_disk = None;
+    if about.tells_room {
+        about_disk = room(&tx, has_room, now)?;
+    }
     let started = files.attentive_since(now, started);
     let recent = Recent::open(files, now, started)?;
-    texts.extend(issues(&tx, now)?);
+    let mut texts = Vec::from_iter(issues(&tx, now)?);
     texts.extend(scheduler(&tx, now, started)?);
     for (kind, many) in WATCHED {
         texts.extend(error_rate(&tx, &recent, kind, many)?);
         texts.extend(silence(&tx, &recent, kind, many)?);
     }
+    if about.among_others {
+        let name = match &*about.application {
+            "" => "unnamed application".into(),
+            name => shorten(name.into()),
+        };
+        for text in &mut texts {
+            text.subject = format!("[{name}] {}", text.subject);
+        }
+    }
+    let texts = Vec::from_iter(about_disk.into_iter().chain(texts));
     for Text { subject, body } in &texts {
         for channel in channels {
             tx.execute(
@@ -197,9 +227,9 @@ fn error_rate(tx: &Transaction, recent: &Recent, kind: Kind, many: &str) -> Resu
 
 /// Without enough room on its disk, Veille writes no more events. The date is that of the last check that found it full:
 /// a disk that comes and goes around this limit is told once.
-fn room(tx: &Transaction, files: &Files, now: u64) -> Result<Option<Text>> {
+fn room(tx: &Transaction, has_room: Result<()>, now: u64) -> Result<Option<Text>> {
     let full = since(tx, ROOM)?;
-    if let Err(error) = files.ensure_room(now) {
+    if let Err(error) = has_room {
         begin(tx, ROOM, now)?;
         return Ok(full.is_none().then(|| Text {
             subject: "the disk is almost full".into(),

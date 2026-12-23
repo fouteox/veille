@@ -1,6 +1,6 @@
 //! The connections of the agents.
 use super::RawFrame;
-use crate::protocol::MAX_EVENT;
+use crate::protocol::{MAX_EVENT, parse_application};
 use axum::serve::Listener;
 use std::{io, net::Shutdown, os::fd::AsFd, os::unix::net, pin::pin, sync::Arc, time::Duration};
 use tokio::{
@@ -106,23 +106,33 @@ async fn serve_client(
 
 async fn read_client(client: impl AsyncRead + Unpin, frames: mpsc::Sender<RawFrame>) {
     let mut client = BufReader::with_capacity(READ_BUFFER, client);
+    let mut application = Arc::<str>::default();
     let mut rest = FIRST_FRAME;
     // The rest between two frames has its own limit, so wait for a first byte before the frame.
     while matches!(timeout(rest, client.fill_buf()).await, Ok(Ok(_))) {
-        let Ok(Ok(frame)) = timeout(WHOLE_FRAME, read_frame(&mut client)).await else {
+        let Ok(Ok(data)) = timeout(WHOLE_FRAME, read_frame(&mut client)).await else {
             return;
         };
-        let broken = frame.is_empty();
+        rest = NEXT_FRAME;
+        if let Some(name) = parse_application(&data) {
+            // Said again before each entry, it is almost always the same.
+            if *application != *name {
+                application = name.into();
+            }
+            continue;
+        }
+        let broken = data.is_empty();
+        let application = application.clone();
+        let frame = RawFrame { application, data };
         if frames.send(frame).await.is_err() || broken {
             return;
         }
-        rest = NEXT_FRAME;
     }
 }
 
 /// An empty frame counts as invalid. It also stands for one that is too long: the rest of its stream can no
 /// longer be read.
-async fn read_frame(client: &mut (impl AsyncRead + Unpin)) -> io::Result<RawFrame> {
+async fn read_frame(client: &mut (impl AsyncRead + Unpin)) -> io::Result<Vec<u8>> {
     let length = usize::from(client.read_u16().await?);
     let mut frame = vec![0; if length > MAX_EVENT { 0 } else { length }];
     client.read_exact(&mut frame).await?;
@@ -132,6 +142,7 @@ async fn read_frame(client: &mut (impl AsyncRead + Unpin)) -> io::Result<RawFram
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::encode_application;
     use std::io::Write;
     use tokio::{io::AsyncWriteExt, time::Instant};
 
@@ -153,9 +164,39 @@ mod tests {
         let rest = [&[2, 3][..], &framed(&[7, 8]), &[0, 3, 9]].concat();
         client.write_all(&rest).await.unwrap();
         client.shutdown().await.unwrap();
-        assert_eq!(*frames.recv().await.unwrap(), [1, 2, 3]);
-        assert_eq!(*frames.recv().await.unwrap(), [7, 8]);
+        assert_eq!(frames.recv().await.unwrap().data, [1, 2, 3]);
+        assert_eq!(frames.recv().await.unwrap().data, [7, 8]);
         task.await.unwrap();
+        assert!(frames.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_name_applies_to_the_next_frames_of_its_stream() {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        let (sender, mut frames) = mpsc::channel(8);
+        let named = |name| framed(&encode_application(name).unwrap());
+        let unreadable = framed(&[0x93, 1, 4, 0xa0]);
+        let parts = [
+            framed(&[1]),
+            named("Shop"),
+            framed(&[2]),
+            named("Shop"),
+            unreadable.clone(),
+            named("Blog"),
+            framed(&[3]),
+        ];
+        client.write_all(&parts.concat()).await.unwrap();
+        client.shutdown().await.unwrap();
+        read_client(server, sender).await;
+        for (name, data) in [
+            ("", &[1][..]),
+            ("Shop", &[2]),
+            ("Shop", &unreadable[2..]),
+            ("Blog", &[3]),
+        ] {
+            let frame = frames.recv().await.unwrap();
+            assert_eq!((&*frame.application, &*frame.data), (name, data));
+        }
         assert!(frames.recv().await.is_none());
     }
 
@@ -169,7 +210,7 @@ mod tests {
             timeout(WHOLE_FRAME / 2, read_client(server, sender))
                 .await
                 .unwrap();
-            assert!(frames.recv().await.unwrap().is_empty());
+            assert!(frames.recv().await.unwrap().data.is_empty());
             assert!(frames.recv().await.is_none());
         }
     }
@@ -185,7 +226,7 @@ mod tests {
 
         let mut known = net::UnixStream::connect(&path).unwrap();
         known.write_all(&framed(&[1])).unwrap();
-        assert_eq!(*frames.recv().await.unwrap(), [1]);
+        assert_eq!(frames.recv().await.unwrap().data, [1]);
         let mut idle = net::UnixStream::connect(&path).unwrap();
         tokio::time::sleep(Duration::from_millis(10)).await;
         // Without yielding: the queue is full, and the last stream is not accepted yet.
@@ -210,7 +251,7 @@ mod tests {
             .await
             .unwrap()
         {
-            seen.extend(frame);
+            seen.extend(frame.data);
         }
         seen.sort_unstable();
         assert_eq!(seen, [2, 3, 4, 5]);
@@ -261,7 +302,7 @@ mod tests {
             client.shutdown().await.unwrap();
         });
         for frame in sent {
-            assert_eq!(*frames.recv().await.unwrap(), frame);
+            assert_eq!(frames.recv().await.unwrap().data, frame);
         }
         writer.await.unwrap();
         task.await.unwrap();
@@ -287,7 +328,7 @@ mod tests {
             let expected = seconds * 1000..=seconds * 1000 + 1;
             assert!(expected.contains(&elapsed), "{elapsed}");
             if data.starts_with(&[0, 1, 7]) {
-                assert_eq!(*frames.recv().await.unwrap(), [7]);
+                assert_eq!(frames.recv().await.unwrap().data, [7]);
             }
             assert!(frames.recv().await.is_none());
         }

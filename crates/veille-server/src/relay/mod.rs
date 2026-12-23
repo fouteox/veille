@@ -15,14 +15,14 @@ use anyhow::Result;
 use delivery::deliver;
 use outbox::Outbox;
 use requests::Requests;
-use std::{pin::pin, time::Duration};
+use std::{pin::pin, sync::Arc, time::Duration};
 use target::Target;
 use tokio::{sync::watch, time::timeout};
 use tracing::{info, warn};
 
 impl Gather for Batch {
-    fn push(&mut self, frame: &[u8]) -> Push {
-        self.push(frame)
+    fn push(&mut self, application: &Arc<str>, frame: &[u8]) -> Push {
+        self.push(application, frame)
     }
     fn is_empty(&self) -> bool {
         self.is_empty()

@@ -1,5 +1,5 @@
 //! What the lamp of the dashboard shows: the current traffic, compared with what this site usually gets.
-use super::{recent::Recent, window::Reader};
+use super::{issues, recent::Recent, window::Reader};
 use crate::{
     clock::{DAY, HOUR, MINUTE},
     protocol::Kind,
@@ -61,7 +61,7 @@ impl Reader<'_> {
         let rate = held(latest, window);
         let peak = usual(&days);
         Ok(Traffic {
-            todo: issues_to_handle(&recent.db)?,
+            todo: issues::todo(&recent.db)?,
             level: (known > 1).then(|| level(rate, peak.unwrap_or(rate), known)),
             requests_per_hour: rate,
             window_minutes: latest.len(),
@@ -77,12 +77,6 @@ impl Reader<'_> {
 fn date(db: &Connection, at: u64) -> Result<String> {
     let format = "SELECT strftime('%FT%TZ', ?1, 'unixepoch')";
     Ok(db.query_row(format, [at], |row| row.get(0))?)
-}
-
-fn issues_to_handle(db: &Connection) -> Result<Vec<u64>> {
-    let mut todo = db.prepare("SELECT id FROM issue WHERE raised_us > 0 AND state = 0")?;
-    let todo = todo.query_map([], |row| row.get(0))?;
-    Ok(todo.collect::<rusqlite::Result<_>>()?)
 }
 
 /// The minute of the first received request, or its hour when it is older than yesterday.

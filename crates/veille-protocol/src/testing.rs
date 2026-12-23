@@ -5,7 +5,7 @@ use super::{Event, Frame, Kind, flag, parse_frame};
 pub fn parse_event(data: &[u8]) -> Option<Event> {
     match parse_frame(data)? {
         Frame::Event(event) => Some(*event),
-        Frame::Schedule(_) => None,
+        Frame::Schedule(_) | Frame::Application(_) => None,
     }
 }
 

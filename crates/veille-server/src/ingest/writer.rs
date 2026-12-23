@@ -173,7 +173,7 @@ mod tests {
     use crate::{
         ingest::{
             Admission, Intake,
-            testing::{FragileStore, INSTANCE, numbered, start},
+            testing::{FragileStore, INSTANCE, envelope, numbered, start},
         },
         protocol::{MAX_EVENTS, REPLAY, testing::sample_event},
     };
@@ -271,8 +271,8 @@ mod tests {
             intake.recognize(3).await.unwrap();
             for sequence in 41..=LAST {
                 let batch = Envelope {
-                    events: vec![sample_event(200, 1); MAX_EVENTS],
-                    ..numbered(sequence, vec![])
+                    sequence,
+                    ..envelope(vec![sample_event(200, 1); MAX_EVENTS])
                 };
                 intake.admit(batch).unwrap();
                 sleep(Duration::from_millis(100)).await;

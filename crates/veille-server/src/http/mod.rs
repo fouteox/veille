@@ -15,7 +15,7 @@ use crate::{
     cli::Settings,
     credentials,
     ingest::{Counters, Intake},
-    storage::Storage,
+    storage::Applications,
 };
 use anyhow::Result;
 use axum::{
@@ -41,9 +41,13 @@ const CONTENT_SECURITY_POLICY: &str = "connect-src 'self'; img-src 'self'; style
 
 /// The dashboard over HTTP, because it does not leave the machine without a tunnel or a proxy that encrypts.
 /// The relays over HTTPS, only when they are given an address.
-pub async fn serve(settings: &Settings, storage: Arc<Storage>, intake: Arc<Intake>) -> Result<()> {
+pub async fn serve(
+    settings: &Settings,
+    applications: Arc<Applications>,
+    intake: Arc<Intake>,
+) -> Result<()> {
     let password = credentials::password(settings.password.as_ref())?;
-    let dashboard = dashboard(storage, intake.counters.subscribe(), &password);
+    let dashboard = dashboard(applications, intake.counters.subscribe(), &password);
     let dashboard = listener::accept(address::open(settings).await?, dashboard, None);
     let Some(address) = &settings.relay_listen else {
         address::announce(settings)?;
@@ -59,14 +63,14 @@ pub async fn serve(settings: &Settings, storage: Arc<Storage>, intake: Arc<Intak
 
 /// What a browser sees.
 fn dashboard(
-    storage: Arc<Storage>,
+    applications: Arc<Applications>,
     counters: watch::Receiver<Counters>,
     password: &SecretString,
 ) -> Router {
     let live = Router::new()
         .route("/live", get(live::feed))
         .with_state(live::Live::new(counters));
-    let api = api::router(storage)
+    let api = api::router(applications)
         .merge(live)
         .fallback(async || StatusCode::NOT_FOUND)
         // Axum would say "no-cache" for the live totals, which allows to keep a copy.

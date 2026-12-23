@@ -83,7 +83,7 @@ pub fn envelope(events: Vec<Event>) -> Envelope {
     Envelope {
         sender: 3,
         sequence: SEQUENCE.fetch_add(1, Ordering::Relaxed),
-        events,
+        shares: vec![events.into()],
         ..Envelope::default()
     }
 }

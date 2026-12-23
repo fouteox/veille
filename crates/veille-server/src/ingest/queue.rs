@@ -1,5 +1,5 @@
 //! The admitted batches that are not written yet.
-use crate::protocol::{Envelope, Event, MAX_EVENTS, Schedule};
+use crate::protocol::{Envelope, Event, MAX_EVENTS, Schedule, Share};
 use std::{sync::Arc, time::Duration};
 use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore, mpsc},
@@ -60,11 +60,15 @@ pub(super) fn weight(envelope: &Envelope) -> u32 {
         let names = schedule.tasks.iter().map(|(task, _)| task.len());
         size_of_val(&*schedule.tasks) + names.sum::<usize>()
     };
-    let bytes = size_of::<QueuedBatch>()
-        + size_of_val(&*envelope.events)
-        + envelope.events.iter().map(event).sum::<usize>()
-        + size_of_val(&*envelope.schedules)
-        + envelope.schedules.iter().map(schedule).sum::<usize>();
+    let share = |share: &Share| {
+        size_of_val(share)
+            + share.application.len()
+            + size_of_val(&*share.events)
+            + share.events.iter().map(event).sum::<usize>()
+            + size_of_val(&*share.schedules)
+            + share.schedules.iter().map(schedule).sum::<usize>()
+    };
+    let bytes = size_of::<QueuedBatch>() + envelope.shares.iter().map(share).sum::<usize>();
     u32::try_from(bytes).unwrap_or(u32::MAX)
 }
 
@@ -133,8 +137,8 @@ mod tests {
 
     async fn next_rows(waiting: &mut Batches) -> Option<Vec<Event>> {
         let batches = complete(waiting.recv().await?, waiting).await;
-        let events = batches.into_iter().map(|batch| batch.envelope.events);
-        Some(events.flatten().collect())
+        let events = batches.iter().flat_map(|batch| batch.envelope.events());
+        Some(events.cloned().collect())
     }
 
     fn channel(envelopes: Vec<Envelope>) -> (mpsc::UnboundedSender<QueuedBatch>, Batches) {
@@ -158,10 +162,11 @@ mod tests {
     fn a_batch_weighs_all_its_texts() {
         let text = || "é".repeat(100);
         let bare = Envelope {
-            events: vec![Event::default()],
+            shares: vec![vec![Event::default()].into()],
             ..Envelope::default()
         };
-        let full = Envelope {
+        let full = Share {
+            application: text().into(),
             events: vec![Event {
                 label: text(),
                 exception_class: text(),
@@ -177,9 +182,12 @@ mod tests {
                 start_us: 1,
                 tasks: vec![(text(), 1); 50],
             }],
+        };
+        let full = Envelope {
+            shares: vec![full],
             ..Envelope::default()
         };
-        assert!(weight(&full) - weight(&bare) >= 58 * 200);
+        assert!(weight(&full) - weight(&bare) >= 59 * 200);
     }
 
     #[tokio::test]
@@ -216,7 +224,7 @@ mod tests {
         drop(sender);
         assert_eq!(next_rows(&mut waiting).await.unwrap().len(), MAX_ROWS);
         let tail = next_rows(&mut waiting).await.unwrap();
-        assert_eq!(tail, full_batch().events);
+        assert!(full_batch().events().eq(&tail));
         assert!(next_rows(&mut waiting).await.is_none());
     }
 
@@ -226,7 +234,8 @@ mod tests {
         let (_sender, mut waiting) = channel(full_write_and(sample()));
         advance(Duration::from_millis(800)).await;
         assert_eq!(next_rows(&mut waiting).await.unwrap().len(), MAX_ROWS);
-        assert_eq!(next_rows(&mut waiting).await.unwrap(), sample().events);
+        let tail = next_rows(&mut waiting).await.unwrap();
+        assert!(sample().events().eq(&tail));
         assert!((1000..=1001).contains(&start.elapsed().as_millis()));
     }
 

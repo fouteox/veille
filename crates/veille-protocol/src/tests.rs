@@ -2,7 +2,7 @@ use super::{
     testing::{parse_event, sample_event},
     *,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn is_valid(data: &[u8]) -> bool {
     parse_frame(data).is_some()
@@ -225,6 +225,7 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
         ("server", MAX_NAME),
         ("release", MAX_NAME),
         ("repeat_location", MAX_NAME),
+        ("application", MAX_NAME),
     ] {
         assert_eq!(schema["fields"][name][2], max, "{name}");
     }
@@ -250,6 +251,7 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
         let read = match parse_frame(frame).unwrap() {
             Frame::Event(event) => serde_json::to_value(event),
             Frame::Schedule(schedule) => serde_json::to_value(schedule),
+            Frame::Application(name) => Ok(json!({ "application": name })),
         };
         let read = read.unwrap();
         let names = schema["arrays"][values[1].to_string()].as_array();
@@ -264,7 +266,7 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
 fn a_run_of_the_scheduler_follows_the_protocol() {
     let read = |data: &[u8]| match parse_frame(data)? {
         Frame::Schedule(schedule) => Some(schedule),
-        Frame::Event(_) => None,
+        Frame::Event(_) | Frame::Application(_) => None,
     };
     let schedule = Schedule {
         start_us: 1,
@@ -288,6 +290,19 @@ fn a_run_of_the_scheduler_follows_the_protocol() {
         schedule.tasks = vec![("x".repeat(253), 1); MAX_EVENT / 256];
         schedule.tasks[0].0.push('x');
     }));
+}
+
+#[test]
+fn the_name_of_an_application_is_one_short_line() {
+    let read = |name: &str| parse_application(&encode_application(name).unwrap());
+    for name in ["Shop", "Le café de l'été", &"x".repeat(MAX_NAME)] {
+        assert_eq!(read(name).as_deref(), Some(name));
+    }
+    for name in ["", "a\nb", &"x".repeat(MAX_NAME + 1)] {
+        assert_eq!(read(name), None, "{name}");
+    }
+    let entry = sample_event(200, 1).encode().unwrap();
+    assert_eq!(parse_application(&entry), None);
 }
 
 #[test]

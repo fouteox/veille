@@ -61,7 +61,13 @@ impl Mail {
 
     fn compose(&self, message: &Message) -> Result<lettre::Message> {
         // The same message sent again keeps its identity: the mailbox can drop the copy.
-        let id = format!("<{}.{}@veille>", message.created_at, message.id);
+        let Message {
+            application,
+            id,
+            created_at,
+            ..
+        } = message;
+        let id = format!("<{created_at}.{application}.{id}@veille>");
         Ok(lettre::Message::builder()
             .from(self.from.clone())
             .to(self.to.clone())

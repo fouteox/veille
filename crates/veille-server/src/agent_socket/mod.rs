@@ -10,6 +10,7 @@ use reader::Reader;
 use std::{
     fs::File,
     io::{self, Write},
+    sync::Arc,
     time::Duration,
 };
 use tokio::{
@@ -22,12 +23,17 @@ const FRAMES: usize = 256;
 /// How often the losses noted by the agents are read.
 const AGENT_LOSSES: Duration = Duration::from_secs(2);
 
-/// A frame without its prefix, not checked yet. An empty one stands for a stream that can no longer be read.
-type RawFrame = Vec<u8>;
+/// A frame of an application.
+struct RawFrame {
+    /// The name that the stream gave before, empty without any.
+    application: Arc<str>,
+    /// Without its prefix, not checked yet. Empty, it stands for a stream that can no longer be read.
+    data: Vec<u8>,
+}
 
 /// Events gathered before they move on.
 pub trait Gather: Default {
-    fn push(&mut self, frame: &[u8]) -> Push;
+    fn push(&mut self, application: &Arc<str>, frame: &[u8]) -> Push;
     fn is_empty(&self) -> bool;
 }
 

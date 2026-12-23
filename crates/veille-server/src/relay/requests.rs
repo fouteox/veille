@@ -46,12 +46,13 @@ mod tests {
         protocol::{BATCHES_PATH, Batch, MAX_EVENTS, Push, decode_wire, testing::sample_event},
     };
     use reqwest::header::AUTHORIZATION;
+    use std::sync::Arc;
 
     fn payload(events: usize) -> Wire {
         let mut batch = Batch::default();
         for _ in 0..events {
             assert_eq!(
-                batch.push(&sample_event(200, 1).encode().unwrap()),
+                batch.push(&Arc::default(), &sample_event(200, 1).encode().unwrap()),
                 Push::Added
             );
         }
@@ -79,7 +80,7 @@ mod tests {
             assert!(!format!("{post:?}").contains(&key));
             let bytes = post.body().unwrap().as_bytes().unwrap();
             let envelope = decode_wire(bytes, compressed).unwrap();
-            assert_eq!(envelope.events.len(), events);
+            assert_eq!(envelope.event_count(), events);
         }
     }
 }

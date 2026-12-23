@@ -6,6 +6,7 @@
     reason = "a failed step fails the test"
 )]
 mod agent;
+mod applications;
 mod cli;
 mod dashboard;
 mod installation;

@@ -118,7 +118,7 @@ mod tests {
         assert_eq!(intake.admit(sample()), Err(Unavailable));
         assert_eq!(intake.counters.borrow().accepted, 2);
         let first = waiting.recv().await.unwrap();
-        assert_eq!(first.envelope.events, sample().events);
+        assert_eq!(first.envelope.shares, sample().shares);
         assert!(waiting.try_recv().is_err());
         // A batch gives its room back once written, not as soon as it leaves the queue.
         assert_eq!(intake.admit(sample()), Err(Unavailable));

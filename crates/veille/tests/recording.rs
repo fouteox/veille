@@ -519,7 +519,7 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
         );
         let tasks = received.find(|frame| match frame {
             Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
-            Frame::Event(_) => None,
+            Frame::Application(_) | Frame::Event(_) => None,
         });
         assert_eq!(tasks, [("backup".to_owned(), 1_798_030_800)]);
         received

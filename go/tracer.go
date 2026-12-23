@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"slices"
+	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -133,7 +134,11 @@ func entryOf(ctx context.Context) *entry {
 func (s *span) current() *entry { return s.entry }
 
 // entrySpan is the span of an entry itself.
-type entrySpan struct{ span }
+type entrySpan struct {
+	span
+	// ended is needed because an application may end a span twice, and only the first time counts.
+	ended sync.Once
+}
 
 // SpanContext carries what the jobs and commands of the entry must know.
 func (s *entrySpan) SpanContext() trace.SpanContext {
@@ -166,13 +171,14 @@ func (s *entrySpan) SetStatus(code codes.Code, description string) {
 
 func (s *entrySpan) End(options ...trace.SpanEndOption) {
 	s.Span.End(options...)
-	s.entry.end()
+	s.ended.Do(s.entry.end)
 }
 
 // callSpan is the span of a query or of an outgoing request.
 type callSpan struct {
 	span
-	call *call
+	call  *call
+	ended sync.Once
 }
 
 // SpanContext does not tell other services about Veille. When nobody exports the spans, it is empty, and Laravel adds no
@@ -201,7 +207,7 @@ func (s *callSpan) SetStatus(code codes.Code, description string) {
 
 func (s *callSpan) End(options ...trace.SpanEndOption) {
 	s.Span.End(options...)
-	s.entry.endCall(s.call)
+	s.ended.Do(func() { s.entry.endCall(s.call) })
 }
 
 func find(attributes []attribute.KeyValue, key attribute.Key) (attribute.Value, bool) {

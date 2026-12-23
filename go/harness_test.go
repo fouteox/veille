@@ -20,6 +20,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/schema"
+	"go.opentelemetry.io/otel/trace"
 
 	veille "github.com/fouteox/veille/go"
 	"github.com/fouteox/veille/go/internal/testsocket"
@@ -68,6 +69,7 @@ var protocolSchema = sync.OnceValue(func() (s struct {
 type monitored struct {
 	*laraveltest.Client
 	t        *testing.T
+	provider trace.TracerProvider
 	shutdown func(context.Context) error
 	listener net.Listener
 	frames   chan []frame
@@ -102,6 +104,7 @@ func monitor(t *testing.T, options laravel.Options, settings map[string]string) 
 	}
 	maps.Copy(env, settings)
 	options = veille.Monitor(options)
+	m.provider = options.TracerProvider
 	m.shutdown = options.TracerProvider.(interface{ Shutdown(context.Context) error }).Shutdown
 	m.Client = laraveltest.New(t, options, laraveltest.Env(env))
 	m.Command("migrate").AssertSuccessful()

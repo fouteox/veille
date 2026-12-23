@@ -84,39 +84,42 @@ func (r *recorder) begin(kind protocol.Kind, label string, trace traceContext) *
 	return &entry{recorder: r, id: newID(), startedAt: time.Now(), kind: kind, label: label, trace: trace}
 }
 
-// rename names a request after its route, which is known only at its end.
-func (e *entry) rename(name string) {
+// update changes the entry, unless it is finished.
+func (e *entry) update(change func()) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.kind == protocol.Request {
-		e.label = name
+	if !e.finished {
+		change()
 	}
+}
+
+// rename names a request after its route, which is known only at its end.
+func (e *entry) rename(name string) {
+	e.update(func() {
+		if e.kind == protocol.Request {
+			e.label = name
+		}
+	})
 }
 
 func (e *entry) matchRoute() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.matched = true
+	e.update(func() { e.matched = true })
 }
 
 func (e *entry) setStatus(status int) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.status = status
+	e.update(func() { e.status = status })
 }
 
 func (e *entry) fail() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.failed = true
+	e.update(func() { e.failed = true })
 }
 
 func (e *entry) setUser(id string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if !e.finished && e.kind == protocol.Request && id != e.userID {
-		e.userID, e.trace.user, e.carried = id, e.recorder.fingerprint(id), nil
-	}
+	e.update(func() {
+		if e.kind == protocol.Request && id != e.userID {
+			e.userID, e.trace.user, e.carried = id, e.recorder.fingerprint(id), nil
+		}
+	})
 }
 
 // context is what the jobs and commands started by this entry must know.
@@ -221,48 +224,35 @@ func (e *entry) addCall(c *call) *call {
 }
 
 func (e *entry) answer(c *call, status int) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if !e.finished {
-		c.status = uint16(status)
-	}
+	e.update(func() { c.status = uint16(status) })
 }
 
 // failCall keeps the calls that led to a query or a request that failed: the error of Go will not tell them.
 func (e *entry) failCall(c *call) {
 	callers := stack.Callers()
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.finished {
-		return
-	}
-	e.failure = callers
-	if c.query != nil {
-		c.status = 500
-	}
+	e.update(func() {
+		e.failure = callers
+		if c.query != nil {
+			c.status = 500
+		}
+	})
 }
 
 func (e *entry) endCall(c *call) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.finished {
-		return
-	}
-	c.duration = time.Since(c.startedAt)
-	if c.query != nil {
-		e.queryTime += c.duration
-	} else {
-		e.httpTime += c.duration
-	}
+	e.update(func() {
+		c.duration = time.Since(c.startedAt)
+		if c.query != nil {
+			e.queryTime += c.duration
+		} else {
+			e.httpTime += c.duration
+		}
+	})
 }
 
 // end is called when the span of the entry ends. The result of a job comes right after.
 func (e *entry) end() {
-	e.mu.Lock()
-	e.duration = time.Since(e.startedAt)
-	waits := e.job.id != ""
-	e.mu.Unlock()
-	if waits {
+	e.update(func() { e.duration = time.Since(e.startedAt) })
+	if e.job.id != "" {
 		e.recorder.waitForResult(e)
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
@@ -17,8 +18,11 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type customer struct{ id string }
@@ -155,6 +159,36 @@ func callThenQuery(url string) web.Handler {
 		}
 
 		return web.NoContent()
+	}
+}
+
+func TestASpanChangesNothingOnceItHasEnded(t *testing.T) {
+	var app *monitored
+	var request trace.Span
+	app = monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			request = trace.SpanFromContext(r)
+			_, call := app.provider.Tracer("test").Start(r, "GET", trace.WithSpanKind(trace.SpanKindClient),
+				trace.WithAttributes(attribute.String("http.request.method", "GET"), attribute.String("url.full", "https://example.com")))
+			call.End()
+			time.Sleep(200 * time.Millisecond)
+			call.End()
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+	request.SetName("renamed")
+	request.SetStatus(codes.Error, "")
+	request.SetAttributes(attribute.Int("http.response.status_code", 500))
+	request.End()
+
+	got := only(t, app.received(), "request")
+	if got.number("http_count") != 1 || got.number("http_us") >= 200_000 {
+		t.Errorf("the outgoing request was counted twice: %v", got)
+	}
+	if got.text("label") != "GET /orders" || got.number("status") != 204 {
+		t.Errorf("got %v", got)
 	}
 }
 

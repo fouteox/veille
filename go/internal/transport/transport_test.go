@@ -158,6 +158,18 @@ func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 	}
 }
 
+func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
+	socket := newSocket(t)
+	sender := transport.New(socket)
+
+	sender.Send(transport.Message{Events: 5, Encode: func() []byte { return bytes.Join([][]byte{frame(1), frame(2)}, nil) }})
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 2 {
+		t.Errorf("%d events counted, want 2", lost)
+	}
+}
+
 func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 	socket := newSocket(t)
 	listener := listen(t, socket)

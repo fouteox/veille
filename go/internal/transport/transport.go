@@ -30,7 +30,7 @@ const (
 
 // A Message is an entry and its details.
 type Message struct {
-	// Events is how many frames Encode returns, to count them if they are lost.
+	// Events is how many frames Encode may return, to count them if they are lost before.
 	Events int
 	// Encode returns the frames. It runs in the background.
 	Encode func() []byte
@@ -106,9 +106,11 @@ func (t *Transport) run() {
 func (t *Transport) deliver(message Message) {
 	lost := t.dropped.Swap(0)
 	frames, ok := encode(message)
-	if sent := t.write(frames); !ok || sent < len(frames) {
-		lost += int64(max(1, message.Events-completeFrames(frames[:sent])))
+	if !ok {
+		lost += int64(message.Events)
 	}
+	sent := t.write(frames)
+	lost += int64(completeFrames(frames) - completeFrames(frames[:sent]))
 	t.report(lost)
 }
 
@@ -123,7 +125,7 @@ func encode(message Message) (frames []byte, ok bool) {
 	return message.Encode(), true
 }
 
-// completeFrames counts the frames that Veille reads at the start of a message that was cut.
+// completeFrames counts the frames that Veille reads at the start of a message that may be cut.
 func completeFrames(sent []byte) int {
 	complete := 0
 	for len(sent) >= 2 {

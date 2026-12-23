@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/fouteox/veille/compare/v0.2.0...v0.3.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* the data of 0.2 is kept, but once updated, an older Veille can no longer open it: back it up first. Update Veille, then its relays, then the packages.
+
+### Features
+
+* accept a token for the assistants chosen in advance ([#37](https://github.com/fouteox/veille/issues/37)) ([b1c54de](https://github.com/fouteox/veille/commit/b1c54ded990ff4b69b821984c5a431e0d8d87695))
+* **dashboard:** choose the application to look at ([#29](https://github.com/fouteox/veille/issues/29)) ([6340e83](https://github.com/fouteox/veille/commit/6340e83fee39f4f0e5e550b32c9d9d2f13530174))
+* keep the events of several applications apart ([#26](https://github.com/fouteox/veille/issues/26)) ([b14682a](https://github.com/fouteox/veille/commit/b14682a7ba9d520d2549c6694338ce8417a587e8))
+* let coding assistants read the issues, traces and slow queries ([#35](https://github.com/fouteox/veille/issues/35)) ([dcb2fb8](https://github.com/fouteox/veille/commit/dcb2fb845ee5513184495421fae1a16f724f407c))
+* monitor several applications with one Veille ([#31](https://github.com/fouteox/veille/issues/31)) ([83bfd94](https://github.com/fouteox/veille/commit/83bfd94b49fcd6db2122a5fb341d0562d6858f75))
+
+
+### Bug Fixes
+
+* keep the proxy in front of the site from changing its pages ([#30](https://github.com/fouteox/veille/issues/30)) ([243d3ef](https://github.com/fouteox/veille/commit/243d3effbfd71626983a73860b7861cd0e7c9135))
+
 ## [0.2.0](https://github.com/fouteox/veille/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 

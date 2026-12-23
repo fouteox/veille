@@ -1,0 +1,7 @@
+# The volume and the account already exist, and each pod has a relay of its own.
+serviceAccount:
+  create: false
+persistence:
+  existingClaim: veille-data
+relay:
+  enabled: false

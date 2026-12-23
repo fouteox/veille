@@ -1,0 +1,49 @@
+{
+  "name": "veille-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": "^26"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "prepare": "paraglide-js compile --silent && svelte-kit sync",
+    "check": "npm run prepare && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "lint": "TSRS_LINT_RUN_EXTERNAL_CODE=1 vp lint",
+    "format": "vp fmt",
+    "test": "vp test run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@inlang/paraglide-js": "3.5.1",
+    "@inlang/plugin-message-format": "4.6.4",
+    "@lucide/svelte": "1.95.0",
+    "@playwright/test": "1.66.1",
+    "@sveltejs/adapter-static": "4.0.2",
+    "@sveltejs/kit": "3.6.0",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/d3-array": "3.2.2",
+    "@types/d3-time": "3.0.4",
+    "@types/node": "26.6.12",
+    "d3-array": "3.2.5",
+    "d3-time": "3.1.1",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "7.1.2",
+    "valibot": "1.6.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
+    "vite-plus": "1.11.1"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"
+  }
+}

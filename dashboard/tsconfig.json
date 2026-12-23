@@ -1,0 +1,21 @@
+{
+  "extends": "$app/tsconfig",
+  "contentMappers": [{"package": "@sveltejs/ts-content-mapper"}],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["src", "e2e", "*.ts", "node_modules/$app/types"],
+  "exclude": ["src/lib/paraglide"]
+}

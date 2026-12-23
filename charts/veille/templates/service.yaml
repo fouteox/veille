@@ -1,0 +1,21 @@
+{{- if not .Values.relay.server -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "veille.fullname" . }}
+  labels:
+    {{- include "veille.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+    - name: relay
+      port: {{ .Values.service.relayPort }}
+      targetPort: relay
+      protocol: TCP
+  selector:
+    {{- include "veille.componentSelectorLabels" (dict "root" . "component" "server") | nindent 4 }}
+{{- end }}

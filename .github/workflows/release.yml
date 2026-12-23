@@ -1,0 +1,235 @@
+name: Release
+
+# Keeps a pull request open with the next version and its changelog. Merging it publishes this version.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release after the other, never interrupted.
+concurrency:
+  group: release
+
+env:
+  IMAGE: ghcr.io/fouteox/veille
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      sha: ${{ steps.release.outputs.sha }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      # The release stays a draft until its files are there: its tag, which Packagist reads, only exists afterwards.
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          skip-github-pull-request: true
+
+  # Each machine builds its own image, without a name until the other one is ready.
+  image:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-24.04, name: linux-x86_64}
+          - {os: ubuntu-24.04-arm, name: linux-arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release-please.outputs.sha }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: metadata
+        with:
+          images: ${{ env.IMAGE }}
+          tags: type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag }}
+          labels: org.opencontainers.image.revision=${{ needs.release-please.outputs.sha }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          labels: ${{ steps.metadata.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+      - name: Take the binary out of the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir -p dist digests
+          touch "digests/${DIGEST#sha256:}"
+          container=$(docker create "$IMAGE@$DIGEST")
+          docker cp "$container:/usr/local/bin/veille" "dist/veille-$NAME"
+          docker cp "$container:/usr/share/licenses/veille" dist/licenses
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.name }}
+          path: dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.name }}
+          path: digests
+          if-no-files-found: error
+
+  macos:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release-please.outputs.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dashboard/package.json
+          package-manager-cache: false
+      - run: npm ci && npm run build
+        working-directory: dashboard
+      - run: cargo build --release --locked
+      - run: mkdir dist && cp target/release/veille dist/veille-macos-arm64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-macos-arm64
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    needs: [release-please, image, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.release-please.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: metadata
+        with:
+          images: ${{ env.IMAGE }}
+          # And "latest", for a version that is not a prerelease.
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag }}
+      - name: Name the image of both machines
+        id: image
+        working-directory: digests
+        run: |
+          mapfile -t tags < <(jq --raw-output '.tags[] | "--tag", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          mapfile -t images < <(printf "$IMAGE@sha256:%s\n" *)
+          docker buildx imagetools create "${tags[@]}" "${images[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - name: Publish the chart
+        id: chart
+        shell: bash # stops when the push fails, in spite of the pipe
+        run: |
+          helm package charts/veille --destination chart
+          helm push "chart/veille-$VERSION.tgz" oci://ghcr.io/fouteox/charts 2>&1 | tee push.log
+          echo "digest=$(sed --quiet 's/^Digest: //p' push.log)" >> "$GITHUB_OUTPUT"
+      # Anyone can check where a file comes from: gh attestation verify.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/veille-*
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/fouteox/charts/veille
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+      - name: Publish the release
+        working-directory: dist
+        run: |
+          tar --create --gzip --file licenses.tar.gz licenses
+          sha256sum veille-* > SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber veille-* licenses.tar.gz SHA256SUMS
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  # Last, because release-please does not see a draft: it would propose the same changes again.
+  pull-request:
+    needs: publish
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Stop when the publication of a release failed
+        run: |
+          drafts=$(gh release list --json isDraft,tagName --jq '.[] | select(.isDraft).tagName')
+          if [ -n "$drafts" ]; then
+              echo "::error::Still a draft: $drafts. Run the failed jobs of its release again."
+              exit 1
+          fi
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          skip-github-release: true
+      # GitHub does not run the workflows on a pull request that a workflow opens.
+      - name: Check the pull request
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+        run: |
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run title.yml --ref "$BRANCH"

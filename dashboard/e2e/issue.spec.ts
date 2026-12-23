@@ -1,0 +1,117 @@
+import type {Page} from '@playwright/test'
+import {issues, occurrence} from './data.ts'
+import {expect, settled, test, texts} from './fixtures.ts'
+
+const panel = (page: Page) => page.locator('.issue')
+const rows = (page: Page) => page.locator('tbody tr')
+
+/** Keeps what the page copies, or refuses it. */
+const clipboard = (page: Page, allowed: boolean) =>
+  page.evaluate(works => {
+    navigator.clipboard.writeText = async text => {
+      if (!works) throw new Error('refused')
+      document.documentElement.dataset['copied'] = text
+    }
+  }, allowed)
+const copied = async (page: Page) => (await page.locator('html').getAttribute('data-copied')) ?? ''
+
+test('an issue shows what it is, its chart over seven days and its occurrences', async ({page, api}) => {
+  await page.goto('/issues')
+  await settled(page)
+  api.asked.length = 0
+  await page.getByRole('link', {name: 'Refusal'}).click()
+  await expect(page.getByRole('heading', {name: 'Refusal', level: 1})).toBeVisible()
+  await expect(page).toHaveURL('/issues/3?period=7d')
+  await expect(page.getByText('Occurrences per 2 hours')).toBeVisible()
+  expect(api.asked.toSorted()).toEqual(['charts/issues?period=7d&key=3', 'issues/3?period=7d', 'losses?period=7d'])
+  await expect(page.getByRole('navigation', {name: 'Screens'}).locator('[aria-current]')).toContainText('Issues')
+  await expect(page.getByRole('navigation', {name: 'Views'})).toHaveCount(0)
+  await expect(panel(page)).toContainText('Came back')
+  await expect(panel(page)).toContainText('balance')
+  // Even without an occurrence in the period, it says where to look.
+  await expect(panel(page)).toContainText('Last seen in GET /a')
+  expect(await texts(panel(page).locator('.figures > div'))).toEqual([
+    'Times 1,234more than 100 users',
+    'First 2d agoversion v1',
+    'Last 12h agoversion v2'
+  ])
+  const stack = panel(page).getByRole('button', {name: 'stack'})
+  await expect(stack).toHaveText('Show the stack, 2 lines')
+  await expect(stack).toHaveAttribute('aria-expanded', 'false')
+  await stack.click()
+  await expect(stack).toHaveAttribute('aria-expanded', 'true')
+  // The lines of the application stand out.
+  await expect(panel(page).locator('.stack span')).toHaveText(['app/A.php:1', 'vendor/a.php:2'])
+  await expect(panel(page).locator('.stack .own')).toHaveText('app/A.php:1')
+  // Only a message that differs from that of the issue is repeated.
+  await expect(rows(page).first()).not.toContainText('balance')
+  await expect(rows(page).last()).toContainText('another')
+  expect((await texts(rows(page).last().getByRole('cell'))).slice(1)).toEqual(['Failed for good', '1.5ms', '—'])
+})
+
+test('the copied report can be read on its own', async ({page}) => {
+  await page.goto('/issues/3?period=7d')
+  await settled(page)
+  await clipboard(page, true)
+  // The place reached in the page is not part of the address.
+  await page.getByRole('link', {name: 'Skip to content'}).press('Enter')
+  await expect(page).toHaveURL('/issues/3?period=7d#content')
+  await panel(page).getByRole('button', {name: 'Copy'}).click()
+  await expect(panel(page).getByRole('status').filter({hasText: 'Copied'})).toBeVisible()
+  const report = await copied(page)
+  expect(report).toMatch(/^Refusal\nbalance\n\nException, 1,234 times/)
+  expect(report).toContain('vendor/a.php:2')
+  expect(report).toContain('App\\Jobs\\Send · Failed for good')
+  expect(report).toContain('Recent occurrences per 2 hours')
+  expect(report).toMatch(/\n\nhttp:\/\/127\.0\.0\.1:4173\/issues\/3\?period=7d$/)
+})
+
+test('without a clipboard, the text is ready to be copied by hand', async ({page}) => {
+  await page.goto('/issues/3?period=7d')
+  await settled(page)
+  await clipboard(page, false)
+  await panel(page).getByRole('button', {name: 'Copy'}).click()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await expect(page.getByRole('textbox')).toHaveValue(/^Refusal\nbalance/)
+})
+
+test('a trace goes back to the issue, the issue to its list, and the menu to its own period', async ({page}) => {
+  await page.goto('/issues?period=1h')
+  await page.getByRole('link', {name: 'Refusal'}).click()
+  await rows(page).first().getByRole('link', {name: 'View →'}).click()
+  await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()
+  await page.reload()
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/issues/3?period=7d')
+  await expect(page.getByRole('link', {name: 'Routes'})).toHaveAttribute('href', '/routes?period=1h')
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/issues?period=1h')
+  await expect(rows(page)).toHaveCount(5)
+})
+
+test('what is no longer kept leads back to where it was opened', async ({page, api}) => {
+  api.failures['issues/3'] = 404
+  api.failures['traces'] = 404
+  const gone = page.getByRole('alert').filter({hasText: 'This is no longer kept.'})
+  await page.goto('/issues?period=1h')
+  await page.getByRole('link', {name: 'Refusal'}).click()
+  await expect(gone).toBeVisible()
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/issues?period=1h')
+  await page.getByRole('link', {name: 'Routes'}).click()
+  await page.getByRole('link', {name: 'View →'}).click()
+  await expect(gone).toBeVisible()
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/routes?period=1h')
+})
+
+test('the other issues say what they are about', async ({page, api}) => {
+  api.answers['issues/6'] = {
+    issue: issues.repeated,
+    occurrences: [occurrence('', {repeats: 12, status: 200, flags: 1})]
+  }
+  await page.goto('/issues/6')
+  await expect(page.getByRole('heading', {name: 'N+1 in GET /a', level: 1})).toBeVisible()
+  await expect(panel(page)).toContainText('select 9')
+  await expect(rows(page).first()).toContainText('12 times')
+})

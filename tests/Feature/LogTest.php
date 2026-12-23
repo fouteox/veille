@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Psr\Log\LoggerInterface;
+use Veille\Entries\Entry;
+use Veille\Entries\Flag;
+
+const ERROR = Flag::KEPT | Flag::EXCEPTION;
+const LATER = ERROR | Flag::COUNTED;
+
+beforeEach(fn () => config(['veille.sample_percent' => 0]));
+
+function refund(): void
+{
+    Log::error('Refund refused for '.CANARY.'@example.test', ['customer' => CANARY]);
+}
+
+it('takes an error of the log for an error, once, without its context nor its values', function (Closure $action, array $expected) {
+    Route::get('/log', function () use ($action) {
+        $action();
+
+        return 'ok';
+    });
+
+    $this->visit('/log');
+
+    expect($this->frames()->entries()->rows('status', 'flags', 'exception_class', 'message'))->toBe($expected)
+        ->and($this->veille->bytes())->not->toContain(CANARY)->not->toContain('example');
+})->with([
+    'warning' => [fn () => Log::warning('Low stock for '.CANARY), [[200, 0, '', '']]],
+    'error' => [refund(...), [[200, ERROR, 'Log::error', 'Refund refused for [email]']]],
+    'only the first of a loop' => [function (): void {
+        foreach (['emergency', 'error', 'alert'] as $level) {
+            Log::log($level, "Failure $level");
+        }
+    }, [[200, ERROR, 'Log::emergency', 'Failure emergency']]],
+    // Laravel also logs the exception that is reported.
+    'reported' => [fn () => report(new LogicException('Order unavailable')), [[200, ERROR, 'LogicException', 'Order unavailable']]],
+    'exception in the context' => [
+        fn () => Log::error('Refusal of '.CANARY, ['exception' => new DomainException('Refused')]),
+        [[200, ERROR, 'DomainException', 'Refused']],
+    ],
+    // The same error, logged then thrown, or the opposite.
+    'logged, then thrown' => [function (): void {
+        refund();
+        throw new DomainException('Refused');
+    }, [[500, ERROR, 'DomainException', 'Refused']]],
+    'reported, then logged' => [function (): void {
+        report(new DomainException('Refused'));
+        refund();
+    }, [[200, ERROR, 'DomainException', 'Refused']]],
+    'after the response' => [fn () => defer(refund(...)), [[200, 0, '', ''], [Entry::ERROR_ONLY, LATER, 'Log::error', 'Refund refused for [email]']]],
+    // Laravel says it in its emergency log, between the report and the log.
+    'missing channel' => [function (): void {
+        config(['logging.default' => 'missing']);
+        defer(fn () => report(new DomainException('Refused')));
+        report(new LogicException('Order unavailable'));
+    }, [
+        [200, ERROR, 'LogicException', 'Order unavailable'],
+        [Entry::ERROR_ONLY, LATER, 'InvalidArgumentException', 'Log [missing] is not defined.'],
+        [Entry::ERROR_ONLY, LATER, 'DomainException', 'Refused'],
+        [Entry::ERROR_ONLY, LATER, 'InvalidArgumentException', 'Log [missing] is not defined.'],
+    ]],
+]);
+
+it('starts the stack of a logged error in the application', function (Closure $log) {
+    $refund = function () use ($log): void {
+        $log();
+    };
+    Route::get('/log', $refund);
+
+    $this->visit('/log');
+
+    [$place, $call] = explode("\n", $this->frames()->entries()->sole()->text('stack'));
+    expect($place)->toMatch('~^tests/Feature/LogTest\.php:\d+$~')
+        ->and($call)->toMatch('~^tests/Feature/LogTest\.php:\d+ \S*\{closure\}$~');
+})->with([
+    'facade' => [fn () => Log::error('Refused')],
+    'channel' => [fn () => Log::channel('null')->error('Refused')],
+    'helper' => [fn () => logger()->error('Refused')],
+    'injected' => [fn () => app(LoggerInterface::class)->error('Refused')],
+]);

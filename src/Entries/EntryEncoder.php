@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Veille\Entries;
+
+use Veille\Masking\ErrorReport;
+use Veille\Masking\HostMasker;
+use Veille\Masking\StackFormatter;
+use Veille\Masking\Text;
+
+/**
+ * Writes an entry in the format of protocol/v1.json: MessagePack arrays, each after its length on two bytes.
+ *
+ * pack() writes them directly. The MessagePack library for PHP has no unsigned 64-bit integers, which half of
+ * the keys need, and the application would have to install it.
+ */
+final readonly class EntryEncoder
+{
+    public const string NO_KEY = "\0\0\0\0\0\0\0\0";
+
+    private const int MAX_BYTES = 131_072;
+
+    /** Always left for the entry itself, whatever its texts. */
+    private const int MAX_ENTRY_BYTES = 16_384;
+
+    private const int MAX_LABEL = 4096;
+
+    private const int MAX_SHORT_TEXT = 255;
+
+    private const int MAX_UINT32 = 0xFFFFFFFF;
+
+    /** An array of 28 values, in version 1 of the protocol, of type "entry". */
+    private const string ENTRY = "\xdc\x00\x1c\x01\x01";
+
+    /** An array of 12 values, in version 1 of the protocol, of type "detail". */
+    private const string DETAIL = "\x9c\x01\x02";
+
+    /** Trace and entry, the same in all the frames. */
+    private string $ids;
+
+    public function __construct(private Entry $entry)
+    {
+        $this->ids = "\xcf".pack('J', $entry->trace->id)."\xcf".pack('J', $entry->id);
+    }
+
+    public function encode(int $status, int $durationUs, ?ErrorReport $error): EncodedEntry
+    {
+        $entry = $this->entry;
+        [$details, $sent] = $entry->trace->kept ? $this->details() : ['', 0];
+        $repeated = $this->mostRepeated();
+        $label = Label::of(new Text($entry->label), self::MAX_LABEL);
+        $flags = $label->flags
+            | ($entry->trace->kept ? Flag::KEPT : 0)
+            | ($error !== null ? Flag::EXCEPTION : 0)
+            | ($entry->trace->kept && $sent < $entry->queryCount + $entry->httpCount ? Flag::MISSING_DETAILS : 0)
+            | ($error?->truncated === true ? Flag::CUT_TEXT : 0)
+            | ($entry->requeued ? Flag::REQUEUED : 0)
+            | ($entry->background ? Flag::BACKGROUND : 0)
+            | ($entry->counted ? Flag::COUNTED : 0);
+        $location = new StackFormatter($entry->origin->root)->template($repeated->location ?? '');
+        $frame = self::ENTRY
+            .$this->header($entry->kind, $label->key, $status, $entry->startUs, $durationUs, $flags)
+            .self::text($label->text === '' ? '[unknown]' : $label->text)
+            .pack(
+                'CNCJCNCa8CNCJCnCJCJ',
+                0xCE, min(self::MAX_UINT32, $entry->queryCount),
+                0xCF, $entry->queryUs,
+                0xCE, min(self::MAX_UINT32, $repeated->count ?? 0),
+                0xCF, $repeated?->label()->key ?? self::NO_KEY,
+                0xCE, min(self::MAX_UINT32, $entry->httpCount),
+                0xCF, $entry->httpUs,
+                0xCD, $entry->attempt,
+                0xCF, $entry->waitedUs,
+                0xCF, $entry->user,
+            )
+            .self::text($error->class ?? '')
+            .self::text($error->message ?? '')
+            .self::text($error->stack ?? '');
+        foreach ([$entry->queue, $entry->origin->server, $entry->origin->release, $location] as $text) {
+            $frame .= self::text(Text::line($text, self::MAX_SHORT_TEXT)->value);
+        }
+
+        return new EncodedEntry(self::withLength($frame).$details, 1 + $sent);
+    }
+
+    /** @return array{string, int} the frames of the details, and how many there are */
+    private function details(): array
+    {
+        $frames = '';
+        $sent = 0;
+        $hosts = $known = [];
+        foreach ($this->entry->details as [$subject, $startUs, $durationUs, $status]) {
+            [$kind, $label] = is_string($subject)
+                ? [EntryKind::Http, $hosts[$subject] ??= Label::of(new Text(HostMasker::mask($subject)), self::MAX_SHORT_TEXT)]
+                : [EntryKind::Query, $subject->label()];
+            $frame = self::DETAIL
+                .$this->header($kind, $label->key, $status, $startUs, $durationUs, Flag::KEPT | Flag::DETAIL | $label->flags)
+                // A label is sent once per entry. After that, its key is enough.
+                .self::text(isset($known[$label->key]) ? '' : $label->text);
+            $known[$label->key] = true;
+            if (strlen($frames) + strlen($frame) + 2 > self::MAX_BYTES - self::MAX_ENTRY_BYTES) {
+                break;
+            }
+            $frames .= self::withLength($frame);
+            $sent++;
+        }
+
+        return [$frames, $sent];
+    }
+
+    private function mostRepeated(): ?RecordedQuery
+    {
+        $queries = [];
+        $most = null;
+        foreach ($this->entry->queries as $index => $query) {
+            // Two SQL texts may differ only by their values. Without details, masking them all to tell is not worth it.
+            $same = $queries[$this->entry->trace->kept ? $query->label()->key : $index] ??= $query;
+            if ($same !== $query) {
+                $same->merge($query);
+            }
+            if (! $same->internal && ($most === null || $same->count > $most->count)) {
+                $most = $same;
+            }
+        }
+
+        return $most;
+    }
+
+    /** The values that entries and details have in common, from "status" to "flags". */
+    private function header(EntryKind $kind, string $key, int $status, int $startUs, int $durationUs, int $flags): string
+    {
+        return pack(
+            'CnCNa18CJCCa8C',
+            0xCD, $status,
+            0xCE, min(self::MAX_UINT32, max(0, $durationUs)),
+            $this->ids,
+            0xCF, $startUs,
+            $kind->value,
+            0xCF, $key,
+            $this->entry->trace->samplePercent,
+        )
+            // From 128, MessagePack needs one more byte.
+            .($flags < 128 ? '' : "\xcc").chr($flags);
+    }
+
+    private static function text(string $text): string
+    {
+        return "\xda".pack('n', strlen($text)).$text;
+    }
+
+    public static function withLength(string $frame): string
+    {
+        return pack('n', strlen($frame)).$frame;
+    }
+}

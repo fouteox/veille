@@ -1,0 +1,135 @@
+<script lang="ts">
+  import type {Occurrence} from '#lib/api/schemas.ts'
+  import ChartPanel from '#lib/components/ChartPanel.svelte'
+  import CopyButton from '#lib/components/CopyButton.svelte'
+  import Figure from '#lib/components/Figure.svelte'
+  import IssueActions from '#lib/components/IssueActions.svelte'
+  import IssueType from '#lib/components/IssueType.svelte'
+  import List from '#lib/components/List.svelte'
+  import RequestName from '#lib/components/RequestName.svelte'
+  import Screen from '#lib/components/Screen.svelte'
+  import Sql from '#lib/components/Sql.svelte'
+  import Stack from '#lib/components/Stack.svelte'
+  import TimeAgo from '#lib/components/TimeAgo.svelte'
+  import TraceCell from '#lib/components/TraceCell.svelte'
+  import {decisions} from '#lib/decisions.svelte.ts'
+  import {SEPARATOR, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
+  import {number, users} from '#lib/format.ts'
+  import {reason, summary, title} from '#lib/issues.ts'
+  import {USERS_LIMIT} from '#lib/limits.ts'
+  import {link} from '#lib/links.ts'
+  import {m} from '#lib/paraglide/messages.js'
+  import {report} from '#lib/report.ts'
+  import {trail} from '#lib/trail.svelte.ts'
+  import type {PageProps} from './$types'
+
+  let {data}: PageProps = $props()
+  let {issue, occurrences, chart, period, readAt} = $derived(data)
+  const text = () =>
+    report({
+      issue: {...issue, state: decisions.stateOf(issue, readAt)},
+      occurrences,
+      chart,
+      period,
+      address: location.origin + link(`/issues/${issue.id}`, {period})
+    })
+</script>
+
+{#snippet seen(name: string, at: string, release: string)}
+  <Figure title={name}>
+    <TimeAgo {at} />{#if release}<small>{m.origin_release({release})}</small>{/if}
+  </Figure>
+{/snippet}
+{#snippet cells(occurrence: Occurrence)}
+  <td class="text">
+    <span class="when">{m.date_second({at: occurrence.occurred_at})}</span>
+    {#if occurrence.kind === 'request'}<RequestName label={occurrence.label} />{:else}<em>
+        {kindName[occurrence.kind]()}
+      </em> <code>{occurrence.label}</code>{/if}
+    {#if occurrence.message !== issue.message}<p>{occurrence.message}</p>{/if}
+    <small>{origin(occurrence).join(SEPARATOR)}</small>
+  </td>
+  <td class={{red: isRed(occurrence)}}>
+    {outcome(occurrence)}
+    {#if issue.type === 'n_plus_one'}<small>{m.times({count: occurrence.repeats})}</small>{/if}
+  </td>
+  <td>{spent(occurrence)}</td>
+  <TraceCell id={occurrence.trace_id} />
+{/snippet}
+<Screen title={title(issue)} back={trail.issues} periods>
+  <div class="panel issue">
+    <div>
+      <IssueType {issue} />
+      <CopyButton {text} />
+      <IssueActions {issue} {readAt} />
+    </div>
+    {#if summary(issue)}<p>{summary(issue)}</p>{/if}
+    {#if issue.exception_class}
+      {#if reason(issue)}<p>{reason(issue)}</p>{/if}
+      <p>{m.issue_last_in()} <code>{issue.label}</code></p>
+    {/if}
+    {#if issue.query}<div class="query"><Sql text={issue.query} /></div>{/if}
+    {#if issue.exception_class && issue.stack}<Stack text={issue.stack} />{/if}
+    <dl class="figures">
+      <Figure title={m.issue_hits()}>
+        {number(issue.hits)}{#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}
+      </Figure>
+      {@render seen(m.issue_first(), issue.first_seen, issue.first_release)}
+      {@render seen(m.issue_last(), issue.last_seen, issue.last_release)}
+    </dl>
+  </div>
+  <ChartPanel {chart} {period} title={m.issue_occurrences()} single />
+  <List
+    heading={m.issue_latest()}
+    titled
+    rows={occurrences}
+    columns={[m.issue_occurrence(), m.column_outcome(), m.column_duration(), m.column_trace()]}
+    empty={m.issue_none()}
+    {cells}
+  />
+</Screen>
+
+<style>
+  /* Its type and its buttons, what it says, then its numbers. */
+  .issue {
+    margin-bottom: 14px;
+  }
+  .issue > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .issue :global(.type) {
+    margin-right: auto;
+    font-size: 13px;
+  }
+  .issue p {
+    margin: 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .query {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .issue :global(.stack) {
+    margin: 0;
+  }
+  .issue :global(.stack + .link) {
+    justify-self: start;
+    margin-top: -8px;
+  }
+  .figures :global(dd) {
+    font-size: 16px;
+  }
+  .figures small {
+    margin-left: 8px;
+  }
+  /* The date of an occurrence, aligned from one line to the next. */
+  .when {
+    display: inline-block;
+    min-width: 118px;
+    padding-right: 6px;
+  }
+</style>

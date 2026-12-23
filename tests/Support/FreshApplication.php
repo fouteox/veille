@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Veille\Tests\Support;
+
+use Illuminate\Filesystem\Filesystem;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+use Throwable;
+
+/** A new Laravel application with Octane, where Composer installs this package as it is published. */
+final readonly class FreshApplication
+{
+    public string $directory;
+
+    public string $root;
+
+    /** The files that Composer downloads. */
+    public string $package;
+
+    public function __construct()
+    {
+        $this->directory = Directory::temporary();
+        $this->root = "$this->directory/app";
+        $this->package = "$this->directory/package";
+        try {
+            $this->install();
+        } catch (Throwable $error) {
+            $this->delete();
+            throw $error;
+        }
+    }
+
+    /** @param array<string, string> $environment */
+    public function artisan(array $environment, string ...$arguments): Process
+    {
+        return new Process([PHP_BINARY, 'artisan', ...$arguments], $this->root, $environment, timeout: 60);
+    }
+
+    /** @param array<string, string> $settings added to the .env file */
+    public function configure(array $settings): void
+    {
+        foreach ($settings as $name => $value) {
+            file_put_contents("$this->root/.env", "$name=$value\n", FILE_APPEND);
+        }
+    }
+
+    public function delete(): void
+    {
+        new Filesystem()->deleteDirectory($this->directory);
+    }
+
+    private function install(): void
+    {
+        $this->composer(['archive', '--format=tar', "--dir=$this->directory", '--file=package'], dirname(__DIR__, 2));
+        mkdir($this->package);
+        new Process(['tar', '-xf', "$this->directory/package.tar", '-C', $this->package])->mustRun();
+        $this->composer(['create-project', 'laravel/laravel', $this->root, '--no-dev'], $this->directory);
+        // Copied, as Packagist would do: a link would find the files that are not published.
+        $repository = ['type' => 'path', 'url' => $this->package, 'options' => ['symlink' => false]];
+        $this->composer(['config', 'repositories.veille', json_encode($repository, JSON_THROW_ON_ERROR)], $this->root);
+        $this->composer(['require', 'fouteox/veille:@dev', 'laravel/octane', '--update-no-dev'], $this->root);
+    }
+
+    /** @param list<string> $arguments */
+    private function composer(array $arguments, string $folder): void
+    {
+        $process = new Process(['composer', ...$arguments, '--no-interaction', '--no-ansi'], $folder, timeout: 300);
+        if ($process->run() !== 0) {
+            throw new RuntimeException($process->getErrorOutput());
+        }
+    }
+}

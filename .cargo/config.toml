@@ -1,0 +1,4 @@
+# SQLite attaches ten files at most by default, and thirty days of events need 31.
+# Percentiles are an option of its compilation.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_MAX_ATTACHED=31 -DSQLITE_ENABLE_PERCENTILE"

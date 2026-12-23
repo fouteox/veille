@@ -1,0 +1,82 @@
+# Nothing is required: these values suit a new cluster.
+
+image:
+  repository: ghcr.io/fouteox/veille
+  pullPolicy: IfNotPresent
+  # By default, the version of this chart.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  # Veille writes the access of its relays in one secret, and can do nothing else in the cluster.
+  create: true
+  annotations: {}
+  # By default, the full name of the release.
+  name: ""
+
+# Password, retention and alerts: https://github.com/fouteox/veille/blob/main/docs/configuration.md
+# The chart decides the others.
+settings: {}
+  # VEILLE_RETENTION_DAYS: "30"
+
+# Where to read the settings that are secrets.
+envFrom: []
+  # - secretRef:
+  #     name: veille-settings
+
+persistence:
+  # A local disk or a block volume: SQLite is not safe on NFS.
+  size: 10Gi
+  storageClass: ""
+  annotations:
+    # Uninstalling Veille keeps its data. Delete this volume to erase them.
+    helm.sh/resource-policy: keep
+  existingClaim: ""
+
+service:
+  type: ClusterIP
+  port: 8345
+  # Where the relays send their events, over HTTPS.
+  relayPort: 8443
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - host: veille.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # The password travels with each request: always give a certificate.
+  tls: []
+    # - secretName: veille-tls
+    #   hosts:
+    #     - veille.example.com
+
+podAnnotations: {}
+podLabels: {}
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# One relay on each node gives a socket to the applications of this node.
+relay:
+  enabled: true
+  # Folder of the node that holds the socket. Mount it on /run/veille in the pods that run PHP.
+  hostPath: /run/veille
+  # Address of a Veille installed elsewhere: this release then only installs relays.
+  server: ""
+  # With "server", the secret made from the answer of "veille relay-env".
+  existingSecret: ""
+  podAnnotations: {}
+  podLabels: {}
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

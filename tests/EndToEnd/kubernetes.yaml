@@ -1,0 +1,33 @@
+# The end-to-end tests in a pod, as an application of the cluster: the socket of its node, the relay, then Veille.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: end-to-end
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: end-to-end
+          image: php:8.4-cli-alpine
+          command: [php, vendor/bin/pest, --testsuite=EndToEnd]
+          workingDir: /veille
+          env:
+            - name: VEILLE_SOCKET
+              value: /run/veille/events.sock
+            - name: VEILLE_URL
+              value: http://veille:end-to-end-password@veille:8345/
+          volumeMounts:
+            - name: repository
+              mountPath: /veille
+            - name: socket
+              mountPath: /run/veille
+      volumes:
+        - name: repository
+          hostPath:
+            path: /veille
+        # What every application needs, and nothing else.
+        - name: socket
+          hostPath:
+            path: /run/veille

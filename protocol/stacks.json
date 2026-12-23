@@ -1,0 +1,13 @@
+[
+  {"line": "app/Orders.php:12", "location": "app/Orders.php App\\Orders->refuse", "stack": ["app/Orders.php:12", "vendor/a.php:1 App\\Orders->refuse", "app/Page.php:3 b"]},
+  {"line": "app/Orders.php:12", "location": "app/Orders.php App\\Orders->refuse", "stack": ["app/Orders.php:12", "caused by: PDOException app/Db.php:2", "[internal] App\\Orders->refuse"]},
+  {"line": "app/Orders.php:12 App\\Db::find", "location": "app/Orders.php", "stack": ["vendor/db.php:7", "caused by: PDOException vendor/pdo.php:2", "[3 frames omitted]", "app/Orders.php:12 App\\Db::find"]},
+  {"line": "app/Orders.php:12 find", "location": "app/Orders.php", "stack": ["app/Orders.php:12 find", "[3 frames omitted]", "app/Page.php:3 b"]},
+  {"line": "routes/web.php:8", "location": "routes/web.php:8 App\\Providers\\{closure}", "stack": ["routes/web.php:8", "vendor/a.php:1 App\\Providers\\{closure}"]},
+  {"line": "[closure]:4", "location": "[closure]:4 {closure}", "stack": ["[closure]:4", "[internal] {closure}"]},
+  {"line": "app/A.php:1", "location": "app/A.php", "stack": ["[1 frame omitted]", "[internal] array_map", "public/index.php:20", "app/A.php:1"]},
+  {"line": "[external]/tool.php:4 run", "location": "[external]/tool.php handle", "stack": ["vendor/a.php:1", "[external]/tool.php:4 run", "artisan:16 handle"]},
+  {"line": "vendor/a.php:1", "location": "vendor/a.php handle", "stack": ["caused by: LogicException app/B.php:2", "vendor/a.php:1", "artisan:16 handle"]},
+  {"line": "[frames omitted]", "location": "[frames omitted] b", "stack": ["[frames omitted]", "app/A.php:1 b"]},
+  {"line": "", "location": "", "stack": [""]}
+]

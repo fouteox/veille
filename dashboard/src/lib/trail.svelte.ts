@@ -1,0 +1,19 @@
+import {DEFAULT_PERIOD, periodOf, type Period} from './period.ts'
+
+/** Where the reader comes from: a trace goes back to the last screen, an issue to the last list of issues. */
+class Trail {
+  screen = $state('/issues')
+  issues = $state('/issues')
+  /** An issue has its own period: the menu keeps the one chosen before it. */
+  period = $state<Period>(DEFAULT_PERIOD)
+
+  /** Remembers the screen just opened. */
+  visit(route: string | null, url: URL): void {
+    if (route === null || route.includes('/traces/')) return
+    this.screen = url.pathname + url.search
+    if (route.endsWith('/issues')) this.issues = this.screen
+    if (!route.includes('/issues/')) this.period = periodOf(url)
+  }
+}
+
+export const trail = new Trail()

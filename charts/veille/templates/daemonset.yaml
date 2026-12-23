@@ -1,0 +1,80 @@
+{{- if .Values.relay.enabled -}}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "veille.relayName" . }}
+  labels:
+    {{- include "veille.componentLabels" (dict "root" . "component" "relay") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "veille.componentSelectorLabels" (dict "root" . "component" "relay") | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.relay.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "veille.componentLabels" (dict "root" . "component" "relay") | nindent 8 }}
+        {{- with .Values.relay.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      containers:
+        - name: relay
+          image: {{ include "veille.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Root opens the socket of the node. The program then becomes an account without any right.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [SETGID, SETUID]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: VEILLE_SERVER
+              value: {{ .Values.relay.server | default (printf "%s:%v" (include "veille.fullname" .) .Values.service.relayPort) | quote }}
+            # Kubernetes waits for both values before it starts the relay.
+            {{- range tuple "VEILLE_KEY" "VEILLE_CA" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "veille.relaySecretName" $ }}
+                  key: {{ . }}
+            {{- end }}
+          readinessProbe:
+            exec:
+              command: [veille, health]
+          {{- with .Values.relay.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: socket
+              mountPath: /run/veille
+      volumes:
+        - name: socket
+          hostPath:
+            path: {{ .Values.relay.hostPath }}
+            type: DirectoryOrCreate
+      {{- with .Values.relay.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.relay.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.relay.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

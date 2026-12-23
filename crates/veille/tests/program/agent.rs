@@ -1,0 +1,96 @@
+//! What the Laravel package does: sends the entries on the socket, and counts those it could not send.
+use serde_json::{Value, json};
+use std::{
+    fs::File,
+    io::{self, Write},
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    sync::LazyLock,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+/// The queries of one entry.
+pub const QUERIES: u32 = 3;
+
+static PROTOCOL: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../protocol/v1.json")).unwrap());
+
+/// The message pack of a shared vector, without its length.
+pub fn vector(group: &str, name: &str) -> Vec<u8> {
+    let hex = PROTOCOL[group][name].as_str().unwrap().as_bytes();
+    let digit = |byte: u8| u8::try_from(char::from(byte).to_digit(16).unwrap()).unwrap();
+    let bytes = hex.as_chunks().0.iter();
+    let mut bytes = bytes.map(|&[high, low]| digit(high) << 4 | digit(low));
+    if group == "stream_vectors" {
+        bytes.nth(1);
+    }
+    bytes.collect()
+}
+
+/// A shared vector with other values, after its length.
+fn frame(vector_name: &str, values: &Value) -> Vec<u8> {
+    let mut fields: Vec<Value> =
+        rmp_serde::from_slice(&vector("stream_vectors", vector_name)).unwrap();
+    let names = PROTOCOL["arrays"][fields[1].to_string()]
+        .as_array()
+        .unwrap();
+    for (name, value) in values.as_object().unwrap() {
+        let index = names.iter().position(|known| known == name).unwrap();
+        fields[index] = value.clone();
+    }
+    let body = rmp_serde::to_vec(&fields).unwrap();
+    [&u16::try_from(body.len()).unwrap().to_be_bytes()[..], &body].concat()
+}
+
+/// The entry of a shared vector, now and with this name, followed by its queries.
+fn entry(vector_name: &str, label: &str) -> Vec<u8> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let id = u64::try_from(now.as_nanos()).unwrap();
+    let common = |values: Value| {
+        let mut all = json!({"trace_id": id, "entry_id": id,
+            "start_us": id / 1000});
+        let values = values.as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(values);
+        all
+    };
+    let key = label
+        .bytes()
+        .fold(7, |key, byte| key * 31 % 1_000_003 + u64::from(byte));
+    let request = common(
+        json!({"label": label, "key": key, "flags": PROTOCOL["bits"]["kept"],
+            "query_count": QUERIES, "query_us": 6}),
+    );
+    let query = frame("query_first", &common(json!({})));
+    [frame(vector_name, &request), query.repeat(QUERIES as usize)].concat()
+}
+
+pub struct Agent {
+    pub socket: PathBuf,
+}
+
+impl Agent {
+    /// Sends one entry on its own connection, as a PHP process does. Counts it as lost if nobody listens.
+    pub fn send(&self, route: &str) -> bool {
+        let sent = self.write(&entry("entry", route));
+        if sent.is_err() {
+            self.lose(1 + QUERIES).unwrap();
+        }
+        sent.is_ok()
+    }
+
+    pub fn fail_job(&self, name: &str) {
+        self.write(&entry("job", name)).unwrap();
+    }
+
+    pub fn write(&self, bytes: &[u8]) -> io::Result<()> {
+        UnixStream::connect(&self.socket)?.write_all(bytes)
+    }
+
+    fn lose(&self, events: u32) -> io::Result<()> {
+        let mut path = self.socket.clone();
+        path.as_mut_os_string().push(".lost");
+        let mut file = File::options().append(true).open(path)?;
+        file.lock_shared()?;
+        file.write_all(&events.to_be_bytes())
+    }
+}

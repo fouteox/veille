@@ -1,0 +1,266 @@
+//! One file for each day of reception, and a durable file for what must outlive them.
+//!
+//! A write only touches the file of the day: a single transaction holds the events, their minutes and the
+//! number of the batch. An interruption leaves everything or nothing.
+use super::functions;
+use crate::clock::DAY;
+use anyhow::{Context, Result, bail};
+use nix::sys::statvfs::statvfs;
+use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite_migration::{M, Migrations};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    time::Duration,
+};
+use tracing::error;
+
+const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
+const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
+
+static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS] });
+/// The durable file has the tables of a day too, so that one query reads them all.
+static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES] });
+
+const DAYS: &str = "days";
+
+pub struct Files {
+    folder: PathBuf,
+    /// Room that the events leave to the rest of the machine. In bytes.
+    pub kept_free: u128,
+    /// The last time without this room. In seconds.
+    full_at: AtomicU64,
+    /// A read found the file of today at fault. Only the writer may set it aside.
+    pub today_damaged: AtomicBool,
+}
+
+impl Files {
+    pub fn open(folder: PathBuf) -> Result<Self> {
+        fs::create_dir_all(folder.join(DAYS))?;
+        let (size, _) = volume(&folder)?;
+        let files = Self {
+            folder,
+            kept_free: reserve(size),
+            full_at: AtomicU64::default(),
+            today_damaged: AtomicBool::default(),
+        };
+        create(&files.durable(), &DURABLE_FILE)?;
+        DURABLE_FILE.to_latest(&mut files.write_durable()?)?;
+        Ok(files)
+    }
+
+    /// The machine also hosts the application: an error once the volume is almost full.
+    pub fn ensure_room(&self, now: u64) -> Result<()> {
+        let (_, free) = volume(&self.folder)?;
+        if free < self.kept_free {
+            self.full_at.store(now, Ordering::Relaxed);
+            bail!(
+                "{} MiB left on the volume, and Veille always leaves {} free",
+                free >> 20,
+                self.kept_free >> 20
+            );
+        }
+        Ok(())
+    }
+
+    /// Since when a missing entry says something about the application. Before its start, or on a full disk, Veille
+    /// was the silent one. A date to come is that of a clock that was ahead.
+    pub fn attentive_since(&self, now: u64, started: u64) -> u64 {
+        let full_at = self.full_at.load(Ordering::Relaxed);
+        if full_at <= now {
+            started.max(full_at)
+        } else {
+            started
+        }
+    }
+
+    fn durable(&self) -> PathBuf {
+        self.folder.join("veille.db")
+    }
+
+    fn day(&self, day: u64) -> PathBuf {
+        self.folder.join(DAYS).join(format!("{day}.db"))
+    }
+
+    pub fn write_day(&self, day: u64) -> Result<Connection> {
+        create(&self.day(day), &DAY_FILE)?;
+        write(&self.day(day))
+    }
+
+    pub fn write_durable(&self) -> Result<Connection> {
+        write(&self.durable())
+    }
+
+    pub fn read_day(&self, day: u64) -> Result<Connection> {
+        read_only(&self.day(day))
+    }
+
+    pub fn read_durable(&self) -> Result<Connection> {
+        read_only(&self.durable())
+    }
+
+    /// The durable file and those of the requested days that exist, named `main` and `d<day>`.
+    /// SQLite opens 31 of them together at most, according to `.cargo/config.toml`.
+    pub fn read(&self, days: &[u64]) -> Result<(Connection, Vec<String>)> {
+        let db = self.read_durable()?;
+        let mut names = vec!["main".to_owned()];
+        for day in self.days()?.into_iter().filter(|day| days.contains(day)) {
+            let name = format!("d{day}");
+            self.attach(&db, day, &name)?;
+            names.push(name);
+        }
+        Ok((db, names))
+    }
+
+    /// Adds the file of an existing day to an open connection.
+    pub fn attach(&self, db: &Connection, day: u64, name: &str) -> Result<()> {
+        let path = self.day(day);
+        db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
+        Ok(())
+    }
+
+    /// The existing days, oldest first.
+    pub fn days(&self) -> Result<Vec<u64>> {
+        let mut days = Vec::new();
+        for file in fs::read_dir(self.folder.join(DAYS))? {
+            let name = file?.file_name();
+            let day = name.to_str().and_then(|name| name.strip_suffix(".db"));
+            days.extend(day.and_then(|day| day.parse::<u64>().ok()));
+        }
+        days.sort_unstable();
+        Ok(days)
+    }
+
+    pub fn has(&self, day: u64) -> bool {
+        self.day(day).exists()
+    }
+
+    pub fn remove(&self, day: u64) -> Result<()> {
+        self.each_file(day, |path| fs::remove_file(path))
+    }
+
+    /// Renames a day that SQLite can no longer read. Left in place, it would fail every read of a period that
+    /// contains it.
+    pub fn set_aside(&self, day: u64) -> Result<()> {
+        self.each_file(day, |path| {
+            let mut aside = path.as_os_str().to_owned();
+            aside.push(".damaged");
+            fs::rename(path, aside)
+        })?;
+        error!("damaged database file set aside: {DAYS}/{day}.db.damaged");
+        Ok(())
+    }
+
+    /// Does this work again without the finished days that SQLite can no longer read. When the file of today is at
+    /// fault, or the durable file, checking all the others would not help.
+    pub fn without_damage<T>(&self, now: u64, work: impl Fn() -> Result<T>) -> Result<T> {
+        let today = now / DAY;
+        let done = work();
+        if !done.as_ref().is_err_and(damaged) || is_damaged(self.read_durable()) {
+            return done;
+        }
+        if is_damaged(self.read_day(today)) {
+            self.today_damaged.store(true, Ordering::Relaxed);
+            return done;
+        }
+        for day in self.days()?.into_iter().filter(|day| *day < today) {
+            if is_damaged(self.read_day(day)) {
+                self.set_aside(day)?;
+            }
+        }
+        work()
+    }
+
+    /// For the writer alone: a file set aside during a write would take it away. Checked again, because two reads
+    /// can report the same damage, one of them after the repair.
+    pub fn repair_today(&self, today: u64) -> Result<()> {
+        if self.today_damaged.swap(false, Ordering::Relaxed) && is_damaged(self.read_day(today)) {
+            self.set_aside(today)?;
+        }
+        Ok(())
+    }
+
+    /// The journal first: it must never stay alone next to a new file of the same name.
+    fn each_file(&self, day: u64, change: impl Fn(&Path) -> io::Result<()>) -> Result<()> {
+        for suffix in ["-wal", "-shm", ""] {
+            let mut path = self.day(day).into_os_string();
+            path.push(suffix);
+            match change(Path::new(&path)) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                changed => changed?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Its size, and the room left to a program that is not root. In bytes.
+pub fn volume(folder: &Path) -> Result<(u128, u128)> {
+    let volume = statvfs(folder)?;
+    // The type of these numbers depends on the system.
+    let bytes = |blocks| u128::from(blocks) * u128::from(volume.fragment_size());
+    Ok((bytes(volume.blocks()), bytes(volume.blocks_available())))
+}
+
+/// A twentieth of a small volume, which may be for Veille alone, and never more than 1 GiB.
+pub fn reserve(size: u128) -> u128 {
+    (size / 20).min(1 << 30)
+}
+
+/// Reads the whole file. An empty one passes the check of SQLite, but has no table.
+fn is_damaged(file: Result<Connection>) -> bool {
+    let sound = file.and_then(|db| {
+        db.prepare("SELECT 1 FROM entry")?;
+        let check = "PRAGMA quick_check(1)";
+        Ok(db.query_row(check, [], |row| row.get::<_, String>(0))? == "ok")
+    });
+    sound.map_or_else(|error| damaged(&error), |sound| !sound)
+}
+
+/// The content of the file is at fault, not the disk nor a lock. A missing table is a case of it: an empty
+/// file is a valid database.
+pub fn damaged(error: &anyhow::Error) -> bool {
+    let Some(error) = error.downcast_ref::<rusqlite::Error>() else {
+        return false;
+    };
+    let code = error.sqlite_error_code();
+    matches!(
+        code,
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+    ) || error.to_string().starts_with("no such table")
+}
+
+/// A file only appears under its name once it is complete.
+fn create(path: &Path, migrations: &Migrations) -> Result<()> {
+    if path.exists() {
+        return Ok(());
+    }
+    let draft = path.with_extension("tmp");
+    let _ = fs::remove_file(&draft);
+    let mut db = Connection::open(&draft)?;
+    db.pragma_update(None, "journal_mode", "WAL")?;
+    migrations.to_latest(&mut db)?;
+    db.close().map_err(|(_, error)| error)?;
+    fs::rename(draft, path)?;
+    Ok(())
+}
+
+fn write(path: &Path) -> Result<Connection> {
+    let db = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    // A batch confirmed to a relay must survive a power cut.
+    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA cache_size=-16384;")?;
+    Ok(db)
+}
+
+fn read_only(path: &Path) -> Result<Connection> {
+    open(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+}
+
+fn open(path: &Path, flags: OpenFlags) -> Result<Connection> {
+    let db =
+        Connection::open_with_flags(path, flags).with_context(|| path.display().to_string())?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    functions::register(&db)?;
+    Ok(db)
+}

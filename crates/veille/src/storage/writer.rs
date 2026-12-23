@@ -1,0 +1,267 @@
+//! Writes the admitted batches in the file of the day.
+use super::{
+    details::Block,
+    files::{Files, damaged},
+    minutes::{INSERT_LABEL, Minutes, is_counted, name_key},
+    stack::location,
+};
+use crate::{
+    clock::DAY,
+    ingest::QueuedBatch,
+    protocol::{Envelope, Event, Schedule},
+};
+use anyhow::Result;
+use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction, params};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
+
+/// The file of the day, kept open.
+pub struct Writer {
+    today: Option<(u64, Connection)>,
+    /// It stays open: the first one to open a file creates two small files next to it, even to read it. On a full
+    /// disk, no screen would work any more.
+    durable: Connection,
+}
+
+impl Writer {
+    pub fn open(files: &Files, now: u64) -> Result<Self> {
+        let durable = files.write_durable()?;
+        let day = now / DAY;
+        Ok(Self {
+            today: Some((day, open_day(files, &durable, day)?)),
+            durable,
+        })
+    }
+
+    /// Everything or nothing, in the file of the day.
+    pub fn insert(&mut self, files: &Files, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<()> {
+        let day = now / DAY;
+        files.repair_today(day)?;
+        files.ensure_room(now)?;
+        // Removed or set aside, an open file would still accept writes that nobody could read. Closed first: on its
+        // way out, SQLite deletes the journal that has this name, even that of a new file.
+        let open = self.today.take();
+        let today = match open.filter(|(known, _)| *known == day && files.has(day)) {
+            Some(today) => today,
+            None => (day, open_day(files, &self.durable, day)?),
+        };
+        let (_, db) = self.today.insert(today);
+        let written = save(db, now, batches);
+        if written.as_ref().is_err_and(damaged) {
+            files.set_aside(day)?;
+        }
+        written
+    }
+}
+
+fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<Connection> {
+    // The table that a relay reads before its first write. Unreadable, it would refuse them all.
+    let known = || last_sequence(&files.write_day(day)?, 0);
+    if files.has(day) && known().as_ref().is_err_and(damaged) {
+        files.set_aside(day)?;
+    }
+    if !files.has(day) {
+        // A new file starts its numbers again: the last entry examined in the old one would hide its errors.
+        durable.execute("DELETE FROM tracked WHERE day = ?1", [day])?;
+    }
+    files.write_day(day)
+}
+
+fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<()> {
+    let mut minutes = Minutes::default();
+    let tx = db.transaction()?;
+    for batch in batches.iter().map(|batch| &batch.envelope) {
+        save_losses(&tx, batch, now)?;
+        if batch.event_count() == 0 {
+            continue;
+        }
+        // A write whose confirmation got lost is tried again: its batches are known.
+        let fresh = tx
+            .prepare_cached(
+                "INSERT INTO sender VALUES (?1, ?2) ON CONFLICT DO UPDATE
+                 SET sequence = excluded.sequence WHERE excluded.sequence > sequence",
+            )?
+            .execute([batch.sender.cast_signed(), batch.sequence.cast_signed()])?;
+        if fresh != 0 {
+            save_schedules(&tx, &batch.schedules)?;
+            save_events(&tx, &batch.events)?;
+            batch.events.iter().for_each(|event| minutes.count(event));
+        }
+    }
+    minutes.save(&tx)?;
+    Ok(tx.commit()?)
+}
+
+/// Last batch written for this relay. It never keeps one for more than a few minutes.
+pub fn last_batch(files: &Files, now: u64, sender: u64) -> Result<u64> {
+    files.without_damage(now, || {
+        let mut last = 0;
+        for day in files.days()?.into_iter().filter(|day| day + 1 >= now / DAY) {
+            last = last.max(last_sequence(&files.read_day(day)?, sender)?);
+        }
+        Ok(last)
+    })
+}
+
+fn last_sequence(db: &Connection, sender: u64) -> Result<u64> {
+    let found = db.query_row(
+        "SELECT sequence FROM sender WHERE id = ?1",
+        [sender.cast_signed()],
+        |row| row.get::<_, i64>(0),
+    );
+    Ok(found.optional()?.unwrap_or(0).cast_unsigned())
+}
+
+fn save_losses(tx: &Transaction, batch: &Envelope, now: u64) -> Result<()> {
+    let mut insert =
+        tx.prepare_cached("INSERT OR REPLACE INTO loss VALUES (?1, ?2, ?3, ?4, ?5)")?;
+    for (loss, events) in &batch.losses {
+        insert.execute(params![
+            batch.sender.cast_signed(),
+            batch.sequence.cast_signed(),
+            loss.name(),
+            events.cast_signed(),
+            now
+        ])?;
+    }
+    Ok(())
+}
+
+fn save_schedules(tx: &Transaction, schedules: &[Schedule]) -> Result<()> {
+    let mut insert = tx.prepare_cached("INSERT INTO schedule VALUES (NULL, ?1, ?2)")?;
+    for schedule in schedules {
+        let tasks = serde_json::to_string(&schedule.tasks)?;
+        insert.execute(params![schedule.start_us, tasks])?;
+    }
+    Ok(())
+}
+
+fn save_events(tx: &Transaction, events: &[Event]) -> Result<()> {
+    let mut insert = Insert::prepare(tx)?;
+    let mut sources = HashMap::new();
+    let mut open: Option<Block> = None;
+    for event in events {
+        if event.is_detail() {
+            if let Some(complete) = open.take_if(|block| !block.accepts(event)) {
+                insert.details(&complete)?;
+            }
+            open.get_or_insert_with(|| Block::new(event)).push(event);
+            continue;
+        }
+        let source = [&event.queue, &event.server, &event.release];
+        let source = match sources.entry(source) {
+            Entry::Occupied(known) => *known.get(),
+            Entry::Vacant(place) => *place.insert(insert.source(source)?),
+        };
+        insert.entry(event, source)?;
+    }
+    if let Some(last) = open {
+        insert.details(&last)?;
+    }
+    Ok(())
+}
+
+/// The statements of a batch, looked for once and not for each event.
+struct Insert<'a> {
+    entry: CachedStatement<'a>,
+    details: CachedStatement<'a>,
+    label: CachedStatement<'a>,
+    source: CachedStatement<'a>,
+    failure: CachedStatement<'a>,
+}
+
+impl<'a> Insert<'a> {
+    fn prepare(tx: &'a Transaction) -> Result<Self> {
+        Ok(Self {
+            entry: tx.prepare_cached(
+                "INSERT INTO entry (trace_id, entry_id, start_us, kind, key, status, duration_us, flags,
+                     query_count, query_us, repeat_max, repeat_key, repeat_location, http_count, http_us,
+                     attempt, waited_us, user, source, failure)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+            )?,
+            details: tx.prepare_cached("INSERT INTO detail VALUES (NULL, ?1, ?2, ?3)")?,
+            label: tx.prepare_cached(INSERT_LABEL)?,
+            source: tx.prepare_cached(
+                // A write without any effect, so that RETURNING also gives a known row.
+                "INSERT INTO source VALUES (NULL, ?1, ?2, ?3)
+                 ON CONFLICT DO UPDATE SET queue = excluded.queue RETURNING id",
+            )?,
+            failure: tx
+                .prepare_cached("INSERT OR IGNORE INTO failure VALUES (?1, ?2, ?3, ?4, ?5)")?,
+        })
+    }
+
+    fn details(&mut self, block: &Block) -> Result<()> {
+        self.details.execute(params![
+            block.trace_id.cast_signed(),
+            block.entry_id.cast_signed(),
+            block.bytes
+        ])?;
+        Ok(())
+    }
+
+    fn source(&mut self, source: [&String; 3]) -> Result<i64> {
+        Ok(self.source.query_row(source, |row| row.get(0))?)
+    }
+
+    /// Gives nothing without an exception.
+    fn failure(&mut self, event: &Event) -> Result<Option<i64>> {
+        if event.exception_class.is_empty() {
+            return Ok(None);
+        }
+        // It may change with the version of Rust: at worst, one more row.
+        let mut hasher = DefaultHasher::new();
+        (&event.exception_class, &event.message, &event.stack).hash(&mut hasher);
+        let id = hasher.finish().cast_signed();
+        self.failure.execute(params![
+            id,
+            event.exception_class,
+            location(&event.stack),
+            event.message,
+            event.stack
+        ])?;
+        Ok(Some(id))
+    }
+
+    fn entry(&mut self, event: &Event, source: i64) -> Result<()> {
+        if !is_counted(event) {
+            // The sums name the other entries.
+            let key = event.key.cast_signed();
+            self.label.execute(params![key, event.label])?;
+        }
+        let repeat_location = if event.repeat_location.is_empty() {
+            0
+        } else {
+            let key = name_key(&event.repeat_location);
+            self.label.execute(params![key, event.repeat_location])?;
+            key
+        };
+        let failure = self.failure(event)?;
+        self.entry.execute(params![
+            event.trace_id.cast_signed(),
+            event.entry_id.cast_signed(),
+            event.start_us,
+            u8::from(event.kind),
+            event.key.cast_signed(),
+            event.status,
+            event.duration_us,
+            event.flags,
+            event.query_count,
+            event.query_us.cast_signed(),
+            event.repeat_max,
+            event.repeat_key.cast_signed(),
+            repeat_location,
+            event.http_count,
+            event.http_us.cast_signed(),
+            event.attempt,
+            event.waited_us.cast_signed(),
+            event.user.cast_signed(),
+            source,
+            failure
+        ])?;
+        Ok(())
+    }
+}

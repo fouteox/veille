@@ -1,0 +1,96 @@
+{{- if not .Values.relay.server -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "veille.fullname" . }}
+  labels:
+    {{- include "veille.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  # Two servers cannot share the same files: the old one stops before the new one opens them. The relays wait.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "veille.componentSelectorLabels" (dict "root" . "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "veille.componentLabels" (dict "root" . "component" "server") | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "veille.serviceAccountName" . }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "veille.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # Root takes the volume, because "fsGroup" would open the keys to a group. The program then becomes an
+          # account without any right.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: VEILLE_RELAY_SECRET
+              value: {{ include "veille.relayName" . }}
+            {{- range $name, $value := .Values.settings }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8345
+              protocol: TCP
+            - name: relay
+              containerPort: 8443
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command: [veille, health]
+            timeoutSeconds: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/veille
+            - name: socket
+              mountPath: /run/veille
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "veille.fullname" .) }}
+        - name: socket
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

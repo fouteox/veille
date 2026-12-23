@@ -1,0 +1,158 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Veille\Recorders;
+
+use Illuminate\Console\Application as Artisan;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Console\Scheduling\Event as Task;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Context;
+use Illuminate\Support\Str;
+use Throwable;
+use Veille\Entries\EntryKind;
+use Veille\Entries\ScheduleAnnouncement;
+use Veille\Entries\TraceContext;
+use Veille\Masking\MessageMasker;
+use Veille\Transport;
+
+/** The scheduled tasks, and when each must run next. */
+final class ScheduleRecorder
+{
+    private bool $listening = false;
+
+    public function __construct(
+        private readonly EntryTracker $tracker,
+        private readonly Application $app,
+        private readonly Transport $transport,
+    ) {}
+
+    /** The other events come only after these commands. A request, which rarely calls them, does not pay for the rest. */
+    public function register(SafeDispatcher $events): void
+    {
+        $events->listen(CommandStarting::class, function (CommandStarting $event) use ($events): void {
+            if (! in_array($event->command, ['schedule:run', 'schedule:finish'], true)) {
+                return;
+            }
+            $this->listen($events);
+            if ($event->command === 'schedule:run') {
+                $this->announce($this->app->make(Schedule::class));
+            } else {
+                $this->startInBackground($this->app->make(Schedule::class), $event->input->getArgument('id'));
+            }
+        });
+    }
+
+    private function listen(SafeDispatcher $events): void
+    {
+        if ($this->listening) {
+            return;
+        }
+        $this->listening = true;
+        $events->listen(ScheduledTaskStarting::class, fn (ScheduledTaskStarting $event) => $this->start($event->task));
+        $events->listen(ScheduledTaskFinished::class, $this->finished(...));
+        $events->listen(ScheduledTaskFailed::class, $this->failed(...));
+        $events->listen(ScheduledBackgroundTaskFinished::class, fn (ScheduledBackgroundTaskFinished $event) => $this->finish($event->task));
+    }
+
+    /**
+     * Another process ends the tasks that run in the background. The entry opens before their "after" callbacks,
+     * which may fail: Laravel then announces nothing more, and the end of the process finishes the entry.
+     */
+    private function startInBackground(Schedule $schedule, mixed $mutexName): void
+    {
+        $task = array_find($schedule->events(), static fn (Task $task): bool => $task->runInBackground && $task->mutexName() === $mutexName);
+        if ($task !== null) {
+            $this->start($task, TraceContext::fromArray(Context::getHidden(JobRecorder::CONTEXT)));
+        }
+    }
+
+    /** @param ?TraceContext $trace that of the process which started this task in the background */
+    private function start(Task $task, ?TraceContext $trace = null): void
+    {
+        if ($this->tracker->interruptFor($task)) {
+            $this->tracker->begin(EntryKind::Task, self::name($task), $trace)->background = $task->runInBackground;
+        }
+    }
+
+    private function finished(ScheduledTaskFinished $event): void
+    {
+        if (! $this->tracker->isRunning($event->task)) {
+            return;
+        }
+        if ($event->task->skippedBecauseOverlapping || $event->task->runInBackground) {
+            // Still running elsewhere, it did nothing. In the background, it has only started.
+            $this->tracker->discard();
+        }
+        $this->finish($event->task);
+    }
+
+    /**
+     * Laravel then announces a failed exit code with an exception that quotes the command and its arguments. The
+     * entry is already sent.
+     */
+    private function finish(Task $task): void
+    {
+        if ($this->tracker->isRunning($task)) {
+            // Laravel leaves the exit code empty until the end of the task.
+            $this->tracker->resume(($task->exitCode ?? 0) === 0 ? 200 : 500);
+        }
+    }
+
+    private function failed(ScheduledTaskFailed $event): void
+    {
+        if ($this->tracker->isRunning($event->task)) {
+            $this->tracker->report($event->exception);
+            $this->tracker->resume(500);
+        }
+        $this->tracker->settle($event->exception);
+    }
+
+    /** Lets Veille notice the task that does not come. */
+    private function announce(Schedule $schedule): void
+    {
+        $announcement = new ScheduleAnnouncement;
+        $environment = (string) $this->app->environment();
+        $down = $this->app->isDownForMaintenance();
+        foreach ($schedule->events() as $task) {
+            // Laravel will not run these: nobody must wait for them.
+            if (! $task->runsInEnvironment($environment) || ($down && ! $task->runsInMaintenanceMode())) {
+                continue;
+            }
+            try {
+                $announcement->add(self::name($task), $task->nextRunDate()->getTimestamp());
+            } catch (Throwable) {
+                // A date that does not exist, like February 31, disables a task. The others still count.
+            }
+        }
+        $this->transport->send($announcement->encode());
+    }
+
+    /**
+     * The name given by the application, masked as it may come from a loop on its customers. Otherwise the
+     * command, without its arguments: a password may be among them.
+     */
+    private static function name(Task $task): string
+    {
+        $name = $task->description;
+        if (is_string($name) && $name !== '') {
+            return class_exists($name) ? $name : MessageMasker::mask($name);
+        }
+        if (! is_string($task->command)) {
+            return 'unnamed task';
+        }
+        // Only the first word is read: "artisan" may also be an argument.
+        $command = Str::chopStart($task->command, Artisan::formatCommandString(''));
+        if (preg_match('~^[\w:./-]++(?=\s|$)~', $command, $match) !== 1) {
+            return 'system command';
+        }
+
+        return $command === $task->command ? basename($match[0]) : 'artisan '.$match[0];
+    }
+}

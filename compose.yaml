@@ -1,0 +1,23 @@
+services:
+  veille:
+    image: ghcr.io/fouteox/veille:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8345:8345"
+    # Every setting is optional: docs/configuration.md.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - data:/var/lib/veille
+      # The socket of the applications of this machine.
+      - /run/veille:/run/veille
+    # What root needs to open the socket and the volume. The program then gives up all of it.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+
+volumes:
+  data:

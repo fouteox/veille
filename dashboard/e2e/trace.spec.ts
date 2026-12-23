@@ -1,0 +1,103 @@
+import {detail, event} from './data.ts'
+import {attributes, expect, settled, test, texts} from './fixtures.ts'
+
+test('a trace shows its entries, their queries and their outgoing requests', async ({page}) => {
+  await page.goto('/traces/8')
+  await expect(page.getByRole('heading', {name: 'GET /blog', level: 1})).toBeVisible()
+  expect(await texts(page.locator('.figures'))).toEqual([
+    'Duration 1s Status 200 SQL queries 14 26ms Outgoing requests 2 4ms'
+  ])
+  const tables = page.getByRole('table')
+  await expect(tables).toHaveCount(2)
+  const rows = tables.first().locator('tbody tr')
+  // The request, a query, the repeated one on one line, the rejected one and two outgoing requests.
+  await expect(rows).toHaveCount(6)
+  await expect(page.locator('mark')).toHaveText(['× 12'])
+  expect((await texts(rows.nth(2).getByRole('cell'))).at(-1)).toBe('24ms in total')
+  await expect(rows.nth(3)).toContainText('database error')
+  expect(await texts(page.locator('.outcome'))).toEqual(['200', '503', 'No answer', 'Failed for good'])
+  await page.getByRole('button', {name: 'Show the 12 runs'}).click()
+  await expect(rows).toHaveCount(6 + 12)
+  await expect(rows.nth(3)).toContainText('same query')
+  // The time for an entry, then the distance of each query from its start.
+  const times = await texts(page.locator('.time'))
+  expect(times[0]).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/)
+  expect(times[1]).toBe('+1ms')
+  expect(times.at(-2)).toMatch(/^\d\d:\d\d:\d\d\.\d{3} \+1\.5s$/)
+  expect(times.at(-1)).toBe('+500ms')
+  await expect(page.getByText('Truncated trace')).toHaveCount(0)
+  // The exception of the job, above its own table.
+  await expect(page.getByText('DomainException')).toBeVisible()
+  await expect(page.getByText('attempt 2 · queue high · web-1 · version 4f1c · waited 1.5ms')).toBeVisible()
+  // Its query, cut by the agent, is placed on the length of this job, not of the trace.
+  const query = tables.last().locator('tbody tr').last()
+  await expect(query.locator('code')).toHaveText('delete from "queue"…')
+  // As long as its job, and as short as a bar can be.
+  expect(await attributes(tables.last().locator('rect'), 'width')).toEqual(['100%', '0.4%'])
+  const place = Number.parseFloat((await query.locator('rect').getAttribute('x')) ?? '')
+  expect(place).toBeCloseTo(50, 3)
+})
+
+test('what is unfolded stays open, and keeps the keyboard, when the traffic is read again', async ({page}) => {
+  await page.goto('/traces/8')
+  const rows = page.getByRole('table').first().locator('tbody tr')
+  await page.getByRole('button', {name: 'Show the 12 runs'}).click()
+  await expect(rows).toHaveCount(6 + 12)
+  const read = page.waitForResponse('**/api/traffic')
+  await page.clock.runFor(60_000)
+  await read
+  await settled(page)
+  await expect(rows).toHaveCount(6 + 12)
+  await expect(page.getByRole('button', {name: 'Collapse'})).toBeFocused()
+})
+
+test('a job has a result in place of an HTTP status', async ({page}) => {
+  await page.goto('/traces/7')
+  expect(await texts(page.locator('.figures'))).toEqual(['Duration 1s Outcome Requeued SQL queries 0 0μs'])
+  await expect(page.getByText('waited 1.5ms · user 00ff00ff00ff00ff')).toBeVisible()
+})
+
+test('what is missing from a trace is said', async ({page, api}) => {
+  api.answers['traces/9'] = [
+    event('request', {label: 'GET /export', query_count: 1201, repeat_max: 1200, repeat_key: '20', flags: 1 | 8}),
+    ...Array.from({length: 6}, (_, index) =>
+      detail('query', index * 1000, {key: '20', label: index ? '' : 'select 1'})
+    ),
+    ...Array.from({length: 5}, (_, index) =>
+      detail('query', index * 1000, {key: '21', label: index ? '' : 'select 2'})
+    ),
+    // The summary of this entry was not received.
+    {...detail('query', 5000, {key: '22', label: 'select 3'}), entry_id: '2'},
+    event('command', {entry_id: '3', label: 'artisan report', flags: 1 | 8, start_us: 1_766_000_002_000_000})
+  ]
+  await page.goto('/traces/9')
+  await expect(page.locator('.warning')).toHaveText([
+    'Truncated trace: 11 of 1,201 SQL queries shown. Others, repeated or not, may be missing below.',
+    'No summary received for one request or job. Its details may be incomplete.',
+    'Truncated trace: some events are missing below.'
+  ])
+  // The summary knows the real count of the most repeated query only.
+  await expect(page.locator('mark')).toHaveText(['× 1,200', 'at least 5'])
+  await expect(page.getByRole('button', {name: 'Show the 6 runs received'})).toBeVisible()
+  await expect(page.getByText('at least', {exact: true})).toHaveCount(2)
+})
+
+test('an endless trace is cut, and says so', async ({page, api}) => {
+  api.answers['traces/9'] = Array.from({length: 2001}, (_, index) =>
+    event('job', {entry_id: String(index + 1), label: `Job ${index}`})
+  )
+  await page.goto('/traces/9')
+  await expect(page.getByText('Only the first 2,000 events are shown. The trace has more.')).toBeVisible()
+  // Its jobs come in parts, like the rows of a list.
+  await expect(page.getByRole('table')).toHaveCount(200)
+  await page.getByRole('table').last().scrollIntoViewIfNeeded()
+  await expect(page.getByRole('table')).toHaveCount(400)
+})
+
+test('an unknown trace or a wrong address is not an empty page', async ({page, api}) => {
+  api.answers['traces/9'] = []
+  await page.goto('/traces/9')
+  await expect(page.getByRole('status')).toHaveText('Trace not found.')
+  await page.goto('/traces/nothing')
+  await expect(page.getByRole('alert')).toContainText('Unknown address.')
+})

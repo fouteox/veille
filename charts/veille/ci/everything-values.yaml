@@ -1,0 +1,39 @@
+# Every optional part of a complete installation.
+imagePullSecrets:
+  - name: registry
+serviceAccount:
+  annotations: {example.com/note: account}
+settings:
+  VEILLE_RETENTION_DAYS: "30"
+envFrom:
+  - secretRef:
+      name: veille-settings
+persistence:
+  storageClass: local-path
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {cert-manager.io/cluster-issuer: letsencrypt}
+  tls:
+    - secretName: veille-tls
+      hosts: [veille.example.com]
+podAnnotations: &annotations {example.com/note: pod}
+podLabels: &labels {example.com/team: web}
+resources: &resources
+  limits: {memory: 256Mi}
+nodeSelector: &nodes {kubernetes.io/os: linux}
+tolerations: &tolerations
+  - operator: Exists
+affinity: &affinity
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/arch, operator: In, values: [amd64, arm64]}
+relay:
+  podAnnotations: *annotations
+  podLabels: *labels
+  resources: *resources
+  nodeSelector: *nodes
+  tolerations: *tolerations
+  affinity: *affinity

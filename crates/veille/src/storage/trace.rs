@@ -1,0 +1,236 @@
+//! Every event of a trace.
+use super::{details, window::Reader};
+use crate::protocol::{Event, Kind};
+use anyhow::{Result, anyhow};
+use rusqlite::{Connection, Row};
+use serde::Serialize;
+use std::rc::Rc;
+
+/// Beyond, the next texts of a trace are empty, to bound the answer. In bytes.
+const MAX_TEXTS: usize = 700_000;
+const MAX_ROWS: usize = 2001;
+
+/// An event of a trace. A browser cannot hold 64 bits in a number: the identifiers are texts.
+#[derive(Debug, Serialize)]
+pub struct TraceEvent {
+    pub entry_id: String,
+    pub start_us: u64,
+    pub kind: &'static str,
+    pub key: String,
+    pub status: u16,
+    pub duration_us: u32,
+    pub flags: u8,
+    pub query_count: u32,
+    pub query_us: u64,
+    pub repeat_max: u32,
+    pub repeat_key: Option<String>,
+    pub http_count: u32,
+    pub http_us: u64,
+    pub attempt: u16,
+    pub waited_us: u64,
+    /// The fingerprint, in hexadecimal.
+    pub user: Option<String>,
+    pub label: String,
+    pub exception_class: String,
+    pub message: String,
+    pub stack: String,
+    pub queue: String,
+    pub server: String,
+    pub release: String,
+}
+
+impl From<Event> for TraceEvent {
+    fn from(event: Event) -> Self {
+        let known = |id: u64| (id != 0).then_some(id);
+        Self {
+            entry_id: event.entry_id.to_string(),
+            start_us: event.start_us,
+            kind: event.kind.name(),
+            key: event.key.to_string(),
+            status: event.status,
+            duration_us: event.duration_us,
+            flags: event.flags,
+            query_count: event.query_count,
+            query_us: event.query_us,
+            repeat_max: event.repeat_max,
+            repeat_key: known(event.repeat_key).map(|key| key.to_string()),
+            http_count: event.http_count,
+            http_us: event.http_us,
+            attempt: event.attempt,
+            waited_us: event.waited_us,
+            user: known(event.user).map(|user| format!("{user:016x}")),
+            label: event.label,
+            exception_class: event.exception_class,
+            message: event.message,
+            stack: event.stack,
+            queue: event.queue,
+            server: event.server,
+            release: event.release,
+        }
+    }
+}
+
+/// An event without its texts, which are only read for the shown rows.
+struct Found {
+    /// The file of its day.
+    db: Rc<Connection>,
+    event: Event,
+    named: bool,
+    failure: Option<i64>,
+}
+
+/// The first rows of a trace, however many go by.
+#[derive(Default)]
+struct First(Vec<Found>);
+
+impl First {
+    fn push(&mut self, found: Found) {
+        self.0.push(found);
+        if self.0.len() >= 2 * MAX_ROWS {
+            self.cut();
+        }
+    }
+
+    /// The entries first, never to lose them at the limit.
+    fn cut(&mut self) {
+        self.0
+            .sort_by_key(|Found { event, .. }| (event.is_detail(), event.start_us, event.entry_id));
+        self.0.truncate(MAX_ROWS);
+    }
+}
+
+impl Reader<'_> {
+    /// A job can follow its request by several days: search every file.
+    pub fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
+        let mut first = First::default();
+        for day in self.files.days()? {
+            let mut db = self.files.read_day(day)?;
+            self.limit_time(&mut db)?;
+            find(&Rc::new(db), id, &mut first)?;
+        }
+        first.cut();
+        let mut size = 0;
+        let events = first.0.into_iter().map(|mut found| {
+            read_texts(&mut found)?;
+            let mut event = TraceEvent::from(found.event);
+            // The class of an exception is short, and says the most.
+            let texts = [
+                &mut event.label,
+                &mut event.message,
+                &mut event.stack,
+                &mut event.queue,
+                &mut event.server,
+                &mut event.release,
+            ];
+            size +=
+                event.exception_class.len() + texts.iter().map(|text| text.len()).sum::<usize>();
+            if size > MAX_TEXTS {
+                texts.into_iter().for_each(String::clear);
+            }
+            Ok(event)
+        });
+        events.collect()
+    }
+}
+
+fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
+    let mut entries = db.prepare(
+        "SELECT entry.*, queue, server, release
+         FROM entry JOIN source ON source.id = entry.source WHERE trace_id = ?1",
+    )?;
+    let mut rows = entries.query([id.cast_signed()])?;
+    while let Some(row) = rows.next()? {
+        first.push(Found {
+            db: db.clone(),
+            event: read_entry(row)?,
+            named: true,
+            failure: row.get("failure")?,
+        });
+    }
+    let mut blocks = db.prepare("SELECT entry_id, block FROM detail WHERE trace_id = ?1")?;
+    let mut rows = blocks.query([id.cast_signed()])?;
+    while let Some(row) = rows.next()? {
+        let entry_id = row.get::<_, i64>(0)?.cast_unsigned();
+        for (event, named) in details::read(entry_id, row.get_ref(1)?.as_blob()?) {
+            first.push(Found {
+                db: db.clone(),
+                event,
+                named,
+                failure: None,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn read_entry(row: &Row) -> Result<Event> {
+    let id = |column| anyhow::Ok(row.get::<_, i64>(column)?.cast_unsigned());
+    Ok(Event {
+        entry_id: id("entry_id")?,
+        start_us: row.get("start_us")?,
+        kind: Kind::try_from(row.get::<_, u8>("kind")?).map_err(|error| anyhow!(error))?,
+        key: id("key")?,
+        status: row.get("status")?,
+        duration_us: row.get("duration_us")?,
+        flags: row.get("flags")?,
+        query_count: row.get("query_count")?,
+        query_us: id("query_us")?,
+        repeat_max: row.get("repeat_max")?,
+        repeat_key: id("repeat_key")?,
+        http_count: row.get("http_count")?,
+        http_us: id("http_us")?,
+        attempt: row.get("attempt")?,
+        waited_us: id("waited_us")?,
+        user: id("user")?,
+        queue: row.get("queue")?,
+        server: row.get("server")?,
+        release: row.get("release")?,
+        ..Event::default()
+    })
+}
+
+fn read_texts(found: &mut Found) -> Result<()> {
+    let (db, event) = (&found.db, &mut found.event);
+    if found.named {
+        event.label = db
+            .prepare_cached("SELECT text FROM label WHERE key = ?1")?
+            .query_row([event.key.cast_signed()], |row| row.get(0))?;
+    }
+    if let Some(id) = found.failure {
+        (event.exception_class, event.message, event.stack) = db
+            .prepare_cached("SELECT class, message, stack FROM failure WHERE id = ?1")?
+            .query_row([id], |row| row.try_into())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::flag;
+
+    #[test]
+    fn a_huge_trace_never_holds_more_than_what_it_shows() {
+        let db = Rc::new(Connection::open_in_memory().unwrap());
+        let mut first = First::default();
+        for n in (0..100_000).rev() {
+            first.push(Found {
+                db: db.clone(),
+                event: Event {
+                    start_us: n,
+                    // One entry every thousand details.
+                    flags: if n % 1000 == 0 { 0 } else { flag::DETAIL },
+                    ..Event::default()
+                },
+                named: false,
+                failure: None,
+            });
+            assert!(first.0.len() < 2 * MAX_ROWS);
+        }
+        first.cut();
+        let starts = first.0.iter().map(|found| found.event.start_us);
+        let entries = (0..100).map(|n| n * 1000);
+        let details = (0..).filter(|n| n % 1000 != 0);
+        assert!(starts.eq(entries.chain(details).take(MAX_ROWS)));
+    }
+}

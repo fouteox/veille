@@ -1,0 +1,119 @@
+//! The two addresses of Veille: the dashboard for a browser, and the entry of the relays. The second one can be
+//! open to the network without showing the first.
+pub mod address;
+mod api;
+mod assets;
+mod auth;
+mod listener;
+mod live;
+mod relays;
+#[cfg(test)]
+mod tests;
+
+use crate::{
+    cli::Settings,
+    credentials,
+    ingest::{Counters, Intake},
+    storage::Storage,
+};
+use anyhow::Result;
+use axum::{
+    BoxError, Router,
+    error_handling::HandleErrorLayer,
+    http::{HeaderName, HeaderValue, StatusCode, header},
+    middleware::map_response,
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use problem_details::ProblemDetails;
+use secrecy::SecretString;
+use std::sync::Arc;
+use tokio::sync::watch;
+use tower::{ServiceBuilder, limit::GlobalConcurrencyLimitLayer};
+use tower_http::{csrf::CsrfLayer, set_header::SetResponseHeaderLayer};
+
+/// The scripts are missing: the page of `SvelteKit` allows its own one by its hash. It also writes one style
+/// attribute, on the text it reads aloud after a change of screen.
+const CONTENT_SECURITY_POLICY: &str = "connect-src 'self'; img-src 'self'; style-src 'self'; \
+    style-src-attr 'unsafe-inline'; font-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; frame-ancestors 'none'; base-uri 'none'; \
+    form-action 'none'";
+
+/// The dashboard over HTTP, because it does not leave the machine without a tunnel or a proxy that encrypts.
+/// The relays over HTTPS, only when they are given an address.
+pub async fn serve(settings: &Settings, storage: Arc<Storage>, intake: Arc<Intake>) -> Result<()> {
+    let password = credentials::password(settings.password.as_ref())?;
+    let dashboard = dashboard(storage, intake.counters.subscribe(), &password);
+    let dashboard = listener::accept(address::open(settings).await?, dashboard, None);
+    let Some(address) = &settings.relay_listen else {
+        address::announce(settings)?;
+        return dashboard.await;
+    };
+    let relays = relays::router(intake, &credentials::relay_key()?);
+    let listener = address::listen("VEILLE_RELAY_LISTEN", address).await?;
+    let relays = listener::accept(listener, relays, Some(listener::certificates()?));
+    address::announce(settings)?;
+    tokio::try_join!(dashboard, relays).map(drop)
+}
+
+/// What a browser sees.
+fn dashboard(
+    storage: Arc<Storage>,
+    counters: watch::Receiver<Counters>,
+    password: &SecretString,
+) -> Router {
+    let live = Router::new()
+        .route("/live", get(live::feed))
+        .with_state(live::Live::new(counters));
+    let api = api::router(storage)
+        .merge(live)
+        .fallback(async || StatusCode::NOT_FOUND)
+        // Axum would say "no-cache" for the live totals, which allows to keep a copy.
+        .layer(overriding(header::CACHE_CONTROL, "no-store"));
+    let router = Router::new().nest("/api", api).merge(assets::router());
+    auth::dashboard(router, password)
+        .layer(CsrfLayer::new())
+        .layer(map_response(describe_error))
+        .layer(overriding(
+            header::CONTENT_SECURITY_POLICY,
+            CONTENT_SECURITY_POLICY,
+        ))
+        .layer(overriding(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+        .layer(overriding(header::REFERRER_POLICY, "no-referrer"))
+        .layer(overriding(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            "same-origin",
+        ))
+}
+
+fn overriding(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
+    SetResponseHeaderLayer::overriding(name, HeaderValue::from_static(value))
+}
+
+/// Every error, even that of a layer or an extractor, as `application/problem+json`.
+async fn describe_error(response: Response) -> Response {
+    let status = response.status();
+    if !status.is_client_error() && !status.is_server_error() {
+        return response;
+    }
+    let (parts, _) = response.into_parts();
+    let mut problem = ProblemDetails::from_status_code(status).into_response();
+    for (name, value) in &parts.headers {
+        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
+            problem.headers_mut().append(name, value.clone());
+        }
+    }
+    problem
+}
+
+/// Refuses at once what exceeds this number of requests together.
+fn at_most<S: Clone + Send + Sync + 'static>(
+    limit: usize,
+    refusal: StatusCode,
+    router: Router<S>,
+) -> Router<S> {
+    let limited = ServiceBuilder::new()
+        .layer(HandleErrorLayer::new(async move |_: BoxError| refusal))
+        .load_shed()
+        .layer(GlobalConcurrencyLimitLayer::new(limit));
+    router.layer(limited)
+}

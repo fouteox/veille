@@ -1,0 +1,18 @@
+apiVersion: v2
+name: veille
+description: Lightweight monitoring for Laravel applications, with a relay on each node
+type: application
+home: https://github.com/fouteox/veille
+sources:
+  - https://github.com/fouteox/veille
+keywords:
+  - laravel
+  - monitoring
+  - observability
+maintainers:
+  - name: fouteox
+    url: https://github.com/fouteox
+annotations:
+  artifacthub.io/license: MIT
+version: 0.1.0 # x-release-please-version
+appVersion: 0.1.0 # x-release-please-version

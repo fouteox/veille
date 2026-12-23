@@ -1,0 +1,41 @@
+name: Bug report
+description: Something does not work as the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Check that nothing below names your customers, your servers or your secrets. Issues are public.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The smallest route, job or command that shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: How is Veille installed?
+      options: ['php artisan veille', 'Docker', 'Kubernetes', 'Other']
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Veille, PHP, Laravel, and Octane or Horizon if you use them.
+      placeholder: Veille 0.1.0, PHP 8.5, Laravel 13.16
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: What Veille says, and the answer of "php artisan veille:check".
+      render: text

@@ -1,0 +1,82 @@
+import {SEEN} from '#lib/testing.ts'
+import {traffic} from './data.ts'
+import {checkAccessibility, expect, settled, test} from './fixtures.ts'
+
+const screens = [
+  '/issues',
+  '/issues?state=ignored',
+  '/issues/3',
+  '/exceptions?period=30d',
+  '/n-plus-one',
+  '/routes',
+  '/routes?key=5',
+  '/slow-requests',
+  '/jobs',
+  '/runs/job/3',
+  '/queries',
+  '/outgoing-requests',
+  '/traces/8',
+  '/live'
+]
+const sizes = {desktop: {width: 1340, height: 852}, phone: {width: 360, height: 740}}
+
+for (const [size, viewport] of Object.entries(sizes))
+  for (const locale of ['en', 'fr'])
+    test.describe(`on a ${size}, in ${locale}`, () => {
+      test.use({viewport, locale})
+      for (const path of screens)
+        test(`${path} is accessible`, async ({page, api}) => {
+          api.answers['losses'] = [{reason: 'relay', events: 336, last_seen: SEEN}]
+          await page.goto(path)
+          await checkAccessibility(page)
+        })
+    })
+
+test('what opens, what fails and what is under the mouse stay accessible', async ({page, api}) => {
+  await page.goto('/issues')
+  await settled(page)
+  api.answers['traffic'] = {...traffic, todo: [3, 4, 5, 6, 7, 8]}
+  await page.clock.runFor(60_000)
+  await expect(page.getByText('1 new issue')).toBeVisible()
+  await page.locator('.lamp').click()
+  await page.locator('tbody tr').first().getByRole('button', {name: 'Resolve'}).hover()
+  await checkAccessibility(page)
+
+  await page.goto('/issues/3')
+  await settled(page)
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
+  })
+  await page.getByRole('button', {name: 'Copy'}).click()
+  await page.getByRole('button', {name: 'Show the stack'}).click()
+  await expect(page.getByRole('textbox')).toBeVisible()
+  await checkAccessibility(page)
+
+  api.failures['charts'] = 502
+  api.failures['losses'] = 502
+  await page.goto('/routes?order=errors')
+  await expect(page.getByText('Chart unavailable')).toBeVisible()
+  await page.getByText('How to read this screen').click()
+  await checkAccessibility(page)
+
+  api.failures['jobs'] = 502
+  await page.goto('/jobs')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await checkAccessibility(page)
+})
+
+test('nothing but the chart is lost when the colors are imposed by the system', async ({page}) => {
+  await page.emulateMedia({forcedColors: 'active'})
+  await page.goto('/routes?period=7d')
+  await settled(page)
+  // The chosen period and the chosen order differ from their neighbors.
+  for (const name of ['Period', 'Order']) {
+    const group = page.getByRole('group', {name})
+    const background = (selector: string) =>
+      group
+        .locator(selector)
+        .first()
+        .evaluate(node => getComputedStyle(node).backgroundColor)
+    expect(await background('[aria-current]')).not.toBe(await background('a:not([aria-current])'))
+  }
+})

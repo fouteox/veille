@@ -1,0 +1,15 @@
+# Third-party licenses
+
+Veille contains these libraries.
+{{#each licenses}}
+
+## {{{name}}}
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+```
+{{{text}}}
+```
+{{/each}}

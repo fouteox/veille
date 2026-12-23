@@ -1,0 +1,15 @@
+laravel: '@testbench'
+
+env:
+  - APP_KEY=base64:QmVuY2hLZXlGb3JUaGVUZXN0c09mVGhpc1BhY2thZ2U=
+
+providers:
+  - Veille\VeilleServiceProvider
+  - Workbench\App\Providers\WorkbenchServiceProvider
+
+workbench:
+  discovers:
+    web: true
+    api: true
+    commands: true
+    views: true

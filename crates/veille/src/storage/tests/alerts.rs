@@ -1,0 +1,481 @@
+//! What triggers an alert, and what ends it.
+use super::{
+    super::{alert_rules, outbox},
+    *,
+};
+use crate::alerts::Message;
+use std::{iter, mem};
+
+const WEEK: u64 = 7 * DAY;
+
+impl Store {
+    /// Subjects of the new messages, with a Veille that started long ago.
+    fn alerts(&self) -> Vec<String> {
+        let messages = self.messages(0).into_iter();
+        messages.map(|message| message.subject).collect()
+    }
+
+    fn messages(&self, started: u64) -> Vec<Message> {
+        self.track();
+        let started = self.files.attentive_since(self.now, started);
+        let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"]).unwrap();
+        let messages = iter::from_fn(|| {
+            let message = outbox::next(&self.files, "test").unwrap()?;
+            outbox::remove(&self.files, message.id).unwrap();
+            Some(message)
+        });
+        let messages = messages.collect::<Vec<_>>();
+        assert_eq!(written, !messages.is_empty());
+        messages
+    }
+
+    /// The same steady traffic each week, `count` of these entries an hour on the day of NOW.
+    fn usual(&mut self, weeks_ago: u64, count: usize, event: fn(u64) -> Event) {
+        let now = mem::replace(&mut self.now, NOW - weeks_ago * WEEK);
+        // An older hour proves that Veille was already running.
+        self.insert(vec![entry(self.now - DAY / 2, 7)]);
+        for hour in 0..4 {
+            let at = THIS_HOUR - weeks_ago * WEEK - 2 * HOUR + hour * HOUR;
+            self.now = at + 3599;
+            self.insert(vec![event(at); count]);
+        }
+        self.now += 2 * HOUR;
+        self.refresh();
+        self.now = now;
+    }
+}
+
+fn visit(at: u64) -> Event {
+    entry(at, 7)
+}
+
+fn numbered(at: u64, n: usize) -> Event {
+    error(at, ["Refused", "no", &format!("app/A{n}.php:1")])
+}
+
+#[test]
+fn a_new_issue_is_told_once_with_what_it_takes_to_judge_it() {
+    let mut store = Store::new();
+    let met = Event {
+        user: 9,
+        ..refusal(NOW - 30)
+    };
+    store.insert(vec![refusal(NOW - 60), met, slow(NOW)]);
+    let messages = store.messages(0);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].subject, "an issue needs your attention");
+    assert_eq!(
+        messages[0].body,
+        "Refused\nGET /1\nno\nSeen 2 times since 2024-10-04 10:29 UTC, 1 user affected\n\n\
+         Everything is on the Issues screen of the dashboard."
+    );
+    store.now += 600;
+    store.insert(vec![refusal(store.now)]);
+    assert!(store.alerts().is_empty());
+}
+
+#[test]
+fn a_failure_without_exception_tells_its_status_and_the_request_that_failed() {
+    for (status, told) in [
+        (503, "maps.test answered 503"),
+        (599, "maps.test did not answer"),
+    ] {
+        let mut store = Store::new();
+        let silent = Event {
+            status: 502,
+            ..entry(NOW, 7)
+        };
+        let request = http(silent.trace_id, "maps.test", status);
+        store.insert(vec![silent, request]);
+        let body = store.messages(0).remove(0).body;
+        let start = format!(
+            "Response 502 without an exception\nGET /7\n{told}\nSeen once, on 2024-10-04 10:30 UTC\n"
+        );
+        assert!(body.starts_with(&start), "{body}");
+    }
+}
+
+#[test]
+fn a_burst_of_issues_makes_two_messages() {
+    let mut store = Store::new();
+    store.insert(vec![numbered(NOW, 0)]);
+    assert_eq!(store.alerts(), ["an issue needs your attention"]);
+    // The next ones wait five minutes, and arrive together.
+    store.now += 299;
+    store.insert((1..=7).map(|n| numbered(NOW + n as u64, n)).collect());
+    assert!(store.alerts().is_empty());
+    store.now += 1;
+    let messages = store.messages(0);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].subject, "7 issues need your attention");
+    assert_eq!(messages[0].body.matches("Refused").count(), 5);
+    assert!(messages[0].body.contains("\n\nAnd 2 more.\n\n"));
+    store.now += 600;
+    assert!(store.alerts().is_empty());
+    // A message shows five of them.
+    store.insert((8..=12).map(|n| numbered(store.now, n)).collect());
+    let body = store.messages(0).remove(0).body;
+    assert_eq!(body.matches("Refused").count(), 5);
+    assert!(!body.contains("more"), "{body}");
+}
+
+#[test]
+fn an_issue_tells_how_many_users_it_affects() {
+    for (users, told) in [
+        (0, ""),
+        (1, ", 1 user affected"),
+        (100, ", 100 users affected"),
+        (101, ", more than 100 users affected"),
+    ] {
+        let mut store = Store::new();
+        let mut events = vec![refusal(NOW)];
+        events.extend((1..=users).map(|user| Event {
+            user,
+            ..refusal(NOW)
+        }));
+        store.insert(events);
+        let body = store.messages(0).remove(0).body;
+        let seen = body.lines().find(|line| line.starts_with("Seen"));
+        assert!(seen.unwrap().ends_with(&format!(" UTC{told}")), "{body}");
+    }
+}
+
+#[test]
+fn a_message_of_long_issues_stays_short_enough_for_discord() {
+    let mut store = Store::new();
+    let long = "é".repeat(500);
+    // The worst case: they all come back, after more than a hundred affected users each.
+    let issues = |at| {
+        let seen = |n: u64| Event {
+            key: n % 9 + 1,
+            user: n + 1,
+            label: long.clone(),
+            ..job(error(at, [&long, &long, "app/A.php:1"]))
+        };
+        (0..9 * 101).map(seen).collect::<Vec<_>>()
+    };
+    store.insert(issues(NOW));
+    store.alerts();
+    for _ in 0..9 {
+        store.choose(State::Resolved);
+    }
+    store.now += 600;
+    store.insert(issues(store.now));
+    let messages = store.messages(0);
+    let Message { subject, body, .. } = &messages[0];
+    let start = format!("Back again: {}…\n", "é".repeat(89));
+    assert!(body.starts_with(&start), "{body}");
+    assert!(body.contains(", more than 100 users affected"));
+    let length = format!("Veille: {subject}\n{body}").chars().count();
+    assert!((1500..1950).contains(&length), "{length}");
+}
+
+#[test]
+fn only_a_resolved_issue_that_returns_is_told_again() {
+    let mut store = Store::new();
+    store.insert(vec![refusal(NOW)]);
+    assert_eq!(store.alerts().len(), 1);
+    for (state, told) in [
+        (State::Resolved, 1),
+        (State::Ignored, 0),
+        (State::Todo, 0),
+        (State::Resolved, 1),
+    ] {
+        store.choose(state);
+        store.now += 600;
+        assert!(store.alerts().is_empty());
+        store.insert(vec![refusal(store.now)]);
+        let messages = store.messages(0);
+        assert_eq!(messages.len(), told);
+        assert!(messages.iter().all(|m| m.body.starts_with("Back again: ")));
+    }
+}
+
+#[test]
+fn a_first_channel_does_not_tell_old_issues() {
+    let mut store = Store::new();
+    store.insert(vec![refusal(NOW)]);
+    store.now += DAY + 1;
+    assert!(store.alerts().is_empty());
+}
+
+#[test]
+fn an_error_rate_is_told_when_it_starts_and_when_it_ends() {
+    let mut store = Store::new();
+    let failing = |at| Event {
+        status: 500,
+        ..entry(at, 7)
+    };
+    let rates = |store: &Store| {
+        let mut all = store.alerts();
+        all.retain(|subject| !subject.contains("attention"));
+        all
+    };
+    // Nine errors out of nine: too few to speak of a rate.
+    store.insert(vec![failing(NOW - 5 * MINUTE); 9]);
+    assert!(rates(&store).is_empty());
+    store.insert(vec![failing(NOW - 60)]);
+    assert_eq!(rates(&store), ["too many errors in the HTTP requests"]);
+    assert!(rates(&store).is_empty());
+    // One error out of twenty, then no request at all: nothing tells that it is over.
+    store.insert(vec![entry(NOW - 60, 7); 190]);
+    assert!(rates(&store).is_empty());
+    store.now += HOUR;
+    assert!(rates(&store).is_empty());
+    store.insert(vec![entry(store.now, 7)]);
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "the HTTP requests are back to normal");
+    assert_eq!(
+        messages[0].body,
+        "0 errors out of 1 HTTP requests in 5 minutes.\nThe alert lasted 1 h 00 min."
+    );
+    assert!(rates(&store).is_empty());
+
+    // One error out of ten.
+    let mut store = Store::new();
+    store.insert(vec![failing(NOW - 60); 10]);
+    store.insert(vec![entry(NOW - 60, 7); 90]);
+    assert_eq!(rates(&store).len(), 1);
+    // Just below.
+    let mut store = Store::new();
+    store.insert(vec![failing(NOW - 60); 10]);
+    store.insert(vec![entry(NOW - 60, 7); 91]);
+    assert!(rates(&store).is_empty());
+    // The jobs have their own rate.
+    store.insert(vec![job(failing(NOW - 60)); 10]);
+    assert_eq!(rates(&store), ["too many errors in the jobs"]);
+
+    // The minutes before midnight count too.
+    let mut store = Store::new();
+    let midnight = (NOW / DAY + 1) * DAY;
+    store.now = midnight - 1;
+    store.insert(vec![failing(midnight - 60); 10]);
+    store.now = midnight + 60;
+    assert_eq!(rates(&store).len(), 1);
+}
+
+#[test]
+fn an_unusual_silence_is_told_until_traffic_returns() {
+    let mut store = Store::new();
+    store.usual(1, 100, visit);
+    store.insert(vec![entry(NOW - 60, 7)]);
+    // The last minute ends at NOW: fifteen minutes later, twenty-five were expected.
+    store.now += 899;
+    assert!(store.alerts().is_empty());
+    store.now += 1;
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "no more HTTP requests");
+    assert_eq!(
+        messages[0].body,
+        "Nothing since 2024-10-04 10:30 UTC, while about 25 HTTP requests usually come in during that time.\n\
+         The application is down, or nothing reaches Veille any more. In that second case, \
+         \"php artisan veille:check\" tells why.\nAnother message will tell when it is over."
+    );
+    // Days later, the silence still goes on.
+    store.now += 3 * DAY;
+    assert!(store.alerts().is_empty());
+    store.insert(vec![entry(store.now, 7)]);
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "the HTTP requests are coming in again");
+    assert_eq!(messages[0].body, "The silence lasted 72 h 16 min.");
+}
+
+#[test]
+fn a_disk_almost_full_is_not_taken_for_a_silence() {
+    let mut store = Store::new();
+    store.usual(1, 100, visit);
+    store.insert(vec![entry(NOW - 60, 7)]);
+    store.schedule(&[(NOW, &[("backup", NOW + 60)])]);
+    let kept_free = mem::replace(&mut store.files.kept_free, u128::MAX);
+    assert_eq!(store.alerts(), ["the disk is almost full"]);
+    store.now += HOUR;
+    assert!(store.alerts().is_empty());
+    // The applications did not stop: their next entries come within a few minutes.
+    store.files.kept_free = kept_free;
+    store.now += 60;
+    assert!(store.alerts().is_empty());
+    store.schedule(&[(store.now, &[("backup", store.now + HOUR)])]);
+    store.insert(vec![entry(store.now, 7)]);
+    store.now += 300;
+    assert_eq!(store.alerts(), ["the disk has room again"]);
+    // A real silence is told as before.
+    store.now += 900;
+    assert!(store.alerts().contains(&"no more HTTP requests".into()));
+}
+
+#[test]
+fn a_disk_with_room_again_accuses_nobody_of_what_it_missed() {
+    let mut store = Store::new();
+    // Three visits in five minutes: none is a matter of chance.
+    store.usual(1, 40, visit);
+    store.insert(vec![entry(NOW - 60, 7)]);
+    store.schedule(&[(NOW, &[("night", NOW + 60)])]);
+    let kept_free = mem::replace(&mut store.files.kept_free, u128::MAX);
+    store.alerts();
+    store.now += HOUR / 2;
+    assert!(store.alerts().is_empty());
+    let silent_since = |store: &Store| store.reader().traffic().unwrap().silent_since;
+    assert_eq!(silent_since(&store), None);
+    store.files.kept_free = kept_free;
+    // This task ran, but Veille could not write it.
+    store.now += 60;
+    store.schedule(&[(store.now, &[("night", NOW + DAY)])]);
+    store.now += 240;
+    assert_eq!(store.alerts(), ["the disk has room again"]);
+    assert_eq!(store.todo(), [Value::Null; 0]);
+    assert_eq!(silent_since(&store), None);
+    // The silence that goes on is told, from the time when Veille could see it.
+    store.now += HOUR;
+    assert_eq!(store.alerts(), ["no more HTTP requests"]);
+}
+
+#[test]
+fn a_clock_that_was_ahead_does_not_leave_the_disk_full() {
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW, 7)]);
+    let kept_free = mem::replace(&mut store.files.kept_free, u128::MAX);
+    store.now = NOW + DAY;
+    assert_eq!(store.alerts(), ["the disk is almost full"]);
+    store.files.kept_free = kept_free;
+    store.now = NOW + 600;
+    assert_eq!(store.alerts(), ["the disk has room again"]);
+}
+
+#[test]
+fn a_silence_of_the_jobs_names_the_workers() {
+    let mut store = Store::new();
+    store.usual(1, 100, |at| job(visit(at)));
+    store.insert(vec![job(visit(NOW - 60))]);
+    store.now += 900;
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "no more jobs");
+    let body = &messages[0].body;
+    assert!(body.contains("\nThe workers are stopped, or "), "{body}");
+}
+
+#[test]
+fn a_stopped_scheduler_names_five_late_tasks() {
+    let tasks = ["a", "b", "c", "d", "e", "f"].map(|task| (task, NOW + 60));
+    for (tasks, end) in [(&tasks[..5], "d\ne\n\n"), (&tasks, "d\ne\nAnd 1 more.\n\n")] {
+        let mut store = Store::new();
+        store.schedule(&[(NOW, tasks)]);
+        store.now += 600;
+        let body = store.messages(0).remove(0).body;
+        assert!(body.contains(end), "{body}");
+    }
+}
+
+#[test]
+fn a_stopped_scheduler_is_told_once_a_task_is_late() {
+    let mut store = Store::new();
+    // Nothing to launch before an hour: a few minutes without a run bother nobody.
+    let due = NOW + HOUR;
+    store.schedule(&[(NOW, &[("backup", due), ("report", due + 60)])]);
+    store.now = due + 299;
+    assert!(store.alerts().is_empty());
+    store.now += 1;
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "the scheduler is stopped");
+    let start = "Its last run was on 2024-10-04 10:30 UTC. These tasks should have been launched since:\n\
+                 backup\nreport\n\n\"php artisan schedule:run\" is no longer launched every minute";
+    assert!(messages[0].body.starts_with(start), "{}", messages[0].body);
+    store.now += DAY;
+    assert!(store.alerts().is_empty());
+    store.schedule(&[(store.now, &[("report", store.now + 60)])]);
+    let messages = store.messages(0);
+    assert_eq!(messages[0].subject, "the scheduler is running again");
+    let start = "It was stopped for 25 h 05 min.";
+    assert!(messages[0].body.starts_with(start), "{}", messages[0].body);
+}
+
+#[test]
+fn a_task_missed_days_ago_is_told_when_the_scheduler_returns() {
+    let mut store = Store::new();
+    store.schedule(&[(NOW, &[("report", NOW + 60)])]);
+    store.track();
+    store.now += 3 * DAY;
+    store.schedule(&[(store.now, &[("report", store.now + WEEK)])]);
+    let messages = store.messages(0);
+    let mut messages = messages.iter();
+    let issue = messages.find(|m| m.subject == "an issue needs your attention");
+    let start = "Task not launched\nreport\n\
+                 It was due on 2024-10-04 10:31 UTC. Its next run is on 2024-10-14 10:30 UTC.\n\
+                 Missed once, on 2024-10-04 10:31 UTC\n";
+    let body = &issue.unwrap().body;
+    assert!(body.starts_with(start), "{body}");
+}
+
+#[test]
+fn a_scheduler_without_any_task_or_just_met_is_not_late() {
+    let mut store = Store::new();
+    store.now += DAY;
+    assert!(store.alerts().is_empty());
+    store.schedule(&[(NOW, &[])]);
+    assert!(store.alerts().is_empty());
+    // Veille has just started again: it may have missed the expected run.
+    store.schedule(&[(NOW + 1, &[("report", NOW + 60)])]);
+    assert!(store.messages(store.now - 299).is_empty());
+    assert_eq!(store.messages(store.now - 300).len(), 1);
+}
+
+#[test]
+fn a_usual_silence_is_not_told() {
+    // No week of history.
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW - 60, 7)]);
+    store.now += 2 * HOUR;
+    assert!(store.alerts().is_empty());
+
+    // Too little traffic at this hour to be surprised: sixteen expected in two hours.
+    let mut store = Store::new();
+    store.usual(1, 8, visit);
+    store.insert(vec![entry(NOW - 60, 7)]);
+    store.now += 2 * HOUR;
+    assert!(store.alerts().is_empty());
+
+    // Two weeks earlier, this hour was quiet too.
+    let mut store = Store::new();
+    store.usual(2, 1, visit);
+    store.usual(1, 100, visit);
+    store.insert(vec![entry(NOW - 60, 7)]);
+    store.now += HOUR;
+    assert!(store.alerts().is_empty());
+
+    // Veille itself has just started again.
+    let mut store = Store::new();
+    store.usual(1, 100, visit);
+    store.now += HOUR;
+    assert!(store.messages(store.now - 899).is_empty());
+    assert_eq!(store.messages(store.now - 900).len(), 1);
+}
+
+#[test]
+fn every_channel_has_its_own_copy() {
+    let mut store = Store::new();
+    store.insert(vec![refusal(NOW)]);
+    store.track();
+    alert_rules::write_alerts(&store.files, NOW, 0, &["one", "two"]).unwrap();
+    let next = |channel| outbox::next(&store.files, channel).unwrap();
+    let first = next("one").unwrap();
+    outbox::remove(&store.files, first.id).unwrap();
+    assert_eq!(next("one"), None);
+    let second = next("two").unwrap();
+    assert_eq!((second.subject, second.created_at), (first.subject, NOW));
+}
+
+#[test]
+fn a_clock_that_was_ahead_does_not_silence_the_alerts() {
+    let mut store = Store::new();
+    store.now = NOW + 30 * DAY;
+    store.insert([vec![numbered(store.now, 0)], vec![refusal(store.now); 10]].concat());
+    assert_eq!(store.alerts().len(), 2);
+    store.now = NOW;
+    let healthy = vec![entry(NOW, 7); 300];
+    store.insert([vec![numbered(NOW, 1)], healthy].concat());
+    let told = store.alerts();
+    let expected = [
+        "an issue needs your attention",
+        "the HTTP requests are back to normal",
+    ];
+    assert_eq!(told, expected);
+}

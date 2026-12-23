@@ -1,0 +1,139 @@
+//! Counts the batches and lets them into the queue, once each.
+use super::{BatchStore, queue::Queue, senders::Senders, writer::write_batches};
+use crate::protocol::Envelope;
+use anyhow::Result;
+use serde::Serialize;
+use std::sync::Arc;
+use tokio::sync::watch;
+
+/// The totals of the live screen, since Veille started.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct Counters {
+    /// Admitted into the queue, then stored or abandoned.
+    pub accepted: u64,
+    pub stored: u64,
+    pub failed: u64,
+    /// Lost before the admission, as reported by the agent or the relay.
+    pub lost: u64,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Admission {
+    /// In the queue, now or since an earlier attempt whose answer got lost.
+    Admitted,
+    /// Only the storage knows what this sender has already stored.
+    UnknownSender,
+}
+
+/// Try again later: the queue is full, or the storage does not answer.
+#[derive(Debug, PartialEq)]
+pub struct Unavailable;
+
+pub struct Intake {
+    store: Arc<dyn BatchStore>,
+    pub counters: watch::Sender<Counters>,
+    pub(super) senders: Arc<Senders>,
+    queue: Queue,
+}
+
+impl Intake {
+    /// With its writer, to run as long as Veille does. `instance`: identity of this start.
+    pub fn with_writer(
+        store: Arc<dyn BatchStore>,
+        instance: u64,
+    ) -> (Self, impl Future<Output = ()> + Send) {
+        let (queue, waiting) = Queue::new();
+        let intake = Self::new(store.clone(), queue);
+        let (counters, senders) = (intake.counters.clone(), intake.senders.clone());
+        let writer = write_batches(waiting, store, counters, senders, instance);
+        (intake, writer)
+    }
+
+    pub(super) fn new(store: Arc<dyn BatchStore>, queue: Queue) -> Self {
+        Self {
+            store,
+            counters: watch::Sender::default(),
+            senders: Arc::default(),
+            queue,
+        }
+    }
+
+    /// Counts a batch and queues it, or gives it back when the queue is full.
+    pub(super) fn accept(&self, envelope: Envelope) -> Result<(), Envelope> {
+        let events = envelope.event_count() as u64;
+        let lost = envelope.losses.iter().map(|(_, n)| n).sum::<u64>();
+        self.queue.push(envelope)?;
+        self.counters.send_modify(|totals| {
+            totals.accepted += events;
+            totals.lost += lost;
+        });
+        Ok(())
+    }
+
+    /// Without any wait: two copies of the same batch cannot cross each other.
+    pub fn admit(&self, envelope: Envelope) -> Result<Admission, Unavailable> {
+        let (sender, sequence) = (envelope.sender, envelope.sequence);
+        let Some(last) = self.senders.admitted(sender) else {
+            return Ok(Admission::UnknownSender);
+        };
+        if sequence > last {
+            self.accept(envelope).map_err(|_| Unavailable)?;
+            self.senders.admit(sender, sequence);
+        }
+        Ok(Admission::Admitted)
+    }
+
+    /// Last batch stored or counted as lost for this sender, when it is known since the start.
+    pub fn stored(&self, sender: u64) -> Option<u64> {
+        self.senders.stored(sender)
+    }
+
+    /// After a restart, only the storage knows what was written.
+    pub async fn recognize(&self, sender: u64) -> Result<(), Unavailable> {
+        let stored = self.store.last_batch(sender).await;
+        let stored = stored.map_err(|_| Unavailable)?;
+        let known = self.senders.register(sender, stored);
+        known.ok_or(Unavailable)
+    }
+
+    /// Everything admitted is written or counted as lost, and nothing else will be admitted.
+    pub async fn emptied(&self) {
+        self.queue.emptied().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ingest::{
+        queue::weight,
+        testing::{intake, numbered, sample},
+    };
+
+    #[tokio::test]
+    async fn a_full_queue_refuses_whole_batches_until_the_write() {
+        let (queue, mut waiting) = Queue::bounded(weight(&sample()));
+        let intake = intake(queue);
+        assert_eq!(intake.admit(sample()), Ok(Admission::Admitted));
+        assert_eq!(intake.admit(sample()), Err(Unavailable));
+        assert_eq!(intake.counters.borrow().accepted, 2);
+        let first = waiting.recv().await.unwrap();
+        assert_eq!(first.envelope.events, sample().events);
+        assert!(waiting.try_recv().is_err());
+        // A batch gives its room back once written, not as soon as it leaves the queue.
+        assert_eq!(intake.admit(sample()), Err(Unavailable));
+        drop(first);
+        assert_eq!(intake.admit(sample()), Ok(Admission::Admitted));
+    }
+
+    #[tokio::test]
+    async fn a_full_queue_does_not_use_up_the_batch_number() {
+        let (queue, mut waiting) = Queue::bounded(weight(&sample()));
+        let intake = intake(queue);
+        assert!(intake.admit(numbered(1, vec![])).is_ok());
+        assert!(intake.admit(numbered(2, vec![])).is_err());
+        waiting.recv().await.unwrap();
+        assert!(intake.admit(numbered(2, vec![])).is_ok());
+        assert_eq!(waiting.recv().await.unwrap().envelope.sequence, 2);
+    }
+}

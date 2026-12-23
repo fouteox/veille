@@ -1,0 +1,105 @@
+//! The page of an issue.
+use super::{
+    issues::{TIMEOUT, other_job, repeated},
+    *,
+};
+
+impl Store {
+    fn page(&self, id: u64, period: Period) -> Option<Value> {
+        let page = self.reader().issue(id.try_into().unwrap(), period).unwrap();
+        page.map(|page| serde_json::from_slice(&serde_json::to_vec(&page).unwrap()).unwrap())
+    }
+}
+
+#[test]
+fn the_page_of_an_issue_shows_its_own_occurrences_and_no_other() {
+    let mut store = Store::new();
+    store.receive(vec![
+        from_source(refusal(NOW - 90), ["", "web-1", "v1"]),
+        // The same exception, elsewhere and in other words.
+        from_source(
+            job(Event {
+                status: 200,
+                ..error(NOW - 30, ["Refused", "never", "app/A.php:9"])
+            }),
+            ["", "web-1", "v2"],
+        ),
+        error(NOW - 20, ["Refused", "no", "app/B.php:1"]),
+        job(error(NOW - 10, TIMEOUT)),
+        other_job(error(NOW - 5, TIMEOUT)),
+        entry(NOW, 7),
+    ]);
+    store.receive(vec![slow(NOW - 50); 5]);
+    store.receive(vec![repeated(NOW - 40); 5]);
+    let id = |issue_type: &str, label: &str| {
+        let issues = store.issues(State::Todo);
+        let mut issues = issues.iter();
+        let issue = issues.find(|issue| issue["label"] == label && issue["type"] == issue_type);
+        issue.unwrap()["id"].as_u64().unwrap()
+    };
+    let page = |id| store.page(id, Period::Day).unwrap();
+    let occurrences = |id, names: [&str; 3]| {
+        let page = page(id);
+        pick_all(page["occurrences"].as_array().unwrap(), names)
+    };
+
+    let refused = id("exception", "App\\Jobs\\Send");
+    let found = page(refused);
+    // The same issue as in the list.
+    assert!(store.issues(State::Todo).contains(&found["issue"]));
+    assert_eq!(
+        occurrences(refused, ["label", "message", "release"]),
+        [
+            json!(["App\\Jobs\\Send", "never", "v2"]),
+            json!(["GET /1", "no", "v1"]),
+        ]
+    );
+    assert_eq!(
+        found["occurrences"][1],
+        json!({"occurred_at": "2024-10-04T10:28:30Z", "kind": "request", "label": "GET /1", "message": "no",
+            "status": 500, "flags": FAILED, "duration_us": 1000, "repeats": 0, "attempt": 0, "waited_us": 0,
+            "queue": "", "server": "web-1", "release": "v1", "trace_id": (NOW - 90).to_string()})
+    );
+    assert_eq!(
+        occurrences(
+            id("failure", "App\\Jobs\\Send"),
+            ["label", "message", "status"]
+        ),
+        [json!(["App\\Jobs\\Send", "too long", 500])]
+    );
+    assert_eq!(
+        occurrences(
+            id("slow_request", "GET /7"),
+            ["duration_us", "repeats", "message"]
+        ),
+        vec![json!([2_000_000, 0, ""]); 5]
+    );
+    let again = id("n_plus_one", "GET /7");
+    assert_eq!(
+        occurrences(again, ["repeats", "kind", "status"]),
+        vec![json!([5, "request", 200]); 5]
+    );
+
+    // The chart counts the same occurrences.
+    let total = |id, period| store.total(Curve::Issues, Some(id), period);
+    assert_eq!(total(refused, Period::Day), 2);
+    assert_eq!(total(again, Period::Hour), 5);
+    assert_eq!(store.page(99, Period::Day), None);
+}
+
+#[test]
+fn the_page_of_an_issue_outlives_its_occurrences() {
+    let mut store = Store::new();
+    store.receive((0..25).map(|n| refusal(NOW - n)).collect());
+    let count = |page: &Value| page["occurrences"].as_array().unwrap().len();
+    let page = |store: &Store, period| store.page(1, period).unwrap();
+    assert_eq!(count(&page(&store, Period::Hour)), 20);
+    store.choose(State::Resolved);
+    let resolved = page(&store, Period::Hour);
+    assert_eq!(resolved["issue"]["state"], "resolved");
+    store.now += 8 * DAY;
+    store.refresh();
+    let late = page(&store, Period::Month);
+    assert_eq!((count(&late), &late["issue"]["hits"]), (0, &json!(25)));
+    assert_eq!(late["issue"]["trace_id"], Value::Null);
+}

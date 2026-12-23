@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+use Symfony\Component\Process\Process;
+use Veille\Transport;
+
+it('connects to Veille', function () {
+    [$code, $output] = $this->command('veille:check');
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('connected to Veille');
+});
+
+it('says that it checks the relay, not the server behind it', function () {
+    config(['veille.settings.VEILLE_SERVER' => '10.0.0.5']);
+
+    [$code, $output] = $this->command('veille:check');
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('connected to the relay')
+        ->and($output)->toContain('10.0.0.5');
+    // Laravel reads "VEILLE_SERVER=" as an empty text.
+    config(['veille.settings.VEILLE_SERVER' => '']);
+    expect($this->command('veille:check')[1])->toContain('connected to Veille');
+});
+
+it('says what stands between the application and Veille', function (Closure $prepare, string $explanation) {
+    config(['veille.socket' => $prepare($this->directory)]);
+
+    [$code, $output] = $this->command('veille:check');
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain($explanation);
+})->with([
+    'the tests of an application' => [fn () => null, 'APP_ENV is "testing"'],
+    'empty' => [fn () => '', 'VEILLE_SOCKET is empty'],
+    'relative' => [fn () => 'events.sock', 'VEILLE_SOCKET must be an absolute path'],
+    'too long' => [fn () => '/'.str_repeat('a', Transport::MAX_PATH_BYTES), 'longer than'],
+    'no folder' => [fn (string $folder) => "$folder/missing/events.sock", 'missing does not exist'],
+    'not started' => [fn (string $folder) => "$folder/other.sock", 'other.sock does not exist. Veille has not started'],
+    'stopped' => [function (string $folder): string {
+        // A file remains after a brutal stop.
+        new Process([PHP_BINARY, '-r', 'stream_socket_server("unix://$argv[1]");', "$folder/dead.sock"])->mustRun();
+
+        return "$folder/dead.sock";
+    }, 'dead.sock: Connection refused'],
+]);
+
+it('says which folder is closed to this account', function () {
+    mkdir("$this->directory/closed", 0600);
+    config(['veille.socket' => "$this->directory/closed/veille/events.sock"]);
+
+    [$code, $output] = $this->command('veille:check');
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('closed is closed to this account');
+})->skip(fn (): bool => posix_geteuid() === 0, 'root ignores permissions');

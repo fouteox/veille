@@ -1,0 +1,11 @@
+/target/
+/vendor/
+/requests.tsv
+/.phpbench/
+
+# Local settings and secrets
+.env
+.env.*
+auth.json
+*.key
+*.pem

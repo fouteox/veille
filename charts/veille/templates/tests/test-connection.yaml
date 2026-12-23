@@ -1,0 +1,21 @@
+{{- if not .Values.relay.server -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "veille.fullname" . }}-test-connection
+  labels:
+    {{- include "veille.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: connection
+      image: busybox:1.37
+      command: [sh, -c]
+      # The dashboard asks for its password: a connection is enough to know that it answers.
+      args:
+        - nc -z -w 5 {{ include "veille.fullname" . }} {{ .Values.service.port }} && nc -z -w 5 {{ include "veille.fullname" . }} {{ .Values.service.relayPort }}
+{{- end }}

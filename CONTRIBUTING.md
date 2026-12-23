@@ -1,0 +1,85 @@
+# Contributing to Veille
+
+Thank you for your help. This project follows a [code of conduct](CODE_OF_CONDUCT.md). For a change that is more than a fix,
+please open an issue first.
+
+## Requirements
+
+- Rust, whose version is in `rust-toolchain.toml`: rustup installs it by itself.
+- Node.js 26.
+- PHP 8.4 or later with `mbstring`, `pcntl`, `pdo_sqlite` and `posix`, and Composer 2.
+- For the integration tests, `redis-server` and PHP-FPM. For the image, Docker.
+
+## Run Veille from its sources
+
+```bash
+npm ci --prefix dashboard && npm run build --prefix dashboard
+cargo build --release
+```
+
+In a Laravel application, take the package from your clone, and name your program in the `.env` file:
+
+```bash
+composer config repositories.veille path /path/to/veille
+composer require fouteox/veille:@dev
+echo 'VEILLE_BINARY=/path/to/veille/target/release/veille' >> .env
+php artisan veille
+```
+
+With Docker, `docker compose up --build --detach` builds and starts the image.
+
+To work on the dashboard, serve it with the data of a running Veille:
+
+```bash
+VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix dashboard
+```
+
+## Checks
+
+| Where | Fast checks | Everything |
+|---|---|---|
+| The package, at the root | `composer check` | `VEILLE_BINARY=$PWD/target/debug/veille composer test:integration` |
+| The program, at the root | `cargo fmt --check`, `cargo clippy --all-targets` | `cargo test` |
+| The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e` |
+
+`composer lint`, `cargo fmt` and `npm run format` fix the style.
+
+The end-to-end tests send some traffic to a **new** Veille, then read it back:
+
+```bash
+docker compose up --build --detach --wait
+export VEILLE_SOCKET=/run/veille/events.sock VEILLE_URL="$(docker compose exec veille veille url)"
+composer test:e2e
+npm run test:e2e --prefix dashboard -- --project server
+```
+
+The CI runs all of this, on each version of PHP and each machine that Veille supports, then in a Kubernetes cluster.
+
+## Pull requests
+
+- The title follows [Conventional Commits](https://www.conventionalcommits.org): a pull request becomes one commit, which
+  takes its title. `feat` and `fix` appear in the changelog.
+- A new behavior comes with a test that fails without it.
+- A change of the [protocol](docs/protocol.md) is made at once: schema and vectors, package, program.
+- A new dependency needs a permissive license, and a gain that is worth it.
+
+## Rules of the code
+
+In the package, which runs inside other people's applications:
+
+1. It throws nothing, waits for nothing and logs nothing. What is lost is counted.
+2. Nothing is computed during the request if it can be after the response.
+3. A new value is masked before it is sent. In doubt, all of it is.
+
+Everywhere:
+
+4. Every queue, size and wait has a limit. What is cut, lost or refused is shown.
+5. A rule is written in one place. If two languages need it, `protocol/v1.json` or a test compares them.
+6. No abstraction, option or dependency without a second real use or a measured gain.
+7. A comment says why. The code says how.
+
+## Releases
+
+[Release Please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its
+changelog, from the titles of the merged pull requests. Merging it publishes the binaries, the image, the chart, then the tag
+that Packagist reads. If one of these steps fails, run the failed jobs again: until then, no new version is proposed.

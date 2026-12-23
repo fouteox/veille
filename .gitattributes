@@ -1,0 +1,10 @@
+# Composer downloads the archive of a tag: only the package goes in it, not the server, the dashboard or the tests.
+* export-ignore
+/.* export-ignore
+/composer.json -export-ignore
+/LICENSE -export-ignore
+/README.md -export-ignore
+/config -export-ignore
+/config/** -export-ignore
+/src -export-ignore
+/src/** -export-ignore

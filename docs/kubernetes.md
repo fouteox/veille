@@ -1,0 +1,98 @@
+# Kubernetes
+
+```bash
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --create-namespace
+kubectl exec --namespace veille deploy/veille -- veille url
+kubectl port-forward --namespace veille service/veille 8345
+```
+
+The dashboard opens at the address printed by the second command. Veille runs once in the cluster, with a relay on each
+node. There is no key to copy: Veille gives the relays their access itself.
+
+Then add the package to the application with `composer require fouteox/veille`, and mount the folder of the relay in each
+`Deployment`, `Job` or `CronJob` that runs PHP:
+
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: app # Keep the rest of this container.
+          volumeMounts:
+            - {name: veille, mountPath: /run/veille}
+      volumes:
+        - name: veille
+          hostPath: {path: /run/veille, type: DirectoryOrCreate}
+```
+
+## Values
+
+All of them are in [values.yaml](../charts/veille/values.yaml). The most useful ones:
+
+| Value | |
+|---|---|
+| `settings` | The [settings](configuration.md) of Veille, such as `VEILLE_RETENTION_DAYS: "30"` |
+| `envFrom` | Where to read those that are secrets, such as the password or the webhook of the alerts |
+| `persistence` | Size and class of the volume. A local disk or a block volume, never NFS |
+| `ingress` | A domain name for the dashboard, always with a certificate |
+| `relay.hostPath` | Folder of the socket on the nodes |
+
+For example, to receive the alerts:
+
+```bash
+kubectl create secret generic veille-settings --namespace veille \
+  --from-literal=VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
+helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --reset-then-reuse-values \
+  --set 'envFrom[0].secretRef.name=veille-settings'
+```
+
+## Rights
+
+The relays open a folder of their node, and both programs start as root, the time to take their files. A cluster that
+enforces the Pod Security Standards must allow it in this namespace:
+
+```bash
+kubectl label namespace veille pod-security.kubernetes.io/enforce=privileged
+```
+
+## Several applications
+
+Install Veille once for each application, in its own namespace, with `--set relay.hostPath=/run/veille-shop`. Mount this
+folder on `/run/veille` in the pods of the application.
+
+## Veille on another machine
+
+With `--set relay.server=10.0.0.5`, the chart only installs the relays. Give them
+[their settings](installation.md#an-application-on-another-machine):
+
+```bash
+kubectl create secret generic veille-relay --namespace veille --from-env-file=relay.env
+```
+
+## A relay in each pod
+
+When a relay is replaced, at each new version of Veille, the measures of its node are lost for about a second, and counted.
+Some namespaces also forbid `hostPath`. In both cases, a relay can go with each pod instead. It starts before the application
+and stops after it. Set `relay.enabled` to `false`, then:
+
+```yaml
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: veille
+          image: ghcr.io/fouteox/veille
+          restartPolicy: Always
+          envFrom:
+            - secretRef: {name: veille-relay} # From relay.env, in this namespace.
+          startupProbe:
+            exec: {command: [veille, health]}
+            periodSeconds: 1
+          volumeMounts:
+            - {name: veille, mountPath: /run/veille}
+      volumes:
+        - name: veille
+          emptyDir: {}
+```
+
+Inside the cluster, the address to give to `veille relay-env` is `veille.veille`: the service, then its namespace.

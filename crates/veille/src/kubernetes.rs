@@ -1,0 +1,71 @@
+//! In Kubernetes, gives the relays their access without anyone copying it. Veille fills an empty secret of its
+//! manifest, the only one that its account can change. The relays wait for it.
+use crate::{credentials, network::direct_client};
+use anyhow::{Result, ensure};
+use backon::{ConstantBuilder, Retryable};
+use reqwest::{Certificate, RequestBuilder, StatusCode, header::CONTENT_TYPE};
+use secrecy::{ExposeSecret, SecretString};
+use serde_json::{Map, json};
+use std::{fs, path::Path, time::Duration};
+use tracing::warn;
+
+/// Mounted by Kubernetes: the identity of this pod, and the certificate authority of the API.
+const ACCOUNT: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
+const RETRY: Duration = Duration::from_secs(5);
+
+/// Tries until the secret is written.
+pub async fn share_access(secret: String) {
+    let retry = ConstantBuilder::default()
+        .with_delay(RETRY)
+        .without_max_times();
+    let written = (async || write(&secret).await)
+        .retry(retry)
+        .notify(|error, _| warn!("VEILLE_RELAY_SECRET: {error:#}"));
+    // Without a limit, it never gives up.
+    let _ = written.await;
+}
+
+async fn write(secret: &str) -> Result<()> {
+    let account = |name| fs::read_to_string(Path::new(ACCOUNT).join(name));
+    let authority = Certificate::from_pem_bundle(account("ca.crt")?.as_bytes())?;
+    let client = direct_client().tls_certs_only(authority).build()?;
+    let address = format!(
+        "https://kubernetes.default.svc/api/v1/namespaces/{}/secrets/{secret}",
+        account("namespace")?
+    );
+    let request = client.patch(address).bearer_auth(account("token")?);
+    let answer = fill(request, &credentials::relay_access()?).send().await?;
+    let status = answer.status();
+    ensure!(status == StatusCode::OK, "Kubernetes answered {status}");
+    Ok(())
+}
+
+fn fill(request: RequestBuilder, access: &[(&str, SecretString)]) -> RequestBuilder {
+    let values = access
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.expose_secret().into()));
+    // The type first: `json` only gives its own when there is none.
+    request
+        .header(CONTENT_TYPE, "application/merge-patch+json")
+        .json(&json!({ "stringData": values.collect::<Map<_, _>>() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    #[test]
+    fn a_patch_only_names_the_access_of_the_relays() {
+        let request = direct_client().build().unwrap().patch("https://api.test");
+        let access = [("VEILLE_KEY", "a\"b".into()), ("VEILLE_CA", "c".into())];
+        let request = fill(request, &access).build().unwrap();
+        let types = request.headers().get_all(CONTENT_TYPE).iter();
+        assert!(types.eq(["application/merge-patch+json"]));
+        let body = request.body().unwrap().as_bytes().unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(body).unwrap(),
+            json!({"stringData": {"VEILLE_CA": "c", "VEILLE_KEY": "a\"b"}})
+        );
+    }
+}

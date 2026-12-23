@@ -1,0 +1,27 @@
+{
+    "$schema": "vendor/phpbench/phpbench/phpbench.schema.json",
+    "runner.bootstrap": "vendor/autoload.php",
+    "runner.path": "benchmarks",
+    "runner.file_pattern": "*Bench.php",
+    "runner.php_config": {
+        "opcache.enable_cli": 1
+    },
+    "runner.env_enabled_providers": ["baseline", "opcache", "php", "uname", "vcs_revision"],
+    "report.generators": {
+        "requests": {
+            "generator": "expression",
+            "aggregate": ["benchmark_class", "subject_name", "variant_index", "iteration_index"],
+            "cols": {
+                "subject": "first(subject_name)",
+                "microseconds": "first(result_time_net)"
+            }
+        }
+    },
+    "report.outputs": {
+        "requests": {
+            "renderer": "delimited",
+            "delimiter": "\t",
+            "file": "requests.tsv"
+        }
+    }
+}

@@ -1,0 +1,18 @@
+includes:
+    - phar://phpstan.phar/conf/bleedingEdge.neon
+    - vendor/pestphp/pest-plugin-phpstan/extension.neon
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+
+parameters:
+    level: max
+    phpVersion:
+        min: 80400
+        max: 80699
+    paths:
+        - benchmarks
+        - config
+        - src
+        - tests
+        - workbench
+    # A file, a counter or a stream may change between two calls.
+    rememberPossiblyImpureFunctionValues: false

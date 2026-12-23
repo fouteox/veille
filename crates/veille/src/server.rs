@@ -1,0 +1,169 @@
+//! Veille itself: receives the events, stores them and serves the dashboard.
+use crate::{
+    agent_socket::{self, AgentSocket},
+    alerts::{self, Channels},
+    certificate,
+    cli::Settings,
+    credentials,
+    http::{self, address},
+    ingest::{Intake, LocalAgents},
+    kubernetes,
+    network::direct_client,
+    secret_file::random_id,
+    shutdown::{DRAIN, Requests},
+    storage::Storage,
+};
+use anyhow::{Context, Result, bail};
+use std::{pin::pin, sync::Arc, time::Duration};
+use tokio::{
+    sync::{Notify, watch},
+    time::{sleep, timeout},
+};
+use tracing::{error, warn};
+
+const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
+/// How late an issue is on the screen, against one more read and one more write each time.
+const TRACK_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Veille runs, and its dashboard answers. Its socket first: it alone can open it, while its port,
+/// once free, may have been taken by another program.
+pub async fn check(settings: &Settings) -> Result<()> {
+    let socket = &settings.socket;
+    agent_socket::check(socket).with_context(|| socket.display().to_string())?;
+    let address = address::current(settings).context("the address of the dashboard is unknown")?;
+    // Without the password, "401" is the expected answer: it proves that the program runs its tasks.
+    let request = direct_client()
+        .tls_certs_only([])
+        .build()?
+        .head(format!("http://{address}/"));
+    request.send().await?;
+    Ok(())
+}
+
+pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) -> Result<()> {
+    credentials::prepare()?;
+    certificate::prepare()?;
+    if let Some(secret) = settings.relay_secret.clone() {
+        tokio::spawn(kubernetes::share_access(secret));
+    }
+    let channels = alerts::channels(&settings)?;
+    let storage = Arc::new(Storage::open(".".into(), settings.retention_days)?);
+    tokio::spawn(refresh(storage.clone()));
+    tokio::spawn(track(storage.clone(), channels));
+    let (intake, writer) = Intake::with_writer(storage.clone(), random_id()?);
+    let mut writer = tokio::spawn(writer);
+    let intake = Arc::new(intake);
+    let agents = LocalAgents::new(&intake)?;
+    let (stopping, stopped) = watch::channel(());
+    let mut agents = pin!(socket.read(&agents, stopped));
+    tokio::select! {
+        result = http::serve(&settings, storage, intake.clone()) => return result,
+        result = &mut agents => return Ok(result?),
+        // Without it, the server would answer 503 for ever and look healthy. Launched again, it recovers.
+        _ = &mut writer => bail!("the writer stopped"),
+        () = stop.next() => {}
+    }
+    drop(stopping);
+    finish(&intake, async { Ok(agents.await?) }).await
+}
+
+/// Writes what the agents have handed over and what is admitted, without admitting anything else. The relays
+/// keep the rest and will send it again.
+async fn finish(intake: &Intake, agents: impl Future<Output = Result<()>>) -> Result<()> {
+    let written = async {
+        agents.await?;
+        intake.emptied().await;
+        Ok(())
+    };
+    timeout(DRAIN, written).await.unwrap_or_else(|_| {
+        warn!("stopped before writing everything");
+        Ok(())
+    })
+}
+
+async fn refresh(storage: Arc<Storage>) {
+    loop {
+        if let Err(error) = storage.refresh().await {
+            error!("the hours were not computed: {error:#}");
+        }
+        sleep(REFRESH_INTERVAL).await;
+    }
+}
+
+/// Keeps the list of issues up to date, and prepares the alerts when a channel is given.
+async fn track(storage: Arc<Storage>, channels: Channels) {
+    let names = channels.iter().map(|channel| channel.name());
+    let names = names.collect::<Vec<_>>();
+    let mut news = Vec::new();
+    for channel in channels {
+        let waiting = Arc::new(Notify::new());
+        tokio::spawn(alerts::drain(channel, storage.clone(), waiting.clone()));
+        news.push(waiting);
+    }
+    loop {
+        if let Err(error) = storage.track_issues().await {
+            error!("the issues were not updated: {error:#}");
+        }
+        if !names.is_empty() {
+            match storage.write_alerts(names.clone()).await {
+                Ok(true) => news.iter().for_each(|news| news.notify_one()),
+                Ok(false) => {}
+                Err(error) => error!("the alerts were not written: {error:#}"),
+            }
+        }
+        sleep(TRACK_INTERVAL).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        ingest::{
+            Unavailable,
+            testing::{FragileStore, numbered, start},
+        },
+        protocol::{Envelope, Loss},
+    };
+    use std::fs;
+    use tokio::time::Instant;
+
+    #[tokio::test]
+    async fn an_expired_day_leaves_while_veille_runs() {
+        let folder = tempfile::tempdir().unwrap();
+        let storage = Storage::open(folder.path().into(), 1).unwrap();
+        let expired = folder.path().join("days/1.db");
+        fs::write(&expired, "").unwrap();
+        let removed = async {
+            while expired.exists() {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::select! {
+            () = refresh(Arc::new(storage)) => panic!("the refresh stopped"),
+            () = removed => {}
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_writes_what_is_admitted_within_a_limit() {
+        let batch = || numbered(41, vec![(Loss::Agent, 7)]);
+        let only_losses = || Envelope {
+            events: vec![],
+            ..batch()
+        };
+        for (outage, batch, written) in [(0, batch(), 1), (0, only_losses(), 1), (60, batch(), 0)] {
+            let store = FragileStore::frozen(Duration::from_secs(outage));
+            let intake = start(&store);
+            intake.recognize(3).await.unwrap();
+            intake.admit(batch).unwrap();
+            let start = Instant::now();
+            finish(&intake, async { Ok(()) }).await.unwrap();
+            assert!(start.elapsed() <= DRAIN + Duration::from_millis(1));
+            assert_eq!(store.written.lock().unwrap().len(), written);
+            if written > 0 {
+                assert_eq!(intake.admit(numbered(42, vec![])), Err(Unavailable));
+            }
+        }
+    }
+}

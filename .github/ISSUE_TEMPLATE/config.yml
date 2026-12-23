@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/fouteox/veille/security/advisories/new
+    about: Please keep security problems private. SECURITY.md says what happens next.

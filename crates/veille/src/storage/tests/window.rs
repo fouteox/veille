@@ -1,0 +1,75 @@
+//! The limits of a read, and the indexes that keep it short.
+use super::{super::window::rows, *};
+use rusqlite::Connection;
+
+#[test]
+fn a_read_ends_at_its_time_limit() {
+    let store = Store::new();
+    let reader = Reader {
+        time_limit: Duration::from_millis(50),
+        ..store.reader()
+    };
+    let window = reader.open(NOW).unwrap();
+    // About a minute of work.
+    let long = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000000)
+        SELECT max(i) FROM n";
+    let read = window.db.query_row(long, [], |row| row.get::<_, u64>(0));
+    let code = read.unwrap_err().sqlite_error_code();
+    assert_eq!(code, Some(rusqlite::ErrorCode::OperationInterrupted));
+}
+
+#[test]
+fn an_answer_never_exceeds_two_megabytes() {
+    let store = Store::new();
+    let window = store.reader().open(NOW).unwrap();
+    let kilobytes = |count: u32| {
+        let sql = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+            SELECT json_quote(printf('%1022c', 'x')) FROM n";
+        rows(&window.db, sql, [count])
+    };
+    assert_eq!(kilobytes(2048).unwrap().len(), 2048);
+    assert!(kilobytes(2049).is_err());
+}
+
+/// How SQLite reads the files for this query.
+fn plan(db: &Connection, sql: &str) -> String {
+    let mut plan = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+    let plan = plan.query_map([], |row| row.get::<_, String>("detail"));
+    let plan = plan.unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
+    plan.join("\n")
+}
+
+#[test]
+fn no_screen_reads_every_entry_of_a_day() {
+    let store = Store::new();
+    let entries = store.reader().entries(Period::Day).unwrap();
+    for (sql, index) in [
+        (include_str!("../queries/slow_requests.sql"), "entry_slow"),
+        (include_str!("../queries/n_plus_one.sql"), "entry_repeat"),
+        (include_str!("../queries/exceptions.sql"), "entry_failure"),
+    ] {
+        let plan = plan(&entries.db, sql);
+        let index = format!("INDEX {index} (start_us>? AND start_us<?)");
+        assert!(plan.contains(&index), "{plan}");
+        assert!(!plan.contains("SCAN entry"), "{plan}");
+    }
+    let db = store.files.read_day(NOW / DAY).unwrap();
+    for (sql, index) in [
+        (
+            "SELECT * FROM entry WHERE trace_id = 1",
+            "entry_trace (trace_id=?)",
+        ),
+        (
+            "SELECT * FROM detail WHERE trace_id = 1",
+            "detail_trace (trace_id=?)",
+        ),
+        (
+            "SELECT * FROM entry WHERE kind <> 1 AND kind = 2 AND key = 5 ORDER BY start_us DESC",
+            "entry_run (kind=? AND key=?)",
+        ),
+    ] {
+        let plan = plan(&db, sql);
+        assert!(plan.contains(&format!("INDEX {index}")), "{plan}");
+        assert!(!plan.contains("ORDER BY"), "{plan}");
+    }
+}

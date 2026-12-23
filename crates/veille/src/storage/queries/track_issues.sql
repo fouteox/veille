@@ -1,0 +1,71 @@
+-- Files the entries ?1 (excluded) to ?2 (included) of the attached "day" under the issues they report.
+-- ?3: the present, which a clock ahead must not exceed. ?4: the day of this file.
+WITH dated AS (
+    SELECT *, min(start_us, ?3) AS at FROM day.symptom WHERE id > ?1 AND id <= ?2
+), ranked AS (
+    SELECT *, row_number() OVER (PARTITION BY type, entry_kind, entry_key, query_key, class, location
+        ORDER BY at DESC) AS rank
+    FROM dated
+), grouped AS (
+    SELECT type, entry_kind, entry_key, query_key, class, location, min(at) AS first_us, max(at) AS last_us,
+        count(*) AS hits, json_group_array(at ORDER BY at DESC) FILTER (WHERE rank <= 5) AS latest,
+        arg_max(trace_id, iif(flags & 1, at, NULL)) AS trace_id, max(iif(flags & 1, at, 0)) AS trace_us,
+        arg_max(id, at) AS last,
+        json_group_array(DISTINCT user) FILTER (WHERE user <> 0) AS users,
+        arg_max(source, -at) AS first_source
+    FROM ranked GROUP BY type, entry_kind, entry_key, query_key, class, location
+), described AS (
+    SELECT g.*, e.key, e.source, e.failure, e.status, e.duration_us, e.repeat_max, e.repeat_location,
+        -- A failed outgoing request only explains a failure without an exception, even logged, or an exception
+        -- of the HTTP client. Anywhere else, an ordinary 404 would pass for the cause.
+        iif(type <= 2 AND (class = '' OR class GLOB 'Illuminate\Http\Client\*' OR (class GLOB 'Log::*' AND status >= 500)), (
+            SELECT worst_request(block) FROM day.detail
+            WHERE detail.trace_id = e.trace_id AND detail.entry_id = e.entry_id
+        ), NULL) AS request
+    FROM grouped AS g JOIN day.entry AS e ON e.id = g.last
+)
+INSERT INTO issue (type, entry_kind, entry_key, query_key, class, location, first_us, last_us, hits, latest,
+    trace_id, trace_us, trace_day, users, first_release, last_release, label, query, message, stack,
+    status, duration_us, repeats, query_location, cause_host, cause_status)
+SELECT type, entry_kind, entry_key, query_key, d.class, d.location, first_us, last_us, hits, latest,
+    trace_id, trace_us, ?4, (SELECT json_group_array(value) FROM (SELECT value FROM json_each(users) LIMIT 101)),
+    (SELECT release FROM day.source WHERE id = first_source),
+    (SELECT release FROM day.source WHERE id = d.source),
+    coalesce((SELECT text FROM day.label WHERE label.key = d.key), ''),
+    coalesce((SELECT text FROM day.label WHERE label.key = d.query_key), ''),
+    coalesce(message, ''), coalesce(stack, ''),
+    status, duration_us, repeat_max,
+    coalesce((SELECT text FROM day.label WHERE label.key = d.repeat_location AND type = 4), ''),
+    coalesce((SELECT text FROM day.label WHERE label.key = request ->> 1), ''), coalesce(request ->> 0, 0)
+FROM described AS d LEFT JOIN day.failure AS f ON f.id = d.failure
+WHERE true
+ON CONFLICT DO UPDATE SET
+    first_us = min(first_us, excluded.first_us), last_us = max(last_us, excluded.last_us),
+    hits = hits + excluded.hits,
+    latest = (
+        SELECT json_group_array(value) FROM (
+            SELECT value FROM json_each(latest) UNION ALL SELECT value FROM json_each(excluded.latest)
+            ORDER BY value DESC LIMIT 5
+        )
+    ),
+    -- One more than the shown count at most, to know that it is exceeded.
+    users = (
+        SELECT json_group_array(value) FROM (
+            SELECT value FROM json_each(users) UNION SELECT value FROM json_each(excluded.users) LIMIT 101
+        )
+    ),
+    first_release = iif(excluded.first_us < first_us, excluded.first_release, first_release),
+    last_release = iif(excluded.last_us >= last_us, excluded.last_release, last_release),
+    trace_id = iif(excluded.trace_us >= trace_us, excluded.trace_id, trace_id),
+    trace_day = iif(excluded.trace_us >= trace_us, excluded.trace_day, trace_day),
+    trace_us = max(trace_us, excluded.trace_us),
+    label = iif(excluded.last_us >= last_us, excluded.label, label),
+    query = iif(excluded.query <> '', excluded.query, query),
+    message = iif(excluded.last_us >= last_us, excluded.message, message),
+    stack = iif(excluded.last_us >= last_us, excluded.stack, stack),
+    status = iif(excluded.last_us >= last_us, excluded.status, status),
+    duration_us = iif(excluded.last_us >= last_us, excluded.duration_us, duration_us),
+    repeats = iif(excluded.last_us >= last_us, excluded.repeats, repeats),
+    query_location = iif(excluded.last_us >= last_us, excluded.query_location, query_location),
+    cause_host = iif(excluded.last_us >= last_us, excluded.cause_host, cause_host),
+    cause_status = iif(excluded.last_us >= last_us, excluded.cause_status, cause_status)

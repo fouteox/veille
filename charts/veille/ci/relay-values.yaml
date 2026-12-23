@@ -1,0 +1,4 @@
+# Only the relays: Veille runs on another machine.
+relay:
+  server: 10.0.0.5
+  existingSecret: veille-access

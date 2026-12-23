@@ -1,0 +1,94 @@
+{
+    "name": "fouteox/veille",
+    "description": "Self-hosted monitoring for Laravel: requests, jobs, commands, scheduled tasks, SQL queries and errors",
+    "keywords": ["laravel", "monitoring", "observability", "apm", "performance", "self-hosted"],
+    "homepage": "https://github.com/fouteox/veille",
+    "license": "MIT",
+    "type": "library",
+    "support": {
+        "issues": "https://github.com/fouteox/veille/issues",
+        "source": "https://github.com/fouteox/veille"
+    },
+    "require": {
+        "php": "^8.4",
+        "ext-mbstring": "*",
+        "laravel/framework": "^13.16"
+    },
+    "suggest": {
+        "ext-sockets": "On macOS only: an entry larger than 8 KiB, such as an error with its stack, is lost without it."
+    },
+    "require-dev": {
+        "hollodotme/fast-cgi-client": "^4.0.1",
+        "laravel/horizon": "^5.52",
+        "laravel/octane": "^2.28",
+        "laravel/pint": "^1.33",
+        "orchestra/testbench": "^11.5.1",
+        "pestphp/pest": "^5.5",
+        "pestphp/pest-plugin-phpstan": "^5.4.1",
+        "php-mock/php-mock": "^2.7",
+        "phpbench/phpbench": "^1.7",
+        "phpstan/phpstan": "^2.4.1",
+        "phpstan/phpstan-strict-rules": "^2.1.3",
+        "predis/predis": "^3.8.2",
+        "rybakit/msgpack": "^0.12"
+    },
+    "autoload": {
+        "psr-4": {
+            "Veille\\": "src/"
+        },
+        "files": ["src/shutdown.php"]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Veille\\Benchmarks\\": "benchmarks/",
+            "Veille\\Tests\\": "tests/",
+            "Workbench\\App\\": "workbench/app/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "@php vendor/bin/testbench package:purge-skeleton --ansi",
+            "@php vendor/bin/testbench package:discover --ansi"
+        ],
+        "lint": "pint",
+        "analyse": "phpstan analyse",
+        "test": "pest --testsuite=Unit,Feature",
+        "test:integration": "pest --testsuite=Integration",
+        "test:e2e": "pest --testsuite=EndToEnd",
+        "bench": "phpbench run --group=encode --report=aggregate",
+        "bench:latency": "@php -d opcache.enable_cli=1 vendor/bin/phpbench run --group=latency --progress=none --report=requests --output=requests",
+        "check": [
+            "pint --test",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "scripts-descriptions": {
+        "lint": "Fix the style of the code",
+        "analyse": "Look for errors in the code without running it",
+        "test": "Run the fast tests",
+        "test:integration": "Run the tests that start real processes: PHP-FPM, Redis, Composer, and the binary named by VEILLE_BINARY",
+        "test:e2e": "Send some traffic to the new Veille of VEILLE_URL and VEILLE_SOCKET, then read it back",
+        "bench": "Measure what an entry costs to a request",
+        "check": "Run everything that must pass before a commit, except the tests that start real processes"
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "platform": {
+            "php": "8.4.1"
+        },
+        "process-timeout": 0,
+        "sort-packages": true
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Veille\\VeilleServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

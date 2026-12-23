@@ -1,0 +1,63 @@
+import {paraglideVitePlugin} from '@inlang/paraglide-js'
+import adapter from '@sveltejs/adapter-static'
+import {sveltekit} from '@sveltejs/kit/vite'
+import {defineConfig} from 'vite-plus'
+import {version} from './package.json' with {type: 'json'}
+
+// The running Veille whose data the development server shows: the link that it prints, with its password.
+const veille = new URL(process.env['VEILLE_URL'] ?? 'http://127.0.0.1:8345')
+
+export default defineConfig({
+  fmt: {
+    printWidth: 120,
+    semi: false,
+    singleQuote: true,
+    bracketSpacing: false,
+    arrowParens: 'avoid',
+    trailingComma: 'none',
+    sortPackageJson: false,
+    svelte: {},
+    ignorePatterns: ['build', 'src/lib/paraglide']
+  },
+  lint: {
+    ignorePatterns: ['build', 'src/lib/paraglide'],
+    categories: {correctness: 'error', suspicious: 'error'},
+    rules: {
+      // A small function is easier to read next to its only use.
+      'unicorn/consistent-function-scoping': 'off',
+      // Nothing escapes the types: no "any", no value asserted with "as" or "!".
+      'typescript/no-explicit-any': 'error',
+      'typescript/no-unsafe-argument': 'error',
+      'typescript/no-unsafe-assignment': 'error',
+      'typescript/no-unsafe-call': 'error',
+      'typescript/no-unsafe-member-access': 'error',
+      'typescript/no-unsafe-return': 'error',
+      'typescript/no-non-null-assertion': 'error',
+      'typescript/consistent-type-assertions': ['error', {assertionStyle: 'never'}],
+      'typescript/explicit-module-boundary-types': 'error',
+      'typescript/strict-boolean-expressions': 'error',
+      'typescript/switch-exhaustiveness-check': 'error',
+      'typescript/no-misused-promises': 'error',
+      'typescript/only-throw-error': 'error',
+      'typescript/prefer-nullish-coalescing': 'error',
+      'typescript/ban-ts-comment': 'error',
+      'eslint/eqeqeq': 'error'
+    },
+    options: {typeAware: true}
+  },
+  plugins: [
+    paraglideVitePlugin({project: './project.inlang'}),
+    sveltekit({
+      adapter: adapter({fallback: 'index.html'}),
+      // What an application sends to Veille is only text: nothing else than our own files may run here.
+      // The one style attribute is that of SvelteKit, on the text it reads aloud after a change of screen.
+      csp: {directives: {'default-src': ['self'], 'style-src-attr': ['unsafe-inline']}},
+      // A page open since an older version finds the new one when the reader comes back to it: see +layout.svelte.
+      version: {name: version}
+    })
+  ],
+  build: {license: {fileName: 'licenses.md'}},
+  server: {proxy: {'/api': {target: veille.origin, auth: `${veille.username}:${veille.password}`}}},
+  // The clocks change in this time zone: UTC+1 in winter, UTC+2 in summer.
+  test: {include: ['src/**/*.test.ts'], env: {TZ: 'Europe/Paris'}}
+})

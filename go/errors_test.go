@@ -36,6 +36,24 @@ func reportRefusal(r *web.Request) {
 	laravel.Report(r, fmt.Errorf("checkout: %w", &orderRefused{"secret-canary"}))
 }
 
+func TestAnErrorIsNotLocatedAtAQueryThatFailedBeforeIt(t *testing.T) {
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			if readMissingTable(r) == nil {
+				t.Error("the query did not fail")
+			}
+
+			return web.Fail(errors.New("no stock"))
+		})
+	}), nil)
+	app.Get("/orders").AssertStatus(500)
+
+	request := only(t, app.received(), "request")
+	if request.text("message") != "no stock" || strings.Contains(request.text("stack"), "readMissingTable") {
+		t.Errorf("got %v", request)
+	}
+}
+
 func TestEarlierErrorsAreSentApartAndALoopIsOneError(t *testing.T) {
 	app := monitor(t, routes(func(route *routing.Router) {
 		route.Get("/orders", func(r *web.Request) *web.Response {

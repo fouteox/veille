@@ -82,10 +82,15 @@ impl Received {
         })
     }
 
-    fn count(&self, label: &str) -> usize {
-        let is_labelled =
-            |frame: &&Frame| matches!(frame, Frame::Event(event) if event.label == label);
-        self.0.0.lock().unwrap().iter().filter(is_labelled).count()
+    /// What Veille receives comes in order: once this command is there, what precedes it is too.
+    async fn has_none(&self, app: &Application, labels: &[&str]) {
+        app.command("reports:list").await.assert_successful();
+        assert_eq!(self.entry(Kind::Command, "reports:list").status, 200);
+        let frames = self.0.0.lock().unwrap();
+        let unexpected = frames
+            .iter()
+            .find(|frame| matches!(frame, Frame::Event(event) if labels.contains(&&*event.label)));
+        assert!(unexpected.is_none(), "{unexpected:?}");
     }
 }
 
@@ -444,7 +449,7 @@ fn a_job_belongs_to_the_trace_and_the_user_of_the_request_that_dispatched_it() {
         let retried = attempt(2);
         assert_eq!((retried.status, retried.has(flag::REQUEUED)), (200, false));
         assert_eq!(received.detail(&retried, Kind::Query).label, "select ?");
-        assert_eq!(received.count("queue:work"), 0);
+        received.has_none(app, &["queue:work"]).await;
     });
 }
 
@@ -487,10 +492,8 @@ fn a_command_is_recorded_with_its_error() {
         assert_eq!((command.status, &*command.message), (500, "no reader"));
         // Its own, then that of the job.
         assert_eq!((command.query_count, command.flags & flag::COUNTED), (2, 0));
-        app.command("reports:list").await.assert_successful();
-        assert_eq!(received.entry(Kind::Command, "reports:list").status, 200);
         app.command("list").await.assert_successful();
-        assert_eq!(received.count("list"), 0);
+        received.has_none(app, &["list"]).await;
     });
 }
 
@@ -519,9 +522,8 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
             Frame::Event(_) => None,
         });
         assert_eq!(tasks, [("backup".to_owned(), 1_798_030_800)]);
-        assert_eq!(
-            received.count("schedule:run") + received.count("veille:announce-schedule"),
-            0
-        );
+        received
+            .has_none(app, &["schedule:run", "veille:announce-schedule"])
+            .await;
     });
 }

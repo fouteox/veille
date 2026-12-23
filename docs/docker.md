@@ -24,7 +24,10 @@ docker compose up --detach
 docker compose exec veille veille url
 ```
 
-The second command prints the address of the dashboard. On a server, [open it through an SSH tunnel or a domain
+The second command prints the address of the dashboard. This address contains the user, `veille`, and the password: the
+browser asks for them if you use a domain name.
+
+On a server, [open the dashboard through an SSH tunnel or a domain
 name](network.md#open-the-dashboard-from-another-computer). With Coolify or Dokploy, remove `ports` and give the
 `veille` service a domain on port 8345.
 

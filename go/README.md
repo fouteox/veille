@@ -19,3 +19,6 @@ func main() {
 [Installation](https://github.com/fouteox/veille/blob/main/docs/installation.md#laravel-for-go) starts Veille itself, and
 [Configuration](https://github.com/fouteox/veille/blob/main/docs/configuration.md#laravel-for-go) lists the settings.
 None is required.
+
+Veille is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
+Holdings, Inc.

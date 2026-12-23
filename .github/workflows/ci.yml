@@ -121,7 +121,9 @@ jobs:
       - run: cargo test --locked
       - name: Test what the program does as root
         if: runner.os == 'Linux'
-        run: >-
+        # An account without rights has to reach the program.
+        run: |
+          chmod o+x "$HOME"
           cargo test --locked --test program --config 'target."cfg(unix)".runner="sudo"' cli::
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

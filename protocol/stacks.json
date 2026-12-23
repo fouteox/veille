@@ -10,6 +10,10 @@
   {"line": "vendor/a.php:1", "location": "vendor/a.php handle", "stack": ["caused by: LogicException app/B.php:2", "vendor/a.php:1", "artisan:16 handle"]},
   {"line": "[frames omitted]", "location": "[frames omitted] b", "stack": ["[frames omitted]", "app/A.php:1 b"]},
   {"line": "src/http/orders.rs:42 app::http::orders::store", "location": "src/http/orders.rs app::http::orders::store", "stack": ["[internal]", "vendor/laravel-rust-core-0.5.0/src/error.rs:648 core::result::unwrap_failed", "src/http/orders.rs:42 app::http::orders::store", "vendor/tokio-1.50.0/src/task.rs:9 app::http::orders::store"]},
+  {"line": "src/orders.rs:9", "location": "src/orders.rs <app::Refund as app::Payment>::send", "stack": ["src/orders.rs:9", "src/orders.rs:7 <app::Refund as app::Payment>::send", "src/main.rs:2 run"]},
+  {"line": "src/orders.rs:9", "location": "src/orders.rs <app::Refund as app::Payment>::send", "stack": ["src/orders.rs:9", "[internal] <app::Refund as app::Payment>::send"]},
+  {"line": "vendor/laravel-rust-0.5.0/src/foundation.rs:5", "location": "vendor/laravel-rust-0.5.0/src/foundation.rs boot", "stack": ["vendor/laravel-rust-0.5.0/src/foundation.rs:5", "vendor/laravel-rust-0.5.0/src/foundation.rs:9 boot", "src/main.rs:2 run"]},
+  {"line": "src/main.rs:12", "location": "src/main.rs main", "stack": ["src/main.rs:12", "[internal] main"]},
   {"line": "handlers/orders.go:12 orders.Refuse", "location": "handlers/orders.go orders.Show", "stack": ["[internal]", "handlers/orders.go:12 orders.Refuse", "vendor/github.com/laravel/go-framework/routing/router.go:80 orders.Show"]},
   {"line": "", "location": "", "stack": [""]}
 ]

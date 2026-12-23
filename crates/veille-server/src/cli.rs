@@ -38,7 +38,7 @@ pub struct Settings {
         long,
         env = "VEILLE_SOCKET",
         value_name = "PATH",
-        default_value = "/run/veille/events.sock"
+        default_value = veille_protocol::DEFAULT_SOCKET
     )]
     pub socket: PathBuf,
 

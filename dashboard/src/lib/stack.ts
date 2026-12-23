@@ -2,7 +2,7 @@
 const NOTE = /^(caused by:|\[\d+ frames? omitted\])/
 // Lines that do not come from the code of the application. The server groups exceptions with the same rule:
 // protocol/stacks.json compares both.
-const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:)/
+const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|src\/main\.rs:)/
 
 export const isOwn = (line: string): boolean => !FOREIGN.test(line)
 

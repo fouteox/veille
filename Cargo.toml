@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# What Veille delivers as a program. The crate `veille` is compiled with the applications that use it.
+default-members = ["crates/veille-server"]
 
 [workspace.package]
 version = "0.1.0"

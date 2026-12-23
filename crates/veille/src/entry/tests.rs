@@ -1,0 +1,292 @@
+use super::*;
+use std::iter;
+use veille_protocol::{Event, Frame, parse_frame};
+
+const QUERY: &str = "select * from \"users\" where \"id\" = ?";
+const MS: Duration = Duration::from_millis(1);
+
+fn request() -> Entry {
+    Entry::new(Kind::Request, "GET /orders".to_owned(), Trace::start(100))
+}
+
+fn origin() -> Origin {
+    Origin {
+        server: "web-1".to_owned(),
+        release: "4f1c".to_owned(),
+        root: "/srv/app".to_owned(),
+        masks_messages: false,
+    }
+}
+
+/// What Veille reads, which refuses any event that breaks the protocol. One list for each send.
+fn sent(entry: Entry, status: u16) -> Vec<Vec<Event>> {
+    let finished = entry.finish(status).unwrap();
+    let sends = Encoder::new(origin()).encode(finished).into_iter();
+    let read = sends.map(|frames| {
+        let mut bytes = frames.bytes.as_slice();
+        let events = iter::from_fn(|| {
+            let (length, rest) = bytes.split_first_chunk()?;
+            let (frame, rest) = rest.split_at(u16::from_be_bytes(*length).into());
+            bytes = rest;
+            match parse_frame(frame) {
+                Some(Frame::Event(event)) => Some(*event),
+                other => panic!("{other:?}"),
+            }
+        });
+        let events = events.collect::<Vec<_>>();
+        assert_eq!(events.len(), usize::try_from(frames.count).unwrap());
+        events
+    });
+    read.collect()
+}
+
+#[track_caller]
+fn select(entry: &mut Entry, sql: &str) {
+    entry.query(sql, Driver::Postgres, Location::caller(), 200, MS);
+}
+
+#[test]
+fn an_entry_is_sent_with_its_masked_details() {
+    let mut entry = request();
+    entry.trace.user = 5;
+    select(&mut entry, "select 'bob'");
+    select(&mut entry, "select 'bob'");
+    entry.http("o4505123456.ingest.sentry.io".to_owned(), 204, 2 * MS);
+    let trace = entry.trace.id;
+
+    let [events] = &sent(entry, 200)[..] else {
+        panic!("one send");
+    };
+    let [entry, first, second, http] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(
+        (entry.kind, entry.status, &*entry.label),
+        (Kind::Request, 200, "GET /orders")
+    );
+    assert_eq!((entry.trace_id, entry.user), (trace, 5));
+    assert_eq!((&*entry.server, &*entry.release), ("web-1", "4f1c"));
+    assert_eq!((entry.query_count, entry.query_us), (2, 2000));
+    assert_eq!((entry.http_count, entry.http_us), (1, 2000));
+    assert_eq!((entry.repeat_max, entry.repeat_key), (2, first.key));
+    assert_eq!(entry.repeat_location, "");
+    assert_eq!(entry.flags, flag::KEPT);
+    // The label of a query is sent once.
+    assert_eq!(
+        (first.kind, &*first.label, first.duration_us),
+        (Kind::Query, "select ?", 1000)
+    );
+    assert_eq!((second.key, &*second.label), (first.key, ""));
+    assert_eq!((http.kind, http.status), (Kind::Http, 204));
+    assert_eq!(http.label, "*.ingest.sentry.io");
+}
+
+#[test]
+fn an_entry_that_is_not_kept_still_sends_its_sums() {
+    let mut entry = Entry::new(Kind::Command, "report".to_owned(), Trace::start(0));
+    select(&mut entry, QUERY);
+    let sends = sent(entry, 200);
+    assert_eq!((sends.len(), sends[0].len()), (1, 1));
+    let entry = &sends[0][0];
+    assert_eq!(
+        (entry.query_count, entry.flags, entry.sample_percent),
+        (1, 0, 0)
+    );
+    assert_eq!(entry.repeat_key, key(QUERY));
+}
+
+#[test]
+fn an_error_or_a_slowness_is_always_kept() {
+    let entry = || Entry::new(Kind::Request, "GET /".to_owned(), Trace::start(0));
+    let slow = Entry {
+        clock: Instant::now().checked_sub(2 * SLOW).unwrap(),
+        ..entry()
+    };
+    let mut reported = entry();
+    reported.report(laravel::Error::msg("refused"));
+    let mut logged = entry();
+    logged.log(|| "refused".to_owned(), "src/a.rs", 1);
+    for (entry, status) in [(entry(), 500), (slow, 200), (reported, 200), (logged, 200)] {
+        let entry = &sent(entry, status)[0][0];
+        assert_eq!(entry.sample_percent, 100);
+        assert!(entry.has(flag::KEPT));
+    }
+}
+
+#[test]
+fn a_repeated_query_says_which_line_runs_it() {
+    for sample_percent in [0, 100] {
+        let mut entry = Entry::new(
+            Kind::Request,
+            "GET /".to_owned(),
+            Trace::start(sample_percent),
+        );
+        select(&mut entry, "select 1");
+        let line = line!() + 2;
+        for _ in 0..5 {
+            select(&mut entry, QUERY);
+        }
+        let entry = &sent(entry, 200)[0][0];
+        assert_eq!((entry.repeat_max, entry.repeat_key), (5, key(QUERY)));
+        let place = format!("crates/veille/src/entry/tests.rs:{line}");
+        assert_eq!(entry.repeat_location, place);
+    }
+}
+
+#[test]
+fn queries_that_differ_only_by_their_values_are_the_same_query() {
+    let mut entry = request();
+    for id in 0..6 {
+        select(&mut entry, &format!("select * from t where id = {id}"));
+    }
+    let entry = &sent(entry, 200)[0][0];
+    assert_eq!((entry.repeat_max, entry.query_count), (6, 6));
+}
+
+#[test]
+fn details_are_limited_but_all_are_counted() {
+    let mut entry = request();
+    for _ in 0..=MAX_DETAILS {
+        select(&mut entry, QUERY);
+    }
+    let events = &sent(entry, 200)[0];
+    assert_eq!(events.len(), 1 + MAX_DETAILS);
+    assert_eq!(events[0].query_count, 1001);
+    assert!(events[0].has(flag::MISSING_DETAILS));
+}
+
+#[test]
+fn long_queries_fill_neither_the_memory_nor_a_send() {
+    let mut entry = request();
+    for index in 0..200 {
+        select(&mut entry, &format!("select {}{index}", "a".repeat(20_000)));
+        select(
+            &mut entry,
+            &format!("select b{index}, {}", "a".repeat(20_000)),
+        );
+    }
+    assert!(entry.sql_bytes <= MAX_SQL_BYTES);
+    assert_eq!(entry.query_count, 400);
+    let finished = entry.finish(200).unwrap();
+    assert!(finished.weight() > MAX_SQL_BYTES / 2);
+    let sends = Encoder::new(origin()).encode(finished);
+    assert!(sends[0].bytes.len() <= 128 << 10);
+}
+
+#[test]
+fn an_error_is_masked_and_says_where_it_comes_from() {
+    let mut entry = request();
+    let line = line!() + 1;
+    let error = laravel::Error::from(std::io::Error::other(
+        "no file /srv/app/storage/a.csv for 'bob'",
+    ));
+    entry.report(error);
+    let entry = &sent(entry, 500)[0][0];
+    assert_eq!(
+        entry.exception_class,
+        std::any::type_name::<std::io::Error>()
+    );
+    assert_eq!(entry.message, "no file storage/a.csv for ?");
+    assert_eq!(
+        entry.stack,
+        format!("crates/veille/src/entry/tests.rs:{line}")
+    );
+    assert_eq!(entry.flags, flag::KEPT | flag::EXCEPTION);
+}
+
+#[test]
+fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
+    let error = || laravel::Error::msg("refused").context("the order can't be sent");
+    let report = |masks_messages| {
+        let origin = Origin {
+            masks_messages,
+            ..Origin::default()
+        };
+        Failure::Error(error()).report(&origin).message
+    };
+    assert_eq!(report(false), "the order can't be sent: refused");
+    assert_eq!(report(true), "[masked]");
+}
+
+#[test]
+fn a_logged_error_gives_way_to_a_reported_one() {
+    let mut entry = request();
+    entry.log(|| "first".to_owned(), "src/a.rs", 3);
+    entry.log(|| panic!("a loop costs nothing"), "src/a.rs", 4);
+    let logged = &sent(entry, 200)[0][0];
+    assert_eq!(
+        (&*logged.exception_class, &*logged.message),
+        ("Log::error", "first")
+    );
+    assert_eq!(logged.stack, "src/a.rs:3");
+
+    let mut entry = request();
+    entry.log(|| "first".to_owned(), "src/a.rs", 3);
+    entry.report(laravel::Error::msg("second"));
+    entry.log(|| "third".to_owned(), "src/a.rs", 3);
+    let sends = sent(entry, 500);
+    assert_eq!((sends.len(), &*sends[0][0].message), (1, "second"));
+}
+
+#[test]
+fn each_reported_error_is_sent_and_a_loop_counts_once() {
+    let mut entry = request();
+    entry.report(laravel::Error::msg("first"));
+    for _ in 0..100 {
+        entry.report(laravel::Error::msg("again"));
+    }
+    entry.report(laravel::Error::msg("last"));
+    let sends = sent(entry, 500);
+    let read = sends
+        .iter()
+        .map(|events| (events[0].status, &*events[0].message));
+    let read = read.collect::<Vec<_>>();
+    assert_eq!(
+        read,
+        [(500, "last"), (ERROR_ONLY, "again"), (ERROR_ONLY, "first")]
+    );
+    let earlier = &sends[1][0];
+    assert_eq!(earlier.trace_id, sends[0][0].trace_id);
+    assert!(earlier.has(flag::COUNTED));
+}
+
+#[test]
+fn what_follows_a_job_is_sent_only_for_its_errors() {
+    let mut job = Entry {
+        attempt: 2,
+        queue: "high".to_owned(),
+        ..Entry::new(Kind::Job, "SendInvoice".to_owned(), Trace::start(100))
+    };
+    job.flags = flag::REQUEUED;
+    assert!(job.follow_up().finish(200).is_none());
+    let mut next = job.follow_up();
+    next.report(laravel::Error::msg("refused"));
+    let next = &sent(next, ERROR_ONLY)[0][0];
+    assert_eq!((next.attempt, &*next.queue), (2, "high"));
+    assert_eq!(next.flags, flag::KEPT | flag::EXCEPTION | flag::COUNTED);
+    assert_eq!(next.trace_id, job.trace.id);
+}
+
+#[test]
+fn every_text_is_cut_at_the_limit_of_the_protocol() {
+    let long = "é".repeat(10_000);
+    let job = Entry {
+        attempt: 1,
+        queue: long.clone(),
+        ..Entry::new(Kind::Job, long.clone(), Trace::start(100))
+    };
+    let encoder = Encoder::new(Origin {
+        server: long.clone(),
+        release: long,
+        ..Origin::default()
+    });
+    let frames = encoder.encode(job.finish(200).unwrap());
+    let Some(Frame::Event(job)) = parse_frame(&frames[0].bytes[2..]) else {
+        panic!("invalid");
+    };
+    assert!(job.has(flag::CUT_TEXT));
+    assert_eq!((job.label.len(), job.queue.len()), (4096, 254));
+    let mut unnamed = request();
+    unnamed.label.clear();
+    assert_eq!(sent(unnamed, 200)[0][0].label, "[unknown]");
+}

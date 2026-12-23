@@ -1,0 +1,174 @@
+//! The scheduled tasks: their names, and when each must run next.
+use super::running::Running;
+use crate::{masking, worker::Queue};
+use laravel::{
+    event::Event,
+    process,
+    schedule::{
+        TaskInfo,
+        events::{ScheduledTaskFailed, ScheduledTaskStarting},
+    },
+    time::Timestamp,
+};
+use serde::Deserialize;
+use std::time::Duration;
+use veille_protocol::{MAX_EVENT, MAX_NAME, Schedule};
+
+/// The task of this package. It is not recorded.
+pub(crate) const ANNOUNCEMENT: &str = "veille:announce-schedule";
+pub(super) const UNNAMED: &str = "unnamed task";
+const SYSTEM_COMMAND: &str = "system command";
+/// How Laravel names a callback without a name.
+const CLOSURE: &str = "Closure at: ";
+/// Room for the rest of the frame, and for what each task takes beside its name.
+const HEADER: usize = 32;
+const TASK_HEADER: usize = 8;
+
+/// A task, as "schedule:list --json" describes it.
+#[derive(Deserialize)]
+struct Listed {
+    /// The name given by the application.
+    description: Option<String>,
+    command: String,
+    next_due_date: String,
+    environments: Vec<String>,
+}
+
+pub(crate) async fn starting(event: Event<ScheduledTaskStarting>) {
+    rename(&event.task);
+}
+
+/// Without a start when what decides whether the task runs has failed.
+pub(crate) async fn failed(event: Event<ScheduledTaskFailed>) {
+    rename(&event.result.task);
+}
+
+/// Here only, Laravel tells the name of a task from its command.
+fn rename(task: &TaskInfo) {
+    if let Some(running) = Running::current() {
+        running.update(|entry| entry.label = name_of(task));
+    }
+}
+
+fn name_of(task: &TaskInfo) -> String {
+    match &task.command {
+        Some(command) if is_command(&task.name, command) => command_name(command),
+        _ => masking::message(&task.name, "").value,
+    }
+}
+
+/// Without a name, a task has that of its command, then its arguments.
+fn is_command(name: &str, command: &str) -> bool {
+    name.strip_prefix(command)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
+/// Without its arguments: a password may be among them.
+fn command_name(command: &str) -> String {
+    let program = command.split_whitespace().next().unwrap_or_default();
+    let is_readable = |letter: char| {
+        letter.is_ascii_alphanumeric() || matches!(letter, '_' | ':' | '.' | '/' | '-')
+    };
+    let name = program.rsplit('/').next().unwrap_or_default();
+    if name.is_empty() || !program.chars().all(is_readable) {
+        return SYSTEM_COMMAND.to_owned();
+    }
+    name.to_owned()
+}
+
+/// Lets Veille notice the task that does not come. Laravel only lists its tasks through this command.
+pub(crate) async fn announce(queue: Queue) -> laravel::Result<()> {
+    let program = std::env::current_exe()?;
+    let list = process::Process::new([
+        program.as_os_str(),
+        "schedule:list".as_ref(),
+        "--json".as_ref(),
+    ]);
+    let result = list
+        .timeout(Duration::from_secs(30))
+        .run()
+        .await?
+        .ensure_successful()?;
+    let environment = laravel::config().app.env.to_string();
+    queue.announce(Schedule {
+        start_us: crate::entry::now_us(),
+        tasks: next_runs(&result.output(), &environment)?,
+    });
+    Ok(())
+}
+
+/// The masked name and the next date of the tasks of this environment, as many as a frame can hold.
+fn next_runs(list: &str, environment: &str) -> laravel::Result<Vec<(String, u32)>> {
+    let listed: Vec<Listed> = serde_json::from_str(list)?;
+    let mut size = HEADER;
+    let tasks = listed
+        .into_iter()
+        .filter(|task| task.description.as_deref() != Some(ANNOUNCEMENT))
+        .filter(|task| {
+            task.environments.is_empty() || task.environments.iter().any(|name| name == environment)
+        })
+        .filter_map(|task| Some((task.name(), task.next_run()?)))
+        .take_while(|(name, _)| {
+            size += name.len() + TASK_HEADER;
+            size <= MAX_EVENT
+        });
+    Ok(tasks.collect())
+}
+
+impl Listed {
+    /// The same as that of its entries.
+    fn name(&self) -> String {
+        let name = match &self.description {
+            Some(name) => masking::message(name, "").value,
+            None if self.command.starts_with(CLOSURE) => masking::message(&self.command, "").value,
+            None => command_name(self.command.strip_prefix("app ").unwrap_or(&self.command)),
+        };
+        masking::Text::line(&name, MAX_NAME).value
+    }
+
+    fn next_run(&self) -> Option<u32> {
+        let date = Timestamp::strptime("%Y-%m-%d %H:%M:%S %:z", &self.next_due_date);
+        date.ok()?.as_second().try_into().ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_task_is_announced_with_the_name_of_its_entries_and_its_next_date() {
+        let list = r#"[
+            {"command": "app reports:send '--key=secret'", "description": null, "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []},
+            {"command": "app reports:send", "description": "Report of 'Ada'", "next_due_date": "2026-12-23 13:00:01 +00:00", "environments": ["staging", "production"]},
+            {"command": "Closure at: src/app.rs:12", "description": null, "next_due_date": "2026-12-23 13:00:02 +00:00", "environments": []},
+            {"command": "/usr/bin/backup --password=secret", "description": null, "next_due_date": "2026-12-23 13:00:03 +00:00", "environments": []},
+            {"command": "KEY=secret backup", "description": null, "next_due_date": "2026-12-23 13:00:04 +00:00", "environments": []},
+            {"command": "app other", "description": null, "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": ["staging"]},
+            {"command": "app other", "description": "veille:announce-schedule", "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}
+        ]"#;
+        let tasks = next_runs(list, "production").unwrap();
+        let first = 1_798_030_800;
+        let expected = [
+            ("reports:send", first),
+            ("Report of ?", first + 1),
+            ("Closure at: src/app.rs:12", first + 2),
+            ("backup", first + 3),
+            (SYSTEM_COMMAND, first + 4),
+        ];
+        assert_eq!(tasks, expected.map(|(name, date)| (name.to_owned(), date)));
+    }
+
+    #[test]
+    fn the_announcement_stops_where_a_frame_ends() {
+        let task = format!(
+            r#"{{"command": "app a", "description": "{}", "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}}"#,
+            "name ".repeat(40)
+        );
+        let list = format!("[{}]", vec![task; 200].join(","));
+        let tasks = next_runs(&list, "production").unwrap();
+        assert!(tasks.len() > 50 && tasks.len() < 200);
+        let frame = Schedule { start_us: 1, tasks }.encode().unwrap();
+        assert!(frame.len() <= MAX_EVENT);
+    }
+}

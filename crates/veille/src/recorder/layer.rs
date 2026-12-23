@@ -1,0 +1,266 @@
+use super::{running::Running, schedule};
+use crate::{entry::Entry, masking, trace::Trace, worker::Queue};
+use std::{
+    fmt::{Debug, Write},
+    time::Instant,
+};
+use tracing::{
+    Event, Level, Metadata, Subscriber,
+    field::{Field, Visit},
+    span::{Attributes, Id, Record},
+};
+use tracing_subscriber::{Layer, filter::filter_fn, layer::Context, registry::LookupSpan};
+use veille_protocol::{Kind, NO_ANSWER, flag};
+
+const UNMATCHED: &str = "HTTP (unmatched route)";
+/// Status of a request whose client left before its answer.
+const CLIENT_GONE: u16 = 499;
+const OUTGOING: (&str, &str) = ("laravel::http::client", "http_client");
+/// Where Laravel logs the errors that it also reports.
+const REPORTED: &str = "laravel::errors";
+
+/// Commands whose work is already recorded as other entries, or that only speak to a person.
+const SILENT_COMMANDS: [&str; 7] = [
+    "queue:work",
+    "schedule:run",
+    "schedule:list",
+    "route:list",
+    "event:list",
+    "list",
+    "help",
+];
+/// Commands that prepare the application when it is written or deployed. A success would only hide the jobs and
+/// tasks.
+const DEPLOYMENT_COMMANDS: [&str; 14] = [
+    "cache:clear",
+    "key:generate",
+    "lang:publish",
+    "make:migration",
+    "migrate",
+    "migrate:fresh",
+    "migrate:status",
+    "queue:continue",
+    "queue:pause",
+    "queue:restart",
+    "schedule:clear-cache",
+    "schedule:interrupt",
+    "schema:dump",
+    "queue:failed",
+];
+
+/// Opens and closes the entries with the spans of Laravel.
+struct Recorder {
+    queue: Queue,
+    sample_percent: u8,
+}
+
+/// What a span said of its failure. Its status comes from it when nothing else gives one.
+struct Failed;
+
+/// The method of a request, one of the standard ones or "HTTP".
+struct Method(String);
+
+struct OutgoingRequest {
+    host: String,
+    sent_at: Instant,
+    status: u16,
+}
+
+pub(crate) fn layer<S>(queue: Queue, sample_percent: u8) -> impl Layer<S>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    let recorder = Recorder {
+        queue,
+        sample_percent: sample_percent.min(100),
+    };
+    recorder.with_filter(filter_fn(is_watched))
+}
+
+/// Any span may stand between that of an entry and what happens in it, on another thread for example. Without a
+/// layer to watch it, `tracing` would forget its parent. The spans of each query, among others, stay disabled.
+fn is_watched(metadata: &Metadata) -> bool {
+    if metadata.is_span() {
+        *metadata.level() <= Level::INFO
+    } else {
+        *metadata.level() == Level::ERROR && metadata.target() != REPORTED
+    }
+}
+
+/// What tells the spans of Laravel from those of the application.
+fn name_of<'a>(metadata: &Metadata<'a>) -> (&'a str, &'a str) {
+    (metadata.target(), metadata.name())
+}
+
+/// Reads one field.
+struct Reader<'a> {
+    name: &'a str,
+    value: Option<String>,
+}
+
+impl Visit for Reader<'_> {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == self.name {
+            self.value = Some(value.to_owned());
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+        if field.name() == self.name {
+            self.value = Some(format!("{value:?}"));
+        }
+    }
+}
+
+fn read(name: &str, record: impl FnOnce(&mut Reader)) -> Option<String> {
+    let mut reader = Reader { name, value: None };
+    record(&mut reader);
+    reader.value
+}
+
+impl Recorder {
+    /// `None` for a span that belongs to the entry around it.
+    fn entry(&self, attributes: &Attributes, parent: Option<&Running>) -> Option<Entry> {
+        let field = |name| read(name, |reader| attributes.record(reader)).unwrap_or_default();
+        let trace = parent.map_or_else(|| Trace::start(self.sample_percent), Running::trace);
+        match name_of(attributes.metadata()) {
+            ("laravel::request", "request") => {
+                Some(Entry::new(Kind::Request, UNMATCHED.to_owned(), trace))
+            }
+            ("laravel::queue", "job") => {
+                let mut entry = Entry::new(Kind::Job, field("job"), trace);
+                entry.attempt = field("attempt").parse().unwrap_or(u16::MAX);
+                if field("messaging.system") != "sync" {
+                    entry.queue = masking::queue(&field("queue"));
+                }
+                Some(entry)
+            }
+            ("laravel::console", "command") => {
+                let name = field("command");
+                let task = parent.map(|parent| parent.kind() == Kind::Task);
+                if task == Some(false) || SILENT_COMMANDS.contains(&name.as_str()) {
+                    return None;
+                }
+                let only_failure = DEPLOYMENT_COMMANDS.contains(&name.as_str());
+                let mut entry = Entry::new(Kind::Command, name, trace);
+                entry.only_failure = only_failure;
+                if task.is_some() {
+                    entry.flags = flag::COUNTED;
+                }
+                Some(entry)
+            }
+            ("laravel::schedule", "scheduled_task") if field("task") != schedule::ANNOUNCEMENT => {
+                Some(Entry::new(Kind::Task, schedule::UNNAMED.to_owned(), trace))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
+    fn on_new_span(&self, attributes: &Attributes, id: &Id, context: Context<S>) {
+        let Some(span) = context.span(id) else {
+            return;
+        };
+        let field = |name| read(name, |reader| attributes.record(reader));
+        if name_of(attributes.metadata()) == OUTGOING {
+            let host = field("server.address").unwrap_or_default();
+            span.extensions_mut().insert(OutgoingRequest {
+                host,
+                sent_at: Instant::now(),
+                status: NO_ANSWER,
+            });
+            return;
+        }
+        let parent = span
+            .parent()
+            .and_then(|span| Running::closest(span.scope()));
+        let Some(entry) = self.entry(attributes, parent.as_ref()) else {
+            return;
+        };
+        let kind = entry.kind;
+        let running = Running::new(entry, self.queue.clone());
+        let mut extensions = span.extensions_mut();
+        if kind == Kind::Request {
+            extensions.insert(Method(field("otel.name").unwrap_or_default()));
+        }
+        extensions.insert(running.clone());
+        // A request does not have its context before its route, and a job still has that of its worker.
+        if matches!(kind, Kind::Command | Kind::Task) {
+            running.share_trace();
+        }
+    }
+
+    fn on_record(&self, id: &Id, values: &Record, context: Context<S>) {
+        let Some(span) = context.span(id) else {
+            return;
+        };
+        let field = |name| read(name, |reader| values.record(reader));
+        let mut extensions = span.extensions_mut();
+        if let Some(status) = field("http.response.status_code") {
+            let status = status.parse().unwrap_or(NO_ANSWER);
+            if let Some(outgoing) = extensions.get_mut::<OutgoingRequest>() {
+                outgoing.status = status;
+            } else if let Some(request) = extensions.get_mut::<Running>() {
+                request.finish(status);
+            }
+        } else if let Some(route) = field("route") {
+            let method = extensions.remove::<Method>();
+            if let (Some(Method(method)), Some(request)) = (method, extensions.get_mut::<Running>())
+            {
+                request.update(|entry| entry.label = format!("{method} {route}"));
+                // The jobs that the request dispatches take it with them.
+                request.share_trace();
+            }
+        } else if field("otel.status_code").is_some() {
+            extensions.replace(Failed);
+        }
+    }
+
+    /// An error that the application logs on its own.
+    fn on_event(&self, event: &Event, context: Context<S>) {
+        let Some(running) = context.event_scope(event).and_then(Running::closest) else {
+            return;
+        };
+        let metadata = event.metadata();
+        let message = || {
+            let field = |name| read(name, |reader| event.record(reader));
+            let mut message = field("message").unwrap_or_default();
+            if let Some(error) = field("error") {
+                let _ = write!(message, ": {error}");
+            }
+            message
+        };
+        let (file, line) = (metadata.file().unwrap_or(""), metadata.line().unwrap_or(0));
+        running.update(|entry| entry.log(message, file, line));
+    }
+
+    fn on_close(&self, id: Id, context: Context<S>) {
+        let Some(span) = context.span(&id) else {
+            return;
+        };
+        let mut extensions = span.extensions_mut();
+        if let Some(outgoing) = extensions.remove::<OutgoingRequest>() {
+            if let Some(running) = span
+                .parent()
+                .and_then(|span| Running::closest(span.scope()))
+            {
+                let OutgoingRequest {
+                    host,
+                    sent_at,
+                    status,
+                } = outgoing;
+                running.update(|entry| entry.http(host, status, sent_at.elapsed()));
+            }
+            return;
+        }
+        let has_failed = extensions.get_mut::<Failed>().is_some();
+        if let Some(running) = extensions.remove::<Running>() {
+            running.finish(match running.kind() {
+                Kind::Request => CLIENT_GONE,
+                _ if has_failed => 500,
+                _ => 200,
+            });
+        }
+    }
+}

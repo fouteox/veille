@@ -2,12 +2,13 @@
 
 const CAUSE: &str = "caused by:";
 /// How a line that is not from the application starts.
-const FOREIGN: [&str; 5] = [
+const FOREIGN: [&str; 6] = [
     "vendor/",
     "[internal]",
     "[external]",
     "public/index.php:",
     "artisan:",
+    "src/main.rs:",
 ];
 
 fn is_number(text: &str) -> bool {
@@ -46,16 +47,21 @@ pub fn location(stack: &str) -> String {
     // Each line names the function it calls: the one that contains it is on the next line.
     let mut after = stack.split('\n').skip_while(|other| *other != line).skip(1);
     let caller = after.find(|line| !line.starts_with(CAUSE));
-    let function = caller
-        .filter(|line| !is_omission(line))
-        .and_then(|line| line.rsplit_once(' '))
-        .map_or("", |(_, name)| name);
+    let function = caller.filter(|line| !is_omission(line)).map_or("", called);
     let file = match split_line_number(line) {
         Some((_, numbered)) if function.ends_with("{closure}") => numbered,
         Some((file, _)) => file,
         None => line,
     };
     format!("{file} {function}").trim_end().into()
+}
+
+/// The function that a line names, after its place. Its name can have spaces: `<app::Order as app::Payment>::send`.
+fn called(line: &str) -> &str {
+    let place = split_line_number(line).map_or("", |(_, numbered)| numbered);
+    line.get(place.len()..)
+        .and_then(|rest| rest.split_once(' '))
+        .map_or("", |(_, name)| name)
 }
 
 /// `app/Order.php:12 save` gives `app/Order.php` and `app/Order.php:12`.

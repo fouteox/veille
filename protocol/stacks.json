@@ -9,5 +9,7 @@
   {"line": "[external]/tool.php:4 run", "location": "[external]/tool.php handle", "stack": ["vendor/a.php:1", "[external]/tool.php:4 run", "artisan:16 handle"]},
   {"line": "vendor/a.php:1", "location": "vendor/a.php handle", "stack": ["caused by: LogicException app/B.php:2", "vendor/a.php:1", "artisan:16 handle"]},
   {"line": "[frames omitted]", "location": "[frames omitted] b", "stack": ["[frames omitted]", "app/A.php:1 b"]},
+  {"line": "src/http/orders.rs:42 app::http::orders::store", "location": "src/http/orders.rs app::http::orders::store", "stack": ["[internal]", "vendor/laravel-rust-core-0.5.0/src/error.rs:648 core::result::unwrap_failed", "src/http/orders.rs:42 app::http::orders::store", "vendor/tokio-1.50.0/src/task.rs:9 app::http::orders::store"]},
+  {"line": "handlers/orders.go:12 orders.Refuse", "location": "handlers/orders.go orders.Show", "stack": ["[internal]", "handlers/orders.go:12 orders.Refuse", "vendor/github.com/laravel/go-framework/routing/router.go:80 orders.Show"]},
   {"line": "", "location": "", "stack": [""]}
 ]

@@ -1,7 +1,10 @@
 # Protocol
 
 The [schema and its vectors](../protocol/v1.json) are shared: the tests of the package and those of the program read the same
-file. Until the first stable version, the format may change in any release: the package and the program always go together.
+file. So are the [stacks](../protocol/stacks.json) and what must be [masked](../protocol/masking.json), whatever the language
+of the package. The number of bytes that MessagePack gives to an integer or to the length of a text is free.
+
+Until the first stable version, the format may change in any release: the package and the program always go together.
 
 ## Package to Veille
 
@@ -41,6 +44,13 @@ is acknowledged.
 | 32 | The job goes back to its queue. An error without this flag is final |
 | 64 | Scheduled task in the background: only its end is seen |
 | 128 | Another entry of the trace already counts this execution |
+
+### Stack
+
+One line for each call, the most recent first: `file:line function`, where the function is the one called from this line. The
+first line only has the place of the error, and `caused by: class file:line` may follow for each cause. A path is relative to
+the application. The code of a dependency starts with `vendor/`, that of the language is `[internal]`, and a function without
+a name ends with `{closure}`. Veille groups the errors by the first line that is from the application.
 
 ### Privacy
 

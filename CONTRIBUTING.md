@@ -74,7 +74,7 @@ In the package, which runs inside other people's applications:
 Everywhere:
 
 4. Every queue, size and wait has a limit. What is cut, lost or refused is shown.
-5. A rule is written in one place. If two languages need it, `protocol/v1.json` or a test compares them.
+5. A rule is written in one place. If two languages need it, the vectors of `protocol/` or a test compare them.
 6. No abstraction, option or dependency without a second real use or a measured gain.
 7. A comment says why. The code says how.
 

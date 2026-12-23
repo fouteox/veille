@@ -1,6 +1,10 @@
 //! Who may enter: the password of the dashboard, and the key of the relays. Both are created at the first start.
-use crate::{certificate, secret_file};
-use anyhow::{Result, ensure};
+use crate::{
+    certificate::{self, Authority},
+    cli::Settings,
+    secret_file,
+};
+use anyhow::{Context, Result, ensure};
 use secrecy::{ExposeSecret, SecretString};
 use std::path::Path;
 
@@ -30,24 +34,28 @@ pub fn password(chosen: Option<&SecretString>) -> Result<SecretString> {
     Ok(chosen.clone())
 }
 
-pub fn relay_key() -> Result<SecretString> {
-    Ok(secret_file::read_key(Path::new(RELAY_KEY))?.into())
+/// Ours, unless the installation has chosen one.
+pub fn relay_key(chosen: Option<&SecretString>) -> Result<SecretString> {
+    let key = match chosen {
+        Some(chosen) => secret_file::parse_key(chosen.expose_secret()).context("VEILLE_KEY")?,
+        None => secret_file::read_key(Path::new(RELAY_KEY))?,
+    };
+    Ok(key.into())
 }
 
-/// What opens Veille to a relay. The certificate authority fits on one line.
-pub fn relay_access() -> Result<[(&'static str, SecretString); 2]> {
-    let pem = certificate::authority()?;
-    let body = pem.lines().filter(|line| !line.starts_with("-----"));
+/// What opens Veille to a relay.
+pub fn relay_access(settings: &Settings) -> Result<[(&'static str, SecretString); 2]> {
+    let authority = Authority::open(settings.ca_key.as_ref())?;
     Ok([
-        ("VEILLE_KEY", relay_key()?),
-        ("VEILLE_CA", body.collect::<String>().into()),
+        ("VEILLE_KEY", relay_key(settings.key.as_ref())?),
+        ("VEILLE_CA", certificate::body(authority.pem()).into()),
     ])
 }
 
 /// All that a relay needs, as an environment file.
-pub fn relay_env(host: &str) -> Result<String> {
+pub fn relay_env(settings: &Settings, host: &str) -> Result<String> {
     let mut lines = vec![format!("VEILLE_SERVER={host}")];
-    for (name, value) in relay_access()? {
+    for (name, value) in relay_access(settings)? {
         lines.push(format!("{name}={}", value.expose_secret()));
     }
     Ok(lines.join("\n"))

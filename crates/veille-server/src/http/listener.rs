@@ -1,6 +1,6 @@
 //! Serves the connections of an address. The servers of the ecosystem (`axum::serve`, `axum-server`) do not limit
 //! their number.
-use crate::{certificate, network, protocol::INGEST_HEADER_TIMEOUT};
+use crate::{certificate::Authority, network, protocol::INGEST_HEADER_TIMEOUT};
 use anyhow::Result;
 use axum::{Router, serve::Listener};
 use hyper::server::conn::http1;
@@ -35,8 +35,8 @@ fn http() -> http1::Builder {
     builder
 }
 
-fn acceptor() -> Result<TlsAcceptor> {
-    let (certificate, key) = certificate::issue()?;
+fn acceptor(authority: &Authority) -> Result<TlsAcceptor> {
+    let (certificate, key) = authority.issue()?;
     let config = ServerConfig::builder_with_provider(network::tls_provider())
         .with_safe_default_protocol_versions()?
         .with_no_client_auth()
@@ -45,12 +45,12 @@ fn acceptor() -> Result<TlsAcceptor> {
 }
 
 /// The current certificate, replaced long before its end.
-pub fn certificates() -> Result<watch::Receiver<TlsAcceptor>> {
-    let (renewal, current) = watch::channel(acceptor()?);
+pub fn certificates(authority: Authority) -> Result<watch::Receiver<TlsAcceptor>> {
+    let (renewal, current) = watch::channel(acceptor(&authority)?);
     tokio::spawn(async move {
         loop {
             sleep(RENEWAL).await;
-            match acceptor() {
+            match acceptor(&authority) {
                 Ok(acceptor) => _ = renewal.send(acceptor),
                 Err(error) => error!("the certificate was not renewed: {error:#}"),
             }

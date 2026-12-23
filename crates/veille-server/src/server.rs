@@ -43,8 +43,10 @@ pub async fn check(settings: &Settings) -> Result<()> {
 pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) -> Result<()> {
     credentials::prepare()?;
     certificate::prepare()?;
+    // Even without any relay, a wrong key is said at the start.
+    let access = credentials::relay_access(&settings)?;
     if let Some(secret) = settings.relay_secret.clone() {
-        tokio::spawn(kubernetes::share_access(secret));
+        tokio::spawn(kubernetes::share_access(secret, access));
     }
     let channels = alerts::channels(&settings)?;
     let storage = Arc::new(Storage::open(".".into(), settings.retention_days)?);

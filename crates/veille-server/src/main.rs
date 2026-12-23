@@ -50,7 +50,7 @@ fn main() -> Result<()> {
         }
         Some(Command::RelayEnv { host }) => {
             privileges::enter_data_folder(&settings.data)?;
-            print(&credentials::relay_env(&host)?)
+            print(&credentials::relay_env(&settings, &host)?)
         }
         Some(Command::TestAlerts) => {
             let channels = alerts::channels(&settings)?;

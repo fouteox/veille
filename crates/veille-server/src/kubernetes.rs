@@ -1,6 +1,6 @@
 //! In Kubernetes, gives the relays their access without anyone copying it. Veille fills an empty secret of its
 //! manifest, the only one that its account can change. The relays wait for it.
-use crate::{credentials, network::direct_client};
+use crate::network::direct_client;
 use anyhow::{Result, ensure};
 use backon::{ConstantBuilder, Retryable};
 use reqwest::{Certificate, RequestBuilder, StatusCode, header::CONTENT_TYPE};
@@ -14,18 +14,18 @@ const ACCOUNT: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
 const RETRY: Duration = Duration::from_secs(5);
 
 /// Tries until the secret is written.
-pub async fn share_access(secret: String) {
+pub async fn share_access(secret: String, access: [(&str, SecretString); 2]) {
     let retry = ConstantBuilder::default()
         .with_delay(RETRY)
         .without_max_times();
-    let written = (async || write(&secret).await)
+    let written = (async || write(&secret, &access).await)
         .retry(retry)
         .notify(|error, _| warn!("VEILLE_RELAY_SECRET: {error:#}"));
     // Without a limit, it never gives up.
     let _ = written.await;
 }
 
-async fn write(secret: &str) -> Result<()> {
+async fn write(secret: &str, access: &[(&str, SecretString)]) -> Result<()> {
     let account = |name| fs::read_to_string(Path::new(ACCOUNT).join(name));
     let authority = Certificate::from_pem_bundle(account("ca.crt")?.as_bytes())?;
     let client = direct_client().tls_certs_only(authority).build()?;
@@ -34,7 +34,7 @@ async fn write(secret: &str) -> Result<()> {
         account("namespace")?
     );
     let request = client.patch(address).bearer_auth(account("token")?);
-    let answer = fill(request, &credentials::relay_access()?).send().await?;
+    let answer = fill(request, access).send().await?;
     let status = answer.status();
     ensure!(status == StatusCode::OK, "Kubernetes answered {status}");
     Ok(())

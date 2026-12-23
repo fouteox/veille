@@ -4,7 +4,9 @@ use crate::{
     installation::{Installation, wait},
 };
 use nix::sys::signal::Signal;
+use rcgen::KeyPair;
 use std::{
+    fs,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
     thread,
     time::{Duration, Instant},
@@ -67,6 +69,37 @@ fn a_frozen_then_killed_server_gets_every_event_of_its_relay_once() {
     }
     let log = relay.read("log");
     assert!(log.contains("delivery failed"), "{log}");
+}
+
+#[test]
+fn a_relay_keeps_its_access_to_a_new_server_with_the_same_keys() {
+    let authority = KeyPair::generate().unwrap().serialize_pem();
+    let key = "0123456789abcdef".repeat(4);
+    let installed = |veille: Installation, authority: &str| {
+        veille
+            .with("VEILLE_KEY", &key)
+            .with("VEILLE_CA_KEY", authority)
+    };
+    let first = installed(Installation::new(), &authority);
+    // Its access is known before the first start.
+    fs::create_dir(first.path("data")).unwrap();
+    let relay = first.relay();
+    let _relay = relay.start();
+    let server = first.start();
+    assert!(relay.agent().send("GET /first"));
+    stored(&first, &[("GET /first", 1)]);
+    drop(server);
+
+    // Without its volume, and with the same key on one line.
+    let line = authority.lines().filter(|line| !line.starts_with('-'));
+    let mut second = Installation::bare();
+    for name in ["VEILLE_LISTEN", "VEILLE_RELAY_LISTEN", "VEILLE_PASSWORD"] {
+        second = second.with(name, first.setting(name));
+    }
+    let second = installed(second, &line.collect::<String>());
+    let _again = second.start();
+    assert!(relay.agent().send("GET /second"));
+    stored(&second, &[("GET /second", 1)]);
 }
 
 #[test]

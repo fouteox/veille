@@ -29,6 +29,8 @@ Veille reads its settings when it starts:
 | `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90. The totals by hour stay 90 days |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Address of the dashboard. By default, the first free port from 8345 |
 | `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](installation.md#an-application-on-another-machine). The image opens the port 8443 |
+| `VEILLE_KEY` | random | Key of the relays, 64 hexadecimal characters |
+| `VEILLE_CA_KEY` | random | Private key of the certificate authority that the relays trust, in PEM or [on one line](kubernetes.md#keys-chosen-in-advance) |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
 | `VEILLE_DATA` | `/var/lib/veille` | Folder of the data, for one Veille at a time. Veille refuses a folder that already holds something else |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
@@ -44,7 +46,7 @@ Veille reads its settings when it starts:
 |---|---|
 | `VEILLE_SERVER` | Address of Veille, with its port unless it is 8443. With it, the program is a relay |
 | `VEILLE_KEY` | Key of the relays |
-| `VEILLE_CA` | Certificate authority of Veille |
+| `VEILLE_CA` | Certificate authority of Veille, in PEM or on one line |
 
 When the relay cannot deliver, its log names the server that it tries to reach, and `VEILLE_KEY` when the server refuses it.
 

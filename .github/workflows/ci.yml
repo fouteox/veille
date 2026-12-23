@@ -293,16 +293,21 @@ jobs:
         run: |
           kubectl apply --namespace veille --filename tests/EndToEnd/kubernetes.yaml
           kubectl wait --namespace veille --for=condition=complete --timeout=3m job/end-to-end
-      - name: Install the chart in a namespace that gives no right
+      - name: Install the chart in a namespace that gives no right, with chosen keys
         run: |
           kubectl create namespace restricted
           kubectl label namespace restricted pod-security.kubernetes.io/enforce=restricted
-          helm install veille charts/veille --namespace restricted --set relay.enabled=false \
+          {
+              echo "VEILLE_KEY=$(openssl rand -hex 32)"
+              echo "VEILLE_CA_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl base64 -A)"
+          } > veille.env
+          kubectl create secret generic keys --namespace restricted --from-env-file=veille.env
+          helm install veille charts/veille --namespace restricted --set relay.enabled=false --set 'envFrom[0].secretRef.name=keys' \
               --set image.tag=latest --set settings.VEILLE_PASSWORD=end-to-end-password --wait --timeout 2m
           helm test veille --namespace restricted
       - name: Run an application with its own relay in this namespace
         run: |
-          kubectl exec --namespace restricted deployment/veille -- veille relay-env veille > relay.env
+          docker run --rm --env-file veille.env ghcr.io/fouteox/veille:latest relay-env veille > relay.env
           kubectl create secret generic relay --namespace restricted --from-env-file=relay.env
           kubectl apply --namespace restricted --filename tests/EndToEnd/restricted.yaml
           kubectl wait --namespace restricted --for=condition=complete --timeout=3m job/end-to-end

@@ -108,7 +108,8 @@ pub struct Settings {
     #[arg(long, env = "VEILLE_SERVER", value_name = "HOST[:PORT]")]
     pub server: Option<String>,
 
-    /// Key of the relays, printed by relay-env
+    /// Key of the relays, 64 hexadecimal characters, printed by relay-env [default: a random one, kept in the data
+    /// folder]
     #[arg(long, env = "VEILLE_KEY", value_name = "KEY", hide_env_values = true)]
     pub key: Option<SecretString>,
 
@@ -120,6 +121,15 @@ pub struct Settings {
         hide_env_values = true
     )]
     pub ca: Option<String>,
+
+    /// Private key of the certificate authority of this Veille [default: a new one, kept in the data folder]
+    #[arg(
+        long,
+        env = "VEILLE_CA_KEY",
+        value_name = "PRIVATE KEY",
+        hide_env_values = true
+    )]
+    pub ca_key: Option<SecretString>,
 
     /// Kubernetes secret where the relays find their key
     #[arg(long, env = "VEILLE_RELAY_SECRET", value_name = "NAME")]
@@ -182,12 +192,26 @@ mod tests {
 
     #[test]
     fn no_secret_appears_in_the_settings_or_their_help() {
-        let secrets = ["--password", "--alert-webhook", "--alert-smtp", "--key"];
+        let secrets = [
+            "--password",
+            "--alert-webhook",
+            "--alert-smtp",
+            "--key",
+            "--ca-key",
+        ];
         let args = secrets.map(|name| [name, "hidden-value"]).concat();
         assert!(!format!("{:?}", Settings::from_args(&args)).contains("hidden-value"));
         for argument in Cli::command().get_arguments() {
             let name = argument.get_id().as_str();
-            let secret = ["password", "alert_webhook", "alert_smtp", "key", "ca"].contains(&name);
+            let secrets = [
+                "password",
+                "alert_webhook",
+                "alert_smtp",
+                "key",
+                "ca",
+                "ca_key",
+            ];
+            let secret = secrets.contains(&name);
             assert_eq!(argument.is_hide_env_values_set(), secret, "{name}");
         }
     }

@@ -114,3 +114,22 @@ Give the secret to the namespace of the application, here `shop`. Inside the clu
 kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
 kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
 ```
+
+## Keys chosen in advance
+
+Veille creates its keys at its first start, and keeps them in its volume. When all the secrets of the cluster come from Git,
+encrypted, choose them before:
+
+```bash
+cat > veille.env <<EOF
+VEILLE_KEY=$(openssl rand -hex 32)
+VEILLE_CA_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl base64 -A)
+EOF
+docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
+```
+
+`veille.env` is the secret of Veille: name it in `envFrom`, with its password if you choose that too. `relay.env` is the one of
+the relays of the pods. The relays of the nodes need nothing: Veille still gives them their access.
+
+A relay only reads its access when it starts. After a change of these keys, restart Veille, then the relays:
+`kubectl rollout restart --namespace veille deployment/veille daemonset/veille-relay`.

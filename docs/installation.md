@@ -106,7 +106,7 @@ Start Veille with [Docker](#docker), without its last step, or in [Kubernetes](k
 application, which needs Laravel for Rust 0.5 or later:
 
 ```bash
-cargo add veille
+cargo add veille --git https://github.com/fouteox/veille
 ```
 
 ```rust

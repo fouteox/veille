@@ -32,15 +32,17 @@ fn fingerprint(key: &str, kind: &str, id: &impl Serialize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trace::random;
 
     #[test]
     fn a_fingerprint_depends_on_the_key_the_type_and_the_account() {
-        let user = fingerprint("key", "app::User", &42).unwrap();
-        assert_eq!(fingerprint("key", "app::User", &42), Some(user));
+        let [key, other_key] = [(); 2].map(|()| random().to_string());
+        let user = fingerprint(&key, "app::User", &42).unwrap();
+        assert_eq!(fingerprint(&key, "app::User", &42), Some(user));
         for other in [
-            fingerprint("other", "app::User", &42),
-            fingerprint("key", "app::Admin", &42),
-            fingerprint("key", "app::User", &43),
+            fingerprint(&other_key, "app::User", &42),
+            fingerprint(&key, "app::Admin", &42),
+            fingerprint(&key, "app::User", &43),
         ] {
             assert_ne!(other, Some(user));
         }

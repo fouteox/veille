@@ -200,10 +200,13 @@ jobs:
         run: |
           gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" --field ref="refs/tags/go/$TAG" --field sha="$SHA" ||
               test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/go/$TAG" --jq .object.sha)" = "$SHA"
+      # crates.io trusts this workflow in this environment, and gives it a token that ends with the job.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: crates-io
       # Compiled by the CI, away from the token. A second run skips what the first one published.
       - name: Publish the crates
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io.outputs.token }}
         run: |
           for crate in veille-protocol veille; do
               cargo info --registry crates-io "$crate@$VERSION" ||

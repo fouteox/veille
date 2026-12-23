@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test'
 
 test('a browser keeps only the files whose name changes with their content', async ({page, request}) => {
   const pageLoad = await page.goto('/docs/installation/')
-  expect(pageLoad?.headers()['cache-control']).toBe('no-cache')
+  expect(pageLoad?.headers()['cache-control']).toBe('private, no-cache, no-transform')
 
   const style = await page.locator('link[rel=stylesheet]').first().getAttribute('href')
   const kept = await request.get(style ?? '')
@@ -11,7 +11,17 @@ test('a browser keeps only the files whose name changes with their content', asy
   // During an update, the other version may answer: this absence must not be kept.
   const missing = await request.get('/_astro/missing.js')
   expect(missing.status()).toBe(404)
-  expect(missing.headers()['cache-control']).toBe('no-store')
+  expect(missing.headers()['cache-control']).toBe('no-store, no-transform')
+})
+
+test('the pages are compressed, although a proxy must not touch them', async ({request}) => {
+  const answer = await request.get('/docs/installation/')
+  expect(answer.headers()['content-encoding']).toBe('gzip')
+})
+
+test('robots.txt gives the list of the pages', async ({request}) => {
+  const sitemap = /^Sitemap: https:\/\/[^/]+(.+)$/m.exec(await (await request.get('/robots.txt')).text())
+  expect((await request.get(sitemap?.[1] ?? '/missing')).status()).toBe(200)
 })
 
 test('a missing page says so, with the look of the site', async ({page}) => {

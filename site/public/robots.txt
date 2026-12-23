@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://veille.fadogen.app/sitemap-index.xml

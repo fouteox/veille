@@ -12,8 +12,8 @@
 	respond /healthz 200
 
 	header {
-		# Unless something below says otherwise.
-		?Cache-Control no-cache
+		# Unless something below says otherwise. The proxy in front must neither rewrite the pages (no-transform) nor choose how long a browser keeps a file (private).
+		?Cache-Control "private, no-cache, no-transform"
 		# Nothing comes from another site. Starlight puts small scripts and styles in its pages, and the search is in WebAssembly.
 		Content-Security-Policy "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		Referrer-Policy strict-origin-when-cross-origin
@@ -24,7 +24,7 @@
 	file_server
 
 	handle_errors {
-		header Cache-Control no-store
+		header Cache-Control "no-store, no-transform"
 		@missing expression {err.status_code} == 404
 		rewrite @missing /404.html
 		file_server @missing

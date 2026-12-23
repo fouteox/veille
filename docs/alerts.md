@@ -35,6 +35,9 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kuber
 | No more requests, or no more jobs | Nothing for at least 15 minutes, when at least 20 were expected from the same time in previous weeks. Needs a week of history | A new request or job arrives |
 | Disk almost full | Veille has stopped writing events. The two alerts above are paused in the meantime | There has been enough free space for five minutes |
 
+When Veille monitors several applications, each has its own alerts, and the message begins with its name, such as
+`[Shop]`. Only the alert about the disk is for all of them.
+
 Slow routes and N+1 queries send no alert. They become issues the fifth time in 24 hours. For a route, more than 5% of
 its requests must also take over a second.
 

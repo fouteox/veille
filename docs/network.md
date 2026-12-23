@@ -50,7 +50,8 @@ docker run --detach --name veille --restart unless-stopped --env-file relay.env 
   --volume /run/veille:/run/veille ghcr.io/fouteox/veille
 ```
 
-`docker logs veille` shows the deliveries that fail, and why.
+`docker logs veille` shows the deliveries that fail, and why. One relay serves [all the
+applications](installation.md#several-applications) of its machine.
 
 Without Docker, give these settings to [the program alone](installation.md#the-program-alone) or, for a Laravel
 application, copy them to its `.env` file and run `php artisan veille`. Do the same on a platform that erases its disk,

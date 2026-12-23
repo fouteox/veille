@@ -47,8 +47,8 @@ WantedBy=multi-user.target
 - The program and its data are in `storage/veille`, which Git ignores. If each deployment creates a new folder, share
   `storage` between deployments, as Forge and Deployer do.
 - PHP on the command line needs the `pcntl` and `posix` extensions. PHP-FPM does not.
-- Several applications on the same machine each run their own Veille, on ports 8345, 8346 and so on. `VEILLE_LISTEN`
-  sets another address.
+- Several applications on the same machine can [share one Veille](installation.md#several-applications). Otherwise, each
+  one runs its own, on ports 8345, 8346 and so on. `VEILLE_LISTEN` sets another address.
 
 ## Check the connection
 

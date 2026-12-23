@@ -23,11 +23,28 @@ Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple
 | [In Kubernetes](kubernetes.md) | You use k3s or any other cluster |
 | [The program alone](#the-program-alone) | You use Go or Rust and want no container |
 
-One installation monitors one application. If the application runs on several machines, install Veille on one of them
-and [a relay](network.md#an-application-on-another-machine) on each of the others.
+One installation can monitor [several applications](#several-applications). If they run on several machines, install
+Veille on one of them and [a relay](network.md#an-application-on-another-machine) on each of the others.
 
 Every setting is optional. You can change the password, retention, sampling and masking in
 [Configuration](configuration.md), and set up [Alerts](alerts.md).
+
+## Several applications
+
+Add the package to each application and let them all reach the same Veille. There is nothing to declare: an application
+appears when its first events arrive, and the dashboard then shows a menu to choose between them. Each one has its own
+issues, requests and alerts, whatever its framework.
+
+- With [Docker](docker.md#several-applications) or [Kubernetes](kubernetes.md#several-applications), mount the folder of
+  the socket in each application.
+- With `php artisan veille` or [the program alone](#the-program-alone), give the others the full path of its socket, such
+  as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`.
+
+Veille tells them apart by their `APP_NAME`. Two applications with the same name are shown as one, even on two machines:
+to separate them, or production from staging, set `VEILLE_APP_NAME` in one of them. An application that changes its name
+starts again without its history, unless `VEILLE_APP_NAME` keeps the old one.
+
+Everyone who has the password sees every application. To separate them completely, run one Veille for each.
 
 ## The program alone
 

@@ -55,7 +55,11 @@ need.
 
 ## Several applications
 
-Start one Veille for each, with its own name, port, volume and folder:
+They can [share one Veille](installation.md#several-applications). With `docker run`, there is nothing to change. With
+Compose, mount `veille-socket` in each application. If they are in several Compose projects, declare this volume as
+`external: true` in the others, with the name that `docker volume ls` shows.
+
+To separate them completely, start one Veille for each, with its own name, port, volume and folder:
 
 ```bash
 docker run --detach --name veille-shop --restart unless-stopped --publish 127.0.0.1:8346:8345 \

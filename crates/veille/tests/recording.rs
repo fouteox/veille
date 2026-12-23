@@ -1,0 +1,490 @@
+//! A whole application, with the socket of a Veille that only listens.
+#![cfg(test)]
+#![expect(
+    clippy::unused_async,
+    clippy::unused_async_trait_impl,
+    reason = "Laravel awaits what an application gives it"
+)]
+
+use laravel::{
+    Application,
+    auth::{Auth, AuthConfig, Authenticatable, RememberToken, UserProvider},
+    config::{Config, Env, database::ConnectionConfig, queue::FailedJobs},
+    db,
+    hash::PasswordHash,
+    http::client,
+    process,
+    queue::{Attempt, Queueable, job},
+    routing::Params,
+    testing::{MakesConsoleRequests, MakesHttpRequests},
+};
+use std::{
+    io::Read,
+    os::unix::net::UnixListener,
+    sync::{Arc, Condvar, LazyLock, Mutex},
+    time::Duration,
+};
+use tokio::runtime::Runtime;
+use veille::laravel::VeilleServiceProvider;
+use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag, parse_frame};
+
+/// What Veille received.
+#[derive(Clone, Default)]
+struct Received(Arc<(Mutex<Vec<Frame>>, Condvar)>);
+
+impl Received {
+    fn listen(&self, listener: UnixListener) {
+        let received = self.clone();
+        std::thread::spawn(move || {
+            for mut client in listener.incoming().map(Result::unwrap) {
+                let mut length = [0; 2];
+                while client.read_exact(&mut length).is_ok() {
+                    let mut frame = vec![0; u16::from_be_bytes(length).into()];
+                    client.read_exact(&mut frame).unwrap();
+                    let (frames, arrived) = &*received.0;
+                    frames.lock().unwrap().push(parse_frame(&frame).unwrap());
+                    arrived.notify_all();
+                }
+            }
+        });
+    }
+
+    /// Waits for the first frame that has an answer.
+    fn find<T>(&self, answer: impl Fn(&Frame) -> Option<T>) -> T {
+        let (frames, arrived) = &*self.0;
+        let mut found = None;
+        let missing = |frames: &mut Vec<Frame>| {
+            found = frames.iter().find_map(&answer);
+            found.is_none()
+        };
+        let wait = Duration::from_secs(5);
+        let (frames, _) = arrived
+            .wait_timeout_while(frames.lock().unwrap(), wait, missing)
+            .unwrap();
+        found.unwrap_or_else(|| panic!("nothing among {frames:#?}"))
+    }
+
+    fn event(&self, is_expected: impl Fn(&Event) -> bool) -> Event {
+        self.find(|frame| match frame {
+            Frame::Event(event) if is_expected(event) => Some(*event.clone()),
+            _ => None,
+        })
+    }
+
+    fn entry(&self, kind: Kind, label: &str) -> Event {
+        self.event(|event| event.kind == kind && event.label == label)
+    }
+
+    /// What this entry did.
+    fn detail(&self, entry: &Event, kind: Kind) -> Event {
+        self.event(|event| {
+            event.is_detail() && event.entry_id == entry.entry_id && event.kind == kind
+        })
+    }
+
+    fn count(&self, label: &str) -> usize {
+        let is_labelled =
+            |frame: &&Frame| matches!(frame, Frame::Event(event) if event.label == label);
+        self.0.0.lock().unwrap().iter().filter(is_labelled).count()
+    }
+}
+
+#[derive(Clone, Authenticatable)]
+struct User {
+    id: u64,
+    password: Option<PasswordHash>,
+    remember_token: Option<RememberToken>,
+}
+
+struct Users;
+
+impl UserProvider for Users {
+    type User = User;
+
+    async fn find(&self, id: &u64) -> laravel::Result<Option<User>> {
+        Ok(Some(User {
+            id: *id,
+            password: None,
+            remember_token: None,
+        }))
+    }
+
+    async fn find_for_login(&self, _: &str) -> laravel::Result<Option<User>> {
+        Ok(None)
+    }
+
+    async fn update_password(&self, _: &User, _: &PasswordHash) -> laravel::Result<()> {
+        Ok(())
+    }
+
+    async fn update_remember_token(&self, _: &User, _: &str) -> laravel::Result<()> {
+        Ok(())
+    }
+}
+
+/// Fails at its first attempt.
+#[derive(Queueable)]
+struct SendInvoice;
+
+#[job(tries = 2, backoff = [0.seconds()], queue = "invoices")]
+impl SendInvoice {
+    async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
+        db::query!("select 7").select().await?;
+        if attempt.number() == 1 {
+            return Err(std::io::Error::other("no printer for 'Ada'").into());
+        }
+        Ok(())
+    }
+}
+
+/// Runs inside the request that dispatches it.
+#[derive(Queueable)]
+struct Resize;
+
+#[job]
+impl Resize {
+    async fn handle(self) -> laravel::Result<()> {
+        Err(std::io::Error::other("no image").into())
+    }
+}
+
+#[laravel::console::command("reports:send")]
+async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
+    db::query!("select 8 where 'x' = {key}").select().await?;
+    SendInvoice.dispatch().await?;
+    Err(std::io::Error::other("no reader").into())
+}
+
+#[laravel::console::command("reports:list")]
+async fn list_reports() {}
+
+mod tables {
+    laravel::queue::tables!();
+}
+
+struct Harness {
+    app: Application,
+    received: Received,
+    runtime: Runtime,
+    _logs: laravel::foundation::LogGuard,
+    _folder: tempfile::TempDir,
+}
+
+/// The logger of Laravel is installed once per process, with its application.
+static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
+    let folder = tempfile::tempdir().unwrap();
+    let socket = folder.path().join("events.sock");
+    let database = folder.path().join("database.sqlite").display().to_string();
+    let received = Received::default();
+    received.listen(UnixListener::bind(&socket).unwrap());
+    let env = [
+        // While testing, Laravel sends every job to the default connection.
+        ("APP_ENV", "local"),
+        ("CACHE_STORE", "memory"),
+        ("LOG_LEVEL", "error"),
+        ("QUEUE_CONNECTION", "database"),
+        ("VEILLE_RELEASE", "abc123"),
+        ("VEILLE_SERVER_NAME", "web-1"),
+        ("VEILLE_SOCKET", socket.to_str().unwrap()),
+    ];
+    let runtime = Runtime::new().unwrap();
+    let app = Application::configure()
+        .replace_env(env.into_iter().collect::<Env>())
+        .with_config(move |config: &mut Config, _| {
+            config.database.default = "sqlite".to_owned();
+            let connection = ConnectionConfig::new(format!("sqlite:{database}?mode=rwc"));
+            config.database.add_connection("sqlite", connection);
+            let cipher = laravel::crypt::Cipher::Aes256Cbc;
+            config.app.key = Some(laravel::crypt::Encrypter::generate_key(cipher));
+            config.queue.failed = FailedJobs::Discard;
+        })
+        .with_providers(|providers| {
+            providers.add(VeilleServiceProvider::new().users::<User>());
+        })
+        .with_services(|app| {
+            app.instance(Users);
+        })
+        .with_auth(|auth: &mut AuthConfig, _| {
+            auth.session::<Users>();
+        })
+        .with_commands(|commands, _| {
+            commands.add::<send_reports>().add::<list_reports>();
+        })
+        .with_schedule(|schedule, _| {
+            schedule.command("reports:send --key=secret");
+            schedule
+                .call(async || Err::<(), laravel::Error>(std::io::Error::other("no disk").into()))
+                .name("Backup of 'Ada'");
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
+        .create();
+    let migrate = app.scope(async || db::transaction(async |tx| tables::migrate(tx).await).await);
+    runtime.block_on(migrate).unwrap();
+    Harness {
+        _logs: app.init_logging().unwrap(),
+        app,
+        received,
+        runtime,
+        _folder: folder,
+    }
+});
+
+fn routes(route: &mut laravel::routing::Router) {
+    route.get("/users/{user}", async || {
+        for _ in 0..2 {
+            db::query!("select 1 where 'secret' = 'x'").select().await?;
+        }
+        db::transaction(async |_| Ok(())).await?;
+        let _http = client::fake().with("api.test/*", 503);
+        client::get("https://user:password@api.test/customers/42").await?;
+        Ok::<_, laravel::Error>("shown")
+    });
+    route.get("/unreachable", async || {
+        let _http = client::fake().with("api.test/*", client::failed_connection());
+        client::get("https://api.test").await?;
+        Ok::<_, laravel::Error>("found")
+    });
+    route.get("/reported", async || {
+        laravel::report(std::io::Error::other("first"));
+        laravel::report(std::io::Error::other("second"));
+        "shown"
+    });
+    route.get("/broken-query", async || {
+        db::query!("select * from missing").select().await?;
+        Ok::<_, laravel::Error>("found")
+    });
+    route.get("/logged", async || {
+        tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
+        "shown"
+    });
+    route.get("/late", async || {
+        laravel::task::background(async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            laravel::report(std::io::Error::other("too late"));
+            Ok(())
+        })?;
+        Ok::<_, laravel::Error>("shown")
+    });
+    route.get("/cancelled", async || {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    });
+    route.get(
+        "/login/{id}",
+        async |Params(id): Params<u64>, auth: Auth<User>| {
+            let user = User {
+                id,
+                password: None,
+                remember_token: None,
+            };
+            auth.login(&user).await?;
+            SendInvoice.dispatch().await?;
+            Ok::<_, laravel::Error>("welcome")
+        },
+    );
+    route.get("/resize", async || {
+        Resize.dispatch().on_connection("sync").await?;
+        Ok::<_, laravel::Error>("resized")
+    });
+}
+
+fn run<T>(test: impl AsyncFnOnce(&Application, &Received) -> T) -> T {
+    let Harness {
+        app,
+        received,
+        runtime,
+        ..
+    } = &*HARNESS;
+    runtime.block_on(test(app, received))
+}
+
+#[test]
+fn a_request_is_recorded_with_its_queries_and_its_outgoing_requests() {
+    run(async |app, received| {
+        app.get("/users/42").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /users/{user}");
+        assert_eq!((request.status, request.flags), (200, flag::KEPT));
+        assert_eq!((request.query_count, request.repeat_max), (2, 2));
+        assert_eq!(request.http_count, 1);
+        assert_eq!((&*request.server, &*request.release), ("web-1", "abc123"));
+        let query = received.detail(&request, Kind::Query);
+        assert_eq!(
+            (&*query.label, query.trace_id),
+            ("select ? where ? = ?", request.trace_id)
+        );
+        let outgoing = received.detail(&request, Kind::Http);
+        assert_eq!((&*outgoing.label, outgoing.status), ("api.test", 503));
+    });
+}
+
+#[test]
+fn a_page_that_does_not_exist_does_not_name_its_address() {
+    run(async |app, received| {
+        app.get("/secret").await.assert_not_found();
+        let request = received.entry(Kind::Request, "HTTP (unmatched route)");
+        assert_eq!((request.status, &*request.message), (404, ""));
+    });
+}
+
+#[test]
+fn an_outgoing_request_without_an_answer_is_a_failure() {
+    run(async |app, received| {
+        app.get("/unreachable").await.assert_status(500);
+        let request = received.entry(Kind::Request, "GET /unreachable");
+        assert_eq!(received.detail(&request, Kind::Http).status, NO_ANSWER);
+    });
+}
+
+#[test]
+fn a_failed_query_is_recorded_with_its_error() {
+    run(async |app, received| {
+        app.get("/broken-query").await.assert_status(500);
+        let request = received.entry(Kind::Request, "GET /broken-query");
+        assert!(
+            request.exception_class.ends_with("DatabaseError"),
+            "{request:?}"
+        );
+        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+        let query = received.detail(&request, Kind::Query);
+        assert_eq!(
+            (&*query.label, query.status),
+            ("select * from missing", 500)
+        );
+    });
+}
+
+#[test]
+fn each_reported_error_is_recorded() {
+    run(async |app, received| {
+        app.get("/reported").await.assert_ok();
+        let request = received.event(|event| event.message == "second");
+        assert_eq!((request.status, &*request.label), (200, "GET /reported"));
+        let other = received.event(|event| event.message == "first");
+        assert_eq!(
+            (other.status, other.trace_id),
+            (ERROR_ONLY, request.trace_id)
+        );
+    });
+}
+
+#[test]
+fn an_error_after_the_response_follows_its_request() {
+    run(async |app, received| {
+        app.get("/late").await.assert_ok();
+        let late = received.event(|event| event.message == "too late");
+        let request = received.event(|event| event.label == "GET /late" && event.status == 200);
+        assert_eq!((late.status, late.trace_id), (ERROR_ONLY, request.trace_id));
+        assert!(late.has(flag::COUNTED));
+    });
+}
+
+#[test]
+fn a_logged_error_is_recorded_with_its_line() {
+    run(async |app, received| {
+        app.get("/logged").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /logged");
+        assert_eq!(request.exception_class, "Log::error");
+        assert!(
+            request
+                .message
+                .starts_with("The import stopped: no route to ")
+        );
+        assert!(!request.message.contains("10.0.0.1"));
+        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+    });
+}
+
+#[test]
+fn a_request_whose_client_left_is_still_recorded() {
+    run(async |app, received| {
+        let request = app.get("/cancelled").into_future();
+        let _ = tokio::time::timeout(Duration::from_millis(100), request).await;
+        assert_eq!(received.entry(Kind::Request, "GET /cancelled").status, 499);
+    });
+}
+
+#[test]
+fn a_job_belongs_to_the_trace_and_the_user_of_the_request_that_dispatched_it() {
+    run(async |app, received| {
+        app.get("/login/42").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /login/{id}");
+        assert_ne!(request.user, 0);
+        app.command("queue:work --queue=invoices --stop-when-empty")
+            .await
+            .assert_successful();
+        let attempt = |number| {
+            received.event(|event| event.attempt == number && event.trace_id == request.trace_id)
+        };
+        let failed = attempt(1);
+        assert_eq!((failed.kind, &*failed.queue), (Kind::Job, "invoices"));
+        assert!(failed.label.ends_with("SendInvoice"), "{failed:?}");
+        assert_eq!((failed.status, failed.user), (500, request.user));
+        assert_eq!(failed.message, "no printer for ?");
+        assert!(failed.has(flag::REQUEUED));
+        let retried = attempt(2);
+        assert_eq!((retried.status, retried.has(flag::REQUEUED)), (200, false));
+        assert_eq!(received.detail(&retried, Kind::Query).label, "select ?");
+        assert_eq!(received.count("queue:work"), 0);
+    });
+}
+
+#[test]
+fn a_job_run_by_its_request_is_an_entry_of_the_same_trace() {
+    run(async |app, received| {
+        app.get("/resize").await;
+        let request = received.entry(Kind::Request, "GET /resize");
+        let job =
+            received.event(|event| event.kind == Kind::Job && event.trace_id == request.trace_id);
+        assert_eq!((&*job.queue, job.status), ("", 500));
+        // The request fails with it, and Laravel reports it there.
+        assert_eq!((request.status, &*request.message), (500, "no image"));
+    });
+}
+
+#[test]
+fn a_command_is_recorded_with_its_error() {
+    run(async |app, received| {
+        app.command("reports:send").await.assert_failed();
+        let command = received.entry(Kind::Command, "reports:send");
+        assert_eq!((command.status, &*command.message), (500, "no reader"));
+        // Its own, then that of the job.
+        assert_eq!((command.query_count, command.flags & flag::COUNTED), (2, 0));
+        app.command("reports:list").await.assert_successful();
+        assert_eq!(received.entry(Kind::Command, "reports:list").status, 200);
+        app.command("list").await.assert_successful();
+        assert_eq!(received.count("list"), 0);
+    });
+}
+
+#[test]
+fn a_scheduled_task_is_recorded_without_its_arguments() {
+    run(async |app, received| {
+        let list = r#"[{"command": "app backup", "description": null, "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}]"#;
+        app.scope(async || {
+            let _processes = process::fake().with("*schedule:list*", list);
+            app.command("schedule:run").await.assert_failed();
+        })
+        .await;
+        let backup = received.entry(Kind::Task, "Backup of ?");
+        assert_eq!((backup.status, &*backup.message), (500, "no disk"));
+        let task = received.entry(Kind::Task, "reports:send");
+        // Its command says why.
+        assert_eq!((task.status, &*task.exception_class), (500, ""));
+        let command =
+            received.event(|event| event.kind == Kind::Command && event.trace_id == task.trace_id);
+        assert_eq!(
+            (command.has(flag::COUNTED), &*command.message),
+            (true, "no reader")
+        );
+        let tasks = received.find(|frame| match frame {
+            Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
+            Frame::Event(_) => None,
+        });
+        assert_eq!(tasks, [("backup".to_owned(), 1_798_030_800)]);
+        assert_eq!(
+            received.count("schedule:run") + received.count("veille:announce-schedule"),
+            0
+        );
+    });
+}

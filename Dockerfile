@@ -35,7 +35,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -Dm644 LICENSE /image/usr/share/licenses/veille/LICENSE \
     && install -Dm644 dashboard/build/licenses.md /image/usr/share/licenses/veille/dashboard.md \
     && install -Dm644 /usr/share/doc/libc6-dev/copyright /image/usr/share/licenses/veille/glibc \
-    && cargo about generate --locked --fail about.hbs --output-file /image/usr/share/licenses/veille/libraries.md \
+    && cargo about generate --manifest-path crates/veille-server/Cargo.toml --locked --fail about.hbs --output-file /image/usr/share/licenses/veille/libraries.md \
     && mkdir -p /image/run/veille /image/var/lib/veille
 
 FROM scratch

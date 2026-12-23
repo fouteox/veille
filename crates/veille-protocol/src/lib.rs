@@ -13,6 +13,8 @@ pub use event::{Event, Frame, Schedule, parse_frame, read_frames};
 use serde::{Deserialize, Serialize};
 use twox_hash::XxHash3_64;
 
+/// Where Veille listens, unless the application and Veille both say otherwise.
+pub const DEFAULT_SOCKET: &str = "/run/veille/events.sock";
 /// Largest frame on the Unix stream, after its length on two bytes in network order.
 pub const MAX_EVENT: usize = 16 << 10;
 pub const MAX_LABEL: usize = 4096;

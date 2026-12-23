@@ -1,0 +1,280 @@
+//! A request, job, command or scheduled task, with its queries and outgoing requests.
+//!
+//! While the application waits, they are only noted. They are masked and encoded later, on another thread.
+mod encoder;
+mod failure;
+mod label;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use encoder::{Encoder, Frames, Origin};
+pub(crate) use failure::Failure;
+
+use crate::{
+    masking,
+    trace::{Trace, random},
+};
+use laravel::db::Driver;
+use std::{
+    collections::HashMap,
+    panic::Location,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use veille_protocol::{ERROR_ONLY, Kind, flag, key};
+
+const MAX_DETAILS: usize = 1000;
+/// SQL texts held until the end of the entry.
+const MAX_SQL_BYTES: usize = 1 << 20;
+/// Errors sent on their own for the same execution. A loop must not send thousands.
+pub(crate) const MAX_FOLLOW_UPS: usize = 10;
+const SLOW: Duration = Duration::from_secs(1);
+
+pub(crate) struct Entry {
+    pub kind: Kind,
+    pub label: String,
+    pub trace: Trace,
+    pub queue: String,
+    /// From 1 for a job, zero for any other entry.
+    pub attempt: u16,
+    /// Among `REQUEUED` and `COUNTED`.
+    pub flags: u8,
+    /// A success teaches nothing and is not worth sending.
+    pub only_failure: bool,
+    id: u64,
+    start_us: u64,
+    clock: Instant,
+    query_count: u32,
+    query_time: Duration,
+    http_count: u32,
+    http_time: Duration,
+    queries: Vec<Query>,
+    /// Where each query is among them, by driver and hash of its text.
+    known: HashMap<(u8, u64), usize>,
+    sql_bytes: usize,
+    details: Vec<Detail>,
+    /// Each with its date in microseconds.
+    failures: Vec<(Failure, u64)>,
+}
+
+/// A SQL text as the application wrote it, and how many times an entry ran it.
+struct Query {
+    sql: String,
+    driver: Driver,
+    location: &'static Location<'static>,
+    count: u32,
+}
+
+struct Detail {
+    subject: Subject,
+    status: u16,
+    start_us: u64,
+    duration: Duration,
+}
+
+enum Subject {
+    /// Its place among the queries of the entry.
+    Query(usize),
+    Host(String),
+}
+
+/// An entry that is over, ready to leave the thread of the application.
+pub(crate) struct Finished {
+    entry: Entry,
+    status: u16,
+    duration: Duration,
+}
+
+pub(crate) fn micros(duration: Duration) -> u64 {
+    duration.as_micros().try_into().unwrap_or(u64::MAX)
+}
+
+pub(crate) fn now_us() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(1, micros)
+}
+
+impl Entry {
+    pub fn new(kind: Kind, label: String, trace: Trace) -> Self {
+        Self {
+            kind,
+            label,
+            trace,
+            queue: String::new(),
+            attempt: 0,
+            flags: 0,
+            only_failure: false,
+            id: random(),
+            start_us: now_us(),
+            clock: Instant::now(),
+            query_count: 0,
+            query_time: Duration::ZERO,
+            http_count: 0,
+            http_time: Duration::ZERO,
+            queries: Vec::new(),
+            known: HashMap::new(),
+            sql_bytes: 0,
+            details: Vec::new(),
+            failures: Vec::new(),
+        }
+    }
+
+    /// Called right after the query. Its text is copied once.
+    pub fn query(
+        &mut self,
+        sql: &str,
+        driver: Driver,
+        location: &'static Location<'static>,
+        status: u16,
+        duration: Duration,
+    ) {
+        self.query_count = self.query_count.saturating_add(1);
+        self.query_time += duration;
+        let known = (driver as u8, key(sql));
+        let index = if let Some(index) = self.known.get(&known) {
+            *index
+        } else {
+            let sql = masking::readable_sql(sql);
+            if self.sql_bytes + sql.len() > MAX_SQL_BYTES {
+                return;
+            }
+            self.sql_bytes += sql.len();
+            self.queries.push(Query {
+                sql: sql.to_owned(),
+                driver,
+                location,
+                count: 0,
+            });
+            let index = self.queries.len() - 1;
+            self.known.insert(known, index);
+            index
+        };
+        if let Some(query) = self.queries.get_mut(index) {
+            query.count = query.count.saturating_add(1);
+        }
+        self.detail(Subject::Query(index), status, duration);
+    }
+
+    /// Called when the response of an outgoing request arrives, or when it will not.
+    pub fn http(&mut self, host: String, status: u16, duration: Duration) {
+        self.http_count = self.http_count.saturating_add(1);
+        self.http_time += duration;
+        self.detail(Subject::Host(host), status, duration);
+    }
+
+    fn detail(&mut self, subject: Subject, status: u16, duration: Duration) {
+        if self.details.len() < MAX_DETAILS {
+            self.details.push(Detail {
+                subject,
+                status,
+                start_us: (self.now_us().saturating_sub(micros(duration))).max(1),
+                duration,
+            });
+        }
+    }
+
+    /// The clock of the machine may move. That of the entry does not.
+    fn now_us(&self) -> u64 {
+        self.start_us + micros(self.clock.elapsed())
+    }
+
+    /// The last error belongs to this entry, and the others are sent on their own.
+    pub fn report(&mut self, error: laravel::Error) {
+        let at = self.now_us();
+        self.failures
+            .retain(|(failure, _)| matches!(failure, Failure::Error(_)));
+        self.failures.truncate(MAX_FOLLOW_UPS);
+        self.failures.push((Failure::Error(error), at));
+    }
+
+    /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error
+    /// replaces it: it is often the same one, with its real origin.
+    pub fn log(&mut self, message: impl FnOnce() -> String, file: &'static str, line: u32) {
+        if self.failures.is_empty() {
+            let at = self.now_us();
+            let message = message();
+            self.failures.push((
+                Failure::Log {
+                    message,
+                    file,
+                    line,
+                },
+                at,
+            ));
+        }
+    }
+
+    pub fn has_failed(&self) -> bool {
+        !self.failures.is_empty()
+    }
+
+    /// `None` when it is not worth sending.
+    pub fn finish(mut self, status: u16) -> Option<Finished> {
+        let duration = self.clock.elapsed();
+        let has_failed = status >= 500 || self.has_failed();
+        if self.only_failure && !has_failed {
+            return None;
+        }
+        if has_failed || duration > SLOW {
+            self.trace = self.trace.always_kept();
+        }
+        Some(Finished {
+            entry: self,
+            status,
+            duration,
+        })
+    }
+
+    /// What still runs once this entry is finished: same trace, same name, already counted. Only its errors are
+    /// worth sending.
+    pub fn follow_up(&self) -> Self {
+        Self {
+            queue: self.queue.clone(),
+            attempt: self.attempt,
+            flags: flag::COUNTED,
+            only_failure: true,
+            ..Self::new(self.kind, self.label.clone(), self.trace)
+        }
+    }
+}
+
+impl Finished {
+    /// About what it holds in memory.
+    pub fn weight(&self) -> usize {
+        const ENTRY: usize = 1024;
+        let failures = self.entry.failures.iter();
+        ENTRY
+            + self.entry.sql_bytes
+            + self.entry.details.capacity() * size_of::<Detail>()
+            + failures.map(|(failure, _)| failure.weight()).sum::<usize>()
+    }
+
+    /// To count them when they are lost.
+    pub fn event_count(&self) -> u32 {
+        let details = if self.entry.trace.kept {
+            self.entry.details.len()
+        } else {
+            0
+        };
+        let failures = self.entry.failures.len().max(1);
+        u32::try_from(details + failures).unwrap_or(u32::MAX)
+    }
+
+    /// The errors reported before the last one, each in its own entry.
+    fn split(mut self) -> (Self, Vec<Self>) {
+        let last = self.entry.failures.pop();
+        let earlier = std::mem::take(&mut self.entry.failures);
+        let earlier = earlier.into_iter().map(|(failure, at)| Self {
+            status: ERROR_ONLY,
+            duration: Duration::ZERO,
+            entry: Entry {
+                start_us: at,
+                failures: vec![(failure, at)],
+                ..self.entry.follow_up()
+            },
+        });
+        let earlier = earlier.collect();
+        self.entry.failures.extend(last);
+        (self, earlier)
+    }
+}

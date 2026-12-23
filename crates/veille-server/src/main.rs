@@ -55,7 +55,11 @@ fn main() -> Result<()> {
         }
         Some(Command::Mcp { revoke: true }) => {
             privileges::enter_data_folder(&settings.data)?;
-            credentials::revoke_assistants()
+            print(if credentials::revoke_assistants()? {
+                "The assistants no longer have access."
+            } else {
+                "No assistant had access."
+            })
         }
         Some(Command::Mcp { revoke: false }) => {
             privileges::enter_data_folder(&settings.data)?;

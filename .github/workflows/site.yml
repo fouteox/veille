@@ -34,14 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The documentation of main can describe what nobody can install yet.
+      # The documentation of main can describe what nobody can install yet. The menu names its pages.
       - name: Take the documentation of the last release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$(gh release view --json tagName --jq .tagName)
           git fetch --depth 1 origin "refs/tags/$tag"
-          git restore --source FETCH_HEAD docs
+          git restore --source FETCH_HEAD docs site/astro.config.ts
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

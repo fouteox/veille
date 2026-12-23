@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 
 #[Signature('veille:mcp {--revoke : Close this access}')]
-#[Description('Let a coding assistant read what Veille knows, and print its settings')]
+#[Description('Print the settings that let a coding assistant read what Veille knows')]
 final class McpCommand extends BinaryCommand
 {
     public function handle(): int

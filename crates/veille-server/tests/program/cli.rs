@@ -198,7 +198,7 @@ fn started_as_root_it_becomes_an_account_without_rights() {
 }
 
 #[test]
-fn a_command_that_only_reads_creates_nothing() {
+fn a_command_never_creates_the_data_folder() {
     let veille = Installation::bare();
     for arguments in [
         &["health"][..],

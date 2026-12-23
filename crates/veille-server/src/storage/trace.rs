@@ -37,12 +37,18 @@ pub struct TraceEvent {
     pub queue: String,
     pub server: String,
     pub release: String,
+    #[serde(skip)]
+    pub is_detail: bool,
+    #[serde(skip)]
+    pub failed: bool,
 }
 
 impl From<Event> for TraceEvent {
     fn from(event: Event) -> Self {
         let known = |id: u64| (id != 0).then_some(id);
         Self {
+            is_detail: event.is_detail(),
+            failed: event.failed(),
             entry_id: event.entry_id.to_string(),
             start_us: event.start_us,
             kind: event.kind.name(),

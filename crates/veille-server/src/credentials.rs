@@ -64,10 +64,11 @@ pub fn admit_assistants() -> Result<SecretString> {
     Ok(key.into())
 }
 
-pub fn revoke_assistants() -> Result<()> {
+/// False when nobody had asked for it: this may be the folder of another Veille.
+pub fn revoke_assistants() -> Result<bool> {
     match fs::remove_file(ASSISTANT_KEY) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).context(ASSISTANT_KEY),
-        _ => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        removed => removed.map(|()| true).context(ASSISTANT_KEY),
     }
 }
 

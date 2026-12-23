@@ -16,6 +16,8 @@ want it.
   is a vulnerability.
 - **The dashboard.** It listens on the machine only, asks for a password, and must be exposed through a proxy with TLS.
 - **The relays.** They use HTTPS with a certificate authority of their own, and a key that can write but not read.
+- **The coding assistants.** Closed until someone asks for them. Their token reads but cannot change anything, and a
+  command revokes it.
 - **The machine.** Started as root, the program becomes an account without any right before it receives anything.
 
 Any account of the machine can write to the socket of Veille, as to `/dev/log`. It may send false measures, or so

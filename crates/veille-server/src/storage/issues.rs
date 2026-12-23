@@ -33,8 +33,8 @@ pub enum State {
 /// An issue, and its last occurrences in the period.
 #[derive(Debug, Serialize)]
 pub struct IssuePage {
-    issue: Box<RawValue>,
-    occurrences: Rows,
+    pub issue: Box<RawValue>,
+    pub occurrences: Rows,
 }
 
 /// The last entry and the last run of the scheduler examined in a file.

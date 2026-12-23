@@ -22,7 +22,8 @@ may refuse actions such as "Resolve".
 The browser asks for a user, `veille`, and a password. Both are in the address that Veille prints:
 `http://veille:<password>@localhost:8345/`. To choose the password, set [`VEILLE_PASSWORD`](configuration.md#veille).
 
-Never expose port 8345 to the Internet without a proxy: the password would travel in clear text.
+Never expose port 8345 to the Internet without a proxy: the password, and the token of the [coding
+assistants](assistants.md), would travel in clear text.
 
 ## An application on another machine
 

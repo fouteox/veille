@@ -39,7 +39,7 @@ final readonly class Binary
         }
         $path = $this->installation->directory.'/veille-'.self::VERSION;
         if (! File::isFile($path)) {
-            $announce('Downloading Veille '.self::VERSION.' (about 12 MB).');
+            $announce('Downloading Veille '.self::VERSION.' (about 14 MB).');
             $this->download(self::name(), $path);
         }
 

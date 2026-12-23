@@ -6,8 +6,11 @@ kubectl exec --namespace veille deploy/veille -- veille url
 kubectl port-forward --namespace veille service/veille 8345
 ```
 
-The dashboard opens at the address printed by the second command. Veille runs once in the cluster. On each node, a relay
-receives the events of your pods through a socket and passes them to Veille. Veille gives these relays their key itself.
+The dashboard opens at the address printed by the second command. This address contains the user, `veille`, and the
+password: the browser asks for them if you use a domain name.
+
+Veille runs once in the cluster. On each node, a relay receives the events of your pods through a socket and passes them
+to Veille. Veille gives these relays their key itself.
 
 Then add the package for your framework to the application: [Laravel](laravel.md), [Laravel for Go](laravel-go.md) or
 [Laravel for Rust](laravel-rust.md). In each `Deployment`, `Job` or `CronJob` that runs it, mount the folder of the
@@ -46,7 +49,7 @@ pod](#a-relay-in-each-pod). Without it, the command waits for the relays and fai
 
 | Value | What it sets |
 |---|---|
-| `settings` | Password, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers: `VEILLE_RETENTION_DAYS: "30"` |
+| `settings` | Password of the user `veille`, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers: `VEILLE_RETENTION_DAYS: "30"` |
 | `envFrom` | Secrets that contain these settings, such as the password or the webhook |
 | `persistence` | Size and class of the volume, 10 GiB by default. A local disk or a block volume, not NFS |
 | `ingress` | Domain name of the dashboard. Fill `ingress.tls` too, or the password travels in clear text |

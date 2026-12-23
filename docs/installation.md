@@ -26,6 +26,8 @@ Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple
 One installation can monitor [several applications](#several-applications). If they run on several machines, install
 Veille on one of them and [a relay](network.md#an-application-on-another-machine) on each of the others.
 
+The dashboard has one user, `veille`. Its password is random, and Veille prints both in the address of the dashboard.
+
 Every setting is optional. You can change the password, retention, sampling and masking in
 [Configuration](configuration.md), and set up [Alerts](alerts.md).
 

@@ -104,7 +104,7 @@ spec:
             - {name: veille, mountPath: /run/veille}
       volumes:
         - name: veille
-          emptyDir: {}
+          emptyDir: {} # On the disk: Veille refuses a volume in memory, open to all as /tmp is.
 ```
 
 Give the secret to the namespace of the application, here `shop`. Inside the cluster, the address of Veille is

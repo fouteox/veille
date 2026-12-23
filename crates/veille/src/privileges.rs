@@ -131,7 +131,7 @@ fn share(path: &Path) -> io::Result<AgentSocket> {
 /// such as `/run`, stays as it is too, and must already be closed.
 fn take(folder: &File, socket: &OsStr) -> io::Result<()> {
     let meta = folder.metadata()?;
-    let mut alone = true;
+    let mut alone = meta.mode() & STICKY == 0;
     for entry in fs::read_dir(".")? {
         let name = entry?.file_name();
         alone &= is_beside(socket, &name);
@@ -140,7 +140,7 @@ fn take(folder: &File, socket: &OsStr) -> io::Result<()> {
     if alone && owner.is_root() && !account.is_root() {
         return Ok(());
     }
-    if alone && meta.mode() & STICKY == 0 && (owner == account || account.is_root()) {
+    if alone && (owner == account || account.is_root()) {
         return give(folder, account.as_raw(), 0o711);
     }
     if owner != account || meta.mode() & 0o022 != 0 {

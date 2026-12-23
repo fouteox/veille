@@ -298,8 +298,8 @@ fn an_account_without_rights_listens_in_the_folder_that_root_opened_for_it() {
         fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
         (veille, folder)
     };
-    // An empty volume of Kubernetes, one in memory, then both with a group.
-    for before in [0o777, 0o1777, 0o2777, 0o3777] {
+    // An empty volume of Kubernetes, then one with a group.
+    for before in [0o777, 0o2777] {
         let (veille, folder) = opened(before);
         // Started again, it finds its own files.
         for _ in 0..2 {
@@ -315,11 +315,15 @@ fn an_account_without_rights_listens_in_the_folder_that_root_opened_for_it() {
     let _running = veille.start();
     assert_eq!(mode(&losses), 0o622);
 
+    // As "/tmp", or a volume in memory: an agent that came first would keep the file of its losses for itself.
+    let (sticky, _) = opened(0o1777);
     // Its owner is not root, and could replace the socket.
-    let (veille, folder) = opened(0o777);
+    let (theirs, folder) = opened(0o777);
     chown(&folder, Some(10002), None).unwrap();
-    let error = refusal(&veille);
-    assert!(error.contains("a folder of its own"), "{error}");
+    for veille in [sticky, theirs] {
+        let error = refusal(&veille);
+        assert!(error.contains("a folder of its own"), "{error}");
+    }
 }
 
 #[test]

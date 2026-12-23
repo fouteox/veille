@@ -67,6 +67,9 @@ with Apple silicon.
 
 Veille is coded by an AI agent, supervised by a human.
 
+It is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
+Holdings, Inc.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and [SECURITY.md](SECURITY.md) for a vulnerability. Changes are listed in the

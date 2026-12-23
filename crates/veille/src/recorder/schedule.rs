@@ -160,6 +160,15 @@ mod tests {
     }
 
     #[test]
+    fn a_name_given_by_the_application_is_not_a_command() {
+        let command = "reports:send";
+        assert!(is_command("reports:send", command));
+        assert!(is_command("reports:send --key=secret", command));
+        assert!(!is_command("reports:sender", command));
+        assert!(!is_command("Report of the night", command));
+    }
+
+    #[test]
     fn the_announcement_stops_where_a_frame_ends() {
         let task = format!(
             r#"{{"command": "app a", "description": "{}", "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}}"#,

@@ -1,10 +1,13 @@
 //! The Unix stream to Veille. Nothing is sent twice, unless the kernel refused everything because Veille
 //! restarted. What cannot be sent is counted, then dropped.
 use crate::entry::Frames;
+#[cfg(not(unix))]
+use elsewhere::UnixStream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::{
     fs::File,
     io::{self, Write},
-    os::unix::net::UnixStream,
     path::PathBuf,
     thread,
     time::{Duration, Instant},
@@ -105,6 +108,35 @@ impl Transport {
         });
         self.refused_at = stream.is_err().then(Instant::now);
         stream.ok()
+    }
+}
+
+/// The stream of Windows is still unstable in the standard library. An application written there must compile: it
+/// records nothing.
+#[cfg(not(unix))]
+mod elsewhere {
+    use std::{io, path::Path, time::Duration};
+
+    pub(super) enum UnixStream {}
+
+    impl UnixStream {
+        pub fn connect(_: &Path) -> io::Result<Self> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
+        pub fn set_write_timeout(&self, _: Option<Duration>) -> io::Result<()> {
+            match *self {}
+        }
+    }
+
+    impl io::Write for UnixStream {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            match *self {}
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            match *self {}
+        }
     }
 }
 

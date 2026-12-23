@@ -5,9 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -15,38 +13,12 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/tracing"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"go.laravel.com/tracing"
-
 	"github.com/fouteox/veille/go/internal/mask"
 )
-
-type sqlVectors struct {
-	Canary string
-	SQL    []struct{ Dialect, Raw, Masked string }
-	Values []struct{ Dialect, Value string } `json:"sql_values"`
-	Long   []struct {
-		Dialect string
-		Raw     [][2]any
-		Masked  string
-	} `json:"long_sql"`
-}
-
-func readSQLVectors(t *testing.T) sqlVectors {
-	t.Helper()
-	contents, err := os.ReadFile("../../../protocol/masking.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var v sqlVectors
-	if err := json.Unmarshal(contents, &v); err != nil {
-		t.Fatal(err)
-	}
-
-	return v
-}
 
 // different holds what Laravel for Go does not read as the other packages do.
 var different = map[string]string{
@@ -67,7 +39,7 @@ func refused(dialect, query string) bool {
 
 func TestSQL(t *testing.T) {
 	sanitize := newSanitizer(t)
-	for _, v := range readSQLVectors(t).SQL {
+	for _, v := range readVectors(t).SQL {
 		text, supported := sanitize(v.Dialect, v.Raw)
 		if !supported || refused(v.Dialect, v.Raw) {
 			continue
@@ -79,7 +51,7 @@ func TestSQL(t *testing.T) {
 
 func TestSQLNeverHoldsAValue(t *testing.T) {
 	sanitize := newSanitizer(t)
-	vectors := readSQLVectors(t)
+	vectors := readVectors(t)
 	for _, v := range vectors.Values {
 		raw := "select a from b where c = " + v.Value
 		if text, supported := sanitize(v.Dialect, raw); supported && !refused(v.Dialect, raw) {
@@ -92,7 +64,7 @@ func TestSQLNeverHoldsAValue(t *testing.T) {
 
 func TestLongSQL(t *testing.T) {
 	sanitize := newSanitizer(t)
-	for _, v := range readSQLVectors(t).Long {
+	for _, v := range readVectors(t).Long {
 		var raw strings.Builder
 		for _, part := range v.Raw {
 			raw.WriteString(strings.Repeat(part[0].(string), int(part[1].(float64))))

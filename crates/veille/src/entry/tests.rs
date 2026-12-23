@@ -82,6 +82,27 @@ fn an_entry_is_sent_with_its_masked_details() {
 }
 
 #[test]
+fn an_entry_and_its_details_have_their_dates() {
+    let before = now_us();
+    let mut entry = request();
+    entry.clock = entry.clock.checked_sub(Duration::from_secs(5)).unwrap();
+    select(&mut entry, QUERY);
+    entry.report(laravel::Error::msg("first"));
+    entry.report(laravel::Error::msg("last"));
+
+    let sends = sent(entry, 500);
+    let (entry, query, error) = (&sends[0][0], &sends[0][1], &sends[1][0]);
+    let after = now_us();
+    assert!((before..=after).contains(&entry.start_us));
+    let lasted = u64::from(entry.duration_us);
+    assert!((5_000_000..=5_000_000 + after - before).contains(&lasted));
+    // The query ended five seconds after the start of the entry, and lasted one millisecond.
+    let ended = query.start_us + 1000 - entry.start_us;
+    assert!((5_000_000..=5_000_000 + after - before).contains(&ended));
+    assert!(error.start_us >= query.start_us + 1000);
+}
+
+#[test]
 fn an_entry_that_is_not_kept_still_sends_its_sums() {
     let mut entry = Entry::new(Kind::Command, "report".to_owned(), Trace::start(0));
     select(&mut entry, QUERY);
@@ -174,6 +195,38 @@ fn long_queries_fill_neither_the_memory_nor_a_send() {
 }
 
 #[test]
+fn an_error_weighs_what_it_holds() {
+    let weight = |entry: Entry| entry.finish(500).unwrap().weight();
+    let mut reported = request();
+    reported.report(laravel::Error::msg("refused"));
+    let mut logged = request();
+    logged.log(|| "a".repeat(20_000), "src/a.rs", 1);
+    assert!(weight(reported) > weight(request()) + 5_000);
+    assert!(weight(logged) > weight(request()) + 19_000);
+}
+
+#[test]
+fn what_would_be_lost_is_what_is_sent() {
+    for sample_percent in [0, 100] {
+        let trace = Trace::start(sample_percent);
+        let mut light = Entry::new(Kind::Request, "GET /".to_owned(), trace);
+        select(&mut light, QUERY);
+        select(&mut light, QUERY);
+        let mut failed = Entry::new(Kind::Request, "GET /".to_owned(), trace);
+        select(&mut failed, QUERY);
+        failed.report(laravel::Error::msg("first"));
+        failed.report(laravel::Error::msg("last"));
+        for entry in [light, failed] {
+            let finished = entry.finish(200).unwrap();
+            let expected = finished.event_count();
+            let sends = Encoder::new(origin()).encode(finished);
+            let count = sends.iter().map(|frames| frames.count).sum::<u32>();
+            assert_eq!(count, expected);
+        }
+    }
+}
+
+#[test]
 fn an_error_is_masked_and_says_where_it_comes_from() {
     let mut entry = request();
     let line = line!() + 1;
@@ -192,6 +245,25 @@ fn an_error_is_masked_and_says_where_it_comes_from() {
         format!("crates/veille/src/entry/tests.rs:{line}")
     );
     assert_eq!(entry.flags, flag::KEPT | flag::EXCEPTION);
+}
+
+#[test]
+fn a_call_of_a_dependency_is_not_one_of_the_application() {
+    for (file, is_in_app, expected) in [
+        (
+            "axum-0.8.9/src/util.rs",
+            false,
+            "vendor/axum-0.8.9/src/util.rs:7",
+        ),
+        ("src/orders.rs", true, "src/orders.rs:7"),
+        (
+            "/rustc/20ddd0171/library/core/src/option.rs",
+            false,
+            "[internal]",
+        ),
+    ] {
+        assert_eq!(failure::place(file, 7, is_in_app), expected);
+    }
 }
 
 #[test]
@@ -286,6 +358,9 @@ fn every_text_is_cut_at_the_limit_of_the_protocol() {
     };
     assert!(job.has(flag::CUT_TEXT));
     assert_eq!((job.label.len(), job.queue.len()), (4096, 254));
+    let mut failed = request();
+    failed.report(laravel::Error::msg("é".repeat(10_000)));
+    assert!(sent(failed, 500)[0][0].has(flag::CUT_TEXT));
     let mut unnamed = request();
     unnamed.label.clear();
     assert_eq!(sent(unnamed, 200)[0][0].label, "[unknown]");

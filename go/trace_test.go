@@ -1,8 +1,10 @@
 package veille_test
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -218,6 +220,25 @@ func TestTheConfiguredExporterStillWorks(t *testing.T) {
 	defer mu.Unlock()
 	if len(paths) != 2 || paths[0] != "/v1/traces key" || paths[1] != paths[0] {
 		t.Errorf("the collector received %v", paths)
+	}
+}
+
+func TestAFailedExportIsLoggedAsLaravelDoes(t *testing.T) {
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer collector.Close()
+	defer slog.SetDefault(slog.Default())
+	var logged bytes.Buffer
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(*web.Request) *web.Response { return web.NoContent() })
+	}), map[string]string{"OTEL_SDK_DISABLED": "false", "OTEL_EXPORTER_OTLP_ENDPOINT": collector.URL})
+	app.Get("/orders").AssertNoContent()
+	app.received()
+
+	if !strings.Contains(logged.String(), `level=WARN msg="tracing spans couldn't be exported"`) {
+		t.Errorf("logged %q", logged.String())
 	}
 }
 

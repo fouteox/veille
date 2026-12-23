@@ -158,6 +158,18 @@ func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 	}
 }
 
+func TestLossesAreCountedBeforeVeilleHasEverStarted(t *testing.T) {
+	socket := testsocket.New(t)
+	sender := transport.New(socket)
+
+	sender.Send(message(frame(1), frame(2)))
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 2 {
+		t.Errorf("%d events counted, want 2", lost)
+	}
+}
+
 func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
 	socket := newSocket(t)
 	sender := transport.New(socket)

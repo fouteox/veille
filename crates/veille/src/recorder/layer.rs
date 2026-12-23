@@ -10,9 +10,8 @@ use tracing::{
     span::{Attributes, Id, Record},
 };
 use tracing_subscriber::{Layer, filter::filter_fn, layer::Context, registry::LookupSpan};
-use veille_protocol::{Kind, NO_ANSWER, flag};
+use veille_protocol::{Kind, NO_ANSWER, UNMATCHED_ROUTE, flag};
 
-const UNMATCHED: &str = "HTTP (unmatched route)";
 /// Status of a request whose client left before its answer.
 const CLIENT_GONE: u16 = 499;
 const OUTGOING: (&str, &str) = ("laravel::http::client", "http_client");
@@ -125,7 +124,7 @@ impl Recorder {
         let trace = parent.map_or_else(|| Trace::start(self.sample_percent), Running::trace);
         match name_of(attributes.metadata()) {
             ("laravel::request", "request") => {
-                Some(Entry::new(Kind::Request, UNMATCHED.to_owned(), trace))
+                Some(Entry::new(Kind::Request, UNMATCHED_ROUTE.to_owned(), trace))
             }
             ("laravel::queue", "job") => {
                 let mut entry = Entry::new(Kind::Job, field("job"), trace);

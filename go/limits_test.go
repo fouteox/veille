@@ -1,0 +1,160 @@
+package veille_test
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/routing"
+	"go.laravel.com/web"
+)
+
+// running serves one request that runs these queries, and returns the frames that Veille gets.
+func running(t *testing.T, queries []string) []frame {
+	t.Helper()
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			for _, query := range queries {
+				if _, err := db.Exec(r, query); err != nil {
+					return web.Fail(err)
+				}
+			}
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+
+	return app.received()
+}
+
+func TestTheDetailsOfALargeEntryAreLimited(t *testing.T) {
+	manyNames := make([]string, 20)
+	for i := range manyNames {
+		manyNames[i] = fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i)
+	}
+	long := "select 1 as " + strings.Repeat("a", 600_000)
+	for name, test := range map[string]struct {
+		queries   []string
+		sent      func(int) bool
+		isMissing bool
+	}{
+		"in number":           {slicesOf("select 1", 1001), func(n int) bool { return n == 1000 }, true},
+		"at the limit":        {slicesOf("select 1", 1000), func(n int) bool { return n == 1000 }, false},
+		"in bytes":            {manyNames, func(n int) bool { return n > 5 && n < 15 }, true},
+		"in bytes of queries": {[]string{long, long + "b"}, func(n int) bool { return n == 1 }, true},
+	} {
+		frames := running(t, test.queries)
+		request := only(t, frames, "request")
+		if got := request.number("query_count"); got != uint64(len(test.queries)) {
+			t.Errorf("%s: %d queries counted, want %d", name, got, len(test.queries))
+		}
+		if sent := len(entries(frames, "query")); !test.sent(sent) || request.has("missing_details") != test.isMissing {
+			t.Errorf("%s: %d queries sent, missing_details is %v", name, sent, request.has("missing_details"))
+		}
+	}
+}
+
+func slicesOf(query string, times int) []string {
+	return strings.Split(strings.Repeat(query+"\n", times)[:times*(len(query)+1)-1], "\n")
+}
+
+func TestQueriesThatOnlyDifferByTheLengthOfAListAreRepeated(t *testing.T) {
+	short, long := "select * from orders where id in (1, 2)", "select * from orders where id in (1, 2, 3)"
+	request := only(t, running(t, append(slicesOf(short, 5), long, long)), "request")
+
+	if request.number("repeat_max") != 7 || !strings.HasPrefix(request.text("repeat_location"), "limits_test.go:") {
+		t.Errorf("got %v", request)
+	}
+}
+
+func TestTheRepeatedQueryIsAlwaysTheSameAmongEquals(t *testing.T) {
+	queries := []string{"select 1 as a", "select 1 as b", "select 1 as c", "select 1 as d"}
+	for range 5 {
+		frames := running(t, queries)
+		smallest := entries(frames, "query")[0].number("key")
+		for _, query := range entries(frames, "query") {
+			smallest = min(smallest, query.number("key"))
+		}
+		if got := only(t, frames, "request").number("repeat_key"); got != smallest {
+			t.Fatalf("got %d, want %d", got, smallest)
+		}
+	}
+}
+
+func TestALateLoopOfErrorsIsLimited(t *testing.T) {
+	var answered *web.Request
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			answered = r
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+	for i := range 20 {
+		laravel.Report(answered, fmt.Errorf("late %d", i))
+	}
+
+	if requests := entries(app.received(), "request"); len(requests) != 11 {
+		t.Errorf("%d entries, want the request and 10 errors", len(requests))
+	}
+}
+
+func TestDifferentErrorsAreApartAndTheSameOneKeepsItsCalls(t *testing.T) {
+	refused := &orderRefused{"secret-canary"}
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/different", func(r *web.Request) *web.Response {
+			for i := range 20 {
+				// Each has its own type or its own line.
+				laravel.Report(r, []error{errors.New("first"), refused, &fs.PathError{Op: "open", Err: fs.ErrNotExist}}[i%3])
+			}
+			laravel.Report(r, errors.New("another line"))
+
+			return web.NoContent()
+		})
+		route.Get("/same", func(r *web.Request) *web.Response {
+			reportOrder(r, refused)
+
+			return web.Fail(fmt.Errorf("checkout: %w", refused))
+		})
+	}), nil)
+	app.Get("/different").AssertNoContent()
+	app.Get("/same").AssertStatus(500)
+
+	var different []string
+	var same []frame
+	for _, request := range entries(app.received(), "request") {
+		if request.text("label") == "GET /same" {
+			same = append(same, request)
+		} else {
+			different = append(different, request.text("exception_class"))
+		}
+	}
+	if len(different) != 4 || !strings.Contains(strings.Join(different, " "), "*fs.PathError") {
+		t.Errorf("got %q", different)
+	}
+	if len(same) != 1 || !strings.Contains(same[0].text("stack"), "reportOrder") {
+		t.Errorf("got %v", same)
+	}
+}
+
+func reportOrder(r *web.Request, err error) { laravel.Report(r, err) }
+
+func TestACutMessageSaysSo(t *testing.T) {
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/short", func(*web.Request) *web.Response { return web.Fail(errors.New("no stock")) })
+		route.Get("/long", func(*web.Request) *web.Response { return web.Fail(errors.New(strings.Repeat("no stock ", 200))) })
+	}), nil)
+	app.Get("/short").AssertStatus(500)
+	app.Get("/long").AssertStatus(500)
+
+	requests := entries(app.received(), "request")
+	if len(requests) != 2 || requests[0].has("cut_text") || !requests[1].has("cut_text") {
+		t.Errorf("got %v", requests)
+	}
+}

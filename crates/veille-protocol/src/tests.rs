@@ -117,6 +117,22 @@ fn a_frame_is_read_to_its_last_byte_and_no_further() {
 }
 
 #[test]
+fn a_detail_only_has_its_own_fields() {
+    let detail = Event {
+        kind: Kind::Query,
+        flags: flag::KEPT | flag::DETAIL,
+        ..sample_event(200, 1)
+    };
+    let filled = Event {
+        query_count: 128,
+        user: u64::MAX,
+        queue: "emails".to_owned(),
+        ..detail.clone()
+    };
+    assert_eq!(filled.encode(), detail.encode());
+}
+
+#[test]
 fn a_detail_follows_the_protocol() {
     let sample = Event {
         kind: Kind::Query,

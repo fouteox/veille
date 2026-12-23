@@ -107,10 +107,19 @@ impl Event {
         if !self.is_detail() {
             return encode(ENTRY, self);
         }
-        let mut detail = encode(DETAIL, self)?;
-        // Empty, each of the fields that a detail does not have takes one byte.
-        detail.truncate(detail.len() - usize::from(ENTRY.1 - DETAIL.1));
-        Some(detail)
+        let fields = (
+            self.status,
+            self.duration_us,
+            self.trace_id,
+            self.entry_id,
+            self.start_us,
+            self.kind,
+            self.key,
+            self.sample_percent,
+            self.flags,
+            &self.label,
+        );
+        encode(DETAIL, &fields)
     }
 
     fn is_valid(&self) -> bool {

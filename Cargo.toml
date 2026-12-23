@@ -9,6 +9,9 @@ rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/fouteox/veille"
 
+[workspace.dependencies]
+veille-protocol = { path = "crates/veille-protocol", version = "0.1.0" }
+
 # An exception is written where it applies, with its reason: #[expect(..., reason = "...")].
 [workspace.lints.rust]
 unsafe_code = "forbid"

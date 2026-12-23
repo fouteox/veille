@@ -1,21 +1,35 @@
 //! One frame of the stream: an entry, a detail or a run of the scheduler.
 use super::{
-    Kind, LIFETIME, MAX_DETAIL_LABEL, MAX_EVENT, MAX_EXCEPTION_CLASS, MAX_LABEL, MAX_MESSAGE,
-    MAX_NAME, MAX_STACK, flag,
+    Kind, MAX_DETAIL_LABEL, MAX_EVENT, MAX_EXCEPTION_CLASS, MAX_LABEL, MAX_MESSAGE, MAX_NAME,
+    MAX_STACK, flag,
 };
-use rmp_serde::decode::{Deserializer, Error, ReadRefReader};
+use rmp::{
+    decode::read_array_len,
+    encode::{write_array_len, write_uint},
+};
+use rmp_serde::decode::{Deserializer, Error};
 use serde::{
-    Deserialize,
+    Deserialize, Serialize,
     de::{Error as _, SeqAccess, Visitor, value::SeqAccessDeserializer},
 };
-use std::fmt::{self, Formatter};
+use std::{
+    fmt::{self, Formatter},
+    ops::RangeInclusive,
+};
 
 const VERSION: u8 = 1;
+/// The array, the version and the type of a frame, in their longest form.
+const HEADER: usize = 5;
+/// The type of a frame, and the size of its array.
+const ENTRY: (u8, u8) = (1, 28);
+const DETAIL: (u8, u8) = (2, 12);
+const SCHEDULE: (u8, u8) = (3, 4);
+/// Microseconds whose seconds fit in 32 bits, until 2106.
+const LIFETIME: RangeInclusive<u64> = 1..=u32::MAX as u64 * 1_000_000;
 
 /// An entry (request, job, command, task) or one of its details (query, outgoing HTTP request).
 /// The fields are in the order of the protocol. A detail only has the first ones, up to its label.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Event {
     pub status: u16,
@@ -54,8 +68,7 @@ pub struct Event {
 }
 
 /// A run of the scheduler.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[cfg_attr(test, derive(serde::Serialize))]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Schedule {
     pub start_us: u64,
     /// The tasks, and their next date in seconds.
@@ -73,16 +86,40 @@ fn printable(text: &str, max: usize) -> bool {
 }
 
 impl Event {
+    #[must_use]
     pub fn has(&self, flag: u8) -> bool {
         self.flags & flag != 0
     }
 
+    #[must_use]
     pub fn is_detail(&self) -> bool {
         self.has(flag::DETAIL)
     }
 
+    #[must_use]
     pub fn failed(&self) -> bool {
         self.status >= 500 || self.has(flag::EXCEPTION)
+    }
+
+    /// `None` for a text whose length `MessagePack` cannot write.
+    #[must_use]
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        if !self.is_detail() {
+            return encode(ENTRY, self);
+        }
+        let fields = (
+            self.status,
+            self.duration_us,
+            self.trace_id,
+            self.entry_id,
+            self.start_us,
+            self.kind,
+            self.key,
+            self.sample_percent,
+            self.flags,
+            &self.label,
+        );
+        encode(DETAIL, &fields)
     }
 
     fn is_valid(&self) -> bool {
@@ -141,6 +178,12 @@ impl Event {
 }
 
 impl Schedule {
+    /// `None` for a text whose length `MessagePack` cannot write.
+    #[must_use]
+    pub fn encode(&self) -> Option<Vec<u8>> {
+        encode(SCHEDULE, self)
+    }
+
     fn is_valid(&self) -> bool {
         let named = |(task, _): &(String, u32)| !task.is_empty() && printable(task, MAX_NAME);
         // Each task takes at least three more bytes. The other frames are bounded by the size of their texts.
@@ -168,22 +211,22 @@ impl<'de> Visitor<'de> for FrameVisitor {
 
     /// The fields share the array of the version and the type, which announce them.
     fn visit_seq<A: SeqAccess<'de>>(self, mut fields: A) -> Result<Frame, A::Error> {
-        let count = fields.size_hint();
+        let count = fields.size_hint().and_then(|count| count.try_into().ok());
         let version: Option<u8> = fields.next_element()?;
         let frame_type: Option<u8> = fields.next_element()?;
         let fields = SeqAccessDeserializer::new(fields);
-        let (frame, valid) = match (version, frame_type, count) {
-            (Some(VERSION), Some(1), Some(28)) => {
+        let (frame, valid) = match (version, frame_type.zip(count)) {
+            (Some(VERSION), Some(ENTRY)) => {
                 let entry = Event::deserialize(fields)?;
                 let valid = entry.is_valid_entry();
                 (Frame::Event(entry.into()), valid)
             }
-            (Some(VERSION), Some(2), Some(12)) => {
+            (Some(VERSION), Some(DETAIL)) => {
                 let detail = Event::deserialize(fields)?;
                 let valid = detail.is_valid_detail();
                 (Frame::Event(detail.into()), valid)
             }
-            (Some(VERSION), Some(3), Some(4)) => {
+            (Some(VERSION), Some(SCHEDULE)) => {
                 let schedule = Schedule::deserialize(fields)?;
                 let valid = schedule.is_valid();
                 (Frame::Schedule(schedule), valid)
@@ -198,17 +241,38 @@ impl<'de> Visitor<'de> for FrameVisitor {
     }
 }
 
-/// Frames that follow each other.
-pub(super) type Frames<'a> = Deserializer<ReadRefReader<'a, [u8]>>;
-
-/// Whether every byte was read: only then is there no next value, not even one of another type.
-pub(super) fn is_finished(frames: &mut Frames) -> bool {
-    matches!(bool::deserialize(frames), Err(Error::InvalidMarkerRead(_)))
+/// Reads this number of frames, end to end. `None` as soon as one breaks the protocol, or if something follows
+/// the last one.
+pub fn read_frames(data: &[u8], count: usize, mut each: impl FnMut(Frame)) -> Option<()> {
+    let mut frames = Deserializer::from_read_ref(data);
+    for _ in 0..count {
+        each(Frame::deserialize(&mut frames).ok()?);
+    }
+    // Only once every byte is read is there no next value, not even one of another type.
+    matches!(
+        bool::deserialize(&mut frames),
+        Err(Error::InvalidMarkerRead(_))
+    )
+    .then_some(())
 }
 
 /// A frame of the agent, if it follows the protocol to its last byte.
+#[must_use]
 pub fn parse_frame(data: &[u8]) -> Option<Frame> {
-    let mut frames = Frames::from_read_ref(data);
-    let frame = Frame::deserialize(&mut frames).ok()?;
-    is_finished(&mut frames).then_some(frame)
+    let mut found = None;
+    read_frames(data, 1, |frame| found = Some(frame))?;
+    found
+}
+
+/// The fields share the array of the version and the type, which announce them.
+fn encode((frame_type, count): (u8, u8), fields: &impl Serialize) -> Option<Vec<u8>> {
+    let fields = rmp_serde::to_vec(fields).ok()?;
+    let mut fields = fields.as_slice();
+    read_array_len(&mut fields).ok()?;
+    let mut frame = Vec::with_capacity(HEADER + fields.len());
+    write_array_len(&mut frame, count.into()).ok()?;
+    write_uint(&mut frame, VERSION.into()).ok()?;
+    write_uint(&mut frame, frame_type.into()).ok()?;
+    frame.extend_from_slice(fields);
+    Some(frame)
 }

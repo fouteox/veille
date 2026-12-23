@@ -1,0 +1,25 @@
+[package]
+name = "veille-protocol"
+description = "What a monitored application sends to Veille: its events, their limits and their encoding"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# Samples of events, for the tests of the crates that read or send them.
+testing = []
+
+[dependencies]
+rmp = "0.8"
+rmp-serde = "1"
+serde = { version = "1", features = ["derive"] }
+twox-hash = { version = "2", default-features = false, features = ["xxhash3_64"] }
+
+[dev-dependencies]
+serde_json = "1"

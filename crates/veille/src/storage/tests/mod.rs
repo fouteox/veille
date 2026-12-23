@@ -24,7 +24,7 @@ use super::{
 use crate::{
     clock::{DAY, HOUR, MINUTE},
     ingest::QueuedBatch,
-    protocol::{ERROR_ONLY, Envelope, Event, Kind, Schedule, flag, testing::sample_event},
+    protocol::{ERROR_ONLY, Envelope, Event, Kind, Schedule, flag, key, testing::sample_event},
 };
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
@@ -227,7 +227,7 @@ fn http(trace_id: u64, host: &str, status: u16) -> Event {
         status,
         trace_id,
         label: host.into(),
-        ..query(NOW, twox_hash::XxHash3_64::oneshot(host.as_bytes()))
+        ..query(NOW, key(host))
     }
 }
 

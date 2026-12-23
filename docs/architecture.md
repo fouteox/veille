@@ -17,6 +17,7 @@ flowchart LR
 |---|---|
 | `src/`, `config/` | The Laravel package, at the root because Packagist only reads there |
 | `crates/veille/` | The program in Rust: server, dashboard and relay |
+| `crates/veille-protocol/` | What a monitored application sends: events, limits and encoding, shared by all the Rust code |
 | `dashboard/` | The interface in Svelte, compiled into the program |
 | `protocol/` | What the package and the program agree on |
 | `charts/veille/` | The Helm chart |

@@ -268,7 +268,7 @@ mod tests {
     fn batch(n: usize, duration: u32) -> Batch {
         let mut batch = Batch::default();
         for _ in 0..n {
-            let event = sample_event(200, duration).encode();
+            let event = sample_event(200, duration).encode().unwrap();
             assert_eq!(batch.push(&event), Push::Added);
         }
         batch

@@ -106,7 +106,7 @@ async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
     let (intake, router) = single_slot().await;
     let valid = || {
         let mut batch = Batch::default();
-        batch.push(&sample_event(200, 1).encode());
+        batch.push(&sample_event(200, 1).encode().unwrap());
         let wire = batch.into_wire(3, 41, &[]).unwrap();
         request(Body::from(wire.body), None)
     };

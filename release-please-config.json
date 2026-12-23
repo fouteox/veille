@@ -11,7 +11,8 @@
         {"type": "generic", "path": "charts/veille/Chart.yaml"},
         "src/Installation/Binary.php",
         {"type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.package.version"},
-        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='veille')].version"},
+        {"type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.dependencies['veille-protocol'].version"},
+        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(!@.source)].version"},
         {"type": "json", "path": "dashboard/package.json", "jsonpath": "$.version"},
         {"type": "json", "path": "dashboard/package-lock.json", "jsonpath": "$.version"},
         {"type": "json", "path": "dashboard/package-lock.json", "jsonpath": "$.packages[''].version"}

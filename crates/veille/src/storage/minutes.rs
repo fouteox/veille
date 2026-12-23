@@ -2,11 +2,10 @@
 use super::sketch::{Sketch, real};
 use crate::{
     clock::MINUTE,
-    protocol::{Event, Kind, flag},
+    protocol::{Event, Kind, flag, key},
 };
 use rusqlite::{Result, Transaction, params};
 use std::{collections::BTreeMap, ops::RangeInclusive};
-use twox_hash::XxHash3_64;
 
 /// Every event together, in "calls" only.
 const ALL: u16 = 0;
@@ -25,7 +24,7 @@ pub fn kinds() -> impl Iterator<Item = u16> {
 
 /// The key of a name, with the hash that the agent uses for its own.
 pub fn name_key(name: &str) -> i64 {
-    XxHash3_64::oneshot(name.as_bytes()).cast_signed()
+    key(name).cast_signed()
 }
 
 /// A scheduled command is already counted by its task, which knows its result even when the system kills it.

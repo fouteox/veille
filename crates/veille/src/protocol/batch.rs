@@ -1,13 +1,12 @@
 //! A batch of frames, from a relay to the server.
 use super::{
-    Event, Frame, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule,
-    event::{Frames, is_finished, parse_frame},
+    Event, Frame, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule, parse_frame,
+    read_frames,
 };
 use rmp::{
     decode::{read_array_len, read_int},
     encode::{write_array_len, write_uint},
 };
-use serde::Deserialize;
 use zstd::bulk;
 
 const VERSION: u8 = 1;
@@ -166,11 +165,8 @@ fn read_envelope(mut input: &[u8]) -> Option<Envelope> {
         return None;
     }
     envelope.events.reserve_exact(count);
-    let mut frames = Frames::from_read_ref(input);
-    for _ in 0..count {
-        envelope.push(Frame::deserialize(&mut frames).ok()?);
-    }
-    is_finished(&mut frames).then_some(envelope)
+    read_frames(input, count, |frame| envelope.push(frame))?;
+    Some(envelope)
 }
 
 fn read_losses(input: &mut &[u8]) -> Option<Losses> {

@@ -30,7 +30,7 @@ body:
     attributes:
       label: Versions
       description: Veille, PHP, Laravel, and Octane or Horizon if you use them.
-      placeholder: Veille 0.1.0, PHP 8.5, Laravel 13.16
+      placeholder: Veille 0.1.0, PHP 8.5, Laravel 13.17
     validations:
       required: true
   - type: textarea

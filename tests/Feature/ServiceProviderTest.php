@@ -56,6 +56,17 @@ it('never lets its own failure reach the application', function () {
     new VeilleServiceProvider(app())->boot();
 })->throwsNoExceptions();
 
+it('never lets what it adds to "composer dev" break the commands of the application', function () {
+    config(['veille.socket' => null]);
+    $broken = new Mock('Veille\Installation', 'stream_socket_client', static fn () => throw new LogicException('Broken'));
+    $broken->enable();
+    try {
+        new VeilleServiceProvider(app())->boot();
+    } finally {
+        $broken->disable();
+    }
+})->throwsNoExceptions();
+
 it('never lets a failure during a request reach the application', function () {
     app()->instance('config', new class(config()->all()) extends Repository
     {

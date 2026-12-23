@@ -154,19 +154,20 @@ func TestALabelKeepsTheKeyOfItsWholeText(t *testing.T) {
 	}
 }
 
-func TestAScheduleStopsAtTheSizeOfAFrame(t *testing.T) {
-	tasks := make([]protocol.ScheduledTask, 100)
-	for i := range tasks {
-		tasks[i] = protocol.ScheduledTask{Name: strings.Repeat("a", 255), Next: 1}
-	}
+func TestAScheduleFillsAFrameAndNoMore(t *testing.T) {
+	for length := 1; length <= protocol.MaxShortText; length++ {
+		tasks := make([]protocol.ScheduledTask, protocol.MaxFrameBytes/length+1)
+		for i := range tasks {
+			tasks[i] = protocol.ScheduledTask{Name: strings.Repeat("a", length), Next: 1<<32 - 1}
+		}
 
-	frame := protocol.AppendSchedule(nil, 1, tasks)
+		frame := protocol.AppendSchedule(nil, 1<<63, tasks)
 
-	if len(frame) > protocol.MaxFrameBytes+2 {
-		t.Errorf("%d bytes", len(frame))
-	}
-	if sent := len(values(t, frame)[3].([]any)); sent < 60 || sent == len(tasks) {
-		t.Errorf("%d tasks", sent)
+		size, left := len(frame)-2, len(tasks)-len(values(t, frame)[3].([]any))
+		// A task takes eight bytes at most beside its name: its array, the length of its name, then its date.
+		if size > protocol.MaxFrameBytes || left > 0 && size+length+8 <= protocol.MaxFrameBytes {
+			t.Fatalf("%d bytes and %d tasks left out, with names of %d bytes", size, left, length)
+		}
 	}
 }
 

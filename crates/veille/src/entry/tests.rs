@@ -82,6 +82,25 @@ fn an_entry_is_sent_with_its_masked_details() {
 }
 
 #[test]
+fn an_entry_and_its_details_have_their_dates() {
+    let before = now_us();
+    let mut entry = request();
+    entry.clock = entry.clock.checked_sub(Duration::from_secs(5)).unwrap();
+    select(&mut entry, QUERY);
+    entry.report(laravel::Error::msg("first"));
+    entry.report(laravel::Error::msg("last"));
+
+    let sends = sent(entry, 500);
+    let (entry, query, error) = (&sends[0][0], &sends[0][1], &sends[1][0]);
+    let after = now_us();
+    assert!((before..=after).contains(&entry.start_us));
+    // The query ended five seconds after the start of the entry, and lasted one millisecond.
+    let ended = query.start_us + 1000 - entry.start_us;
+    assert!((5_000_000..=5_000_000 + after - before).contains(&ended));
+    assert!(error.start_us >= query.start_us + 1000);
+}
+
+#[test]
 fn an_entry_that_is_not_kept_still_sends_its_sums() {
     let mut entry = Entry::new(Kind::Command, "report".to_owned(), Trace::start(0));
     select(&mut entry, QUERY);
@@ -171,6 +190,27 @@ fn long_queries_fill_neither_the_memory_nor_a_send() {
     assert!(finished.weight() > MAX_SQL_BYTES / 2);
     let sends = Encoder::new(origin()).encode(finished);
     assert!(sends[0].bytes.len() <= 128 << 10);
+}
+
+#[test]
+fn what_would_be_lost_is_what_is_sent() {
+    for sample_percent in [0, 100] {
+        let trace = Trace::start(sample_percent);
+        let mut light = Entry::new(Kind::Request, "GET /".to_owned(), trace);
+        select(&mut light, QUERY);
+        select(&mut light, QUERY);
+        let mut failed = Entry::new(Kind::Request, "GET /".to_owned(), trace);
+        select(&mut failed, QUERY);
+        failed.report(laravel::Error::msg("first"));
+        failed.report(laravel::Error::msg("last"));
+        for entry in [light, failed] {
+            let finished = entry.finish(200).unwrap();
+            let expected = finished.event_count();
+            let sends = Encoder::new(origin()).encode(finished);
+            let count = sends.iter().map(|frames| frames.count).sum::<u32>();
+            assert_eq!(count, expected);
+        }
+    }
 }
 
 #[test]

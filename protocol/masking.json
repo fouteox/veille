@@ -162,6 +162,11 @@
     {"raw": "10.0.0.5:9200", "masked": "10.0.0.5:9200"},
     {"raw": "localhost:12345", "masked": "localhost:12345"},
     {"raw": "o4505123456.ingest.sentry.io", "masked": "*.ingest.sentry.io"},
+    {"raw": "a1234.app.test", "masked": "a1234.app.test"},
+    {"raw": "a12345.app.test", "masked": "*.app.test"},
+    {"raw": "abcd-1-2-3-4-ef.app.test", "masked": "abcd-1-2-3-4-ef.app.test"},
+    {"raw": "abcd-1-2-3-4-efg.app.test", "masked": "*.app.test"},
+    {"raw": "abcd-1-2-3-efghi.app.test", "masked": "abcd-1-2-3-efghi.app.test"},
     {"raw": "a1b2c3d4e5f6a7b8c9d0.execute-api.eu-west-1.amazonaws.com", "masked": "*.execute-api.eu-west-1.amazonaws.com"},
     {"raw": "550e8400-e29b-41d4-a716-446655440000.app.test:8443", "masked": "*.app.test:8443"}
   ],

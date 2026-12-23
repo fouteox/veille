@@ -137,6 +137,21 @@ impl SendInvoice {
     }
 }
 
+/// Asks for another attempt, which fails for good.
+#[derive(Queueable)]
+struct ImportOrders;
+
+#[job(tries = 2, queue = "imports")]
+impl ImportOrders {
+    async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
+        if attempt.number() == 1 {
+            attempt.release(Duration::ZERO);
+            return Ok(());
+        }
+        Err(std::io::Error::other("no file").into())
+    }
+}
+
 /// Runs inside the request that dispatches it.
 #[derive(Queueable)]
 struct Resize;
@@ -283,6 +298,10 @@ fn routes(route: &mut laravel::routing::Router) {
             Ok::<_, laravel::Error>("welcome")
         },
     );
+    route.get("/import", async || {
+        ImportOrders.dispatch().await?;
+        Ok::<_, laravel::Error>("imported")
+    });
     route.get("/resize", async || {
         Resize.dispatch().on_connection("sync").await?;
         Ok::<_, laravel::Error>("resized")
@@ -426,6 +445,24 @@ fn a_job_belongs_to_the_trace_and_the_user_of_the_request_that_dispatched_it() {
         assert_eq!((retried.status, retried.has(flag::REQUEUED)), (200, false));
         assert_eq!(received.detail(&retried, Kind::Query).label, "select ?");
         assert_eq!(received.count("queue:work"), 0);
+    });
+}
+
+#[test]
+fn a_released_job_succeeds_and_its_last_failure_is_not_requeued() {
+    run(async |app, received| {
+        app.get("/import").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /import");
+        app.command("queue:work --queue=imports --stop-when-empty")
+            .await
+            .assert_successful();
+        let attempt = |number| {
+            let job = received
+                .event(|event| event.attempt == number && event.trace_id == request.trace_id);
+            (job.status, job.has(flag::REQUEUED), job.message)
+        };
+        assert_eq!(attempt(1), (200, true, String::new()));
+        assert_eq!(attempt(2), (500, false, "no file".to_owned()));
     });
 }
 

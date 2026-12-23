@@ -183,7 +183,7 @@ fn numbers<'a, N: Into<Value>>(known: impl IntoIterator<Item = (&'a str, N)>) ->
 }
 
 #[test]
-fn flags_and_kinds_are_those_of_the_schema() {
+fn flags_kinds_and_names_are_those_of_the_schema() {
     let schema = vectors();
     let flags = [
         ("kept", flag::KEPT),
@@ -200,13 +200,22 @@ fn flags_and_kinds_are_those_of_the_schema() {
     assert_eq!(schema["statuses"], numbers(statuses));
     let kinds = Kind::ALL.map(|kind| (kind.name(), kind as u8));
     assert_eq!(schema["kinds"], numbers(kinds));
+    assert_eq!(schema["labels"]["unmatched_route"], UNMATCHED_ROUTE);
 }
 
 #[test]
 fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
     let schema = vectors();
     assert_eq!(schema["stream"]["max_event_bytes"], MAX_EVENT);
-    assert_eq!(schema["trace"]["max_detail_label_bytes"], MAX_DETAIL_LABEL);
+    let trace = [
+        ("max_details", MAX_DETAILS),
+        ("max_detail_label_bytes", MAX_DETAIL_LABEL),
+        ("max_bytes", MAX_ENTRY),
+    ];
+    assert_eq!(schema["trace"], numbers(trace));
+    let slow = schema["thresholds"]["slow_us"].as_u64().unwrap();
+    assert_eq!(Duration::from_micros(slow), SLOW);
+    assert_eq!(schema["thresholds"]["repeats"], REPEATED);
     for (name, max) in [
         ("label", MAX_LABEL),
         ("exception_class", MAX_EXCEPTION_CLASS),

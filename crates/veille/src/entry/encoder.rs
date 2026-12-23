@@ -1,11 +1,9 @@
 use super::{Detail, Entry, Finished, Query, Subject, failure::Report, label::Label, micros};
 use crate::masking::{self, Text};
 use std::collections::{HashMap, HashSet};
-use veille_protocol::{Event, Kind, MAX_DETAIL_LABEL, MAX_EVENT, MAX_LABEL, MAX_NAME, flag};
-
-const MAX_BYTES: usize = 128 << 10;
-/// From this many executions, a query says which line runs it. The server uses the same threshold.
-const REPEATED: u32 = 5;
+use veille_protocol::{
+    Event, Kind, MAX_DETAIL_LABEL, MAX_ENTRY, MAX_EVENT, MAX_LABEL, MAX_NAME, REPEATED, flag,
+};
 
 /// Where the entries of this process come from.
 #[derive(Default)]
@@ -27,7 +25,7 @@ pub(crate) struct Frames {
 impl Frames {
     pub fn one(frame: Option<Vec<u8>>) -> Self {
         let mut frames = Self::default();
-        frames.push(frame, MAX_BYTES);
+        frames.push(frame, MAX_ENTRY);
         frames
     }
 
@@ -199,7 +197,7 @@ impl Entry {
                 },
                 ..self.event(kind, *start_us)
             };
-            if !frames.push(event.encode(), MAX_BYTES - MAX_EVENT) {
+            if !frames.push(event.encode(), MAX_ENTRY - MAX_EVENT) {
                 break;
             }
             known.insert(label.key);

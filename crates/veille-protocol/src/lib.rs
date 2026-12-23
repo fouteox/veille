@@ -11,6 +11,7 @@ mod tests;
 pub use event::{Event, Frame, Schedule, parse_frame, read_frames};
 
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 use twox_hash::XxHash3_64;
 
 /// Where Veille listens, unless the application and Veille both say otherwise.
@@ -25,6 +26,17 @@ pub const MAX_STACK: usize = 8192;
 pub const MAX_NAME: usize = 255;
 /// Label of a detail. An ORM can name every column before the WHERE clause.
 pub const MAX_DETAIL_LABEL: usize = 12 << 10;
+/// Queries and outgoing requests sent with an entry.
+pub const MAX_DETAILS: usize = 1000;
+/// An entry with its details, each after its length.
+pub const MAX_ENTRY: usize = 128 << 10;
+
+/// An entry that lasts longer is slow.
+pub const SLOW: Duration = Duration::from_secs(1);
+/// From this many executions in an entry, a query is repeated.
+pub const REPEATED: u32 = 5;
+/// Label of a request that no route answers.
+pub const UNMATCHED_ROUTE: &str = "HTTP (unmatched route)";
 
 /// Status of an outgoing request without an answer. No server sends it.
 pub const NO_ANSWER: u16 = 599;

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 import {expect, test} from 'vite-plus/test'
 import {LEAST_PEAK, LIST_LIMIT, TOTALS_LIMIT, TRACE_LIMIT, USERS_LIMIT} from './limits.ts'
 
-const server = (path: string) => readFileSync(new URL(`../../../crates/veille/${path}`, import.meta.url), 'utf8')
+const server = (path: string) => readFileSync(new URL(`../../../crates/veille-server/${path}`, import.meta.url), 'utf8')
 const found = (path: string, pattern: RegExp) => [...server(path).matchAll(pattern)].map(([, value]) => Number(value))
 
 test('the limits shown are those of the server', () => {

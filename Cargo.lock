@@ -2142,7 +2142,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
-name = "veille"
+name = "veille-protocol"
+version = "0.1.0"
+dependencies = [
+ "rmp",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "twox-hash",
+]
+
+[[package]]
+name = "veille-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2183,17 +2194,6 @@ dependencies = [
  "veille-protocol",
  "webpki-roots",
  "zstd",
-]
-
-[[package]]
-name = "veille-protocol"
-version = "0.1.0"
-dependencies = [
- "rmp",
- "rmp-serde",
- "serde",
- "serde_json",
- "twox-hash",
 ]
 
 [[package]]

@@ -41,8 +41,8 @@ const WATCHED: [(Kind, &str); 3] = [
 const ROOM: &str = "room";
 /// How long the disk must have had room before this alert ends. In seconds.
 const ROOM_HELD: u64 = 5 * MINUTE;
-const CHECK_AGENT: &str = "nothing reaches Veille any more. In that second case, \"php artisan veille:check\" \
-    tells why for a PHP application.";
+const CHECK_AGENT: &str = "nothing reaches Veille any more. In that second case, check the connection \
+    of the application (see the documentation of its package).";
 const END_TO_COME: &str = "Another message will tell when it is over.";
 
 /// Whose alerts these are.

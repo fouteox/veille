@@ -40,6 +40,8 @@ pub struct Application {
     pub name: String,
     /// Issues to handle.
     pub todo: u64,
+    /// False as long as nothing arrived from it.
+    pub received: bool,
 }
 
 pub struct Applications {
@@ -100,6 +102,9 @@ impl Applications {
                 id: storage.id,
                 name: storage.name().to_string(),
                 todo: storage.count_todo().await?,
+                received: storage
+                    .read(|reader| Ok(!reader.files.is_unused()?))
+                    .await?,
             })
         });
         try_join_all(applications).await

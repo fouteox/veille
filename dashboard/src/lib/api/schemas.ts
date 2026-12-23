@@ -212,7 +212,9 @@ export const Applications = v.array(
     /** Empty when it gives none. */
     name: v.string(),
     /** How many issues are to do. */
-    todo: count
+    todo: count,
+    /** False as long as nothing arrived from it. */
+    received: v.boolean()
   })
 )
 export type Application = v.InferOutput<typeof Applications>[number]

@@ -20,6 +20,9 @@
   let {data}: PageProps = $props()
   let period = $derived(periodOf(page.url))
 
+  // Without any data, "nothing to do" would wrongly reassure.
+  let unheard = $derived(data.applications.some(({id, received}) => String(id) === appOf(page.url) && !received))
+
   // The issues that appeared since the list was read. It does not move by itself under the mouse.
   let news = $derived.by(() => {
     const {state, issues, readAt, traffic, trafficReadAt} = data
@@ -90,7 +93,7 @@
     rows={data.issues}
     key={({id}) => id}
     columns={[m.issue(), m.issue_type(), m.issue_hits(), m.issue_first(), m.issue_last(), m.issues_state()]}
-    empty={states[data.state].empty()}
+    empty={unheard ? m.issues_none_received() : states[data.state].empty()}
     texts={issue => [issue.label, issue.query, issue.query_location, issue.exception_class, issue.message]}
     {controls}
     {cells}

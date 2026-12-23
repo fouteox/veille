@@ -53,6 +53,18 @@ fn main() -> Result<()> {
             privileges::enter_data_folder(&settings.data)?;
             print(&credentials::relay_env(&settings, &host)?)
         }
+        Some(Command::Mcp { revoke: true }) => {
+            privileges::enter_data_folder(&settings.data)?;
+            print(if credentials::revoke_assistants()? {
+                "The assistants no longer have access."
+            } else {
+                "No assistant had access."
+            })
+        }
+        Some(Command::Mcp { revoke: false }) => {
+            privileges::enter_data_folder(&settings.data)?;
+            block_on(async { print(&http::address::assistant_settings(&settings).await?) })
+        }
         Some(Command::TestAlerts) => {
             let channels = alerts::channels(&settings)?;
             block_on(async { print(&alerts::test(&channels).await?) })

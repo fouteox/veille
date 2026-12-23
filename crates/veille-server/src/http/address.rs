@@ -1,9 +1,10 @@
 //! Where the dashboard is.
-use super::auth::ACCOUNT;
+use super::{assistants, auth::ACCOUNT};
 use crate::{cli::Settings, credentials, secret_file, server};
 use anyhow::{Context, Result, bail};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use secrecy::ExposeSecret;
+use serde_json::json;
 use std::{
     fs,
     io::{self, IsTerminal},
@@ -63,7 +64,7 @@ pub(super) async fn bind(address: &str) -> io::Result<TcpListener> {
 }
 
 /// Asked right after the first start, it waits until Veille is ready.
-pub async fn ready_url(settings: &Settings) -> Result<String> {
+async fn ready(settings: &Settings) -> Result<()> {
     let start = Instant::now();
     while let Err(error) = server::check(settings).await {
         if start.elapsed() > READY {
@@ -71,14 +72,35 @@ pub async fn ready_url(settings: &Settings) -> Result<String> {
         }
         sleep(Duration::from_millis(50)).await;
     }
+    Ok(())
+}
+
+pub async fn ready_url(settings: &Settings) -> Result<String> {
+    ready(settings).await?;
     url(settings)
+}
+
+/// In the format that most assistants read. The access opens at once, without a restart.
+pub async fn assistant_settings(settings: &Settings) -> Result<String> {
+    ready(settings).await?;
+    let url = format!("http://localhost:{}{}", port(settings)?, assistants::PATH);
+    let key = credentials::admit_assistants()?;
+    let authorization = format!("Bearer {}", key.expose_secret());
+    let veille = json!({"type": "http", "url": url, "headers": {"Authorization": authorization}});
+    Ok(serde_json::to_string_pretty(
+        &json!({"mcpServers": {"veille": veille}}),
+    )?)
+}
+
+fn port(settings: &Settings) -> Result<String> {
+    let address = current(settings)?;
+    let port = address.rsplit_once(':').map(|(_, port)| port.to_owned());
+    port.context("VEILLE_LISTEN: expected address:port")
 }
 
 /// One click opens the dashboard: the address holds the password.
 fn url(settings: &Settings) -> Result<String> {
-    let address = current(settings)?;
-    let port = address.rsplit_once(':').map(|(_, port)| port);
-    let port = port.context("VEILLE_LISTEN: expected address:port")?;
+    let port = port(settings)?;
     let password = credentials::password(settings.password.as_ref())?;
     let password = utf8_percent_encode(password.expose_secret(), NON_ALPHANUMERIC);
     Ok(format!("http://{ACCOUNT}:{password}@localhost:{port}/"))

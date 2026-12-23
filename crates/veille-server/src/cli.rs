@@ -29,6 +29,12 @@ pub enum Command {
         /// Host or host:port where the relay reaches this Veille
         host: String,
     },
+    /// Print the settings that let a coding assistant read what Veille knows
+    Mcp {
+        /// Close this access: the token of the assistants no longer works
+        #[arg(long)]
+        revoke: bool,
+    },
 }
 
 #[derive(Args, Debug)]

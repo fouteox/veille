@@ -69,5 +69,5 @@ docker run --detach --name veille-shop --restart unless-stopped --publish 127.0.
   --volume veille-shop:/var/lib/veille --volume /run/veille-shop:/run/veille ghcr.io/fouteox/veille
 ```
 
-Then set `VEILLE_SOCKET=/run/veille-shop/events.sock` in the application. `veille url` still prints port 8345: use 8346
-instead.
+Then set `VEILLE_SOCKET=/run/veille-shop/events.sock` in the application. `veille url` and `veille mcp` still print port
+8345: use 8346 instead.

@@ -51,6 +51,7 @@ final class VeilleServiceProvider extends ServiceProvider
             Console\UrlCommand::class,
             Console\TestAlertsCommand::class,
             Console\RelayEnvCommand::class,
+            Console\McpCommand::class,
             Console\CheckCommand::class,
             Console\RestartCommand::class,
         ]);

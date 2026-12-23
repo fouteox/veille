@@ -42,7 +42,7 @@ export default defineConfig({
           label: 'Run Veille',
           items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/limits']
         },
-        {label: 'Customize', items: ['docs/configuration', 'docs/alerts']},
+        {label: 'Customize', items: ['docs/configuration', 'docs/alerts', 'docs/assistants']},
         {label: 'Internals', items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']}
       ],
       plugins: [starlightLinksValidator()]

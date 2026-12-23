@@ -11,7 +11,7 @@ const MAX_TEXTS: usize = 700_000;
 const MAX_ROWS: usize = 2001;
 
 /// An event of a trace. A browser cannot hold 64 bits in a number: the identifiers are texts.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TraceEvent {
     pub entry_id: String,
     pub start_us: u64,
@@ -37,12 +37,18 @@ pub struct TraceEvent {
     pub queue: String,
     pub server: String,
     pub release: String,
+    #[serde(skip)]
+    pub is_detail: bool,
+    #[serde(skip)]
+    pub failed: bool,
 }
 
 impl From<Event> for TraceEvent {
     fn from(event: Event) -> Self {
         let known = |id: u64| (id != 0).then_some(id);
         Self {
+            is_detail: event.is_detail(),
+            failed: event.failed(),
             entry_id: event.entry_id.to_string(),
             start_us: event.start_us,
             kind: event.kind.name(),

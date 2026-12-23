@@ -44,6 +44,10 @@ fn frame(vector_name: &str, values: &Value) -> Vec<u8> {
 
 /// The entry of a shared vector, now and with this name, followed by its queries.
 fn entry(vector_name: &str, label: &str) -> Vec<u8> {
+    entry_with(vector_name, label, &json!({}))
+}
+
+fn entry_with(vector_name: &str, label: &str, others: &Value) -> Vec<u8> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let id = u64::try_from(now.as_nanos()).unwrap();
     let common = |values: Value| {
@@ -56,11 +60,18 @@ fn entry(vector_name: &str, label: &str) -> Vec<u8> {
     let key = label
         .bytes()
         .fold(7, |key, byte| key * 31 % 1_000_003 + u64::from(byte));
-    let request = common(
+    let mut request = common(
         json!({"label": label, "key": key, "flags": PROTOCOL["bits"]["kept"],
             "query_count": QUERIES, "query_us": 6}),
     );
-    let query = frame("query_first", &common(json!({})));
+    request
+        .as_object_mut()
+        .unwrap()
+        .extend(others.as_object().unwrap().clone());
+    let query = others
+        .get("start_us")
+        .map_or(json!({}), |start| json!({"start_us": start}));
+    let query = frame("query_first", &common(query));
     [frame(vector_name, &request), query.repeat(QUERIES as usize)].concat()
 }
 
@@ -81,6 +92,11 @@ impl Agent {
             self.lose(1 + QUERIES).unwrap();
         }
         sent.is_ok()
+    }
+
+    /// A route whose entry has other values too.
+    pub fn send_with(&self, route: &str, values: &Value) {
+        self.write(&entry_with("entry", route, values)).unwrap();
     }
 
     /// The same, from an application that says its name.

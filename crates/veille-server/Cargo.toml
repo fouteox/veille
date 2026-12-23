@@ -32,11 +32,14 @@ percent-encoding = "2"
 problem_details = { version = "0.11", default-features = false, features = ["axum", "json"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 rmp = "0.8"
 # The version that rusqlite_migration supports: both move together.
 rusqlite = { version = "0.43", features = ["bundled", "fallible_uint", "functions", "hooks"] }
 rusqlite_migration = "2.9"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
+# The version that rmcp describes its tools with.
+schemars = "1"
 secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }

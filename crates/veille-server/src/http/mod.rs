@@ -3,6 +3,7 @@
 pub mod address;
 mod api;
 mod assets;
+mod assistants;
 mod auth;
 mod listener;
 mod live;
@@ -61,7 +62,7 @@ pub async fn serve(
     tokio::try_join!(dashboard, relays).map(drop)
 }
 
-/// What a browser sees.
+/// What a browser sees, and what a coding assistant reads next to it.
 fn dashboard(
     applications: Arc<Applications>,
     counters: watch::Receiver<Counters>,
@@ -70,7 +71,7 @@ fn dashboard(
     let live = Router::new()
         .route("/live", get(live::feed))
         .with_state(live::Live::new(counters));
-    let api = api::router(applications)
+    let api = api::router(applications.clone())
         .merge(live)
         .fallback(async || StatusCode::NOT_FOUND)
         // Axum would say "no-cache" for the live totals, which allows to keep a copy.
@@ -79,6 +80,7 @@ fn dashboard(
     auth::dashboard(router, password)
         .layer(CsrfLayer::new())
         .layer(map_response(describe_error))
+        .merge(auth::assistants(assistants::router(applications)))
         .layer(overriding(
             header::CONTENT_SECURITY_POLICY,
             CONTENT_SECURITY_POLICY,

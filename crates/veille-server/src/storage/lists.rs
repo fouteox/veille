@@ -14,6 +14,8 @@ const COSTS: &str = include_str!("queries/costs.sql");
 #[serde(rename_all = "kebab-case")]
 pub enum List {
     Routes,
+    /// The routes, by 95th percentile of their duration.
+    SlowRoutes,
     /// The jobs, the commands and the scheduled tasks together.
     Jobs,
     /// The queues of the jobs, with their wait.
@@ -61,11 +63,16 @@ impl Reader<'_> {
             let sql = sql.replace("IN ($)", &format!("IN ({kinds})"));
             rows(&self.sums(period, self.closed)?.db, &sql, [])
         };
+        let totals = |kinds, by| {
+            let sql = TOTALS.replace("ORDER BY $", &format!("ORDER BY {by}"));
+            sums(&sql, kinds)
+        };
         let entries = |sql| rows(&self.entries(period)?.db, sql, []);
         match list {
-            List::Routes => sums(TOTALS, "1"),
-            List::Jobs => sums(TOTALS, "2, 3, 6"),
-            List::Queues => sums(TOTALS, "7"),
+            List::Routes => totals("1", "sum(calls)"),
+            List::SlowRoutes => totals("1", "sketch_percentile(durations, 0.95)"),
+            List::Jobs => totals("2, 3, 6", "sum(calls)"),
+            List::Queues => totals("7", "sum(calls)"),
             List::Queries => sums(COSTS, "4"),
             List::OutgoingRequests => sums(COSTS, "5"),
             List::SlowRequests => entries(include_str!("queries/slow_requests.sql")),

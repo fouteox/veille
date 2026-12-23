@@ -1,9 +1,11 @@
 //! The periods of the dashboard.
 use crate::clock::{DAY, HOUR, MINUTE};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// A length of time up to now, cut into steps.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
+#[schemars(inline)]
 pub enum Period {
     #[serde(rename = "1h")]
     Hour,

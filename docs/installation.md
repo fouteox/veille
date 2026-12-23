@@ -46,7 +46,8 @@ Veille tells them apart by their `APP_NAME`. Two applications with the same name
 to separate them, or production from staging, set `VEILLE_APP_NAME` in one of them. An application that changes its name
 starts again without its history, unless `VEILLE_APP_NAME` keeps the old one.
 
-Everyone who has the password sees every application. To separate them completely, run one Veille for each.
+Everyone who has the password sees every application, and so does a [coding assistant](assistants.md) that has a
+token. To separate them completely, run one Veille for each.
 
 ## The program alone
 

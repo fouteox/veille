@@ -158,7 +158,7 @@ jobs:
         # An account without rights has to reach the program.
         run: |
           chmod o+x "$HOME"
-          cargo test --locked --test program --config 'target."cfg(unix)".runner="sudo"' cli::
+          cargo test --locked --test program --config 'target."cfg(unix)".runner="sudo"' -- cli:: assistants::
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: veille-${{ matrix.os }}

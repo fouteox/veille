@@ -1,5 +1,6 @@
 -- The routes, or the jobs, commands and scheduled tasks, or the queues, whose duration is a wait.
--- "$": the requested kinds. A task can have the name of the job it starts: the kind tells them apart.
+-- "IN ($)": the requested kinds. A task can have the name of the job it starts: the kind tells them apart.
+-- "ORDER BY $": what matters most, which the limit keeps.
 -- "client_errors": the 4xx responses of a route, which are not failures.
 WITH client_error AS (
     SELECT key, sum(calls) AS responses, json_group_object(status, calls) AS by_status FROM (
@@ -16,4 +17,4 @@ SELECT json_object(
     -- The most recent kept trace.
     'trace_id', nullif(format('%u', arg_max(trace_id, iif(trace_id, start, NULL))), '0'))
 FROM recent LEFT JOIN client_error ON kind = 1 AND client_error.key = recent.key WHERE kind IN ($)
-GROUP BY kind, recent.key ORDER BY sum(calls) DESC, 1 LIMIT 5000
+GROUP BY kind, recent.key ORDER BY $ DESC, 1 LIMIT 5000

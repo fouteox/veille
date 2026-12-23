@@ -33,6 +33,22 @@ fn routes_count_every_request_of_the_last_day() {
 }
 
 #[test]
+fn the_slowest_route_is_first_however_few_requests_it_takes() {
+    let mut store = Store::new();
+    let busy = (1..=5000).flat_map(|key| vec![entry(THIS_HOUR, key); 2]);
+    let slow = Event {
+        duration_us: 80_000,
+        ..entry(THIS_HOUR, 9999)
+    };
+    store.insert(busy.chain([slow]).collect());
+    for _ in 0..2 {
+        assert_eq!(store.list(List::Routes)[0]["hits"], 2);
+        assert_eq!(store.list(List::SlowRoutes)[0]["label"], "GET /9999");
+        store.refresh();
+    }
+}
+
+#[test]
 fn a_route_tells_how_many_requests_it_refused() {
     let mut store = Store::new();
     let answer = |at, status| Event {

@@ -2,9 +2,9 @@
 use anyhow::{Context, Result, anyhow, ensure};
 use nix::{libc, unistd::geteuid};
 use std::{
-    fs::{OpenOptions, Permissions},
+    fs::{self, OpenOptions, Permissions},
     io::{Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -36,9 +36,15 @@ fn read_private(path: &Path, max: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Writes next to the file, then renames: an interruption leaves no partial file.
+/// Writes next to the file, then renames: an interruption leaves no partial file. Written by root, from a command, it
+/// belongs to the account that runs Veille, as its folder.
 pub fn write(path: &Path, text: &str) -> Result<()> {
-    let mut draft = NamedTempFile::new_in(path.parent().unwrap_or(Path::new("")))?;
+    let folder = path.parent().filter(|parent| *parent != Path::new(""));
+    let folder = folder.unwrap_or(Path::new("."));
+    let mut draft = NamedTempFile::new_in(folder)?;
+    if geteuid().is_root() {
+        fchown(draft.as_file(), Some(fs::metadata(folder)?.uid()), None)?;
+    }
     draft.write_all(text.as_bytes())?;
     draft.as_file().sync_all()?;
     draft.persist(path)?;
@@ -80,7 +86,7 @@ pub fn random_id() -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::os::unix::fs::symlink;
 
     #[test]
     fn a_key_is_read_only_from_a_short_private_regular_file() {

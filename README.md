@@ -34,6 +34,7 @@ ignore. The trace of a request shows its queries, its outgoing requests and the 
   message](docs/configuration.md#packages).
 - The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
   counted.
+- Your coding assistant can [read the issues, traces and slow queries](docs/assistants.md), if you let it.
 - Every setting is optional. Environment variables change the [retention, sampling, masking and
   more](docs/configuration.md).
 - The dashboard works on phones, in English or French, with a light and a dark theme.
@@ -70,7 +71,7 @@ this branch:
 - [Remote access and relays](docs/network.md): an SSH tunnel, a domain name, an application on another machine
 - [Update, back up, uninstall](docs/maintenance.md)
 - [Known limits](docs/limits.md)
-- [Configuration](docs/configuration.md) and [alerts](docs/alerts.md)
+- [Configuration](docs/configuration.md), [alerts](docs/alerts.md) and [coding assistants](docs/assistants.md)
 - [Architecture](docs/architecture.md), [protocol](docs/protocol.md) and [benchmarking](docs/benchmarking.md)
 
 ## How Veille is made

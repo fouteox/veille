@@ -38,6 +38,8 @@ it('calls the binary with these arguments', function (string $command, string $a
     ['veille:url', 'url'],
     ['veille:test-alerts', 'test-alerts'],
     ['veille:relay-env monitoring.example.test', 'relay-env monitoring.example.test'],
+    ['veille:mcp', 'mcp'],
+    ['veille:mcp --revoke', 'mcp --revoke'],
 ]);
 
 it('says why the binary does not start', function () {

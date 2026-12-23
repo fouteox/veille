@@ -77,7 +77,7 @@ pub fn router(applications: Arc<Applications>) -> Router {
 }
 
 /// The storage failed, and not the server: the browser can try again.
-fn stored<T>(result: Result<T>) -> Result<T, StatusCode> {
+pub(super) fn stored<T>(result: Result<T>) -> Result<T, StatusCode> {
     result.map_err(|error| {
         error!("the storage did not answer: {error:#}");
         StatusCode::BAD_GATEWAY

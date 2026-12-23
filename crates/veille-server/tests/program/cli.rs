@@ -200,7 +200,13 @@ fn started_as_root_it_becomes_an_account_without_rights() {
 #[test]
 fn a_command_that_only_reads_creates_nothing() {
     let veille = Installation::bare();
-    for arguments in [&["health"][..], &["url"], &["relay-env", "veille.test"]] {
+    for arguments in [
+        &["health"][..],
+        &["url"],
+        &["mcp"],
+        &["mcp", "--revoke"],
+        &["relay-env", "veille.test"],
+    ] {
         let output = veille.run(arguments);
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(error.contains("VEILLE_DATA"), "{error}");
@@ -213,6 +219,7 @@ fn a_relay_says_that_it_is_one() {
     let relay = Installation::bare().with("VEILLE_SERVER", "veille.test");
     for arguments in [
         &["url"][..],
+        &["mcp"],
         &["test-alerts"],
         &["relay-env", "veille.test"],
     ] {

@@ -88,4 +88,7 @@ If Veille starts as root, it opens the socket and the folders, then switches to 
 plain HTTP and listens on the local machine by default. Relays connect to a separate port over TLS, with a key that
 allows sending events but not reading them.
 
+[Coding assistants](assistants.md) read the address `/mcp` of the dashboard, with a token of their own. They call the same
+reads as the dashboard, through the official Rust library of the Model Context Protocol, without any session.
+
 [Known limits](limits.md) lists what can be lost.

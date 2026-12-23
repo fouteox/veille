@@ -7,6 +7,7 @@
 )]
 mod agent;
 mod applications;
+mod assistants;
 mod cli;
 mod dashboard;
 mod installation;

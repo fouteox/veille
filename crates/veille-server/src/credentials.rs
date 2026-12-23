@@ -1,4 +1,5 @@
-//! Who may enter: the password of the dashboard, and the key of the relays. Both are created at the first start.
+//! Who may enter: the password of the dashboard and the key of the relays, created at the first start, and the token
+//! of the coding assistants, created when someone asks for it.
 use crate::{
     certificate::{self, Authority},
     cli::Settings,
@@ -6,10 +7,11 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use secrecy::{ExposeSecret, SecretString};
-use std::path::Path;
+use std::{fs, io, path::Path};
 
 const PASSWORD: &str = "password";
 const RELAY_KEY: &str = "relay.key";
+const ASSISTANT_KEY: &str = "assistant.key";
 const MIN_PASSWORD: usize = 16;
 
 pub fn prepare() -> Result<()> {
@@ -41,6 +43,32 @@ pub fn relay_key(chosen: Option<&SecretString>) -> Result<SecretString> {
         None => secret_file::read_key(Path::new(RELAY_KEY))?,
     };
     Ok(key.into())
+}
+
+/// None while nobody asked for it, or once it is revoked.
+pub fn assistant_key() -> Result<Option<SecretString>> {
+    let path = Path::new(ASSISTANT_KEY);
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some(secret_file::read_key(path)?.into()))
+}
+
+/// The same one each time: the assistants that already have it keep working.
+pub fn admit_assistants() -> Result<SecretString> {
+    if let Some(key) = assistant_key()? {
+        return Ok(key);
+    }
+    let key = secret_file::random_key()?;
+    secret_file::write(Path::new(ASSISTANT_KEY), &key)?;
+    Ok(key.into())
+}
+
+pub fn revoke_assistants() -> Result<()> {
+    match fs::remove_file(ASSISTANT_KEY) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).context(ASSISTANT_KEY),
+        _ => Ok(()),
+    }
 }
 
 /// What opens Veille to a relay.

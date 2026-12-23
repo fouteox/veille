@@ -11,6 +11,7 @@ use super::{
 use crate::clock::{DAY, MINUTE};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
@@ -19,8 +20,9 @@ const SECOND: u64 = 1_000_000;
 const MAX_ISSUES: u64 = 10_000;
 
 /// What the user decided about an issue. The numbers are those of the column `choice`.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(inline)]
 pub enum State {
     #[default]
     Todo = 0,

@@ -42,6 +42,12 @@ published:
 npm ci --prefix site && npm run dev --prefix site
 ```
 
+English is the source of the documentation, and `docs/fr/` holds its French translation. The first line of a French page
+names the English text that it translates, as Git does. When you change an English page, change the French one too, then
+write there what `git hash-object docs/<page>.md` prints: the tests of the site refuse a French page that is behind. Use
+the words of the French dashboard, in `dashboard/messages/fr.json`. If you do not write French, say so in the pull
+request, and someone else does it before the merge.
+
 ## Checks
 
 | Where | Fast checks | Everything |

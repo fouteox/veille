@@ -1,8 +1,9 @@
 ---
+import {getRelativeLocaleUrl} from 'astro:i18n'
 import {repository} from '../links.ts'
 ---
 
-<a href="/docs/installation/">Documentation</a>
+<a href={getRelativeLocaleUrl(Astro.locals.starlightRoute.lang, 'docs/installation/')}>Documentation</a>
 <a href={repository}>GitHub</a>
 
 <style>

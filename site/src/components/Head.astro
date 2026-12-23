@@ -1,11 +1,14 @@
 ---
 import Default from '@astrojs/starlight/components/Head.astro'
 import {getImage} from 'astro:assets'
-import issues from '../../../docs/images/issues-light.png'
+import {screens} from '../screens.ts'
+import {textsIn} from '../texts.ts'
 
-const preview = await getImage({src: issues, width: 1200, height: 630, fit: 'cover', position: 'top', format: 'png'})
+const {lang} = Astro.locals.starlightRoute
+const {light} = screens(lang).issues
+const preview = await getImage({src: light, width: 1200, height: 630, fit: 'cover', position: 'top', format: 'png'})
 ---
 
 <Default />
 <meta property="og:image" content={new URL(preview.src, Astro.site)} />
-<meta property="og:image:alt" content="The issues of an application in Veille" />
+<meta property="og:image:alt" content={textsIn(lang).issues.image} />

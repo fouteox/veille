@@ -1,12 +1,31 @@
 import {AxeBuilder} from '@axe-core/playwright'
 import {expect, test} from '@playwright/test'
-import {readdirSync} from 'node:fs'
+import {existsSync, readdirSync} from 'node:fs'
 
-const documentation = readdirSync('../docs')
+const english = {
+  home: '/',
+  docs: '/docs/',
+  menu: 'Main',
+  search: 'Search',
+  headings: {installation: 'Installation', configuration: 'Configuration'},
+  levels: {busy: 'Busy', exceptional: 'Exceptional'}
+}
+const french: typeof english = {
+  home: '/fr/',
+  docs: '/fr/docs/',
+  menu: 'principale',
+  search: 'Rechercher',
+  headings: {installation: 'Installation', configuration: 'Configuration'},
+  levels: {busy: 'Fort', exceptional: 'Exceptionnel'}
+}
+// The documentation can be that of a release without any French page.
+const languages = {en: english, ...(existsSync('../docs/fr') && {fr: french})}
+
+const guides = readdirSync('../docs')
   .filter(file => file.endsWith('.md'))
-  .map(file => `/docs/${file.replace('.md', '')}/`)
-const pages = ['/', '/404.html', ...documentation]
-
+  .map(file => `${file.replace('.md', '')}/`)
+const documentation = (docs: string): string[] => guides.map(guide => docs + guide)
+const pages = ['/404.html', ...Object.values(languages).flatMap(({home, docs}) => [home, ...documentation(docs)])]
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`${colorScheme} theme`, () => {
     test.use({colorScheme})
@@ -34,26 +53,64 @@ for (const page of pages) {
   })
 }
 
-test('each page of the documentation is in the menu, under its own title', async ({page}) => {
-  await page.goto('/docs/installation/')
-  const links = await page.getByRole('navigation', {name: 'Main'}).getByRole('link').all()
-  const targets = await Promise.all(links.map(link => link.getAttribute('href')))
-  expect(new Set(targets)).toEqual(new Set(documentation))
-  await expect(page.getByRole('heading', {level: 1})).toHaveText('Installation')
-})
+for (const [language, {home, docs, menu, search, headings, levels}] of Object.entries(languages)) {
+  test.describe(`in ${language}`, () => {
+    test('each page of the documentation is in the menu, under its own title', async ({page}) => {
+      await page.goto(`${docs}installation/`)
+      await expect(page.locator('html')).toHaveAttribute('lang', language)
+      const links = await page.getByRole('navigation', {name: menu}).getByRole('link').all()
+      const targets = await Promise.all(links.map(link => link.getAttribute('href')))
+      expect(new Set(targets)).toEqual(new Set(documentation(docs)))
+      await expect(page.getByRole('heading', {level: 1})).toHaveText(headings.installation)
+    })
 
-test('the search finds a setting', async ({page}) => {
-  await page.goto('/')
-  await page.getByRole('button', {name: 'Search'}).click()
-  await page.getByRole('textbox', {name: 'Search'}).fill('VEILLE_RETENTION_DAYS')
-  await expect(page.getByRole('link', {name: 'Configuration'}).first()).toBeVisible()
-})
+    test('the search finds a setting, in the language of the page', async ({page}) => {
+      await page.goto(home)
+      await page.getByRole('button', {name: search}).click()
+      await page.getByRole('textbox', {name: search}).fill('VEILLE_RETENTION_DAYS')
+      const found = page.getByRole('link', {name: headings.configuration}).first()
+      await expect(found).toHaveAttribute('href', new RegExp(`^${docs}configuration/`))
+    })
 
-test('a visitor lights the lamp with the keyboard', async ({page}) => {
-  await page.goto('/')
-  const busy = page.getByRole('radio', {name: 'Busy'})
-  await expect(busy).toBeChecked()
-  await busy.focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('radio', {name: 'Exceptional'})).toBeChecked()
-})
+    test('a visitor lights the lamp with the keyboard', async ({page}) => {
+      await page.goto(home)
+      const busy = page.getByRole('radio', {name: levels.busy})
+      await expect(busy).toBeChecked()
+      await busy.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(page.getByRole('radio', {name: levels.exceptional})).toBeChecked()
+    })
+
+    // The build checks the links of the documentation only.
+    test('the links of the home page lead to a page of its language', async ({page, request}) => {
+      await page.goto(home)
+      const links = await page.locator('.home a, .hero a, header a, footer a').all()
+      const targets = await Promise.all(links.map(async link => (await link.getAttribute('href')) ?? ''))
+      const internal = targets.filter(target => target.startsWith('/'))
+      expect(internal.length).toBeGreaterThan(10)
+      for (const target of internal) {
+        const [address = '', anchor = ''] = target.split('#')
+        expect(address.startsWith(docs) || address === home || `${address}/` === home, target).toBe(true)
+        const answer = await request.get(address)
+        expect(answer.status(), address).toBe(200)
+        expect(await answer.text()).toContain(anchor && `id="${anchor}"`)
+      }
+    })
+  })
+}
+
+if ('fr' in languages) {
+  test('a phone can change the language from the home page', async ({page}) => {
+    await page.setViewportSize({width: 360, height: 740})
+    await page.goto('/')
+    await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
+    await expect(page).toHaveURL('/fr/')
+  })
+
+  test('a visitor changes the language and stays on the same page', async ({page}) => {
+    await page.goto('/docs/alerts/')
+    await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
+    await expect(page).toHaveURL('/fr/docs/alerts/')
+    await expect(page.getByRole('heading', {level: 1})).toHaveText('Alertes')
+  })
+}

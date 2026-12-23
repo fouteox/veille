@@ -1,24 +1,28 @@
 ---
 import {Code} from '@astrojs/starlight/components'
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
+import {getRelativeLocaleUrl} from 'astro:i18n'
+import {textsIn} from '../texts.ts'
 import Lamp from './Lamp.astro'
+
+const {lang} = Astro.locals.starlightRoute
+const {title, hero} = textsIn(lang)
 ---
 
 <div class="hero">
   <div>
+    {/* The header of a phone has no room for it, and this page has no menu. */}
+    <div class="language md:sl-hidden">
+      <LanguageSelect />
+    </div>
     <h1 id="_top" data-page-title>
-      Self-hosted monitoring for Laravel
+      {title}
     </h1>
-    <p>
-      Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries
-      and errors. You add a package to the application and run one program, which keeps its data in SQLite.
-    </p>
+    <p>{hero.intro}</p>
     <Code lang="bash" code={'composer require fouteox/veille\nphp artisan veille'} />
-    <p class="others">
-      Also available for <a href="/docs/laravel-go/">Laravel for Go</a> and{' '}
-      <a href="/docs/laravel-rust/">Laravel for Rust</a>.
-    </p>
-    <a class="button" href="/docs/installation/">
-      Read the installation guide
+    <p class="others" set:html={hero.others} />
+    <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
+      {hero.guide}
     </a>
   </div>
   <Lamp />
@@ -29,6 +33,9 @@ import Lamp from './Lamp.astro'
     display: grid;
     gap: 3rem;
     padding-block: 2.5rem 1rem;
+  }
+  .language {
+    width: max-content;
   }
   h1 {
     max-width: 12ch;
@@ -49,7 +56,7 @@ import Lamp from './Lamp.astro'
     margin-block: 1rem 0;
     font-size: var(--sl-text-base);
   }
-  .others a {
+  .others :global(a) {
     color: var(--text);
     text-underline-offset: 0.2em;
   }

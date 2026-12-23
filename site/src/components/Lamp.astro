@@ -1,6 +1,8 @@
 ---
+import {textsIn} from '../texts.ts'
+
 // The lamp of the dashboard, that the visitor can light: without a script, the choice is all the state there is.
-const levels = ['Calm', 'Usual', 'Busy', 'Exceptional']
+const {lamp} = textsIn(Astro.locals.starlightRoute.lang)
 const shade = 'M11 7.5h10l4.5 11h-19z'
 ---
 
@@ -22,8 +24,8 @@ const shade = 'M11 7.5h10l4.5 11h-19z'
     </g>
   </svg>
   <fieldset>
-    <legend>The lamp of the dashboard compares your traffic with a usual day</legend>
-    {levels.map((level, index) => (
+    <legend>{lamp.legend}</legend>
+    {lamp.levels.map((level, index) => (
       <label>
         <input type="radio" name="traffic" checked={index === 2} />
         {level}

@@ -1,18 +1,14 @@
 ---
 import Default from '@astrojs/starlight/components/Footer.astro'
-import {repository} from '../links.ts'
+import {textsIn} from '../texts.ts'
+
+const {footer} = textsIn(Astro.locals.starlightRoute.lang)
 ---
 
 <Default />
 <footer>
-  <p>
-    Veille is coded by an AI agent, supervised by a human, and open source under the
-    <a href={`${repository}/blob/HEAD/LICENSE`}>MIT license</a>.
-  </p>
-  <p>
-    It is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel
-    Holdings, Inc.
-  </p>
+  <p set:html={footer.license} />
+  <p>{footer.trademark}</p>
 </footer>
 
 <style>
@@ -29,7 +25,7 @@ import {repository} from '../links.ts'
   p + p {
     margin-top: 0.5rem;
   }
-  a {
+  footer :global(a) {
     color: inherit;
   }
 </style>

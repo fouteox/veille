@@ -1,0 +1,57 @@
+<!-- Translated from docs/alerts.md, git blob 264dabfa3554a9ac64854d8affd3d857d13f5d63 -->
+
+# Alertes
+
+Veille envoie ses alertes à un webhook, à une adresse e-mail ou aux deux, donnés dans [ses
+réglages](configuration.md#veille). Il n'y a aucun seuil à régler.
+
+```bash
+# Slack, Mattermost ou Rocket.Chat. Pour Discord, ajoutez "/slack" à la fin de l'URL.
+VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
+# L'e-mail demande les deux réglages. Le compte SMTP qui envoie les e-mails de votre application convient aussi.
+VEILLE_ALERT_EMAIL=you@example.com
+VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
+```
+
+Tout autre service qui accepte `{"text": "..."}` peut servir de webhook.
+
+Avec le port 587, écrivez `smtp://`. Encodez les caractères spéciaux de l'utilisateur et du mot de passe : `%40` pour
+`@`, `%23` pour `#`, `%2F` pour `/`, `%3A` pour `:`, `%25` pour `%`. L'expéditeur est `VEILLE_ALERT_FROM`, à défaut
+l'utilisateur SMTP s'il s'agit d'une adresse e-mail, à défaut le destinataire.
+
+[Redémarrez Veille](configuration.md#appliquer-un-changement), puis envoyez un message d'essai. S'il ne peut pas partir,
+la commande affiche la raison :
+
+```bash
+docker exec veille veille test-alerts                                 # avec Docker
+php artisan veille:test-alerts                                        # avec php artisan veille
+veille test-alerts                                                    # le programme seul, avec le même environnement
+kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kubernetes
+```
+
+| Alerte | Quand elle part | Quand elle prend fin |
+|---|---|---|
+| Nouveau problème, ou problème résolu qui réapparaît | Une exception, une erreur dans le journal, un échec de job, de commande ou de tâche planifiée, une réponse 5xx, ou une tâche planifiée non lancée dont la prochaine exécution n'est pas prévue dans l'heure. Un message au plus toutes les 5 minutes, pour tous les nouveaux problèmes ensemble | Vous résolvez ou ignorez le problème |
+| Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
+| Planificateur arrêté | Une tâche planifiée a cinq minutes de retard, et `schedule:run` n'a pas tourné depuis | `schedule:run` tourne à nouveau |
+| Plus aucune requête, ou plus aucun job | Rien depuis au moins 15 minutes, alors qu'au moins 20 étaient attendus d'après la même heure des semaines précédentes. Demande une semaine d'historique | Une nouvelle requête ou un nouveau job arrive |
+| Disque presque plein | Veille a cessé d'écrire les événements. Les deux alertes ci-dessus sont suspendues en attendant | Il y a assez d'espace libre depuis cinq minutes |
+
+Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par son nom, par
+exemple `[Shop]`. Seule l'alerte sur le disque vaut pour toutes.
+
+Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problèmes à la cinquième fois en 24 heures. Pour
+une route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
+
+Quand un problème est corrigé, cliquez sur « Résoudre ». S'il se reproduit, il revient dans la liste, avec une alerte si
+c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon.
+
+Un message qui n'a pas pu partir est retenté pendant 24 heures.
+
+## Ce qui n'envoie pas d'alerte
+
+- Une tâche que Laravel saute à cause d'une condition, d'un chevauchement ou d'un autre serveur. Ce n'est pas une tâche
+  non lancée.
+- Le taux d'erreur des jobs qui durent plus de cinq minutes. Leurs erreurs restent des problèmes.
+- Veille elle-même, quand elle est arrêtée. Faites appeler le tableau de bord par un service de surveillance : sans le
+  mot de passe, il répond 401 quand il tourne.

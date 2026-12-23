@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+keywords = ["laravel", "monitoring", "observability", "apm"]
+categories = ["development-tools::debugging", "development-tools::profiling"]
 
 [package.metadata.docs.rs]
 features = ["laravel/database-sqlite"]

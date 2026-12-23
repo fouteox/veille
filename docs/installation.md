@@ -5,6 +5,7 @@
 | A Laravel application, on a computer or a server | [Without Docker](#without-docker) |
 | Docker, Compose, Sail, Coolify, Dokploy | [Docker](#docker) |
 | k3s or another Kubernetes | [Kubernetes](kubernetes.md) |
+| A Laravel for Go application | [Laravel for Go](#laravel-for-go) |
 
 Veille needs Laravel 13.16 and PHP 8.4, or later. It runs on Linux, x86-64 or ARM64, and on Macs with Apple silicon.
 One installation follows one application.
@@ -76,6 +77,27 @@ volumes:
 
 With Coolify or Dokploy, remove `ports` and give the `veille` service a domain on its port 8345.
 [compose.yaml](../compose.yaml) shows how to take away the rights that the container does not need.
+
+## Laravel for Go
+
+Start Veille with [Docker](#docker), without its last step, or in [Kubernetes](kubernetes.md). Then add the package to the
+application, which needs Laravel for Go 0.5 or later:
+
+```bash
+go get github.com/fouteox/veille/go
+```
+
+```go
+// main.go
+import veille "github.com/fouteox/veille/go"
+
+func main() {
+	laravel.Run(veille.Monitor(bootstrap.Options()))
+}
+```
+
+The web server, the queue workers and the scheduler are then all followed. If they run in containers, they must see the
+folder `/run/veille` as above. The traces still reach the exporter of the `OTEL_*` variables, if you have one.
 
 ## Check the connection
 

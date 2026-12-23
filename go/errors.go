@@ -1,0 +1,258 @@
+package veille
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/httpclient"
+	"go.laravel.com/queue"
+	"go.laravel.com/schedule"
+	"go.laravel.com/web"
+
+	"github.com/fouteox/veille/go/internal/mask"
+	"github.com/fouteox/veille/go/internal/protocol"
+	"github.com/fouteox/veille/go/internal/stack"
+)
+
+// loggedError is the class of an error that the application logs without reporting it, whatever the language.
+const loggedError = "Log::error"
+
+// framework is the module of Laravel.
+const framework = "go.laravel.com"
+
+// A report is an error of an entry. It is masked only when it is sent.
+type report struct {
+	at      time.Time
+	err     error // nil for a logged one
+	class   string
+	message string
+	frames  []stack.Frame
+}
+
+// same tells an error that comes again: alone, inside another one, or with the same calls as in a loop.
+func (r *report) same(other *report) bool {
+	return r.err != nil && other.err != nil && errors.Is(r.err, other.err) ||
+		r.class == other.class && slices.Equal(r.frames, other.frames)
+}
+
+// report adds an error to the entry. The last one is its own, and the others are sent apart.
+func (e *entry) report(r *report) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.finished {
+		// What the application still does after its response.
+		e.sendAlone(r)
+		return
+	}
+	e.errors = slices.DeleteFunc(e.errors, func(known *report) bool {
+		if !r.same(known) {
+			return known.err == nil
+		}
+		if len(known.frames) > len(r.frames) {
+			r.frames = known.frames
+		}
+
+		return true
+	})
+	if len(e.errors) > maxFollowUps {
+		e.errors = e.errors[:maxFollowUps]
+	}
+	e.errors = append(e.errors, r)
+}
+
+// log adds an error logged without being reported. Only the first is kept, so that a loop costs nothing, and a reported
+// error replaces it: it is often the same one.
+func (e *entry) log(message string, frames func() []stack.Frame) {
+	e.mu.Lock()
+	known := len(e.errors) > 0 || e.finished && e.followUps >= maxFollowUps
+	e.mu.Unlock()
+	if !known {
+		e.report(&report{at: time.Now(), class: loggedError, message: message, frames: frames()})
+	}
+}
+
+// report receives the errors that Laravel reports: those that fail a request, a job, a command or a task, and those that
+// the application gives to laravel.Report.
+func (r *recorder) report(ctx context.Context, err error) {
+	e := entryOf(ctx)
+	if e == nil {
+		return
+	}
+	function := ""
+	if request, ok := ctx.(*web.Request); ok {
+		function = request.Route().Handler
+	}
+	e.report(e.describe(err, function))
+}
+
+// describe finds where an error comes from. An error of Go does not know it: the calls are those of a panic, of the query
+// or request that failed, or of the function that reports it. Otherwise, only the line that Laravel knows is left.
+func (e *entry) describe(err error, function string) *report {
+	r := &report{at: time.Now(), err: err, class: errorType(err), message: err.Error()}
+	e.mu.Lock()
+	failure := e.failure.Frames()
+	returned := stack.At(e.locations[r.message], cmp.Or(function, e.label))
+	if e.kind == protocol.Job {
+		// Laravel tells the line of a job only for its last attempt: all of them must be one problem.
+		returned = cmp.Or(e.recorder.handlers[e.label], stack.Frame{Function: e.label + ".Handle"})
+	}
+	e.mu.Unlock()
+	switch calls := reporter(stack.Callers().Frames()); {
+	case panicStack(err) != nil:
+		r.frames = stack.ParsePanic(string(panicStack(err)))
+	case len(failure) > 0 && comesFromCall(err):
+		r.frames = failure
+	case calls != nil:
+		r.frames = calls
+	default:
+		r.frames = []stack.Frame{returned}
+	}
+
+	return r
+}
+
+func panicStack(err error) []byte {
+	if p, ok := errors.AsType[*web.PanicError](err); ok {
+		return p.Stack
+	}
+	if p, ok := errors.AsType[*queue.PanicError](err); ok {
+		return p.Stack
+	}
+	if p, ok := errors.AsType[*schedule.PanicError](err); ok {
+		return p.Stack
+	}
+
+	return nil
+}
+
+func comesFromCall(err error) bool {
+	if _, ok := errors.AsType[*db.QueryError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[*httpclient.StatusError](err); ok {
+		return true
+	}
+	_, ok := errors.AsType[*httpclient.ConnectionError](err)
+
+	return ok
+}
+
+// reporter returns the calls that led the application to report an error itself, or nil when Laravel does it.
+func reporter(frames []stack.Frame) []stack.Frame {
+	for i, frame := range frames[:max(len(frames)-1, 0)] {
+		reports := fromFramework(frame.Function) && strings.HasSuffix(frame.Function, ".Report")
+		if reports && !fromFramework(frames[i+1].Function) {
+			return frames[i+1:]
+		}
+	}
+
+	return nil
+}
+
+// fromFramework tells a function of Laravel.
+func fromFramework(function string) bool {
+	pkg := stack.Package(function)
+
+	return pkg == framework || strings.HasPrefix(pkg, framework+"/")
+}
+
+// errorType returns the type of an error, beneath the context that fmt.Errorf adds.
+func errorType(err error) string {
+	for {
+		name := fmt.Sprintf("%T", err)
+		next := errors.Unwrap(err)
+		if name != "*fmt.wrapError" || next == nil {
+			return name
+		}
+		err = next
+	}
+}
+
+func (r *recorder) maskReport(report *report) (class, message, calls string, cut bool) {
+	class, cutClass := mask.Line(report.class, protocol.MaxShortText)
+	message, cutMessage := mask.Masked, false
+	if !r.maskMessages {
+		message, cutMessage = mask.Message(report.message, r.root)
+	}
+	calls, cutCalls := r.stacks.Format(report.frames)
+
+	return class, message, calls, cutClass || cutMessage || cutCalls
+}
+
+// logHandler sees the errors that the application logs, before next writes them.
+func (r *recorder) logHandler(next slog.Handler) slog.Handler {
+	return errorHandler{next}
+}
+
+type errorHandler struct{ slog.Handler }
+
+// Enabled does not let the level of the logs hide an error.
+func (h errorHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= slog.LevelError || h.Handler.Enabled(ctx, level)
+}
+
+func (h errorHandler) Handle(ctx context.Context, record slog.Record) error {
+	if record.Level >= slog.LevelError {
+		if e := entryOf(ctx); e != nil {
+			e.handle(record)
+		}
+	}
+	if !h.Handler.Enabled(ctx, record.Level) {
+		return nil
+	}
+
+	return h.Handler.Handle(ctx, record)
+}
+
+func (h errorHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
+	return errorHandler{h.Handler.WithAttrs(attributes)}
+}
+
+func (h errorHandler) WithGroup(name string) slog.Handler {
+	return errorHandler{h.Handler.WithGroup(name)}
+}
+
+// handle keeps an error that is only logged. Laravel also logs what it is about to report, with the line that failed,
+// which it tells nowhere else.
+func (e *entry) handle(record slog.Record) {
+	function := ""
+	if source := record.Source(); source != nil {
+		function = source.Function
+	}
+	reported, location := false, ""
+	record.Attrs(func(a slog.Attr) bool {
+		switch a.Key {
+		case "type":
+			reported = true
+		case "location":
+			location = a.Value.String()
+		}
+
+		return true
+	})
+	switch {
+	case !fromFramework(function):
+		e.log(record.Message, func() []stack.Frame { return since(function, stack.Callers().Frames()) })
+	case reported:
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.locations = map[string]string{record.Message: location}
+	case stack.Package(function) != framework+"/schedule":
+		// The scheduler logs the command that failed, which its task already tells.
+		e.log(record.Message, func() []stack.Frame { return nil })
+	}
+}
+
+// since returns the calls from function, which wrote to the log.
+func since(function string, frames []stack.Frame) []stack.Frame {
+	i := slices.IndexFunc(frames, func(f stack.Frame) bool { return f.Function == function })
+
+	return frames[max(i, 0):]
+}

@@ -61,3 +61,13 @@ When the relay cannot deliver, its log names the server that it tries to reach, 
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
 | `VEILLE_FPM_PERSISTENT` | `false` | Keeps the connection to Veille between two requests of PHP-FPM |
 | `VEILLE_BINARY` | downloaded | Path of a program that you compiled, for `php artisan veille` |
+
+## Laravel for Go
+
+The Go package reads `VEILLE_SOCKET`, `VEILLE_SAMPLE_PERCENT`, `VEILLE_MASK_MESSAGES`, `VEILLE_RELEASE` and
+`VEILLE_SERVER_NAME` as above, with two differences:
+
+- `VEILLE_SOCKET=none` stops the package, because Laravel for Go does not tell an empty setting from a missing one. By
+  default, the socket is `/run/veille/events.sock`.
+- `VEILLE_RELEASE` is the commit that `go build` writes in the program. In an image built without the `.git` folder, there is
+  none: set it.

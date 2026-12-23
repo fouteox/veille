@@ -46,6 +46,8 @@ php artisan veille
 The second command downloads Veille, starts it and prints the address of the dashboard. Visit a page of your application:
 its route appears within seconds.
 
+A [Laravel for Go](docs/installation.md#laravel-for-go) application has its own package.
+
 Veille also runs [with Docker](docs/installation.md#docker) and [in Kubernetes](docs/kubernetes.md), on Linux and on Macs
 with Apple silicon.
 

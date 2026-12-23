@@ -56,3 +56,13 @@ machine. Run PHP-FPM under it with and without the package, and compare the coun
 ```bash
 valgrind --tool=callgrind --dump-after=php_request_shutdown php-fpm8.4 --nodaemonize --force-stderr
 ```
+
+## Laravel for Go
+
+In `go/`, a benchmark compares a request with and without Veille. `cpu-ns/op` counts what the background does too:
+
+```bash
+go test -run '^$' -bench . -benchmem -count 10 . | tee requests.txt
+```
+
+[benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) then compares two versions of this file.

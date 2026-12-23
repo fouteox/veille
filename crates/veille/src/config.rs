@@ -21,6 +21,10 @@ pub struct Veille {
     #[env("VEILLE_MASK_MESSAGES", default = false)]
     pub mask_messages: bool,
 
+    /// Name of the application in Veille, which shows each one apart. By default, that of Laravel: `APP_NAME`.
+    #[env("VEILLE_APP_NAME")]
+    pub app_name: Option<String>,
+
     /// Name of this server, shown with each entry. By default, that of the machine.
     #[env("VEILLE_SERVER_NAME")]
     pub server_name: Option<String>,
@@ -57,6 +61,7 @@ mod tests {
                 socket: socket.map(PathBuf::from),
                 sample_percent: 100,
                 mask_messages: false,
+                app_name: None,
                 server_name: None,
                 release: String::new(),
             };

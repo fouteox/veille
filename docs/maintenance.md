@@ -20,8 +20,17 @@ The package and Veille share the same version number, so update both. The data a
 
 Update the [relays](network.md#an-application-on-another-machine) of other machines the same way.
 
+If you cannot update everything at once, start with Veille, then its relays, then the packages. An older package or relay
+works with a newer Veille, but an older Veille refuses what a newer relay sends.
+
 For a new minor version, use `composer require`: `composer update` skips it. After the restart, the dashboard may report
 lost events: the application sent them while Veille was stopped.
+
+### From 0.2 or earlier
+
+The history is kept, and goes to the first application that says its name. To [monitor a second
+one](installation.md#several-applications), first update the package of the one that Veille already monitors. Once
+updated, the data cannot be opened by an older Veille: [back it up](#back-up) if you may want to go back.
 
 ## Back up
 
@@ -51,7 +60,8 @@ First remove the package from the application:
 - **Laravel for Go**: remove `veille.Monitor` from `main.go`, then run `go mod tidy`.
 - **Laravel for Rust**: remove `VeilleServiceProvider`, then run `cargo remove veille`.
 
-Delete the `VEILLE_` settings if there are any. Then remove Veille **and its data**:
+Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here: the removed one leaves
+the dashboard once its data has expired, after 90 days. Then remove Veille **and its data**:
 
 - **With `php artisan veille`**: stop it and remove its service, then delete `storage/veille`.
 - **With the program alone**: stop it and remove its service, then delete the program and its data folder.

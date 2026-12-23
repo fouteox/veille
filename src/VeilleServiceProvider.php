@@ -10,6 +10,7 @@ use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
+use Veille\Entries\ApplicationName;
 use Veille\Entries\Origin;
 use Veille\Installation\Binary;
 use Veille\Installation\Installation;
@@ -72,10 +73,12 @@ final class VeilleServiceProvider extends ServiceProvider
         if ($installation->whyDisabled() !== null) {
             return;
         }
+        $name = config('veille.app_name') ?? config('app.name');
         $transport = new Transport(
             $installation->socket(),
             filter_var(config('veille.fpm_persistent'), FILTER_VALIDATE_BOOL),
             $installation->configured === null ? $installation->localSocket() : null,
+            ApplicationName::encode(is_scalar($name) ? (string) $name : ''),
         );
         $server = config('veille.server_name') ?? gethostname();
         $release = config('veille.release');

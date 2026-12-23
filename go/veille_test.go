@@ -52,6 +52,23 @@ func TestARequestIsNamedAfterItsRoute(t *testing.T) {
 	}
 }
 
+func TestAnApplicationSaysItsName(t *testing.T) {
+	for want, settings := range map[string]map[string]string{
+		"Shop":           {"APP_NAME": "Shop"},
+		"Shop (staging)": {"APP_NAME": "Shop", "VEILLE_APP_NAME": "Shop (staging)"},
+	} {
+		t.Run(want, func(t *testing.T) {
+			app := monitor(t, laravel.Options{}, settings)
+
+			for _, event := range app.received() {
+				if event.text("application") != want {
+					t.Errorf("got %v", event)
+				}
+			}
+		})
+	}
+}
+
 func TestQueriesAreMaskedAndTheMostRepeatedOneIsLocated(t *testing.T) {
 	app := monitor(t, routes(func(route *routing.Router) {
 		route.Get("/orders", func(r *web.Request) *web.Response {

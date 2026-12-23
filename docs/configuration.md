@@ -64,6 +64,7 @@ The packages of every framework read these settings, from the environment of the
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel first tries the one from `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
 | `VEILLE_MASK_MESSAGES` | `false` | Masks the whole message of errors. By default, only quoted values, emails, tokens, passwords, IP addresses, long numbers and what follows the host in a URL are masked: a name without quotes stays visible |
+| `VEILLE_APP_NAME` | `APP_NAME` | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |
 | `VEILLE_RELEASE` | Git commit, none in Rust | Version of the application, shown with each request, job and issue |
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
 

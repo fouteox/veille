@@ -125,6 +125,7 @@ func TestFramesAreThoseOfTheProtocol(t *testing.T) {
 		"query_repeated":     detail(protocol.Query, known, 200, 3, start+97).Append(nil),
 		"query_refused":      detail(protocol.Query, query, 500, 0, start).Append(nil),
 		"http":               detail(protocol.HTTP, host, 204, 40, start).Append(nil),
+		"application":        protocol.AppendApplication(nil, "Shop"),
 		"schedule": protocol.AppendSchedule(nil, start, []protocol.ScheduledTask{
 			{Name: "backup", Next: 1_700_006_400}, {Name: "artisan report", Next: 1_700_000_060},
 		}),

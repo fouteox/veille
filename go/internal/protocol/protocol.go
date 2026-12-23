@@ -14,9 +14,10 @@ import (
 const (
 	version = 1
 
-	typeEntry    = 1
-	typeDetail   = 2
-	typeSchedule = 3
+	typeEntry       = 1
+	typeDetail      = 2
+	typeSchedule    = 3
+	typeApplication = 4
 )
 
 // Limits of the server, in bytes unless stated otherwise.
@@ -204,6 +205,20 @@ func AppendSchedule(b []byte, startUS uint64, tasks []ScheduledTask) []byte {
 		}
 
 		return b
+	})
+}
+
+// AppendApplication adds to b the frame that names the application of the next ones, unless the name is empty.
+func AppendApplication(b []byte, name string) []byte {
+	if name == "" {
+		return b
+	}
+
+	return appendFrame(b, 3, func(b []byte) []byte {
+		b = msgp.AppendUint8(b, version)
+		b = msgp.AppendUint8(b, typeApplication)
+
+		return msgp.AppendString(b, name)
 	})
 }
 

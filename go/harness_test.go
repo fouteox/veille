@@ -130,8 +130,10 @@ func (m *monitored) receive() {
 	}
 }
 
+// decode returns the events of a connection, each with the name of its application.
 func decode(t *testing.T, contents []byte) (frames []frame) {
 	t.Helper()
+	var application any
 	for len(contents) > 0 {
 		end := 2 + int(binary.BigEndian.Uint16(contents))
 		value, _, err := msgp.ReadIntfBytes(contents[2:end])
@@ -145,6 +147,11 @@ func decode(t *testing.T, contents []byte) (frames []frame) {
 		for i, name := range protocolSchema().Arrays[fmt.Sprint(values[1])] {
 			decoded[name] = values[i]
 		}
+		if name, ok := decoded["application"]; ok {
+			application = name
+			continue
+		}
+		decoded["application"] = application
 		frames = append(frames, decoded)
 	}
 

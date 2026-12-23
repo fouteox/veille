@@ -200,6 +200,7 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
     let env = [
         // While testing, Laravel sends every job to the default connection.
         ("APP_ENV", "local"),
+        ("APP_NAME", "Shop"),
         ("CACHE_STORE", "memory"),
         ("LOG_LEVEL", "error"),
         ("QUEUE_CONNECTION", "database"),
@@ -332,6 +333,11 @@ fn a_request_is_recorded_with_its_queries_and_its_outgoing_requests() {
         assert_eq!((request.query_count, request.repeat_max), (2, 2));
         assert_eq!(request.http_count, 1);
         assert_eq!((&*request.server, &*request.release), ("web-1", "abc123"));
+        let name = received.find(|frame| match frame {
+            Frame::Application(name) => Some(name.clone()),
+            _ => None,
+        });
+        assert_eq!(name, "Shop");
         let query = received.detail(&request, Kind::Query);
         assert_eq!(
             (&*query.label, query.trace_id),

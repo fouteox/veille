@@ -65,7 +65,10 @@ helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --res
 
 ## Several applications
 
-Install Veille once for each application, in a namespace of its own and with another folder, such as
+They can [share one Veille](installation.md#several-applications): mount the folder of the relay in the pods of each
+application, whatever its namespace.
+
+To separate them completely, install Veille once for each, in a namespace of its own and with another folder, such as
 `--set relay.hostPath=/run/veille-shop`. Mount this folder on `/run/veille` in the pods of that application.
 
 ## Veille on another machine

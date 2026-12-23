@@ -11,6 +11,7 @@ mod kubernetes;
 mod logging;
 mod losses;
 mod network;
+mod open_files;
 mod privileges;
 mod protocol;
 mod relay;
@@ -61,6 +62,7 @@ fn main() -> Result<()> {
 
 /// The account changes before any other thread starts: each thread has its own.
 async fn serve(settings: Settings) -> Result<()> {
+    open_files::allow_many();
     let stop = shutdown::Requests::listen()?;
     let relay = settings.server.is_some();
     if !relay {

@@ -2,6 +2,7 @@ use crate::{
     config::Veille,
     entry::Origin,
     recorder::{self, schedule},
+    transport::Transport,
     worker,
 };
 use laravel::{
@@ -60,13 +61,16 @@ impl ServiceProvider for VeilleServiceProvider {
         };
         let settings = app.config().section::<Veille>().clone();
         let machine = || gethostname::gethostname().to_string_lossy().into_owned();
+        let name = settings
+            .app_name
+            .unwrap_or_else(|| app.config().app.name.clone());
         let origin = Origin {
             server: settings.server_name.unwrap_or_else(machine),
             release: settings.release,
             root: app.config().app.base_path.to_string_lossy().into_owned(),
             masks_messages: settings.mask_messages,
         };
-        let queue = worker::start(socket.clone(), origin);
+        let queue = worker::start(Transport::new(socket.clone(), &name), origin);
         // Dropped with the application.
         app.instance(queue.last_entries(socket));
         app.logging()

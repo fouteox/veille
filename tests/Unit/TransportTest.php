@@ -190,14 +190,31 @@ test('a locked file of losses does not hold the application', function () {
     expect(filesize("$this->path.lost"))->toBe(0);
 });
 
+// PHP-FPM may give a stream that another request has opened, or a new one.
+test('the name of the application comes with each send', function () {
+    $veille = new Listener($this->path);
+    $transport = new Transport($this->path, name: 'Shop:');
+    expect($transport->send('a'))->toBeTrue();
+    expect($transport->send('b'))->toBeTrue();
+    expect($veille->accept())->toBe(1);
+    expect($veille->read())->toBe('Shop:aShop:b');
+});
+
+test('the name is not a loss', function () {
+    $name = pack('n', 2).'me';
+    expect(new Transport($this->path, name: $name)->send('a', 12))->toBeFalse();
+    expect(file_get_contents("$this->path.lost"))->toBe(pack('N', 12));
+});
+
 // Veille gets the complete frames of a cut send: they are not losses.
 test('a cut send only counts what is missing', function () {
     $veille = new Listener($this->path);
     $count = 40_000;
     $frame = pack('n', 1000).str_repeat('x', 1000);
-    expect(new Transport($this->path)->send(str_repeat($frame, $count), $count))->toBeFalse();
+    $name = pack('n', 4).'Shop';
+    expect(new Transport($this->path, name: $name)->send(str_repeat($frame, $count), $count))->toBeFalse();
     expect($veille->accept())->toBe(1);
-    $received = intdiv(strlen($veille->read()), strlen($frame));
+    $received = intdiv(strlen($veille->read()) - strlen($name), strlen($frame));
     expect($received)->toBeGreaterThan(0);
     expect(file_get_contents("$this->path.lost"))->toBe(pack('N', $count - $received));
 });

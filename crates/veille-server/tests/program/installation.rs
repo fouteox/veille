@@ -125,21 +125,36 @@ impl Installation {
 
     /// Its log is in the file "log".
     pub fn launch(&self) -> Running {
+        self.spawn(self.command(&[]))
+    }
+
+    fn spawn(&self, mut command: Command) -> Running {
         let log = File::options()
             .create(true)
             .append(true)
             .open(self.path("log"));
-        let child = self
-            .command(&[])
-            .stderr(log.unwrap())
-            .stdout(Stdio::null())
-            .spawn();
+        let child = command.stderr(log.unwrap()).stdout(Stdio::null()).spawn();
         Running(child.unwrap())
     }
 
     /// Ready to receive, and to answer unless it is a relay.
     pub fn start(&self) -> Running {
-        let running = self.launch();
+        self.wait_until_ready(self.launch())
+    }
+
+    /// From a session that lets each program open this number of files, unless the program asks for more.
+    pub fn start_with_files(&self, count: u32) -> Running {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", &format!("ulimit -Sn {count}; exec \"$0\"")])
+            .arg(env!("CARGO_BIN_EXE_veille"))
+            .uid(self.account)
+            .env_clear()
+            .envs(self.settings.clone());
+        self.wait_until_ready(self.spawn(command))
+    }
+
+    fn wait_until_ready(&self, running: Running) -> Running {
         wait("Veille is not ready", 15, || {
             self.run(&["health"]).status.success()
         });

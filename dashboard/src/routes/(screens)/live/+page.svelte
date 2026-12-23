@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte'
+  import {page} from '$app/state'
   import Figure from '#lib/components/Figure.svelte'
   import Screen from '#lib/components/Screen.svelte'
   import {UNKNOWN, number} from '#lib/format.ts'
@@ -8,6 +9,7 @@
 
   const feed = new Feed()
   let counts = $derived(feed.counts)
+  let several = $derived((page.data.applications ?? []).length > 1)
   let missing = $derived(counts ? counts.lost + counts.failed : 0)
   let peak = $derived(Math.max(0, ...feed.seconds))
   const said = {
@@ -29,7 +31,7 @@
 </script>
 
 <svelte:document onvisibilitychange={follow} />
-<Screen title={m.live_title()} about={m.live_since()} allLosses>
+<Screen title={m.live_title()} about={several ? m.live_since_all() : m.live_since()} allLosses>
   {#if feed.failure}<p role="alert">{feed.failure}</p>{:else}<p role="status">{said[feed.connection]()}</p>{/if}
   <div class="panel">
     <dl class="figures">

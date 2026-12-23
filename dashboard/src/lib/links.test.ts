@@ -1,18 +1,28 @@
 import {expect, test} from 'vite-plus/test'
-import {change, keyOf, link} from './links.ts'
+import {appOf, change, keyOf, link} from './links.ts'
 import {periodOf} from './period.ts'
 import {sectionOf} from './screens.ts'
 
 const url = (address: string) => new URL(address, 'http://veille.test')
 
 test('an address only has the parameters that say something', () => {
-  expect(link('/routes', {period: '24h'})).toBe('/routes')
-  expect(link('/routes', {period: '7d', key: '18446744073709551615'})).toBe(
+  expect(link(url('/issues'), '/routes', {period: '24h'})).toBe('/routes')
+  expect(link(url('/issues?state=ignored'), '/routes', {period: '7d', key: '18446744073709551615'})).toBe(
     '/routes?period=7d&key=18446744073709551615'
   )
   expect(change(url('/routes?period=7d&order=errors'), {key: '5'})).toBe('/routes?period=7d&order=errors&key=5')
   expect(change(url('/routes?period=7d&key=5'), {key: ''})).toBe('/routes?period=7d')
   expect(change(url('/routes?period=7d&key=5'), {period: '24h'})).toBe('/routes?key=5')
+})
+
+test('a link stays in the same application, unless it leads to another one', () => {
+  expect(link(url('/routes?app=2&key=5'), '/issues/3', {period: '7d'})).toBe('/issues/3?app=2&period=7d')
+  expect(link(url('/routes?app=2'), '/routes', {app: '3'})).toBe('/routes?app=3')
+  // The first one is not said: an address from before the others leads to it.
+  expect(link(url('/routes?app=2'), '/routes', {app: '1'})).toBe('/routes')
+  expect(link(url('/routes'), '/routes', {key: '1'})).toBe('/routes?key=1')
+  for (const address of ['/routes', '/routes?app=', '/routes?app=0', '/routes?app=x'])
+    expect(appOf(url(address))).toBe('1')
 })
 
 test('a damaged period is the usual one', () => {

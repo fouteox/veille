@@ -6,15 +6,18 @@ import type {Issue, IssueState} from './api/schemas.ts'
  * and can go back on it. A decision made during a refresh is not in its answer yet, so it wins over older readings.
  */
 class Decisions {
-  readonly #made = new SvelteMap<number, {state: IssueState; at: number}>()
+  readonly #made = new SvelteMap<string, {state: IssueState; at: number}>()
 
-  record(id: number, state: IssueState): void {
-    this.#made.set(id, {state, at: performance.now()})
+  /** The issues of each application have their own numbers. */
+  static #key = (app: string, id: number) => `${app}/${id}`
+
+  record(app: string, id: number, state: IssueState): void {
+    this.#made.set(Decisions.#key(app, id), {state, at: performance.now()})
   }
 
   /** The state of an issue read at this moment, or the one chosen since. */
-  stateOf({id, state}: Issue, readAt: number): IssueState {
-    const decision = this.#made.get(id)
+  stateOf(app: string, {id, state}: Issue, readAt: number): IssueState {
+    const decision = this.#made.get(Decisions.#key(app, id))
     return decision && decision.at > readAt ? decision.state : state
   }
 }

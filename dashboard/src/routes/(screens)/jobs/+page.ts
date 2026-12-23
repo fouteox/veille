@@ -3,11 +3,11 @@ import {RunTotals, Totals} from '#lib/api/schemas.ts'
 import {periodOf} from '#lib/period.ts'
 import type {PageLoad} from './$types'
 
-export const load: PageLoad = async ({fetch, url}) => {
-  const period = periodOf(url)
+export const load: PageLoad = async event => {
+  const period = periodOf(event.url)
   const [jobs, queues] = await Promise.all([
-    readList(fetch, RunTotals, 'jobs', period),
-    read(fetch, Totals, 'queues', {period})
+    readList(event, RunTotals, 'jobs', period),
+    read(event, Totals, 'queues', {period})
   ])
   return {...jobs, queues}
 }

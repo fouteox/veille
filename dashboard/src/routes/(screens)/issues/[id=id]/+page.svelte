@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {page} from '$app/state'
   import type {Occurrence} from '#lib/api/schemas.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import CopyButton from '#lib/components/CopyButton.svelte'
@@ -17,7 +18,7 @@
   import {number, users} from '#lib/format.ts'
   import {reason, summary, title} from '#lib/issues.ts'
   import {USERS_LIMIT} from '#lib/limits.ts'
-  import {link} from '#lib/links.ts'
+  import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {report} from '#lib/report.ts'
   import {trail} from '#lib/trail.svelte.ts'
@@ -27,11 +28,11 @@
   let {issue, occurrences, chart, period, readAt} = $derived(data)
   const text = () =>
     report({
-      issue: {...issue, state: decisions.stateOf(issue, readAt)},
+      issue: {...issue, state: decisions.stateOf(appOf(page.url), issue, readAt)},
       occurrences,
       chart,
       period,
-      address: location.origin + link(`/issues/${issue.id}`, {period})
+      address: location.origin + link(page.url, `/issues/${issue.id}`, {period})
     })
 </script>
 

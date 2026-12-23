@@ -12,3 +12,11 @@ test('a trace goes back to the last screen, an issue to its list, and the menu k
   visit('/routes', '/routes?period=30d')
   expect(trail).toMatchObject({screen: '/routes?period=30d', issues: '/issues?period=1h&state=ignored', period: '30d'})
 })
+
+test('nothing goes back to another application', () => {
+  visit('/issues', '/issues?period=1h&state=ignored')
+  visit('/traces/[id=id]', '/traces/7?app=2')
+  expect(trail).toMatchObject({app: '2', screen: '/issues?app=2', issues: '/issues?app=2'})
+  visit('/routes', '/routes?app=2')
+  expect(trail).toMatchObject({screen: '/routes?app=2', issues: '/issues?app=2'})
+})

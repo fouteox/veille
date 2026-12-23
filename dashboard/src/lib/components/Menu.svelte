@@ -1,25 +1,27 @@
 <script lang="ts">
   import {page} from '$app/state'
-  import type {Traffic} from '#lib/api/schemas.ts'
+  import type {Application, Traffic} from '#lib/api/schemas.ts'
   import {number} from '#lib/format.ts'
   import {link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {sectionOf, sections} from '#lib/screens.ts'
   import {trail} from '#lib/trail.svelte.ts'
+  import ApplicationSwitch from './ApplicationSwitch.svelte'
   import Lamp from './Lamp.svelte'
   import LanguageSwitch from './LanguageSwitch.svelte'
 
-  let {traffic}: {traffic: Traffic | null} = $props()
+  let {traffic, applications}: {traffic: Traffic | null; applications: Application[]} = $props()
   // A trace belongs to the screen it was opened from.
   let current = $derived(sectionOf(page.params.id === undefined ? page.url.pathname : trail.screen))
 </script>
 
 <aside>
   <div class="brand">Veille<LanguageSwitch /></div>
+  <div class="applications"><ApplicationSwitch {applications} /></div>
   <nav aria-label={m.nav_label()}>
     {#each sections as section (section.path)}
       {const {path, title, short, icon: Icon} = $derived(section)}
-      <a href={link(path, {period: trail.period})} aria-current={section === current ? 'page' : undefined}>
+      <a href={link(page.url, path, {period: trail.period})} aria-current={section === current ? 'page' : undefined}>
         <Icon />
         <span class={{long: short}}>{title()}</span>
         {#if short}<span class="short" aria-hidden="true">{short()}</span>{/if}
@@ -82,7 +84,8 @@
   }
   /* On a small screen, the menu becomes a bar at the bottom, under the thumb. */
   @media (max-width: 940px) {
-    .brand {
+    .brand,
+    .applications {
       display: none;
     }
     aside {

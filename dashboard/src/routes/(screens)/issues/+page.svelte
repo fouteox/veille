@@ -12,7 +12,7 @@
   import {number, users} from '#lib/format.ts'
   import {line, states} from '#lib/issues.ts'
   import {LIST_LIMIT, USERS_LIMIT} from '#lib/limits.ts'
-  import {link} from '#lib/links.ts'
+  import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {ISSUE_PERIOD, periodOf} from '#lib/period.ts'
   import type {PageProps} from './$types'
@@ -25,7 +25,9 @@
     const {state, issues, readAt, traffic, trafficReadAt} = data
     // An issue missing from a list cut by the server is not always new.
     if (state !== 'todo' || !traffic || trafficReadAt < readAt || issues.length === LIST_LIMIT) return 0
-    const open = new Set(issues.filter(issue => decisions.stateOf(issue, readAt) === 'todo').map(({id}) => id))
+    const open = new Set(
+      issues.filter(issue => decisions.stateOf(appOf(page.url), issue, readAt) === 'todo').map(({id}) => id)
+    )
     return traffic.todo.filter(id => !open.has(id)).length
   })
   // The menu counts the issues to do: it agrees with the list just read.
@@ -47,7 +49,7 @@
 {#snippet release(name: string)}{#if name}<small>{m.origin_release({release: name})}</small>{/if}{/snippet}
 {#snippet cells(issue: Issue)}
   <td class="text">
-    <a href={link(`/issues/${issue.id}`, {period: ISSUE_PERIOD})}>
+    <a href={link(page.url, `/issues/${issue.id}`, {period: ISSUE_PERIOD})}>
       {#if issue.exception_class}<strong>{issue.exception_class}</strong>{:else}<code>
           {issue.type === 'n_plus_one' ? issue.query || m.sql_missing() : issue.label}
         </code>{/if}
@@ -61,7 +63,7 @@
   <td><TimeAgo at={issue.first_seen} />{@render release(issue.first_release)}</td>
   <td>
     {#if issue.trace_id === null}<TimeAgo at={issue.last_seen} />{:else}<a
-        href={link(`/traces/${issue.trace_id}`, {period})}
+        href={link(page.url, `/traces/${issue.trace_id}`, {period})}
       >
         <span class="hidden">{m.issue_trace()}</span>
         <TimeAgo at={issue.last_seen} />

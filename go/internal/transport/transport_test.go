@@ -1,0 +1,177 @@
+package transport_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/fouteox/veille/go/internal/transport"
+)
+
+// frame is a frame of the protocol with n bytes of content.
+func frame(n int) []byte {
+	return append(binary.BigEndian.AppendUint16(nil, uint16(n)), bytes.Repeat([]byte{'a'}, n)...)
+}
+
+func message(frames ...[]byte) transport.Message {
+	return transport.Message{Events: len(frames), Encode: func() []byte { return bytes.Join(frames, nil) }}
+}
+
+func listen(t *testing.T, path string) net.Listener {
+	t.Helper()
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	return listener
+}
+
+func accept(t *testing.T, listener net.Listener) net.Conn {
+	t.Helper()
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	return conn
+}
+
+func receive(t *testing.T, conn net.Conn, want []byte) {
+	t.Helper()
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(conn, got); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("%v: received %d bytes, want %d", err, len(got), len(want))
+	}
+}
+
+func shutdown(t *testing.T, sender *transport.Transport) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sender.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// losses returns the count that Veille reads when it is back.
+func losses(t *testing.T, socket string) int {
+	t.Helper()
+	contents, err := os.ReadFile(socket + ".lost")
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	total := 0
+	for ; len(contents) >= 4; contents = contents[4:] {
+		total += int(binary.BigEndian.Uint32(contents))
+	}
+
+	return total
+}
+
+func TestWhatIsSentArrivesInOrder(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "events.sock")
+	listener := listen(t, socket)
+	sender := transport.New(socket)
+
+	sender.Send(message(frame(3), frame(40_000)))
+	sender.Send(message(frame(5)))
+
+	receive(t, accept(t, listener), bytes.Join([][]byte{frame(3), frame(40_000), frame(5)}, nil))
+	shutdown(t, sender)
+	if lost := losses(t, socket); lost != 0 {
+		t.Errorf("%d events lost", lost)
+	}
+}
+
+func TestShutdownSendsWhatWaits(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "events.sock")
+	listener := listen(t, socket)
+	sender := transport.New(socket)
+	for range 100 {
+		sender.Send(message(frame(10)))
+	}
+
+	shutdown(t, sender)
+	shutdown(t, sender)
+
+	receive(t, accept(t, listener), bytes.Repeat(frame(10), 100))
+}
+
+func TestARestartOfVeilleIsNotNoticed(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "events.sock")
+	first := listen(t, socket)
+	sender := transport.New(socket)
+	sender.Send(message(frame(1)))
+	conn := accept(t, first)
+	receive(t, conn, frame(1))
+	_ = conn.Close()
+	_ = first.Close()
+
+	second := listen(t, socket)
+	sender.Send(message(frame(2)))
+
+	receive(t, accept(t, second), frame(2))
+	shutdown(t, sender)
+	if lost := losses(t, socket); lost != 0 {
+		t.Errorf("%d events lost", lost)
+	}
+}
+
+func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "events.sock")
+	sender := transport.New(socket)
+
+	sender.Send(message(frame(1), frame(2)))
+	sender.Send(message(frame(3)))
+	sender.Send(transport.Message{Events: 4, Encode: func() []byte { panic("unreadable") }})
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 7 {
+		t.Errorf("%d events counted, want 7", lost)
+	}
+}
+
+func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "events.sock")
+	listener := listen(t, socket)
+	sender := transport.New(socket)
+	sender.Send(message(frame(1)))
+	conn := accept(t, listener)
+	const messages = 5000
+
+	started := time.Now()
+	for range messages {
+		sender.Send(message(frame(60_000)))
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("the application waited %v", elapsed)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := sender.Shutdown(ctx); err == nil {
+		t.Error("the end did not say that events are missing")
+	}
+	_ = conn.Close()
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost < messages-100 || lost > messages {
+		t.Errorf("%d events counted out of %d", lost, messages)
+	}
+}
+
+func TestAMissingFolderChangesNothing(t *testing.T) {
+	sender := transport.New(filepath.Join(t.TempDir(), "missing", "events.sock"))
+	sender.Send(message(frame(1)))
+	shutdown(t, sender)
+}

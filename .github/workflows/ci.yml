@@ -50,6 +50,8 @@ jobs:
         with:
           advanced-security: false
       - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          recursive: true
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # The default values, then the files that turn on the optional parts.
       - name: Check the chart
@@ -118,8 +120,21 @@ jobs:
       - run: npm run format -- --check
       - run: npm run lint
       - run: npm run check
+      # With the only rights that it needs, and without any access to the network.
+      - name: Start the image of the site
+        run: |
+          docker build --file Dockerfile --tag veille-site ..
+          restrictions=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --user 65532)
+          docker run --detach --name alone "${restrictions[@]}" --network none veille-site
+          docker run --detach --name site "${restrictions[@]}" --publish 127.0.0.1:8080:8080 veille-site
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
+          test "$(docker inspect --format '{{.State.Running}}' alone)" = true
       - run: npx playwright install --with-deps chromium
       - run: npm test
+        env:
+          SITE_URL: http://127.0.0.1:8080
+      - run: docker logs site
+        if: failure()
 
   # On every kind of machine for which a binary is published.
   rust:

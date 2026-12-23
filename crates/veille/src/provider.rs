@@ -40,8 +40,11 @@ impl VeilleServiceProvider {
     }
 }
 
-/// Where to send what the application does, if it wants to.
+/// Where to send what the application does, if it wants to and if this system has the socket of Veille.
 fn destination(config: &Config) -> Option<PathBuf> {
+    if !cfg!(unix) {
+        return None;
+    }
     let settings = config.section::<Veille>();
     settings.destination(&config.app.env).map(Path::to_path_buf)
 }

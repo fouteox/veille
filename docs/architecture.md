@@ -104,6 +104,7 @@ The crate follows the same rules, with the same vectors, and shares the encoding
 
 **What the crate of Laravel for Rust cannot see**
 
+- Anything on Windows, where the application compiles but records nothing.
 - How long a job waited: Laravel does not say it.
 - What runs in a task of `tokio::spawn` that does not have the span of its request, given by `.instrument(Span::current())`.
 - That a scheduled command belongs to its task: Laravel runs it in another process, so it has a trace of its own.

@@ -71,7 +71,9 @@ final class Listener
     /** All that has come, connection by connection. */
     public function frames(): Frames
     {
-        return new Frames(Frame::all($this->bytes()));
+        $this->bytes();
+
+        return new Frames(array_merge(...array_map(Frame::all(...), array_values($this->received))));
     }
 
     /** All that has come, connection by connection. */

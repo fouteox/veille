@@ -14,12 +14,13 @@ final readonly class Frame
     /** @param array<string, mixed> $fields */
     private function __construct(private array $fields) {}
 
-    /** @return list<self> */
+    /** @return list<self> each with the name of its application */
     public static function all(string $bytes): array
     {
         $protocol = Protocol::read();
         $stream = new Unpacker($bytes);
         $frames = [];
+        $application = '';
         while ($stream->hasRemaining()) {
             $length = (int) hexdec(bin2hex($stream->read(2)));
             $before = $stream->getRemainingCount();
@@ -36,7 +37,11 @@ final readonly class Frame
                     throw new UnexpectedValueException("$name is not a text of $most bytes at most");
                 }
             }
-            $frames[] = new self($fields);
+            if (isset($fields['application'])) {
+                $application = $fields['application'];
+            } else {
+                $frames[] = new self([...$fields, 'application' => $application]);
+            }
         }
 
         return $frames;

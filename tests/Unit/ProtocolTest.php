@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Veille\Entries\ApplicationName;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
@@ -51,6 +52,15 @@ test('a schedule gives the expected bytes', function () {
     $announcement->add('backup', 1_700_006_400);
     $announcement->add('artisan report', 1_700_000_060);
     expect(bin2hex($announcement->encode()))->toBe(Protocol::read()->vectors['schedule']);
+});
+
+test('a name gives the expected bytes, on one line', function () {
+    $expected = Protocol::read()->vectors['application'];
+    foreach (['Shop', " Shop\n"] as $name) {
+        expect(bin2hex(ApplicationName::encode($name)))->toBe($expected);
+    }
+    expect(ApplicationName::encode("\n"))->toBe('');
+    expect(strlen(ApplicationName::encode(str_repeat('é', 200))))->toBe(8 + 254);
 });
 
 function orders(bool $kept = true, Origin $origin = new Origin): Entry

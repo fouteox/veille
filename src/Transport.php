@@ -43,11 +43,13 @@ final class Transport
     /**
      * @param  bool  $fpmPersistent  keep the connection between two PHP-FPM requests
      * @param  ?string  $localPath  socket to move to as soon as "php artisan veille" has started, even after this process
+     * @param  string  $name  the frame that names the application, which begins each send
      */
     public function __construct(
         private string $path,
         bool $fpmPersistent = false,
         private ?string $localPath = null,
+        private readonly string $name = '',
     ) {
         $this->persistent = $fpmPersistent && PHP_SAPI === 'fpm-fcgi';
     }
@@ -55,7 +57,8 @@ final class Transport
     /** @param int $events how many events these bytes hold, to count a loss */
     public function send(string $bytes, int $events = 1): bool
     {
-        $sent = self::quietly(fn (): int => $this->write($bytes)) ?? 0;
+        // Another request may have opened a persistent stream: say the name again, rather than guess. It is not a loss.
+        $sent = (self::quietly(fn (): int => $this->write($this->name.$bytes)) ?? 0) - strlen($this->name);
         if ($sent === strlen($bytes)) {
             return true;
         }

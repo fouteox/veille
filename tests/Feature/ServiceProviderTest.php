@@ -92,3 +92,17 @@ it('leaves the handler of Guzzle as it is when nothing is recorded', function ()
 
     expect(GuzzleHandler::create([], fn (): Closure => $handler))->toBe($handler);
 });
+
+it('names the application that sends', function (?string $laravel, ?string $veille, string $expected) {
+    config(['app.name' => $laravel, 'veille.app_name' => $veille]);
+    new VeilleServiceProvider(app())->boot();
+    Route::get('/', fn () => 'ok');
+
+    $this->visit('/');
+
+    expect($this->frames()->last()?->text('application'))->toBe($expected);
+})->with([
+    'as Laravel does' => ['Shop', null, 'Shop'],
+    'as Veille must show it' => ['Shop', 'Shop (staging)', 'Shop (staging)'],
+    'without a name' => [null, null, ''],
+]);

@@ -1,0 +1,311 @@
+package veille
+
+import (
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/fouteox/veille/go/internal/protocol"
+	"github.com/fouteox/veille/go/internal/stack"
+	"github.com/fouteox/veille/go/internal/transport"
+)
+
+const (
+	// maxSQLBytes is the size of the queries held until the end of an entry.
+	maxSQLBytes = 1 << 20
+	// maxLocated is how many repeated queries of an entry say which line runs them.
+	maxLocated = 16
+	// maxFollowUps is how many errors are sent on their own for one entry. A loop must not send thousands.
+	maxFollowUps = 10
+)
+
+// An entry is a request, job, command or scheduled task in progress, with its queries and outgoing requests. Several
+// goroutines may work for it. Once finished, it does not change any more: the goroutine that sends reads it then.
+type entry struct {
+	recorder  *recorder
+	id        uint64
+	startedAt time.Time
+
+	mu    sync.Mutex
+	trace traceContext
+	// userID is the user of the trace, to compute its fingerprint only once.
+	userID string
+	// carried is the trace as spanContext gives it, or nil when it has changed.
+	carried *trace.TraceState
+	kind    protocol.Kind
+	label   string
+	flags   protocol.Flags
+	job     job
+	// onlyFailure says that a success teaches nothing and is not worth sending.
+	onlyFailure bool
+	matched     bool
+	status      int
+	failed      bool
+	duration    time.Duration
+	finished    bool
+
+	queryCount, httpCount uint64
+	queryTime, httpTime   time.Duration
+	queries               map[queryText]*query
+	calls                 []*call
+	sqlBytes, located     int
+	// failure is where the last query or outgoing request that failed comes from.
+	failure   stack.Calls
+	locations map[string]string
+	errors    []*report
+	followUps int
+}
+
+type queryText struct{ dialect, sql string }
+
+// A query is a text that an entry ran, whatever its values.
+type query struct {
+	queryText
+	count uint64
+	// callers led to the fifth execution. They tell which line of the application repeats this query.
+	callers stack.Calls
+}
+
+// A call is one execution of a query, or an outgoing request when query is nil.
+type call struct {
+	query     *query
+	host      string
+	startedAt time.Time
+	duration  time.Duration
+	status    uint16
+}
+
+func (r *recorder) begin(kind protocol.Kind, label string, trace traceContext) *entry {
+	return &entry{recorder: r, id: newID(), startedAt: time.Now(), kind: kind, label: label, trace: trace}
+}
+
+// update changes the entry, unless it is finished.
+func (e *entry) update(change func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.finished {
+		change()
+	}
+}
+
+// rename names a request after its route, which is known only at its end.
+func (e *entry) rename(name string) {
+	e.update(func() {
+		if e.kind == protocol.Request {
+			e.label = name
+		}
+	})
+}
+
+func (e *entry) matchRoute() {
+	e.update(func() { e.matched = true })
+}
+
+func (e *entry) setStatus(status int) {
+	e.update(func() { e.status = status })
+}
+
+func (e *entry) fail() {
+	e.update(func() { e.failed = true })
+}
+
+func (e *entry) setUser(id string) {
+	e.update(func() {
+		if e.kind == protocol.Request && id != e.userID {
+			e.userID, e.trace.user, e.carried = id, e.recorder.fingerprint(id), nil
+		}
+	})
+}
+
+// context is what the jobs and commands started by this entry must know.
+func (e *entry) context() traceContext {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	return e.lockedContext()
+}
+
+func (e *entry) lockedContext() traceContext {
+	c := e.trace
+	c.scheduled = e.kind == protocol.Task
+
+	return c
+}
+
+// spanContext adds this context to the trace state of own. Laravel asks for it before each query.
+func (e *entry) spanContext(own trace.SpanContext) trace.SpanContext {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.carried == nil {
+		state, err := own.TraceState().Insert(vendor, e.lockedContext().String())
+		if err != nil {
+			return own
+		}
+		e.carried = &state
+	}
+
+	return own.WithTraceState(*e.carried)
+}
+
+// transactions are the statements that only surround the queries of the application.
+var transactions = []string{"BEGIN", "START", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE"}
+
+// startCall counts a query or an outgoing request. It returns nil for anything else, such as a cache operation.
+func (e *entry) startCall(attributes []attribute.KeyValue, startedAt time.Time) *call {
+	if startedAt.IsZero() {
+		startedAt = time.Now()
+	}
+	switch dialect := text(attributes, "db.system.name"); dialect {
+	case "postgresql", "mysql", "mariadb", "sqlite":
+		if slices.Contains(transactions, text(attributes, "db.operation.name")) {
+			return nil
+		}
+
+		return e.startQuery(queryText{dialect, text(attributes, "db.query.text")}, startedAt)
+	}
+	if _, request := find(attributes, "http.request.method"); request {
+		if address, err := url.Parse(text(attributes, "url.full")); err == nil {
+			return e.startRequest(strings.ToLower(address.Host), startedAt)
+		}
+	}
+
+	return nil
+}
+
+func (e *entry) startQuery(text queryText, startedAt time.Time) *call {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.finished {
+		return nil
+	}
+	e.queryCount++
+	q := e.queries[text]
+	if q == nil {
+		if e.sqlBytes += len(text.sql); e.sqlBytes > maxSQLBytes {
+			return &call{query: &query{}, startedAt: startedAt}
+		}
+		if e.queries == nil {
+			e.queries = map[queryText]*query{}
+		}
+		q = &query{queryText: text}
+		e.queries[text] = q
+	}
+	q.count++
+	if q.count == protocol.Repeats && e.located < maxLocated {
+		e.located++
+		q.callers = stack.Callers()
+	}
+
+	return e.addCall(&call{query: q, startedAt: startedAt, status: 200})
+}
+
+func (e *entry) startRequest(host string, startedAt time.Time) *call {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.finished {
+		return nil
+	}
+	e.httpCount++
+
+	return e.addCall(&call{host: host, startedAt: startedAt, status: protocol.NoAnswer})
+}
+
+func (e *entry) addCall(c *call) *call {
+	if len(e.calls) < protocol.MaxDetails {
+		e.calls = append(e.calls, c)
+	}
+
+	return c
+}
+
+func (e *entry) answer(c *call, status int) {
+	e.update(func() { c.status = uint16(status) })
+}
+
+// failCall keeps the calls that led to a query or a request that failed: the error of Go will not tell them.
+func (e *entry) failCall(c *call) {
+	callers := stack.Callers()
+	e.update(func() {
+		e.failure = callers
+		if c.query != nil {
+			c.status = 500
+		}
+	})
+}
+
+func (e *entry) endCall(c *call) {
+	e.update(func() {
+		c.duration = time.Since(c.startedAt)
+		if c.query != nil {
+			e.queryTime += c.duration
+		} else {
+			e.httpTime += c.duration
+		}
+	})
+}
+
+// end is called when the span of the entry ends. The result of a job comes right after.
+func (e *entry) end() {
+	e.update(func() { e.duration = time.Since(e.startedAt) })
+	if e.job.id != "" {
+		e.recorder.waitForResult(e)
+		return
+	}
+	e.finish()
+}
+
+// finish sends the entry, then the errors that it reported before the last one.
+func (e *entry) finish() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.finished {
+		return
+	}
+	e.finished = true
+	if e.kind == protocol.Request && !e.matched {
+		e.label = protocol.UnmatchedRoute
+	}
+	if e.status == 0 {
+		e.status = 200
+		if e.failed {
+			e.status = 500
+		}
+	}
+	if e.onlyFailure && e.status < 500 && len(e.errors) == 0 {
+		return
+	}
+	if len(e.errors) > 0 || e.status >= 500 || e.duration > protocol.SlowUS*time.Microsecond {
+		e.trace.samplePercent, e.trace.kept = 100, true
+	}
+	last := len(e.errors) - 1
+	e.recorder.send(e, slices.Clone(e.errors[max(last, 0):]))
+	for _, earlier := range e.errors[:max(last, 0)] {
+		e.sendAlone(earlier)
+	}
+}
+
+// sendAlone sends an error in another entry of the same trace, with the same name, that is already counted.
+func (e *entry) sendAlone(r *report) {
+	if e.followUps++; e.followUps > maxFollowUps {
+		return
+	}
+	trace := e.trace
+	trace.samplePercent, trace.kept = 100, true
+	e.recorder.send(&entry{
+		recorder: e.recorder, id: newID(), startedAt: r.at, trace: trace, kind: e.kind, label: e.label, job: e.job,
+		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, finished: true,
+	}, []*report{r})
+}
+
+func (r *recorder) send(e *entry, errors []*report) {
+	events := 1
+	if e.trace.kept {
+		events += len(e.calls)
+	}
+	r.transport.Send(transport.Message{Events: events, Encode: func() []byte { return e.encode(errors) }})
+}

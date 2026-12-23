@@ -1,0 +1,251 @@
+package veille_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/httpclient"
+	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
+	"go.laravel.com/web"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+)
+
+type customer struct{ id string }
+
+func (c customer) AuthIdentifier() string  { return c.id }
+func (customer) AuthPassword() string      { return "" }
+func (customer) AuthRememberToken() string { return "" }
+
+func TestTheUserIsAFingerprintThatFollowsTheJobs(t *testing.T) {
+	app := monitor(t, dispatching(sendInvoice{}), nil)
+	app.ActingAs(&customer{"7"}).Get("/orders").AssertNoContent()
+	app.ActingAs(&customer{"7"}).Get("/orders").AssertNoContent()
+	app.ActingAs(&customer{"8"}).Get("/orders").AssertNoContent()
+	app.Get("/orders").AssertNoContent()
+	app.Command("queue:work --stop-when-empty --queue=mail").AssertSuccessful()
+
+	frames := app.received()
+	var users []uint64
+	for _, request := range entries(frames, "request") {
+		users = append(users, request.number("user"))
+	}
+	if len(users) != 4 || users[0] != users[1] || users[0] == users[2] || users[0] <= 1<<16 || users[3] != 0 {
+		t.Errorf("got %v", users)
+	}
+	for i, job := range entries(frames, "job") {
+		if job.number("user") != users[i] {
+			t.Errorf("job %d is for %d, want %d", i, job.number("user"), users[i])
+		}
+	}
+}
+
+func TestSamplingKeepsTheErrorsAndCountsTheRest(t *testing.T) {
+	count := func(status int) web.Handler {
+		return func(r *web.Request) *web.Response {
+			if _, err := db.Table("orders").Count(r); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.Abort(status)
+		}
+	}
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/light", count(404))
+		route.Get("/failed", count(503))
+	}), map[string]string{"VEILLE_SAMPLE_PERCENT": "0"})
+	app.Get("/light").AssertNotFound()
+	app.Get("/failed").AssertStatus(503)
+
+	frames := app.received()
+	requests := entries(frames, "request")
+	if len(requests) != 2 || len(entries(frames, "query")) != 1 {
+		t.Fatalf("got %v", frames)
+	}
+	if light := requests[0]; light.has("kept") || light.number("sample_percent") != 0 || light.number("query_count") != 1 || light.has("missing_details") {
+		t.Errorf("got %v", light)
+	}
+	if failed := requests[1]; !failed.has("kept") || failed.number("sample_percent") != 100 {
+		t.Errorf("got %v", failed)
+	}
+}
+
+func TestACommandStartedByATaskBelongsToIt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "trace")
+	app := monitor(t, laravel.Options{
+		Commands: []laravel.Command{&importOrders{}},
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Shell(`printf '%s\n%s' "$TRACEPARENT" "$TRACESTATE" > ` + file).Name("import").EveryMinute()
+		},
+	}, nil)
+	app.Command("schedule:run").AssertSuccessful()
+	contents, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, state, _ := strings.Cut(string(contents), "\n")
+	t.Setenv("TRACEPARENT", parent)
+	t.Setenv("TRACESTATE", state)
+	app.Command("orders:import").AssertSuccessful()
+
+	frames := app.received()
+	task, command := only(t, frames, "task"), only(t, frames, "command")
+	if command.number("trace_id") != task.number("trace_id") || !command.has("counted") || task.has("counted") {
+		t.Errorf("got %v after %v", command, task)
+	}
+}
+
+func TestACommandOfADeploymentIsSentOnlyWhenItFails(t *testing.T) {
+	app := monitor(t, laravel.Options{}, nil)
+	app.Command("cache:clear").AssertSuccessful()
+	app.Command("db:seed missing").AssertFailed()
+
+	if command := only(t, app.received(), "command"); command.text("label") != "db:seed" || command.number("status") != 500 {
+		t.Errorf("got %v", command)
+	}
+}
+
+func TestTheSpansStillReachTheProviderOfTheApplication(t *testing.T) {
+	var received http.Header
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { received = r.Header.Clone() }))
+	defer server.Close()
+	exporter := tracetest.NewInMemoryExporter()
+	options := routes(func(route *routing.Router) { route.Get("/orders", callThenQuery(server.URL)) })
+	options.TracerProvider = sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	app := monitor(t, options, nil)
+	exporter.Reset()
+	app.Get("/orders").AssertNoContent()
+
+	spans := exporter.GetSpans()
+	var names []string
+	for _, span := range spans {
+		names = append(names, span.Name)
+	}
+	if strings.Join(names, ", ") != "GET, SELECT orders, GET /orders" {
+		t.Fatalf("got the spans %q", names)
+	}
+	if request := spans[2]; spans[0].Parent.SpanID() != request.SpanContext.SpanID() || spans[1].Parent.SpanID() != request.SpanContext.SpanID() {
+		t.Error("the spans lost their parent")
+	}
+	if !strings.Contains(received.Get("Traceparent"), spans[0].SpanContext.SpanID().String()) || received.Get("Tracestate") != "" {
+		t.Errorf("the other service received %v", received)
+	}
+	if request := only(t, app.received(), "request"); request.number("query_count") != 1 || request.number("http_count") != 1 {
+		t.Errorf("got %v", request)
+	}
+}
+
+func callThenQuery(url string) web.Handler {
+	return func(r *web.Request) *web.Response {
+		if _, err := httpclient.Get(r, url); err != nil {
+			return web.Fail(err)
+		}
+		if _, err := db.Table("orders").Count(r); err != nil {
+			return web.Fail(err)
+		}
+
+		return web.NoContent()
+	}
+}
+
+func TestASpanChangesNothingOnceItHasEnded(t *testing.T) {
+	var app *monitored
+	var request trace.Span
+	app = monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			request = trace.SpanFromContext(r)
+			_, call := app.provider.Tracer("test").Start(r, "GET", trace.WithSpanKind(trace.SpanKindClient),
+				trace.WithAttributes(attribute.String("http.request.method", "GET"), attribute.String("url.full", "https://example.com")))
+			call.End()
+			time.Sleep(200 * time.Millisecond)
+			call.End()
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+	request.SetName("renamed")
+	request.SetStatus(codes.Error, "")
+	request.SetAttributes(attribute.Int("http.response.status_code", 500))
+	request.End()
+
+	got := only(t, app.received(), "request")
+	if got.number("http_count") != 1 || got.number("http_us") >= 200_000 {
+		t.Errorf("the outgoing request was counted twice: %v", got)
+	}
+	if got.text("label") != "GET /orders" || got.number("status") != 204 {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestTheConfiguredExporterStillWorks(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		paths = append(paths, r.URL.Path+" "+r.Header.Get("X-Api-Key"))
+	}))
+	defer collector.Close()
+	for _, socket := range []string{"none", ""} {
+		settings := map[string]string{"OTEL_SDK_DISABLED": "false", "OTEL_EXPORTER_OTLP_ENDPOINT": collector.URL, "OTEL_EXPORTER_OTLP_HEADERS": "x-api-key=key"}
+		if socket != "" {
+			settings["VEILLE_SOCKET"] = socket
+		}
+		app := monitor(t, routes(func(route *routing.Router) {
+			route.Get("/orders", func(*web.Request) *web.Response { return web.NoContent() })
+		}), settings)
+		app.Get("/orders").AssertNoContent()
+		app.received()
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 2 || paths[0] != "/v1/traces key" || paths[1] != paths[0] {
+		t.Errorf("the collector received %v", paths)
+	}
+}
+
+func TestQueriesOfSeveralGoroutinesBelongToTheirRequest(t *testing.T) {
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			var group sync.WaitGroup
+			for range 50 {
+				group.Go(func() { _, _ = db.Table("orders").Count(r) })
+			}
+			group.Wait()
+
+			return web.NoContent()
+		})
+	}), nil)
+	var group sync.WaitGroup
+	for range 4 {
+		group.Go(func() { app.Get("/orders").AssertNoContent() })
+	}
+	group.Wait()
+
+	frames := app.received()
+	for _, request := range entries(frames, "request") {
+		if request.number("query_count") != 50 || request.number("repeat_max") != 50 {
+			t.Errorf("got %v", request)
+		}
+	}
+	if queries := entries(frames, "query"); len(queries) != 200 {
+		t.Errorf("got %d queries, want 200", len(queries))
+	}
+}

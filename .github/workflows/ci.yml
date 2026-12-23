@@ -176,6 +176,7 @@ jobs:
           VEILLE_BINARY: ${{ github.workspace }}/bin/veille
 
   go:
+    needs: rust
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -192,6 +193,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
+          # The runner may come with an older patch, which govulncheck refuses.
+          check-latest: true
           cache-dependency-path: go/go.sum
       - run: go mod tidy -diff
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
@@ -199,7 +202,13 @@ jobs:
           version: v2.16.0
           working-directory: go
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - run: go test -race ./...
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: veille-${{ matrix.os }}
+          path: bin
+      - run: chmod +x "$VEILLE_BINARY" && go test -race -bench . -benchtime 1x ./...
+        env:
+          VEILLE_BINARY: ${{ github.workspace }}/bin/veille
 
   # The image, the package and the dashboard together, with Docker then in a cluster.
   end-to-end:

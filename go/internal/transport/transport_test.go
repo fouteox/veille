@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fouteox/veille/go/internal/testsocket"
 	"github.com/fouteox/veille/go/internal/transport"
 )
 
@@ -23,17 +24,11 @@ func message(frames ...[]byte) transport.Message {
 	return transport.Message{Events: len(frames), Encode: func() []byte { return bytes.Join(frames, nil) }}
 }
 
-// newSocket returns the path of a socket beside the file of the losses, as Veille leaves them: another account can only
-// write in this file.
+// newSocket returns the path of a socket beside the file of the losses, as Veille leaves it to the other accounts: they can
+// only write in it.
 func newSocket(t *testing.T) string {
 	t.Helper()
-	// macOS refuses a path of more than 104 bytes, which t.TempDir can reach.
-	dir, err := os.MkdirTemp("", "veille")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	socket := filepath.Join(dir, "events.sock")
+	socket := testsocket.New(t)
 	if err := os.WriteFile(socket+".lost", nil, 0o200); err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +155,18 @@ func TestLossesAreCountedWhileVeilleIsAway(t *testing.T) {
 
 	if lost := losses(t, socket); lost != 7 {
 		t.Errorf("%d events counted, want 7", lost)
+	}
+}
+
+func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
+	socket := newSocket(t)
+	sender := transport.New(socket)
+
+	sender.Send(transport.Message{Events: 5, Encode: func() []byte { return bytes.Join([][]byte{frame(1), frame(2)}, nil) }})
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 2 {
+		t.Errorf("%d events counted, want 2", lost)
 	}
 }
 

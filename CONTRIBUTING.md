@@ -40,7 +40,7 @@ VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix
 | Where | Fast checks | Everything |
 |---|---|---|
 | The package, at the root | `composer check` | `VEILLE_BINARY=$PWD/target/debug/veille composer test:integration` |
-| The Go package, in `go/` | `golangci-lint run` | `go test -race ./...` |
+| The Go package, in `go/` | `golangci-lint run`, `go test ./...` | `VEILLE_BINARY=/path/to/veille/target/debug/veille go test -race ./...` |
 | The program, at the root | `cargo fmt --check`, `cargo clippy --all-targets` | `cargo test` |
 | The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e`, then `npm run size` |
 
@@ -67,9 +67,9 @@ The CI runs all of this, on each version of PHP and each machine that Veille sup
 
 ## Rules of the code
 
-In the package, which runs inside other people's applications:
+In the packages, which run inside other people's applications:
 
-1. It throws nothing, waits for nothing and logs nothing. What is lost is counted.
+1. They throw nothing, wait for nothing and log nothing. What is lost is counted.
 2. Nothing is computed during the request if it can be after the response.
 3. A new value is masked before it is sent. In doubt, all of it is.
 
@@ -84,5 +84,5 @@ Everywhere:
 
 [Release Please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its
 changelog, from the titles of the merged pull requests. Merging it builds the binaries and the image, then waits for the
-approval of the `release` environment. Once approved, it publishes the image, the chart, the binaries, then the tag that
-Packagist reads. If one of these steps fails, run the failed jobs again: until then, no new version is proposed.
+approval of the `release` environment. Once approved, it publishes the image, the chart, the binaries, then the tags that
+Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version is proposed.

@@ -16,7 +16,7 @@ flowchart LR
 | | |
 |---|---|
 | `src/`, `config/` | The Laravel package, at the root because Packagist only reads there |
-| `go/` | The package of Laravel for Go, in progress: a Go module of its own |
+| `go/` | The package of Laravel for Go, a Go module of its own |
 | `crates/veille/` | The program in Rust: server, dashboard and relay |
 | `crates/veille-protocol/` | What a monitored application sends: events, limits and encoding, shared by all the Rust code |
 | `dashboard/` | The interface in Svelte, compiled into the program |
@@ -32,6 +32,17 @@ flowchart LR
   so, but not the details of the rest of its trace. Every entry is counted, whatever the rate.
 - **An error is a 5xx status, a reported exception or a `Log::error`.** Veille groups them by class and by function of the
   application, never by message or by line: one changes each time, the other at each deployment.
+
+### Laravel for Go
+
+The Go package follows the same rules, and shares their vectors in `protocol/`.
+
+- **It listens to the spans of the framework.** Laravel for Go already opens one for each request, job, command, task, query
+  and outgoing request. The package takes the place of the tracer provider, and passes everything to the one that was there.
+- **Laravel masks the SQL first**, with the grammar of each database. The package then removes what Veille does not want in a
+  name: comments, lengths of lists, names of parameters.
+- **A goroutine sends.** It masks, encodes and writes behind the requests. A thousand entries can wait: beyond, they are
+  counted as lost.
 
 ## The program
 
@@ -68,6 +79,15 @@ flowchart LR
 - The line of a Blade view where an error occurs: only the view is known.
 - A value between double quotes in a SQL query written by hand for SQLite reads as a column name, and is not masked. Laravel
   never writes its values this way.
+
+**What the package of Laravel for Go cannot see**
+
+- The line that returned an error, unless it is a panic, a query or an outgoing request: an error of Go does not know its
+  calls. The issue then shows the line that Laravel knows, or where the job is declared.
+- What uses `net/http` or `database/sql` directly, and what runs with a context that does not come from the request.
+- The work of a command that never ends, except in the spans that it opens itself with `tracing.Start`.
+- How long a job waited after its first attempt. Its first wait includes the delay that the application chose, and the jobs
+  before it in a chain. After `queue:retry`, it is counted from the first dispatch.
 
 **What may be lost**
 

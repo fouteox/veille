@@ -1,0 +1,158 @@
+package veille_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/console"
+	"go.laravel.com/queue"
+	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
+	"go.laravel.com/web"
+)
+
+type sendInvoice struct{ Failures int }
+
+func (sendInvoice) JobOptions() queue.Options { return queue.Options{Queue: "mail", Tries: 2} }
+
+func (j sendInvoice) Handle(ctx context.Context) error {
+	if queue.AttemptOf(ctx).Number() <= j.Failures {
+		return errors.New("the mail server is busy")
+	}
+
+	return nil
+}
+
+func dispatching(job any) laravel.Options {
+	return laravel.Options{
+		Jobs: []any{sendInvoice{}},
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/orders", func(r *web.Request) *web.Response {
+				if _, err := queue.Dispatch(r, job); err != nil {
+					return web.Fail(err)
+				}
+
+				return web.NoContent()
+			})
+		}},
+	}
+}
+
+func TestAJobContinuesTheTraceOfItsRequest(t *testing.T) {
+	app := monitor(t, dispatching(sendInvoice{}), nil)
+	app.Get("/orders").AssertNoContent()
+	time.Sleep(2 * time.Millisecond)
+	app.Command("queue:work --stop-when-empty --queue=mail").AssertSuccessful()
+
+	frames := app.received()
+	request, job := only(t, frames, "request"), only(t, frames, "job")
+	if job.number("trace_id") != request.number("trace_id") || job.number("entry_id") == request.number("entry_id") {
+		t.Errorf("got %v after %v", job, request)
+	}
+	if !strings.HasSuffix(job.text("label"), "_test.sendInvoice") || job.text("queue") != "mail" || job.number("status") != 200 || job.number("attempt") != 1 {
+		t.Errorf("got %v", job)
+	}
+	if waited := job.number("waited_us"); waited < 1000 || waited > 10_000_000 {
+		t.Errorf("the job waited %d µs", waited)
+	}
+}
+
+func TestEveryAttemptOfAJobHasItsNumberAndItsError(t *testing.T) {
+	app := monitor(t, dispatching(sendInvoice{Failures: 2}), nil)
+	app.Get("/orders").AssertNoContent()
+	app.Command("queue:work --stop-when-empty --queue=mail").AssertSuccessful()
+
+	jobs := entries(app.received(), "job")
+	if len(jobs) != 2 {
+		t.Fatalf("got %v, want 2 attempts", jobs)
+	}
+	for i, job := range jobs {
+		if job.number("attempt") != uint64(i+1) || job.number("status") != 500 || job.has("requeued") != (i == 0) {
+			t.Errorf("got %v", job)
+		}
+		if job.text("exception_class") != "*errors.errorString" || job.text("message") != "the mail server is busy" {
+			t.Errorf("got %v", job)
+		}
+	}
+	if !strings.HasPrefix(jobs[0].text("stack"), "work_test.go:") || !strings.HasSuffix(jobs[0].text("stack"), " go_test.sendInvoice.Handle") {
+		t.Errorf("the stack is %q", jobs[0].text("stack"))
+	}
+	if jobs[0].text("stack") != jobs[1].text("stack") {
+		t.Errorf("two attempts give two problems: %q and %q", jobs[0].text("stack"), jobs[1].text("stack"))
+	}
+	if jobs[1].number("waited_us") != 0 {
+		t.Error("the wait before a second attempt is not known")
+	}
+}
+
+func TestASyncJobHasNoQueue(t *testing.T) {
+	app := monitor(t, dispatching(sendInvoice{}), map[string]string{"QUEUE_CONNECTION": "sync"})
+	app.Get("/orders").AssertNoContent()
+
+	job := only(t, app.received(), "job")
+	if job.number("attempt") != 1 || job.text("queue") != "" || job.number("waited_us") != 0 || job.number("status") != 200 {
+		t.Errorf("got %v", job)
+	}
+}
+
+type importOrders struct{ err error }
+
+func (importOrders) Name() string                                  { return "orders:import" }
+func (importOrders) Description() string                           { return "Import the orders" }
+func (c importOrders) Run(context.Context, *console.Console) error { return c.err }
+
+func TestACommandIsAnEntry(t *testing.T) {
+	app := monitor(t, laravel.Options{Commands: []laravel.Command{&importOrders{errors.New("no file")}}}, nil)
+	app.Command("orders:import").AssertFailed()
+
+	command := only(t, app.received(), "command")
+	if command.text("label") != "orders:import" || command.number("status") != 500 || command.text("message") != "no file" || command.has("counted") {
+		t.Errorf("got %v", command)
+	}
+}
+
+func TestScheduledTasksAreEntriesAndTheirNextDatesAreAnnounced(t *testing.T) {
+	app := monitor(t, laravel.Options{
+		Commands: []laravel.Command{&importOrders{}},
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Command("orders:import").EveryMinute()
+			s.Call("cleanup", func(context.Context) error { return errors.New("cleanup failed") }).EveryMinute()
+			s.Exec("/usr/bin/true", "secret-canary").EveryMinute()
+			s.Shell("echo secret-canary").EveryMinute()
+			s.Call("elsewhere", func(context.Context) error { return nil }).EveryMinute().Environments("production")
+		},
+	}, nil)
+	app.Command("schedule:run").AssertFailed()
+
+	frames := app.received()
+	statuses := map[string]uint64{}
+	for _, task := range entries(frames, "task") {
+		statuses[task.text("label")] = task.number("status")
+	}
+	if len(statuses) != 4 || statuses["echo"] != 200 || statuses["orders:import"] != 200 || statuses["cleanup"] != 500 || statuses["true"] != 200 {
+		t.Errorf("got %v", statuses)
+	}
+	if commands := entries(frames, "command"); len(commands) != 0 {
+		t.Errorf("the scheduler and its commands are counted twice: %v", commands)
+	}
+	var announced []any
+	for _, f := range frames {
+		if tasks, ok := f["tasks"].([]any); ok {
+			announced = append(announced, tasks...)
+		}
+	}
+	if len(announced) != 4 {
+		t.Fatalf("announced %v, want 4 tasks", announced)
+	}
+	for _, task := range announced {
+		next := frame{"next": task.([]any)[1]}.number("next")
+		if wait := time.Until(time.Unix(int64(next), 0)); wait < 0 || wait > time.Minute {
+			t.Errorf("%v comes in %s", task, wait)
+		}
+	}
+}

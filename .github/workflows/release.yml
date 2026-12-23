@@ -193,6 +193,13 @@ jobs:
           subject-name: ghcr.io/fouteox/charts/veille
           subject-digest: ${{ steps.chart.outputs.digest }}
           push-to-registry: true
+      # Go asks for this prefix, because the module is in a folder. A second run finds the tag of the first one.
+      - name: Tag the Go package
+        env:
+          SHA: ${{ needs.release-please.outputs.sha }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/git/refs" --field ref="refs/tags/go/$TAG" --field sha="$SHA" ||
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/go/$TAG" --jq .object.sha)" = "$SHA"
       - name: Publish the release
         working-directory: dist
         run: |

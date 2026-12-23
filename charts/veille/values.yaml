@@ -17,7 +17,7 @@ serviceAccount:
   # By default, the full name of the release.
   name: ""
 
-# Password, retention and alerts: https://github.com/fouteox/veille/blob/main/docs/configuration.md
+# Password of the user "veille", retention and alerts: https://github.com/fouteox/veille/blob/main/docs/configuration.md
 # The chart decides the others.
 settings: {}
   # VEILLE_RETENTION_DAYS: "30"

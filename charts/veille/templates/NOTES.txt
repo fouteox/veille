@@ -4,7 +4,7 @@ Give the relays their access, on the machine where Veille runs:
   veille relay-env {{ .Values.relay.server }} > relay.env
   kubectl create secret generic {{ include "veille.relaySecretName" . }} --namespace {{ .Release.Namespace }} --from-env-file=relay.env
 {{- else -}}
-Open the dashboard at the address given by the first command:
+Open the dashboard at the address given by the first command, which contains the user, veille, and the password:
 
   kubectl exec --namespace {{ .Release.Namespace }} deploy/{{ include "veille.fullname" . }} -- veille url
   kubectl port-forward --namespace {{ .Release.Namespace }} service/{{ include "veille.fullname" . }} 8345:{{ .Values.service.port }}

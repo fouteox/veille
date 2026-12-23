@@ -55,10 +55,8 @@ it('works with the oldest Laravel that it accepts', function () {
         $commands = $application->artisan([], 'dev:list')->mustRun()->getOutput();
         $version = $application->artisan([], '--version')->mustRun()->getOutput();
         $veille = new Listener("$application->directory/oldest.sock");
-        new Process([PHP_BINARY, __DIR__.'/../Fixtures/octane.php', 'GET /up'], $application->root, [
-            'SESSION_DRIVER' => 'array',
-            'VEILLE_SOCKET' => "$application->directory/oldest.sock",
-        ])->mustRun();
+        // Not a request: with PHP 8.6, this Laravel answers none, even without this package.
+        $application->artisan(['VEILLE_SOCKET' => "$application->directory/oldest.sock"], 'inspire')->mustRun();
         $entries = $veille->frames()->entries();
         $veille->stop();
     } finally {
@@ -67,7 +65,7 @@ it('works with the oldest Laravel that it accepts', function () {
 
     expect($commands)->toContain('artisan veille')
         ->and($version)->toContain("$requirement.0")
-        ->and($entries->rows('label', 'status'))->toBe([['GET /up', 200]]);
+        ->and($entries->rows('label', 'status'))->toBe([['artisan inspire', 200]]);
 });
 
 it('says whether this account reaches Veille', function () {

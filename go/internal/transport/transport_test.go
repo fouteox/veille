@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -189,11 +190,13 @@ func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 	sender := transport.New(socket, nil)
 	sender.Send(message(frame(1)))
 	conn := accept(t, listener)
+	receive(t, conn, frame(1))
 	const messages = 5000
+	large := message(frame(60_000))
 
 	started := time.Now()
 	for range messages {
-		sender.Send(message(frame(60_000)))
+		sender.Send(large)
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Errorf("the application waited %v", elapsed)
@@ -203,11 +206,28 @@ func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 	if err := sender.Shutdown(ctx); err == nil {
 		t.Error("the end did not say that events are missing")
 	}
+	// Veille stops: a socket still open would take a new connection, and nobody would read that one either.
+	_ = listener.Close()
 	_ = conn.Close()
 	shutdown(t, sender)
 
 	if lost := losses(t, socket); lost < messages-100 || lost > messages {
 		t.Errorf("%d events counted out of %d", lost, messages)
+	}
+}
+
+func TestTheBackgroundGivesUpWhenVeilleIsStuck(t *testing.T) {
+	socket := newSocket(t)
+	listen(t, socket)
+	sender := transport.New(socket, nil)
+	// More than the kernel keeps for a reader.
+	const events = 100
+
+	sender.Send(message(slices.Repeat([][]byte{frame(60_000)}, events)...))
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost == 0 || lost > events {
+		t.Errorf("%d events counted out of %d", lost, events)
 	}
 }
 

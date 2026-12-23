@@ -59,7 +59,7 @@ test('the copied report can be read on its own', async ({page}) => {
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(panel(page).getByRole('status').filter({hasText: 'Copied'})).toBeVisible()
   const report = await copied(page)
-  expect(report).toMatch(/^Refusal\nbalance\n\nException, 1,234 times/)
+  expect(report).toMatch(/^Refusal\nbalance\n\nError, 1,234 times/)
   expect(report).toContain('vendor/a.php:2')
   expect(report).toContain('App\\Jobs\\Send · Failed for good')
   expect(report).toContain('Recent occurrences per 2 hours')

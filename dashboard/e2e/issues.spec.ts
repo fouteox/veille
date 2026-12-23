@@ -11,7 +11,7 @@ test('the first screen gathers what is to do, without a period or a chart', asyn
   await expect(page).toHaveURL('/issues')
   await expect(page).toHaveTitle('Issues · Veille')
   expect(await texts(rows(page).locator('.type'))).toEqual([
-    'Exception Came back',
+    'Error Came back',
     'Failure',
     'Slow route',
     'N+1',

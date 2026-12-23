@@ -112,8 +112,8 @@ pub fn announce(settings: &Settings) -> Result<()> {
         info!("Veille is ready: {}", url(settings)?);
     } else {
         info!(
-            "Veille is ready. For its address and its password: \"php artisan veille:url\", or \"veille url\" in its \
-             container"
+            "Veille is ready. For its address and its password: \"veille url\", in its container if it has one, or \
+             \"php artisan veille:url\" if Artisan started it"
         );
     }
     Ok(())

@@ -29,7 +29,7 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kuber
 
 | Alert | When it is sent | When it ends |
 |---|---|---|
-| New issue, or resolved issue that came back | An exception, an error in the log, a failed job, command or scheduled task, a 5xx response, or a scheduled task that did not run and is not due again within the hour. At most one message every 5 minutes, for all the new issues together | You resolve or ignore the issue |
+| New issue, or resolved issue that came back | An error reported or logged by the application, a failed job, command or scheduled task, a 5xx response, or a scheduled task that did not run and is not due again within the hour. At most one message every 5 minutes, for all the new issues together | You resolve or ignore the issue |
 | Too many errors | At least 10 errors in 5 minutes, and at least 10% of requests failing. Jobs and scheduled tasks each have their own alert | Fewer than 5% fail |
 | Scheduler stopped | A scheduled task is five minutes late, and `schedule:run` has not run since | `schedule:run` runs again |
 | No more requests, or no more jobs | Nothing for at least 15 minutes, when at least 20 were expected from the same time in previous weeks. Needs a week of history | A new request or job arrives |

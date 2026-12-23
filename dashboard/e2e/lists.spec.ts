@@ -10,11 +10,11 @@ const refresh = (page: Page) => page.getByRole('button', {name: 'Refresh'})
 
 test('exceptions show their dates and their stack', async ({page}) => {
   await page.goto('/issues')
-  await view(page, 'Exceptions').click()
+  await view(page, 'Errors').click()
   await expect(page).toHaveURL('/exceptions')
-  await expect(page).toHaveTitle('Exceptions · Veille')
+  await expect(page).toHaveTitle('Errors · Veille')
   await expect(menu(page, 'Issues')).toHaveAttribute('aria-current', 'page')
-  await expect(view(page, 'Exceptions')).toHaveAttribute('aria-current', 'page')
+  await expect(view(page, 'Errors')).toHaveAttribute('aria-current', 'page')
   // A date moves on without a refresh.
   const seen = rows(page).first().getByRole('time')
   await expect(seen).toHaveText('12h ago')
@@ -34,7 +34,7 @@ test('the line that repeats a query can be read and searched', async ({page}) =>
   await page.getByLabel('Filter').fill('blog.php')
   await expect(rows(page)).toHaveCount(1)
   // The filter does not follow to another screen.
-  await view(page, 'Exceptions').click()
+  await view(page, 'Errors').click()
   await expect(page.getByLabel('Filter')).toHaveValue('')
 })
 

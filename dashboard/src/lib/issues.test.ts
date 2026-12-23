@@ -33,7 +33,7 @@ test('a missed task gives its dates', () => {
 })
 
 test('a logged error is not taken for an exception', () => {
-  expect(typeName({type: 'exception', exception_class: 'App\\Refusal'})).toBe('Exception')
+  expect(typeName({type: 'exception', exception_class: 'App\\Refusal'})).toBe('Error')
   expect(typeName({type: 'exception', exception_class: 'Log::critical'})).toBe('Logged error')
   // The failure matters more than what logged it.
   expect(typeName({type: 'failure', exception_class: 'Log::error'})).toBe('Failure')

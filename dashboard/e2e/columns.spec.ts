@@ -20,7 +20,7 @@ const lists: List[] = [
   {
     path: '/exceptions?period=7d',
     cells: {
-      Exception: 'Alpha refused Last of 21 different messages app/Alpha.php:1 Show the stack, 2 lines',
+      Error: 'Alpha refused Last of 21 different messages app/Alpha.php:1 Show the stack, 2 lines',
       Occurrences: '4,321 321 users',
       'Last seen': '12h ago',
       Trace: 'View →'
@@ -137,7 +137,7 @@ test('each column of the issues, of the queues and of a trace says what its titl
   await page.goto('/issues')
   expect(await firstRow(page.getByRole('table'))).toEqual({
     Issue: 'Refusal GET /a · balance',
-    Type: 'Exception Came back',
+    Type: 'Error Came back',
     Times: '1,234 more than 100 users',
     First: '2d ago version v1',
     Last: 'View the trace, 12h ago version v2',

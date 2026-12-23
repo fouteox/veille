@@ -33,7 +33,7 @@ not wait. It throws nothing, logs nothing and counts what it cannot send.
 The first entry of a trace, which is a request, job, command or scheduled task, decides whether the trace is sampled. An
 entry that fails or takes more than a second keeps its own details in any case, but not those of the rest of the trace.
 
-An error is a 5xx response, a reported exception or an error written to the log. Veille groups errors by class and by
+An error is a 5xx response, or an error that the application reports or logs. Veille groups errors by class and by
 function of the application. The message can change each time, and the line at each deployment. A failed job, command or
 task is also grouped by its name.
 

@@ -97,7 +97,7 @@ fn a_failure_without_exception_tells_its_status_and_the_request_that_failed() {
         store.insert(vec![silent, request]);
         let body = store.messages(0).remove(0).body;
         let start = format!(
-            "Response 502 without an exception\nGET /7\n{told}\nSeen once, on 2024-10-04 10:30 UTC\n"
+            "Response 502 without a reported error\nGET /7\n{told}\nSeen once, on 2024-10-04 10:30 UTC\n"
         );
         assert!(body.starts_with(&start), "{body}");
     }

@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 264dabfa3554a9ac64854d8affd3d857d13f5d63 -->
+<!-- Translated from docs/alerts.md, git blob 824c644544753b587db505a9710d5601d736ac24 -->
 
 # Alertes
 
@@ -31,7 +31,7 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kub
 
 | Alerte | Quand elle part | Quand elle prend fin |
 |---|---|---|
-| Nouveau problème, ou problème résolu qui réapparaît | Une exception, une erreur dans le journal, un échec de job, de commande ou de tâche planifiée, une réponse 5xx, ou une tâche planifiée non lancée dont la prochaine exécution n'est pas prévue dans l'heure. Un message au plus toutes les 5 minutes, pour tous les nouveaux problèmes ensemble | Vous résolvez ou ignorez le problème |
+| Nouveau problème, ou problème résolu qui réapparaît | Une erreur signalée ou journalisée par l'application, un échec de job, de commande ou de tâche planifiée, une réponse 5xx, ou une tâche planifiée non lancée dont la prochaine exécution n'est pas prévue dans l'heure. Un message au plus toutes les 5 minutes, pour tous les nouveaux problèmes ensemble | Vous résolvez ou ignorez le problème |
 | Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
 | Planificateur arrêté | Une tâche planifiée a cinq minutes de retard, et `schedule:run` n'a pas tourné depuis | `schedule:run` tourne à nouveau |
 | Plus aucune requête, ou plus aucun job | Rien depuis au moins 15 minutes, alors qu'au moins 20 étaient attendus d'après la même heure des semaines précédentes. Demande une semaine d'historique | Une nouvelle requête ou un nouveau job arrive |

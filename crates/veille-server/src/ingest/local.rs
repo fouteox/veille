@@ -7,7 +7,7 @@ use crate::{
     secret_file::random_id,
 };
 use anyhow::Result;
-use std::cell::Cell;
+use std::{cell::Cell, sync::Arc};
 
 /// Already decoded, unlike the batches of a relay.
 #[derive(Default)]
@@ -17,14 +17,14 @@ pub struct DecodedBatch {
 }
 
 impl Gather for DecodedBatch {
-    fn push(&mut self, data: &[u8]) -> Push {
+    fn push(&mut self, application: &Arc<str>, data: &[u8]) -> Push {
         let Some(frame) = parse_frame(data) else {
             return Push::Invalid;
         };
         if self.envelope.event_count() == MAX_EVENTS || self.bytes + data.len() > MAX_PLAIN {
             return Push::Full;
         }
-        self.envelope.push(frame);
+        self.envelope.push(application, frame);
         self.bytes += data.len();
         Push::Added
     }
@@ -90,12 +90,16 @@ impl Sink<DecodedBatch> for LocalAgents<'_> {
 mod tests {
     use super::*;
     use crate::{
-        ingest::{queue::Queue, testing::intake},
+        ingest::{
+            queue::Queue,
+            testing::{envelope, intake},
+        },
         protocol::testing::{largest_event, sample_event},
     };
 
     #[test]
     fn a_batch_is_bounded_in_events_and_in_bytes() {
+        let unnamed = Arc::default();
         let small = sample_event(200, 1);
         let large = largest_event(1);
         for (event, limit) in [
@@ -103,23 +107,20 @@ mod tests {
             (&large, MAX_PLAIN / large.encode().unwrap().len()),
         ] {
             let mut batch = DecodedBatch::default();
-            assert_eq!(batch.push(b"something else"), Push::Invalid);
+            assert_eq!(batch.push(&unnamed, b"something else"), Push::Invalid);
             assert!(batch.is_empty());
             for _ in 0..limit {
-                assert_eq!(batch.push(&event.encode().unwrap()), Push::Added);
+                assert_eq!(batch.push(&unnamed, &event.encode().unwrap()), Push::Added);
             }
-            assert_eq!(batch.push(&event.encode().unwrap()), Push::Full);
-            assert_eq!(batch.envelope.events, vec![event.clone(); limit]);
+            assert_eq!(batch.push(&unnamed, &event.encode().unwrap()), Push::Full);
+            assert!(batch.envelope.events().eq(&vec![event.clone(); limit]));
         }
     }
 
     #[tokio::test]
     async fn a_full_queue_loses_events_but_never_their_count() {
         let batch = |events| DecodedBatch {
-            envelope: Envelope {
-                events: vec![sample_event(200, 1); events],
-                ..Envelope::default()
-            },
+            envelope: envelope(vec![sample_event(200, 1); events]),
             bytes: 0,
         };
         let (queue, mut waiting) = Queue::bounded(3000);
@@ -132,7 +133,7 @@ mod tests {
         let mut next = || waiting.try_recv().unwrap().envelope;
         assert_eq!((next().sequence, intake.counters.borrow().accepted), (1, 2));
         let report = next();
-        assert_eq!((report.sequence, report.events.len()), (2, 0));
+        assert_eq!((report.sequence, report.event_count()), (2, 0));
         assert_eq!(report.losses, [(Loss::Storage, 20), (Loss::Agent, 5)]);
         assert_eq!(intake.counters.borrow().lost, 25);
         // Without any loss, nothing leaves.

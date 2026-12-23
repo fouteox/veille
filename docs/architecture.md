@@ -68,6 +68,11 @@ thread has five seconds to send what remains.
 Veille stores events in SQLite, with one file per day and at most one write per second. Removing an old day means
 deleting its file, and a damaged file affects only its own day.
 
+Each application has a folder of its own, with the same files, so no screen or calculation has to separate them. The
+first one is in the data folder itself. It also holds what belongs to no application: the losses, and the last batch of
+each relay. Veille follows at most 50 applications: any account of the machine can send a new name, and each one takes
+memory and files. An application disappears at the first start of Veille after its last hourly total is deleted.
+
 Percentiles come from [DDSketch](https://arxiv.org/abs/1908.10693) sketches, accurate to 1%, computed per minute and
 then per hour. Hourly totals are kept for 90 days, whatever the retention of the events.
 
@@ -75,7 +80,8 @@ When a queue is full, the application is not slowed down: the events that do not
 dashboard shows how many.
 
 A relay sends its events in numbered batches. Veille writes the number in the same transaction as the events, so a batch
-sent twice is stored once.
+sent twice is stored once. When a batch comes from several applications, the first one is written last: only then does
+the relay forget the batch.
 
 If Veille starts as root, it opens the socket and the folders, then switches to an unprivileged user. The dashboard uses
 plain HTTP and listens on the local machine by default. Relays connect to a separate port over TLS, with a key that

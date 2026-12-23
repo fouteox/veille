@@ -6,11 +6,12 @@ mod batch;
 #[cfg(test)]
 mod tests;
 
-pub use batch::{Batch, Envelope, Push, Wire, decode_wire};
+pub use batch::{Batch, Envelope, Push, Share, Wire, decode_wire};
 #[cfg(test)]
 pub use veille_protocol::{ERROR_ONLY, MAX_NAME, testing};
 pub use veille_protocol::{
-    Event, Frame, Kind, MAX_EVENT, NO_ANSWER, Schedule, flag, key, parse_frame, read_frames,
+    Event, Frame, Kind, MAX_EVENT, NO_ANSWER, Schedule, encode_application, flag, key,
+    parse_application, parse_frame, read_frames,
 };
 
 use std::time::Duration;

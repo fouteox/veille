@@ -64,6 +64,11 @@ fn entry(vector_name: &str, label: &str) -> Vec<u8> {
     [frame(vector_name, &request), query.repeat(QUERIES as usize)].concat()
 }
 
+/// Says which application sends the frames that follow.
+fn name(application: &str) -> Vec<u8> {
+    frame("application", &json!({"application": application}))
+}
+
 pub struct Agent {
     pub socket: PathBuf,
 }
@@ -78,8 +83,19 @@ impl Agent {
         sent.is_ok()
     }
 
+    /// The same, from an application that says its name.
+    pub fn send_from(&self, application: &str, route: &str) {
+        self.write(&[name(application), entry("entry", route)].concat())
+            .unwrap();
+    }
+
     pub fn fail_job(&self, name: &str) {
         self.write(&entry("job", name)).unwrap();
+    }
+
+    pub fn fail_job_from(&self, application: &str, job: &str) {
+        self.write(&[name(application), entry("job", job)].concat())
+            .unwrap();
     }
 
     pub fn write(&self, bytes: &[u8]) -> io::Result<()> {

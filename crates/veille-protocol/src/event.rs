@@ -1,4 +1,4 @@
-//! One frame of the stream: an entry, a detail or a run of the scheduler.
+//! One frame of the stream: an entry, a detail, a run of the scheduler, or the name of the application.
 use super::{
     Kind, MAX_DETAIL_LABEL, MAX_EVENT, MAX_EXCEPTION_CLASS, MAX_LABEL, MAX_MESSAGE, MAX_NAME,
     MAX_STACK, flag,
@@ -24,6 +24,8 @@ const HEADER: usize = 5;
 const ENTRY: (u8, u8) = (1, 28);
 const DETAIL: (u8, u8) = (2, 12);
 const SCHEDULE: (u8, u8) = (3, 4);
+/// The only frame of this size, so that it is recognized without reading it.
+const APPLICATION: (u8, u8) = (4, 3);
 /// Microseconds whose seconds fit in 32 bits, until 2106.
 const LIFETIME: RangeInclusive<u64> = 1..=u32::MAX as u64 * 1_000_000;
 
@@ -79,6 +81,8 @@ pub struct Schedule {
 pub enum Frame {
     Event(Box<Event>),
     Schedule(Schedule),
+    /// The next frames of the stream come from the application of this name.
+    Application(String),
 }
 
 fn printable(text: &str, max: usize) -> bool {
@@ -231,6 +235,11 @@ impl<'de> Visitor<'de> for FrameVisitor {
                 let valid = schedule.is_valid();
                 (Frame::Schedule(schedule), valid)
             }
+            (Some(VERSION), Some(APPLICATION)) => {
+                let (name,) = <(String,)>::deserialize(fields)?;
+                let valid = !name.is_empty() && printable(&name, MAX_NAME);
+                (Frame::Application(name), valid)
+            }
             _ => return Err(A::Error::custom("unknown frame")),
         };
         if valid {
@@ -262,6 +271,25 @@ pub fn parse_frame(data: &[u8]) -> Option<Frame> {
     let mut found = None;
     read_frames(data, 1, |frame| found = Some(frame))?;
     found
+}
+
+/// The name of an application, only if this frame gives one. Any other frame is hardly read.
+#[must_use]
+pub fn parse_application(data: &[u8]) -> Option<String> {
+    let size = read_array_len(&mut &*data).ok()?;
+    if size != u32::from(APPLICATION.1) {
+        return None;
+    }
+    match parse_frame(data)? {
+        Frame::Application(name) => Some(name),
+        Frame::Event(_) | Frame::Schedule(_) => None,
+    }
+}
+
+/// The frame that precedes those of an application. `None` for a name whose length `MessagePack` cannot write.
+#[must_use]
+pub fn encode_application(name: &str) -> Option<Vec<u8>> {
+    encode(APPLICATION, &(name,))
 }
 
 /// The fields share the array of the version and the type, which announce them.

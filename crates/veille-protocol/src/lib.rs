@@ -8,7 +8,9 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 
-pub use event::{Event, Frame, Schedule, parse_frame, read_frames};
+pub use event::{
+    Event, Frame, Schedule, encode_application, parse_application, parse_frame, read_frames,
+};
 
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -22,7 +24,7 @@ pub const MAX_LABEL: usize = 4096;
 pub const MAX_EXCEPTION_CLASS: usize = 255;
 pub const MAX_MESSAGE: usize = 1024;
 pub const MAX_STACK: usize = 8192;
-/// Queue, server, release or line of code of an entry, or name of a scheduled task.
+/// Queue, server, release or line of code of an entry, or name of an application or a scheduled task.
 pub const MAX_NAME: usize = 255;
 /// Label of a detail. An ORM can name every column before the WHERE clause.
 pub const MAX_DETAIL_LABEL: usize = 12 << 10;

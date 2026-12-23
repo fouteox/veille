@@ -3,15 +3,15 @@ use super::at_most;
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
-        Chart, Curve, IssuePage, List, Order, Period, Rows, RunKind, State as IssueState, Storage,
-        TraceEvent, Traffic,
+        Application, Applications, Chart, Curve, IssuePage, List, Order, Period, Rows, RunKind,
+        State as IssueState, Storage, TraceEvent, Traffic,
     },
 };
 use anyhow::Result;
 use axum::{
     Json, Router,
-    extract::{Path, Query, State},
-    http::StatusCode,
+    extract::{FromRequestParts, Path, Query, State},
+    http::{StatusCode, request::Parts},
     routing::{get, patch},
 };
 use serde::Deserialize;
@@ -31,16 +31,36 @@ pub const READERS: usize = 12;
 /// Below, an answer already fits in one packet. In bytes.
 const MIN_COMPRESSED: u64 = 1024;
 
-type Store = State<Arc<Storage>>;
 type Answer<T> = Result<Json<T>, StatusCode>;
 
-pub fn router(storage: Arc<Storage>) -> Router {
+/// The storage of the application that the address asks for, or else that of the first one.
+struct Store(Arc<Storage>);
+
+impl FromRequestParts<Arc<Applications>> for Store {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        applications: &Arc<Applications>,
+    ) -> Result<Self, StatusCode> {
+        let asked = Query::<Asked>::from_request_parts(parts, applications).await;
+        let Query(Asked { app }) = asked.map_err(|_| StatusCode::BAD_REQUEST)?;
+        let storage = match app {
+            Some(id) => applications.get(id),
+            None => Some(applications.first().clone()),
+        };
+        storage.map(Self).ok_or(StatusCode::NOT_FOUND)
+    }
+}
+
+pub fn router(applications: Arc<Applications>) -> Router {
     // The only body that a browser sends.
     let choice = patch(choose).layer(TimeoutLayer::with_status_code(
         StatusCode::REQUEST_TIMEOUT,
         CLIENT_TIMEOUT,
     ));
     let reads = Router::new()
+        .route("/applications", get(list_applications))
         .route("/issues", get(issues))
         .route("/issues/{id}", get(issue).merge(choice))
         .route("/runs/{kind}/{key}", get(runs))
@@ -53,7 +73,7 @@ pub fn router(storage: Arc<Storage>) -> Router {
         .compress_when(DefaultPredicate::new().and(SizeAbove::new(MIN_COMPRESSED)));
     at_most(READERS, StatusCode::TOO_MANY_REQUESTS, reads)
         .layer(compression)
-        .with_state(storage)
+        .with_state(applications)
 }
 
 /// The storage failed, and not the server: the browser can try again.
@@ -62,6 +82,11 @@ fn stored<T>(result: Result<T>) -> Result<T, StatusCode> {
         error!("the storage did not answer: {error:#}");
         StatusCode::BAD_GATEWAY
     })
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    app: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -96,12 +121,18 @@ struct Subject {
     key: Option<u64>,
 }
 
-async fn issues(State(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {
+async fn list_applications(
+    State(applications): State<Arc<Applications>>,
+) -> Answer<Vec<Application>> {
+    stored(applications.list().await).map(Json)
+}
+
+async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {
     stored(storage.issues(filter.state).await).map(Json)
 }
 
 async fn issue(
-    State(storage): Store,
+    Store(storage): Store,
     Path(id): Path<u32>,
     Query(span): Query<Span>,
 ) -> Answer<IssuePage> {
@@ -110,7 +141,7 @@ async fn issue(
 }
 
 async fn choose(
-    State(storage): Store,
+    Store(storage): Store,
     Path(id): Path<u32>,
     Json(choice): Json<Choice>,
 ) -> StatusCode {
@@ -122,15 +153,21 @@ async fn choose(
 }
 
 async fn list(
-    State(storage): Store,
+    State(applications): State<Arc<Applications>>,
+    Store(storage): Store,
     Path(list): Path<List>,
     Query(span): Query<Span>,
 ) -> Answer<Rows> {
+    // A loss is counted before anyone knows which application it comes from.
+    let storage = match list {
+        List::Losses => applications.first(),
+        _ => &storage,
+    };
     stored(storage.list(list, span.period).await).map(Json)
 }
 
 async fn runs(
-    State(storage): Store,
+    Store(storage): Store,
     Path((kind, key)): Path<(RunKind, u64)>,
     Query(sorted): Query<Sorted>,
 ) -> Answer<Rows> {
@@ -139,7 +176,7 @@ async fn runs(
 }
 
 async fn chart(
-    State(storage): Store,
+    Store(storage): Store,
     Path(curve): Path<Curve>,
     Query(subject): Query<Subject>,
 ) -> Answer<Chart> {
@@ -150,10 +187,10 @@ async fn chart(
     stored(chart).map(Json)
 }
 
-async fn trace(State(storage): Store, Path(id): Path<u64>) -> Answer<Vec<TraceEvent>> {
+async fn trace(Store(storage): Store, Path(id): Path<u64>) -> Answer<Vec<TraceEvent>> {
     stored(storage.trace(id).await).map(Json)
 }
 
-async fn traffic(State(storage): Store) -> Answer<Traffic> {
+async fn traffic(Store(storage): Store) -> Answer<Traffic> {
     stored(storage.traffic().await).map(Json)
 }

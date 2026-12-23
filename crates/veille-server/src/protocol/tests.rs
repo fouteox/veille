@@ -4,15 +4,17 @@ use super::{
     *,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 #[test]
 fn batches_are_bounded_by_events_and_bytes_without_partial_changes() {
+    let unnamed = Arc::default();
     let small = sample_event(200, 1).encode().unwrap();
     let mut full = Batch::default();
     for _ in 0..MAX_EVENTS {
-        assert_eq!(full.push(&small), Push::Added);
+        assert_eq!(full.push(&unnamed, &small), Push::Added);
     }
-    assert_eq!(full.push(&small), Push::Full);
+    assert_eq!(full.push(&unnamed, &small), Push::Full);
     let name = "x".repeat(MAX_NAME);
     let large = Event {
         kind: Kind::Job,
@@ -25,18 +27,18 @@ fn batches_are_bounded_by_events_and_bytes_without_partial_changes() {
     let large = large.encode().unwrap();
     assert!(large.len() <= MAX_EVENT);
     let mut heavy = Batch::default();
-    while heavy.push(&large) == Push::Added {}
+    while heavy.push(&unnamed, &large) == Push::Added {}
     assert_eq!(usize::from(heavy.event_count()), MAX_PLAIN / large.len());
     for other in [&full, &heavy] {
         let mut target = Batch::default();
-        assert_eq!(target.push(&large), Push::Added);
+        assert_eq!(target.push(&unnamed, &large), Push::Added);
         assert!(!target.append_if_fits(other));
         assert_eq!((target.event_count(), target.bytes()), (1, large.len()));
     }
     // Filled to the last byte, a batch must still leave room for its envelope.
     let mut brim = Batch::default();
-    while brim.push(&large) == Push::Added {}
-    while brim.push(&small) == Push::Added {}
+    while brim.push(&unnamed, &large) == Push::Added {}
+    while brim.push(&unnamed, &small) == Push::Added {}
     assert!(brim.bytes() + small.len() > MAX_PLAIN - LARGEST_ENVELOPE);
     let losses = Loss::ALL[..4]
         .iter()
@@ -49,7 +51,7 @@ fn batches_are_bounded_by_events_and_bytes_without_partial_changes() {
         let count = usize::from(batch.event_count());
         let wire = batch.into_wire(u64::MAX, u64::MAX, &losses).unwrap();
         let envelope = decode_wire(&wire.body, wire.zstd).unwrap();
-        assert_eq!((envelope.events.len(), &envelope.losses), (count, &losses));
+        assert_eq!((envelope.event_count(), &envelope.losses), (count, &losses));
     }
 }
 
@@ -93,6 +95,76 @@ fn one_error_refuses_the_whole_batch() {
     assert!(decode_wire(b"bad zstd", true).is_none());
 }
 
+/// The applications of a batch once received, with the durations that identify their events.
+fn received(batch: Batch) -> Vec<(String, Vec<u32>)> {
+    let wire = batch.into_wire(8, 1, &[]).unwrap();
+    let envelope = decode_wire(&wire.body, wire.zstd).unwrap();
+    let shares = envelope.shares.iter().map(|share| {
+        let durations = share.events.iter().map(|event| event.duration_us);
+        (share.application.to_string(), durations.collect())
+    });
+    shares.collect()
+}
+
+/// A batch where each event, one after the other, comes from one of these applications.
+fn batch_of(events: &[(&str, u32)]) -> Batch {
+    let mut batch = Batch::default();
+    for (name, duration) in events {
+        let event = sample_event(200, *duration).encode().unwrap();
+        assert_eq!(batch.push(&(*name).into(), &event), Push::Added);
+    }
+    batch
+}
+
+#[test]
+fn a_batch_keeps_the_events_of_each_application_apart() {
+    let batch = batch_of(&[("", 1), ("Shop", 2), ("Shop", 3), ("Blog", 4), ("Shop", 5)]);
+    assert_eq!(batch.event_count(), 5);
+    let expected = [
+        (String::new(), vec![1]),
+        ("Shop".into(), vec![2, 3, 5]),
+        ("Blog".into(), vec![4]),
+    ];
+    assert_eq!(received(batch), expected);
+}
+
+#[test]
+fn an_event_without_a_name_never_joins_the_application_before_it() {
+    let event = sample_event(200, 9).encode().unwrap();
+    let mut named = batch_of(&[("Shop", 1)]);
+    assert_eq!(named.push(&Arc::default(), &event), Push::Full);
+    assert!(!named.append_if_fits(&batch_of(&[("", 2)])));
+    assert!(!named.append_if_fits(&batch_of(&[("", 2), ("Shop", 3)])));
+    assert!(named.append_if_fits(&batch_of(&[("Blog", 4), ("Shop", 5)])));
+    assert_eq!(
+        received(named),
+        [("Shop".into(), vec![1, 5]), ("Blog".into(), vec![4])]
+    );
+    // The other way around, nothing is mixed.
+    let mut unnamed = batch_of(&[("", 1)]);
+    assert!(unnamed.append_if_fits(&batch_of(&[("", 2), ("Shop", 3)])));
+    assert!(!unnamed.append_if_fits(&batch_of(&[("", 4)])));
+    assert_eq!(
+        received(unnamed),
+        [(String::new(), vec![1, 2]), ("Shop".into(), vec![3])]
+    );
+    let mut empty = Batch::default();
+    assert!(empty.append_if_fits(&batch_of(&[("", 1)])));
+    assert!(!batch_of(&[("Shop", 1)]).append_if_fits(&empty));
+}
+
+#[test]
+fn the_names_count_in_the_limit_of_a_batch() {
+    let event = sample_event(200, 1).encode().unwrap();
+    let names = ["Shop", "Blog"].map(Arc::<str>::from);
+    let mut batch = Batch::default();
+    let mut pushed = names.iter().cycle();
+    while batch.push(pushed.next().unwrap(), &event) == Push::Added {}
+    // Each event changes the application, so it takes two frames.
+    assert_eq!(usize::from(batch.event_count()), MAX_EVENTS / 2);
+    assert_eq!(received(batch).len(), 2);
+}
+
 fn vectors() -> Value {
     serde_json::from_str(include_str!("../../../../protocol/v1.json")).unwrap()
 }
@@ -118,12 +190,13 @@ fn the_losses_and_the_limits_are_those_of_the_schema() {
 
 #[test]
 fn batches_of_any_size_do_not_depend_on_each_other() {
+    let unnamed = Arc::default();
     let limit = u32::try_from(MAX_EVENTS).unwrap();
     for (sequence, count) in (1..).zip([limit, 1, 21, 2, limit, 20]) {
         let mut batch = Batch::default();
         for n in 0..count {
             let event = sample_event(200, n).encode().unwrap();
-            assert_eq!(batch.push(&event), Push::Added);
+            assert_eq!(batch.push(&unnamed, &event), Push::Added);
         }
         let wire = batch.into_wire(8, sequence, &[]).unwrap();
         assert_eq!(wire.zstd, count >= 20);
@@ -133,12 +206,17 @@ fn batches_of_any_size_do_not_depend_on_each_other() {
         assert!(decode_wire(&oversized, true).is_none());
         let envelope = decode_wire(&wire.body, wire.zstd).unwrap();
         assert_eq!((envelope.sender, envelope.sequence), (8, sequence));
-        let durations = envelope.events.iter().map(|event| event.duration_us);
+        let durations = envelope.events().map(|event| event.duration_us);
         assert!(durations.eq(0..count));
     }
     // Without any event or loss, a batch says nothing.
-    let empty = Batch::default().into_wire(8, 1, &[]).unwrap();
-    assert!(decode_wire(&empty.body, empty.zstd).is_none());
+    let mut empty = Batch::default().into_wire(8, 1, &[]).unwrap().body;
+    assert!(decode_wire(&empty, false).is_none());
+    // Neither does a name alone.
+    assert_eq!(empty.pop(), Some(0x90));
+    empty.push(0x91);
+    empty.extend(encode_application("Shop").unwrap());
+    assert!(decode_wire(&empty, false).is_none());
 }
 
 #[test]
@@ -150,7 +228,7 @@ fn batches_are_those_of_the_schema() {
     let mut bytes = unhex(&schema["events"]);
     let envelope = decode_wire(&bytes, false).unwrap();
     assert_eq!((envelope.sender, envelope.sequence), (8, 9));
-    assert_eq!(envelope.events.len(), 1);
+    assert_eq!(envelope.event_count(), 1);
     // Another version of the batch is refused.
     bytes[1] = 2;
     assert!(decode_wire(&bytes, false).is_none());

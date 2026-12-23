@@ -126,6 +126,7 @@ mod tests {
             BATCHES_PATH, Batch, Loss, Losses, MAX_EVENTS, Push, decode_wire, testing::sample_event,
         },
     };
+    use std::sync::Arc;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
@@ -168,7 +169,8 @@ mod tests {
         // Full batches: two small ones would merge.
         for _ in 0..batches {
             let mut batch = Batch::default();
-            while batch.push(&sample_event(200, 1).encode().unwrap()) == Push::Added {}
+            let event = sample_event(200, 1).encode().unwrap();
+            while batch.push(&Arc::default(), &event) == Push::Added {}
             outbox.offer(batch);
         }
         let answers = async {

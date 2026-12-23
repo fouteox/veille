@@ -16,8 +16,7 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
         sender: u64::MAX,
         sequence,
         losses,
-        events: vec![entry(NOW, 7)],
-        ..Envelope::default()
+        shares: vec![vec![entry(NOW, 7)].into()],
     };
     let losses = vec![(Loss::Agent, 5), (Loss::Storage, 2)];
     for _ in 0..2 {
@@ -33,7 +32,7 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
     );
     // Older losses, written afterwards, count too.
     store.send(vec![Envelope {
-        events: vec![],
+        shares: vec![],
         ..batch(1, vec![(Loss::Agent, 1)])
     }]);
     assert_eq!(store.list(List::Losses)[0]["events"], 6);
@@ -54,7 +53,7 @@ fn queued(sequence: u64, events: usize) -> Arc<QueuedBatch> {
     Arc::new(QueuedBatch::new(Envelope {
         sender: 3,
         sequence,
-        events: vec![entry(NOW, 7); events],
+        shares: vec![vec![entry(NOW, 7); events].into()],
         ..Envelope::default()
     }))
 }
@@ -71,12 +70,12 @@ fn a_failed_write_leaves_nothing() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
         .unwrap();
-    let written = store.writer.insert(&store.files, NOW, &batches);
+    let written = store.write(NOW, &batches);
     assert!(written.is_err());
     // The file is not at fault: it stays, with what it already has.
     assert_eq!(store.list(List::Routes)[0]["hits"], 1);
     other.execute_batch("DROP TRIGGER disk_full").unwrap();
-    store.writer.insert(&store.files, NOW, &batches).unwrap();
+    store.write(NOW, &batches).unwrap();
     assert_eq!(store.list(List::Routes)[0]["hits"], 3);
 }
 
@@ -229,7 +228,7 @@ fn a_day_removed_or_damaged_while_it_is_written_starts_again() {
         fs::write(&file, damage).unwrap();
         store.writer = Writer::open(&store.files, NOW).unwrap();
         let batches = [queued(sequence, 2)];
-        store.writer.insert(&store.files, NOW, &batches).unwrap();
+        store.write(NOW, &batches).unwrap();
         assert_eq!(store.list(List::Routes)[0]["hits"], 2);
     }
 
@@ -237,7 +236,7 @@ fn a_day_removed_or_damaged_while_it_is_written_starts_again() {
     store.damage(NOW / DAY, "label");
     store.writer = Writer::open(&store.files, NOW).unwrap();
     let batches = [queued(11, 3)];
-    let mut write = || store.writer.insert(&store.files, NOW, &batches);
+    let mut write = || store.write(NOW, &batches);
     assert!(write().is_err());
     write().unwrap();
     assert_eq!(store.list(List::Routes)[0]["hits"], 3);
@@ -282,18 +281,14 @@ fn a_day_that_cannot_be_created_does_not_condemn_the_one_before() {
     let obstacle = store.folder.path().join(tomorrow + ".tmp");
     fs::create_dir(&obstacle).unwrap();
     let batches = [queued(9, 1)];
-    let mut write = |now| store.writer.insert(&store.files, now, &batches);
-    assert!(write(NOW + DAY).is_err());
+    assert!(store.write(NOW + DAY, &batches).is_err());
     // The clock of the machine is set back.
-    write(NOW).unwrap();
+    store.write(NOW, &batches).unwrap();
     assert!(store.folder.path().join(today + ".db").exists());
     assert_eq!(store.list(List::Routes)[0]["hits"], 2);
     // Once the file can be created, the writer goes on.
     fs::remove_dir(obstacle).unwrap();
-    store
-        .writer
-        .insert(&store.files, NOW + DAY, &batches)
-        .unwrap();
+    store.write(NOW + DAY, &batches).unwrap();
     assert_eq!(store.files.days().unwrap().len(), 2);
 }
 
@@ -303,7 +298,7 @@ fn a_write_never_takes_the_last_room_of_the_machine() {
     store.insert(vec![entry(NOW, 7)]);
     let kept_free = mem::replace(&mut store.files.kept_free, u128::MAX);
     let batches = [queued(2, 1)];
-    let refused = store.writer.insert(&store.files, NOW, &batches);
+    let refused = store.write(NOW, &batches);
     assert!(refused.unwrap_err().to_string().contains("free"));
     assert_eq!(store.list(List::Routes)[0]["hits"], 1);
     // The expired days still leave: they are what gives the room back.
@@ -311,7 +306,7 @@ fn a_write_never_takes_the_last_room_of_the_machine() {
     hours::refresh(&store.files, later, RETENTION_DAYS).unwrap();
     assert!(store.files.days().unwrap().is_empty());
     store.files.kept_free = kept_free;
-    store.writer.insert(&store.files, later, &batches).unwrap();
+    store.write(later, &batches).unwrap();
 }
 
 #[test]

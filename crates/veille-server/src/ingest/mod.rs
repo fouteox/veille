@@ -16,8 +16,8 @@ use futures_util::future::BoxFuture;
 
 /// Where the batches are written.
 pub trait BatchStore: Send + Sync {
-    /// Writes each batch once, even when called again after a doubt.
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<()>>;
+    /// Writes each batch once, even when called again after a doubt. Gives the number of events that it refuses.
+    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>>;
     /// Last batch stored for this sender, zero without any.
     fn last_batch(&self, sender: u64) -> BoxFuture<'_, Result<u64>>;
 }

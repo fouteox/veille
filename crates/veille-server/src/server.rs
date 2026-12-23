@@ -11,7 +11,7 @@ use crate::{
     network::direct_client,
     secret_file::random_id,
     shutdown::{DRAIN, Requests},
-    storage::Storage,
+    storage::Applications,
 };
 use anyhow::{Context, Result, bail};
 use std::{pin::pin, sync::Arc, time::Duration};
@@ -49,17 +49,17 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
         tokio::spawn(kubernetes::share_access(secret, access));
     }
     let channels = alerts::channels(&settings)?;
-    let storage = Arc::new(Storage::open(".".into(), settings.retention_days)?);
-    tokio::spawn(refresh(storage.clone()));
-    tokio::spawn(track(storage.clone(), channels));
-    let (intake, writer) = Intake::with_writer(storage.clone(), random_id()?);
+    let applications = Arc::new(Applications::open(".".into(), settings.retention_days)?);
+    tokio::spawn(refresh(applications.clone()));
+    tokio::spawn(track(applications.clone(), channels));
+    let (intake, writer) = Intake::with_writer(applications.clone(), random_id()?);
     let mut writer = tokio::spawn(writer);
     let intake = Arc::new(intake);
     let agents = LocalAgents::new(&intake)?;
     let (stopping, stopped) = watch::channel(());
     let mut agents = pin!(socket.read(&agents, stopped));
     tokio::select! {
-        result = http::serve(&settings, storage, intake.clone()) => return result,
+        result = http::serve(&settings, applications, intake.clone()) => return result,
         result = &mut agents => return Ok(result?),
         // Without it, the server would answer 503 for ever and look healthy. Launched again, it recovers.
         _ = &mut writer => bail!("the writer stopped"),
@@ -83,31 +83,44 @@ async fn finish(intake: &Intake, agents: impl Future<Output = Result<()>>) -> Re
     })
 }
 
-async fn refresh(storage: Arc<Storage>) {
+async fn refresh(applications: Arc<Applications>) {
     loop {
-        if let Err(error) = storage.refresh().await {
-            error!("the hours were not computed: {error:#}");
+        for storage in applications.all() {
+            if let Err(error) = storage.refresh().await {
+                error!("the hours were not computed: {error:#}");
+            }
         }
         sleep(REFRESH_INTERVAL).await;
     }
 }
 
 /// Keeps the list of issues up to date, and prepares the alerts when a channel is given.
-async fn track(storage: Arc<Storage>, channels: Channels) {
+async fn track(applications: Arc<Applications>, channels: Channels) {
     let names = channels.iter().map(|channel| channel.name());
     let names = names.collect::<Vec<_>>();
     let mut news = Vec::new();
     for channel in channels {
         let waiting = Arc::new(Notify::new());
-        tokio::spawn(alerts::drain(channel, storage.clone(), waiting.clone()));
+        tokio::spawn(alerts::drain(
+            channel,
+            applications.clone(),
+            waiting.clone(),
+        ));
         news.push(waiting);
     }
     loop {
-        if let Err(error) = storage.track_issues().await {
-            error!("the issues were not updated: {error:#}");
-        }
-        if !names.is_empty() {
-            match storage.write_alerts(names.clone()).await {
+        let followed = applications.all();
+        for storage in &followed {
+            if let Err(error) = storage.track_issues().await {
+                error!("the issues were not updated: {error:#}");
+            }
+            if names.is_empty() {
+                continue;
+            }
+            match storage
+                .write_alerts(names.clone(), followed.len() > 1)
+                .await
+            {
                 Ok(true) => news.iter().for_each(|news| news.notify_one()),
                 Ok(false) => {}
                 Err(error) => error!("the alerts were not written: {error:#}"),
@@ -133,7 +146,7 @@ mod tests {
     #[tokio::test]
     async fn an_expired_day_leaves_while_veille_runs() {
         let folder = tempfile::tempdir().unwrap();
-        let storage = Storage::open(folder.path().into(), 1).unwrap();
+        let applications = Applications::open(folder.path().into(), 1).unwrap();
         let expired = folder.path().join("days/1.db");
         fs::write(&expired, "").unwrap();
         let removed = async {
@@ -142,7 +155,7 @@ mod tests {
             }
         };
         tokio::select! {
-            () = refresh(Arc::new(storage)) => panic!("the refresh stopped"),
+            () = refresh(Arc::new(applications)) => panic!("the refresh stopped"),
             () = removed => {}
         }
     }
@@ -151,7 +164,7 @@ mod tests {
     async fn stopping_writes_what_is_admitted_within_a_limit() {
         let batch = || numbered(41, vec![(Loss::Agent, 7)]);
         let only_losses = || Envelope {
-            events: vec![],
+            shares: vec![],
             ..batch()
         };
         for (outage, batch, written) in [(0, batch(), 1), (0, only_losses(), 1), (60, batch(), 0)] {

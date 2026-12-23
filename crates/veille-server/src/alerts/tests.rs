@@ -11,6 +11,7 @@ use tokio::{
 
 fn message(id: i64, created_at: u64) -> Message {
     Message {
+        application: 2,
         id,
         created_at,
         subject: format!("subject {id} é"),
@@ -24,8 +25,8 @@ impl Outbox for Waiting {
     fn next_alert(&self, _: &'static str) -> BoxFuture<'_, Result<Option<Message>>> {
         Box::pin(async { Ok(self.0.lock().unwrap().first().cloned()) })
     }
-    fn alert_sent(&self, id: i64) -> BoxFuture<'_, Result<()>> {
-        self.0.lock().unwrap().retain(|message| message.id != id);
+    fn alert_sent<'a>(&'a self, sent: &'a Message) -> BoxFuture<'a, Result<()>> {
+        self.0.lock().unwrap().retain(|message| message != sent);
         Box::pin(async { Ok(()) })
     }
 }
@@ -204,7 +205,7 @@ async fn a_local_relay_gets_a_readable_mail() {
     for expected in [
         "MAIL FROM:<v@b.test>",
         "RCPT TO:<a@b.test>",
-        "Message-ID: <1766000000.5@veille>",
+        "Message-ID: <1766000000.2.5@veille>",
     ] {
         assert!(
             lines.iter().any(|line| line.starts_with(expected)),

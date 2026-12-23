@@ -1,5 +1,6 @@
 //! The storage: SQLite files, without any other program.
 mod alert_rules;
+mod applications;
 mod chart;
 mod details;
 mod files;
@@ -20,6 +21,7 @@ mod traffic;
 mod window;
 mod writer;
 
+pub use applications::{Application, Applications};
 pub use chart::{Chart, Curve};
 pub use issues::{IssuePage, State};
 pub use lists::{List, Order, RunKind};
@@ -28,17 +30,15 @@ pub use trace::TraceEvent;
 pub use traffic::Traffic;
 pub use window::Rows;
 
-use crate::{
-    clock::now,
-    ingest::{BatchStore, Group},
-};
+use crate::{alerts::Message, clock::now, ingest::Group};
+use alert_rules::Subject;
 use anyhow::Result;
+use applications::FIRST;
 use files::Files;
-use futures_util::{FutureExt, future::BoxFuture};
 use std::{
     path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, PoisonError, RwLock,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -46,16 +46,16 @@ use std::{
 use tokio::{sync::Semaphore, task::spawn_blocking};
 use tracing::error;
 use window::Reader;
-use writer::Writer;
+use writer::{Part, Writer};
 
 /// Days kept for the hours and the issues. The events and the minutes go earlier.
 const HOURS_KEPT_DAYS: u64 = 90;
-/// Reads at the same time. A read that its client gave up keeps its place until its end.
-const READERS: usize = 2;
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Inner {
     files: Files,
+    /// The name of the application, empty before it gives one.
+    name: RwLock<Arc<str>>,
     writer: Mutex<Writer>,
     /// End of the last computed hour.
     closed: AtomicU64,
@@ -72,7 +72,9 @@ impl Inner {
     }
 }
 
+/// The files of one application.
 pub struct Storage {
+    pub id: u32,
     inner: Arc<Inner>,
     readers: Arc<Semaphore>,
 }
@@ -90,7 +92,13 @@ fn catch_up(files: &Files, now: u64, retention_days: u64) -> Result<u64> {
 }
 
 impl Storage {
-    pub fn open(folder: PathBuf, retention_days: u64) -> Result<Self> {
+    /// `readers`: the places that the reads of every application share.
+    pub fn open(
+        id: u32,
+        folder: PathBuf,
+        retention_days: u64,
+        readers: Arc<Semaphore>,
+    ) -> Result<Self> {
         let files = Files::open(folder)?;
         // Neither a full disk nor an unreadable file stops Veille: `refresh` soon tries again.
         let closed = catch_up(&files, now(), retention_days).unwrap_or_else(|error| {
@@ -98,16 +106,38 @@ impl Storage {
             0
         });
         let writer = Mutex::new(Writer::open(&files, now())?);
+        let name = RwLock::new(files.name()?.into());
         Ok(Self {
+            id,
             inner: Arc::new(Inner {
                 files,
+                name,
                 writer,
                 closed: AtomicU64::new(closed),
                 retention_days,
                 launched: Instant::now(),
             }),
-            readers: Arc::new(Semaphore::new(READERS)),
+            readers,
         })
+    }
+
+    pub fn name(&self) -> Arc<str> {
+        let name = self.inner.name.read();
+        name.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    async fn rename(&self, name: Arc<str>) -> Result<()> {
+        self.run(move |inner| {
+            inner.files.rename(&name)?;
+            *inner.name.write().unwrap_or_else(PoisonError::into_inner) = name;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Nothing is left of what this application sent.
+    fn is_unused(&self) -> Result<bool> {
+        self.inner.files.is_unused()
     }
 
     /// SQLite blocks: away from the thread that serves the connections.
@@ -160,18 +190,45 @@ impl Storage {
         .await
     }
 
-    /// Writes the alerts to send on these channels. True when there are some.
-    pub async fn write_alerts(&self, channels: Vec<&'static str>) -> Result<bool> {
+    /// Writes the alerts to send on these channels. True when there are some. `among_others`: they say which
+    /// application they are about.
+    pub async fn write_alerts(
+        &self,
+        channels: Vec<&'static str>,
+        among_others: bool,
+    ) -> Result<bool> {
+        let subject = Subject {
+            application: self.name().to_string(),
+            among_others,
+            // All the files are on the same disk.
+            tells_room: self.id == FIRST,
+        };
         self.run(move |inner| {
-            alert_rules::write_alerts(&inner.files, now(), inner.started(), &channels)
+            alert_rules::write_alerts(&inner.files, now(), inner.started(), &channels, &subject)
         })
         .await
+    }
+
+    /// The oldest message that this channel has not sent yet.
+    async fn next_alert(&self, channel: &'static str) -> Result<Option<Message>> {
+        let id = self.id;
+        self.run(move |inner| outbox::next(&inner.files, id, channel))
+            .await
+    }
+
+    async fn alert_sent(&self, id: i64) -> Result<()> {
+        self.run(move |inner| outbox::remove(&inner.files, id))
+            .await
     }
 
     /// False when this issue does not exist.
     pub async fn choose(&self, id: u32, state: State) -> Result<bool> {
         self.run(move |inner| issues::choose(&inner.files, now(), id, state))
             .await
+    }
+
+    async fn count_todo(&self) -> Result<u64> {
+        self.read(|reader| issues::count_todo(reader.files)).await
     }
 
     pub async fn issues(&self, state: State) -> Result<Rows> {
@@ -215,18 +272,18 @@ impl Storage {
     }
 }
 
-impl BatchStore for Storage {
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<()>> {
+impl Storage {
+    async fn write(&self, batches: Group, part: Part) -> Result<()> {
         self.run(move |inner| {
             let writer = inner.writer.lock();
             let mut writer = writer.unwrap_or_else(PoisonError::into_inner);
-            writer.insert(&inner.files, now(), &batches)
+            writer.insert(&inner.files, now(), &batches, &part)
         })
-        .boxed()
+        .await
     }
 
-    fn last_batch(&self, sender: u64) -> BoxFuture<'_, Result<u64>> {
+    async fn last_batch(&self, sender: u64) -> Result<u64> {
         self.run(move |inner| writer::last_batch(&inner.files, now(), sender))
-            .boxed()
+            .await
     }
 }

@@ -2,7 +2,7 @@
 use super::{BatchStore, Group, Intake, queue::Queue};
 use crate::protocol::{Envelope, Event, Losses, SLOW_WRITE, testing::sample_event};
 use anyhow::{Result, bail};
-use futures_util::{FutureExt, future::BoxFuture};
+use futures_util::{FutureExt, TryFutureExt, future::BoxFuture};
 use std::{
     sync::{
         Arc, Mutex,
@@ -69,8 +69,8 @@ impl FragileStore {
 }
 
 impl BatchStore for FragileStore {
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<()>> {
-        self.write(batches).boxed()
+    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>> {
+        self.write(batches).map_ok(|()| 0).boxed()
     }
     fn last_batch(&self, _: u64) -> BoxFuture<'_, Result<u64>> {
         async { Ok(40) }.boxed()
@@ -83,7 +83,7 @@ pub fn envelope(events: Vec<Event>) -> Envelope {
     Envelope {
         sender: 3,
         sequence: SEQUENCE.fetch_add(1, Ordering::Relaxed),
-        events,
+        shares: vec![events.into()],
         ..Envelope::default()
     }
 }

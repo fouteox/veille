@@ -8,7 +8,7 @@ use super::{
 use crate::{
     clock::DAY,
     ingest::QueuedBatch,
-    protocol::{Envelope, Event, Schedule},
+    protocol::{Envelope, Event, Loss, Schedule, Share},
 };
 use anyhow::Result;
 use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction, params};
@@ -17,6 +17,17 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
 };
+
+/// What the files of an application keep of the batches.
+#[derive(Default)]
+pub struct Part {
+    /// The names of this application.
+    pub names: Vec<Arc<str>>,
+    /// Whether it also keeps the losses, and the progress of the relays.
+    pub is_first: bool,
+    /// Those that no file keeps: their events are lost.
+    pub refused: Vec<Arc<str>>,
+}
 
 /// The file of the day, kept open.
 pub struct Writer {
@@ -37,7 +48,13 @@ impl Writer {
     }
 
     /// Everything or nothing, in the file of the day.
-    pub fn insert(&mut self, files: &Files, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<()> {
+    pub fn insert(
+        &mut self,
+        files: &Files,
+        now: u64,
+        batches: &[Arc<QueuedBatch>],
+        part: &Part,
+    ) -> Result<()> {
         let day = now / DAY;
         files.repair_today(day)?;
         files.ensure_room(now)?;
@@ -49,7 +66,7 @@ impl Writer {
             None => (day, open_day(files, &self.durable, day)?),
         };
         let (_, db) = self.today.insert(today);
-        let written = save(db, now, batches);
+        let written = save(db, now, batches, part);
         if written.as_ref().is_err_and(damaged) {
             files.set_aside(day)?;
         }
@@ -70,12 +87,23 @@ fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<Connection>
     files.write_day(day)
 }
 
-fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<()> {
+fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>], part: &Part) -> Result<()> {
     let mut minutes = Minutes::default();
     let tx = db.transaction()?;
     for batch in batches.iter().map(|batch| &batch.envelope) {
-        save_losses(&tx, batch, now)?;
-        if batch.event_count() == 0 {
+        let of = |names: &[Arc<str>]| {
+            let shares = batch.shares.iter();
+            shares
+                .filter(|share| names.contains(&share.application))
+                .collect::<Vec<_>>()
+        };
+        let shares = of(&part.names);
+        if part.is_first {
+            let refused = of(&part.refused);
+            let refused = refused.into_iter().map(Share::event_count).sum::<usize>();
+            save_losses(&tx, batch, refused as u64, now)?;
+        }
+        if shares.is_empty() && !(part.is_first && batch.event_count() > 0) {
             continue;
         }
         // A write whose confirmation got lost is tried again: its batches are known.
@@ -86,9 +114,11 @@ fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>]) -> Result<(
             )?
             .execute([batch.sender.cast_signed(), batch.sequence.cast_signed()])?;
         if fresh != 0 {
-            save_schedules(&tx, &batch.schedules)?;
-            save_events(&tx, &batch.events)?;
-            batch.events.iter().for_each(|event| minutes.count(event));
+            for share in shares {
+                save_schedules(&tx, &share.schedules)?;
+                save_events(&tx, &share.events)?;
+                share.events.iter().for_each(|event| minutes.count(event));
+            }
         }
     }
     minutes.save(&tx)?;
@@ -115,17 +145,27 @@ fn last_sequence(db: &Connection, sender: u64) -> Result<u64> {
     Ok(found.optional()?.unwrap_or(0).cast_unsigned())
 }
 
-fn save_losses(tx: &Transaction, batch: &Envelope, now: u64) -> Result<()> {
+/// `refused`: events of this batch that Veille itself refuses.
+fn save_losses(tx: &Transaction, batch: &Envelope, refused: u64, now: u64) -> Result<()> {
     let mut insert =
         tx.prepare_cached("INSERT OR REPLACE INTO loss VALUES (?1, ?2, ?3, ?4, ?5)")?;
-    for (loss, events) in &batch.losses {
-        insert.execute(params![
-            batch.sender.cast_signed(),
-            batch.sequence.cast_signed(),
-            loss.name(),
-            events.cast_signed(),
-            now
-        ])?;
+    for reason in Loss::ALL {
+        let reported = batch.losses.iter().filter(|(loss, _)| *loss == reason);
+        let mut events = reported
+            .map(|(_, events)| events.cast_signed())
+            .sum::<i64>();
+        if reason == Loss::Refused {
+            events = events.saturating_add_unsigned(refused);
+        }
+        if events > 0 {
+            insert.execute(params![
+                batch.sender.cast_signed(),
+                batch.sequence.cast_signed(),
+                reason.name(),
+                events,
+                now
+            ])?;
+        }
     }
     Ok(())
 }

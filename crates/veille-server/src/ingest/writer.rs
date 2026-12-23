@@ -57,27 +57,31 @@ pub async fn write_batches(
             continue;
         }
         batches.append(&mut abandoned.unreported);
-        if let Err(error) = store.insert(batches.clone()).await {
-            failures += 1;
-            if failures.is_power_of_two() {
-                error!(failures, "events not written: {error:#}");
+        match store.insert(batches.clone()).await {
+            Ok(refused) => {
+                (failures, wait) = (0, FIRST_WAIT);
+                settle(&abandoned.senders, &batches);
+                let stored = event_count(&batches) - refused;
+                abandoned.counters.send_modify(|totals| {
+                    totals.stored += stored;
+                    totals.failed += refused;
+                });
             }
-            let batches = abandoned.keep_young(batches, Instant::now() + wait);
-            if event_count(&batches) == 0 {
-                // Losses alone only get one attempt. They leave again with the rest of the queue.
-                abandoned.keep_losses(&batches);
-                continue;
+            Err(error) => {
+                failures += 1;
+                if failures.is_power_of_two() {
+                    error!(failures, "events not written: {error:#}");
+                }
+                let batches = abandoned.keep_young(batches, Instant::now() + wait);
+                if event_count(&batches) == 0 {
+                    // Losses alone only get one attempt. They leave again with the rest of the queue.
+                    abandoned.keep_losses(&batches);
+                    continue;
+                }
+                to_retry = batches;
+                sleep(wait).await;
+                wait = (wait * 2).min(LONGEST_WAIT);
             }
-            to_retry = batches;
-            sleep(wait).await;
-            wait = (wait * 2).min(LONGEST_WAIT);
-        } else {
-            (failures, wait) = (0, FIRST_WAIT);
-            settle(&abandoned.senders, &batches);
-            let stored = event_count(&batches);
-            abandoned
-                .counters
-                .send_modify(|totals| totals.stored += stored);
         }
     }
 }
@@ -173,7 +177,7 @@ mod tests {
     use crate::{
         ingest::{
             Admission, Intake,
-            testing::{FragileStore, INSTANCE, numbered, start},
+            testing::{FragileStore, INSTANCE, envelope, numbered, start},
         },
         protocol::{MAX_EVENTS, REPLAY, testing::sample_event},
     };
@@ -271,8 +275,8 @@ mod tests {
             intake.recognize(3).await.unwrap();
             for sequence in 41..=LAST {
                 let batch = Envelope {
-                    events: vec![sample_event(200, 1); MAX_EVENTS],
-                    ..numbered(sequence, vec![])
+                    sequence,
+                    ..envelope(vec![sample_event(200, 1); MAX_EVENTS])
                 };
                 intake.admit(batch).unwrap();
                 sleep(Duration::from_millis(100)).await;

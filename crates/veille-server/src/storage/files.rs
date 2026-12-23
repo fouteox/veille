@@ -6,7 +6,7 @@ use super::functions;
 use crate::clock::DAY;
 use anyhow::{Context, Result, bail};
 use nix::sys::statvfs::statvfs;
-use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use rusqlite_migration::{M, Migrations};
 use std::{
     fs, io,
@@ -18,10 +18,11 @@ use tracing::error;
 
 const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
+const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
 
 static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS] });
 /// The durable file has the tables of a day too, so that one query reads them all.
-static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES] });
+static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION] });
 
 const DAYS: &str = "days";
 
@@ -73,6 +74,41 @@ impl Files {
         } else {
             started
         }
+    }
+
+    /// The name of the application, empty before it gives one.
+    pub fn name(&self) -> Result<String> {
+        let db = self.read_durable()?;
+        let name = db.query_row("SELECT name FROM application", [], |row| row.get(0));
+        Ok(name.optional()?.unwrap_or_default())
+    }
+
+    pub fn rename(&self, name: &str) -> Result<()> {
+        let mut db = self.write_durable()?;
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM application", [])?;
+        tx.execute("INSERT INTO application VALUES (?1)", [name])?;
+        Ok(tx.commit()?)
+    }
+
+    /// Without anything left of what an application sent. Each batch leaves its number in the file of its day, even
+    /// when it only holds a run of the scheduler.
+    pub fn is_unused(&self) -> Result<bool> {
+        let has_none = |db: Connection, table: &str| {
+            let any = format!("SELECT NOT EXISTS (SELECT 1 FROM {table})");
+            db.query_row(&any, [], |row| row.get::<_, bool>(0))
+        };
+        for table in ["hour", "issue"] {
+            if !has_none(self.read_durable()?, table)? {
+                return Ok(false);
+            }
+        }
+        for day in self.days()? {
+            if !has_none(self.read_day(day)?, "sender")? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn durable(&self) -> PathBuf {

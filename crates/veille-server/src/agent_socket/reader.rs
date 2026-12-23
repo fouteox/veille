@@ -41,7 +41,7 @@ impl Reader {
             let Some(frame) = next else {
                 return (!batch.is_empty()).then_some(batch);
             };
-            match batch.push(&frame) {
+            match batch.push(&frame.application, &frame.data) {
                 Push::Added => {
                     deadline.get_or_insert_with(|| Instant::now() + FLUSH);
                 }
@@ -62,7 +62,7 @@ mod tests {
         Batch, MAX_EVENTS, decode_wire,
         testing::{largest_event, sample_event},
     };
-    use std::cell::RefCell;
+    use std::{cell::RefCell, sync::Arc};
 
     /// Keeps the reported losses. The batches are read one by one.
     #[derive(Default)]
@@ -77,12 +77,19 @@ mod tests {
         }
     }
 
+    fn raw(data: Vec<u8>) -> RawFrame {
+        RawFrame {
+            application: Arc::default(),
+            data,
+        }
+    }
+
     fn frame(duration_us: u32) -> RawFrame {
-        RawFrame::from(&*sample_event(200, duration_us).encode().unwrap())
+        raw(sample_event(200, duration_us).encode().unwrap())
     }
 
     fn invalid() -> RawFrame {
-        RawFrame::from(&[0x91][..])
+        raw(vec![0x91])
     }
 
     fn channel(capacity: usize) -> (mpsc::Sender<RawFrame>, Reader) {
@@ -93,7 +100,7 @@ mod tests {
     fn durations(batch: Batch) -> Vec<u32> {
         let wire = batch.into_wire(1, 1, &[]).unwrap();
         let envelope = decode_wire(&wire.body, wire.zstd).unwrap();
-        envelope.events.iter().map(|e| e.duration_us).collect()
+        envelope.events().map(|e| e.duration_us).collect()
     }
 
     #[tokio::test(start_paused = true)]
@@ -119,7 +126,7 @@ mod tests {
         let losses = Losses::default();
         let (sender, mut reader) = channel(64);
         for n in 0..64 {
-            let frame = RawFrame::from(&*largest_event(n).encode().unwrap());
+            let frame = raw(largest_event(n).encode().unwrap());
             sender.try_send(frame).unwrap();
         }
         drop(sender);

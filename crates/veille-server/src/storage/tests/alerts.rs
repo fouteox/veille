@@ -1,6 +1,9 @@
 //! What triggers an alert, and what ends it.
 use super::{
-    super::{alert_rules, outbox},
+    super::{
+        alert_rules::{self, Subject},
+        outbox,
+    },
     *,
 };
 use crate::alerts::Message;
@@ -18,9 +21,14 @@ impl Store {
     fn messages(&self, started: u64) -> Vec<Message> {
         self.track();
         let started = self.files.attentive_since(self.now, started);
-        let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"]).unwrap();
+        let about = Subject {
+            tells_room: true,
+            ..Subject::default()
+        };
+        let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"], &about);
+        let written = written.unwrap();
         let messages = iter::from_fn(|| {
-            let message = outbox::next(&self.files, "test").unwrap()?;
+            let message = outbox::next(&self.files, 1, "test").unwrap()?;
             outbox::remove(&self.files, message.id).unwrap();
             Some(message)
         });
@@ -454,8 +462,8 @@ fn every_channel_has_its_own_copy() {
     let mut store = Store::new();
     store.insert(vec![refusal(NOW)]);
     store.track();
-    alert_rules::write_alerts(&store.files, NOW, 0, &["one", "two"]).unwrap();
-    let next = |channel| outbox::next(&store.files, channel).unwrap();
+    alert_rules::write_alerts(&store.files, NOW, 0, &["one", "two"], &Subject::default()).unwrap();
+    let next = |channel| outbox::next(&store.files, 1, channel).unwrap();
     let first = next("one").unwrap();
     outbox::remove(&store.files, first.id).unwrap();
     assert_eq!(next("one"), None);

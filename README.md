@@ -46,18 +46,19 @@ php artisan veille
 The second command downloads Veille, starts it and prints the address of the dashboard. Visit a page of your application:
 its route appears within seconds.
 
-[Laravel for Go](docs/installation.md#laravel-for-go) and [Laravel for Rust](docs/installation.md#laravel-for-rust) have their
+[Laravel for Go](docs/laravel-go.md) and [Laravel for Rust](docs/laravel-rust.md) have their
 own packages.
 
-Veille also runs [with Docker](docs/installation.md#docker) and [in Kubernetes](docs/kubernetes.md), on Linux and on Macs
+Veille also runs [with Docker](docs/docker.md) and [in Kubernetes](docs/kubernetes.md), on Linux and on Macs
 with Apple silicon.
 
 ## Documentation
 
 | | |
 |---|---|
-| [Installation](docs/installation.md) | On a server, with Docker, on several machines. Updates and backups |
-| [Kubernetes](docs/kubernetes.md) | The Helm chart |
+| [Installation](docs/installation.md) | [Laravel](docs/laravel.md), [Laravel for Go](docs/laravel-go.md), [Laravel for Rust](docs/laravel-rust.md), [Docker](docs/docker.md) and [Kubernetes](docs/kubernetes.md) |
+| [Domains and other machines](docs/network.md) | A domain name, a relay on another machine |
+| [Update, back up, uninstall](docs/maintenance.md) | |
 | [Configuration](docs/configuration.md) | Every setting. None is required |
 | [Alerts](docs/alerts.md) | What Veille tells you, by webhook or email |
 | [Architecture](docs/architecture.md) | How it works, what was chosen and why |

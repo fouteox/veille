@@ -33,7 +33,9 @@ export default defineConfig({
         ThemeSelect: './src/components/Nothing.astro'
       },
       sidebar: [
-        {label: 'Start', items: ['docs/installation', 'docs/kubernetes', 'docs/configuration', 'docs/alerts']},
+        {label: 'Start', items: ['docs/installation', 'docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
+        {label: 'Run Veille', items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance']},
+        {label: 'Customize', items: ['docs/configuration', 'docs/alerts']},
         {label: 'Understand', items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']}
       ],
       plugins: [starlightLinksValidator()]

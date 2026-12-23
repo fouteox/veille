@@ -18,8 +18,8 @@ Application::configure().with_providers(|providers| {
 
 It never blocks the application nor fails it, and masks every value before it leaves the process.
 
-[Installation](https://github.com/fouteox/veille/blob/main/docs/installation.md#laravel-for-rust) starts Veille itself, and
-[Configuration](https://github.com/fouteox/veille/blob/main/docs/configuration.md#laravel-for-rust) lists the settings.
+[Installation](https://github.com/fouteox/veille/blob/main/docs/laravel-rust.md) starts Veille itself, and
+[Configuration](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) lists the settings.
 None is required.
 
 Veille is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel

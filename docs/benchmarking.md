@@ -21,7 +21,7 @@ composer bench -- --ref=before
 The application on one machine, Veille on the other, and nothing else on either: this is what the goal is judged on.
 
 1. On the machine of Veille, start it and open the port of its relays, as for
-   [any other machine](installation.md#an-application-on-another-machine).
+   [any other machine](network.md#an-application-on-another-machine).
 2. On the machine of the application, start a relay, then clone this repository and run `composer install`.
 3. Send 1,000 requests of five queries in each case, one every 10 ms. This takes less than a minute:
 

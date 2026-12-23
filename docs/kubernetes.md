@@ -9,8 +9,9 @@ kubectl port-forward --namespace veille service/veille 8345
 The dashboard opens at the address printed by the second command. Veille runs once in the cluster, with a relay on each
 node. There is no key to copy: Veille gives the relays their access itself.
 
-Then add the package to the application with `composer require fouteox/veille`, and mount the folder of the relay in each
-`Deployment`, `Job` or `CronJob` that runs PHP:
+Then add the package of your framework to the application ([Laravel](laravel.md), [Laravel for Go](laravel-go.md) or
+[Laravel for Rust](laravel-rust.md)), and mount the folder of the relay in each `Deployment`, `Job` or `CronJob` that runs
+it:
 
 ```yaml
 spec:
@@ -68,7 +69,7 @@ folder on `/run/veille` in the pods of the application.
 ## Veille on another machine
 
 With `--set relay.server=10.0.0.5`, the chart only installs the relays. Give them
-[their settings](installation.md#an-application-on-another-machine):
+[their settings](network.md#an-application-on-another-machine):
 
 ```bash
 kubectl create secret generic veille-relay --namespace veille --from-env-file=relay.env

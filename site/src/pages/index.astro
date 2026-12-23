@@ -12,21 +12,21 @@ const packages = [
     name: 'Laravel',
     lang: 'bash',
     code: 'composer require fouteox/veille',
-    guide: '/docs/installation/',
+    guide: '/docs/laravel/',
     needs: 'Laravel 13.16 and PHP 8.4, or later'
   },
   {
     name: 'Laravel for Go',
     lang: 'bash',
     code: 'go get github.com/fouteox/veille/go',
-    guide: '/docs/installation/#laravel-for-go',
+    guide: '/docs/laravel-go/',
     needs: 'Laravel for Go 0.5 or later'
   },
   {
     name: 'Laravel for Rust',
     lang: 'bash',
     code: 'cargo add veille',
-    guide: '/docs/installation/#laravel-for-rust',
+    guide: '/docs/laravel-rust/',
     needs: 'Laravel for Rust 0.5 or later'
   }
 ]
@@ -107,8 +107,8 @@ const packages = [
         ))}
       </ul>
       <p>
-        Veille itself runs <a href="/docs/installation/#without-docker">from your application</a>,
-        <a href="/docs/installation/#docker">with Docker</a> or <a href="/docs/kubernetes/">in Kubernetes</a>, on Linux
+        Veille itself runs <a href="/docs/laravel/">from your application</a>,
+        <a href="/docs/docker/">with Docker</a> or <a href="/docs/kubernetes/">in Kubernetes</a>, on Linux
         and on Macs with Apple silicon.
       </p>
     </section>

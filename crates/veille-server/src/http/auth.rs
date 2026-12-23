@@ -30,9 +30,9 @@ pub fn relays(router: Router, key: &SecretString) -> Router {
 }
 
 /// Their token is read each time: a command creates or revokes it while Veille runs.
-pub fn assistants(router: Router) -> Router {
-    let admits = |given: &[u8]| {
-        let key = credentials::assistant_key().unwrap_or_else(|error| {
+pub fn assistants(router: Router, chosen: Option<SecretString>) -> Router {
+    let admits = move |given: &[u8]| {
+        let key = credentials::assistant_key(chosen.as_ref()).unwrap_or_else(|error| {
             error!("the assistants cannot enter: {error:#}");
             None
         });

@@ -110,6 +110,7 @@ return [
         'VEILLE_KEY' => env('VEILLE_KEY'),
         'VEILLE_CA' => env('VEILLE_CA'),
         'VEILLE_CA_KEY' => env('VEILLE_CA_KEY'),
+        'VEILLE_ASSISTANT_KEY' => env('VEILLE_ASSISTANT_KEY'),
     ],
 
 ];

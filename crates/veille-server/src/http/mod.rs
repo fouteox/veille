@@ -48,7 +48,12 @@ pub async fn serve(
     intake: Arc<Intake>,
 ) -> Result<()> {
     let password = credentials::password(settings.password.as_ref())?;
-    let dashboard = dashboard(applications, intake.counters.subscribe(), &password);
+    let dashboard = dashboard(
+        applications,
+        intake.counters.subscribe(),
+        &password,
+        settings.assistant_key.clone(),
+    );
     let dashboard = listener::accept(address::open(settings).await?, dashboard, None);
     let Some(address) = &settings.relay_listen else {
         address::announce(settings)?;
@@ -67,6 +72,7 @@ fn dashboard(
     applications: Arc<Applications>,
     counters: watch::Receiver<Counters>,
     password: &SecretString,
+    assistant_key: Option<SecretString>,
 ) -> Router {
     let live = Router::new()
         .route("/live", get(live::feed))
@@ -80,7 +86,10 @@ fn dashboard(
     auth::dashboard(router, password)
         .layer(CsrfLayer::new())
         .layer(map_response(describe_error))
-        .merge(auth::assistants(assistants::router(applications)))
+        .merge(auth::assistants(
+            assistants::router(applications),
+            assistant_key,
+        ))
         .layer(overriding(
             header::CONTENT_SECURITY_POLICY,
             CONTENT_SECURITY_POLICY,

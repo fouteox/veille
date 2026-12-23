@@ -12,6 +12,7 @@ use std::{fs, io, path::Path};
 const PASSWORD: &str = "password";
 const RELAY_KEY: &str = "relay.key";
 const ASSISTANT_KEY: &str = "assistant.key";
+const ASSISTANT_SETTING: &str = "VEILLE_ASSISTANT_KEY";
 const MIN_PASSWORD: usize = 16;
 
 pub fn prepare() -> Result<()> {
@@ -45,8 +46,12 @@ pub fn relay_key(chosen: Option<&SecretString>) -> Result<SecretString> {
     Ok(key.into())
 }
 
-/// None while nobody asked for it, or once it is revoked.
-pub fn assistant_key() -> Result<Option<SecretString>> {
+/// None while nobody asked for it, or once it is revoked. The one that the installation has chosen comes first.
+pub fn assistant_key(chosen: Option<&SecretString>) -> Result<Option<SecretString>> {
+    if let Some(chosen) = chosen {
+        let key = secret_file::parse_key(chosen.expose_secret()).context(ASSISTANT_SETTING)?;
+        return Ok(Some(key.into()));
+    }
     let path = Path::new(ASSISTANT_KEY);
     if !path.try_exists()? {
         return Ok(None);
@@ -55,8 +60,8 @@ pub fn assistant_key() -> Result<Option<SecretString>> {
 }
 
 /// The same one each time: the assistants that already have it keep working.
-pub fn admit_assistants() -> Result<SecretString> {
-    if let Some(key) = assistant_key()? {
+pub fn admit_assistants(chosen: Option<&SecretString>) -> Result<SecretString> {
+    if let Some(key) = assistant_key(chosen)? {
         return Ok(key);
     }
     let key = secret_file::random_key()?;
@@ -65,11 +70,17 @@ pub fn admit_assistants() -> Result<SecretString> {
 }
 
 /// False when nobody had asked for it: this may be the folder of another Veille.
-pub fn revoke_assistants() -> Result<bool> {
-    match fs::remove_file(ASSISTANT_KEY) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        removed => removed.map(|()| true).context(ASSISTANT_KEY),
-    }
+pub fn revoke_assistants(chosen: Option<&SecretString>) -> Result<bool> {
+    let revoked = match fs::remove_file(ASSISTANT_KEY) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        removed => removed.map(|()| true).context(ASSISTANT_KEY)?,
+    };
+    // Our own key is gone first: without the setting, it would open the access again.
+    ensure!(
+        chosen.is_none(),
+        "{ASSISTANT_SETTING} still gives access: remove or change it, then restart Veille"
+    );
+    Ok(revoked)
 }
 
 /// What opens Veille to a relay.

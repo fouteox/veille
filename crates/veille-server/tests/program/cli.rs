@@ -362,6 +362,7 @@ fn a_wrong_setting_is_named_without_its_secret() {
         ("VEILLE_DATA", "/dev/null/data"),
         ("VEILLE_KEY", "hidden-value"),
         ("VEILLE_CA_KEY", "hidden-value"),
+        ("VEILLE_ASSISTANT_KEY", "hidden-value"),
         ("VEILLE_CA", "hidden-value"),
     ] {
         let mut veille = Installation::bare().with(name, value);

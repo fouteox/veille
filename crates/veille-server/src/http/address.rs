@@ -84,7 +84,7 @@ pub async fn ready_url(settings: &Settings) -> Result<String> {
 pub async fn assistant_settings(settings: &Settings) -> Result<String> {
     ready(settings).await?;
     let url = format!("http://localhost:{}{}", port(settings)?, assistants::PATH);
-    let key = credentials::admit_assistants()?;
+    let key = credentials::admit_assistants(settings.assistant_key.as_ref())?;
     let authorization = format!("Bearer {}", key.expose_secret());
     let veille = json!({"type": "http", "url": url, "headers": {"Authorization": authorization}});
     Ok(serde_json::to_string_pretty(

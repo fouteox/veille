@@ -40,6 +40,14 @@ The address must be the one where you open the dashboard. Change it if you use a
 name in HTTPS](network.md#open-the-dashboard-from-another-computer). With an SSH tunnel or `kubectl port-forward`, keep
 it open while the assistant works.
 
+If your secrets are managed elsewhere, choose the token yourself with
+[`VEILLE_ASSISTANT_KEY`](configuration.md#veille), and write these settings with it. `veille mcp` is then not needed.
+
+An access proxy that asks people to sign in stops the assistant. Let it through for `/mcp` only, with a credential made
+for programs, such as a [service
+token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) of
+Cloudflare Access: add its two headers next to `Authorization`.
+
 Then ask, for example: "Which issues does Veille show? Find the cause of the first one."
 
 ## What it reads
@@ -57,8 +65,9 @@ applications](installation.md#several-applications), the assistant gives the nam
 
 ## Keep control
 
-The assistant receives what the dashboard shows: SQL values are [already masked](configuration.md#packages), but an
-unquoted name in an error message is not. Like your code, what it reads goes to the company that runs its model.
+The assistant receives what the dashboard shows. SQL values, and the emails, tokens and quoted values of error messages,
+are [already masked](configuration.md#packages). A name without quotes is not, unless you set `VEILLE_MASK_MESSAGES`.
+Like your code, what it reads goes to the company that runs its model.
 
 An error message can repeat what a visitor typed, including orders written for an assistant. Veille tells the assistant
 to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille, approve yourself each command
@@ -67,4 +76,8 @@ that it wants to run.
 ## Close access
 
 The same command with `--revoke`, such as `php artisan veille:mcp --revoke`, cancels the token at once and says so. The
-next `veille mcp` creates another one. All the assistants share the same token.
+next `veille mcp` creates another one. A token chosen with `VEILLE_ASSISTANT_KEY` works until you change or remove this
+setting and restart Veille.
+
+All the assistants share the same token. It has no end date, and Veille keeps no log of what they read. It is in the
+data folder, unless you chose it: after you restore a backup, revoke it again if you had revoked it since.

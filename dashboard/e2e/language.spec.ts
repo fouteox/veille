@@ -1,3 +1,5 @@
+import protocol from '../../protocol/v1.json' with {type: 'json'}
+import {total} from './data.ts'
 import {expect, settled, test} from './fixtures.ts'
 
 test.describe('in a French browser', () => {
@@ -27,6 +29,18 @@ test.describe('in a French browser', () => {
       'p95',
       'Trace'
     ])
+  })
+
+  test('the name of the requests without a route is translated', async ({page, api}) => {
+    api.answers['routes'] = [
+      total('request', '5', protocol.labels.unmatched_route, 8, 0),
+      total('request', '6', 'GET /a', 1, 0)
+    ]
+    await page.goto('/routes')
+    const names = page.locator('tbody tr td:first-child')
+    await expect(names).toContainText(['HTTP (aucune route trouvée)', 'GET /a'])
+    await page.getByLabel('Filtrer').fill('aucune')
+    await expect(names).toHaveCount(1)
   })
 
   test('another language can be chosen, and is remembered', async ({page}) => {

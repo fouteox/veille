@@ -228,6 +228,7 @@
   "repeats_max": "Max.",
   "repeats_none": "No SQL query repeated {count: number} times within one request or job.",
   "repeats_note": "Median, maximum and total count the runs of this SQL, even beyond those a trace shows. Only the most repeated SQL of each request or job is listed here.",
+  "route_unmatched": "HTTP (unmatched route)",
   "routes_title": "Routes",
   "routes_heading": "By route",
   "routes_route": "Route",

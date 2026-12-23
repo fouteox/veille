@@ -1,4 +1,6 @@
 import * as v from 'valibot'
+import {m} from '#lib/paraglide/messages.js'
+import {labels} from '../../../../protocol/v1.json' with {type: 'json'}
 
 // What each address of the API answers. Every answer is checked against its shape before it is shown, and the types
 // come from these shapes. A 64-bit id is a string, a date an RFC 3339 string, a duration a number of microseconds.
@@ -9,6 +11,12 @@ export const Id = v.pipe(v.string(), v.digits(), v.maxLength(20))
 const count = v.number()
 const microseconds = v.number()
 const traceId = v.nullable(v.string())
+
+/** The name of an entry comes from the application, except this one: it is translated. */
+const Label = v.pipe(
+  v.string(),
+  v.transform(label => (label === labels.unmatched_route ? m.route_unmatched() : label))
+)
 
 const EventKind = v.picklist(['request', 'job', 'command', 'query', 'http', 'task'])
 export type EventKind = v.InferOutput<typeof EventKind>
@@ -36,7 +44,7 @@ const Issue = v.object({
   /** Resolved, then seen again. */
   reopened: v.boolean(),
   entry_kind: v.nullable(EventKind),
-  label: v.string(),
+  label: Label,
   exception_class: v.string(),
   message: v.string(),
   stack: v.string(),
@@ -70,7 +78,7 @@ const Occurrence = v.object({
   ...origin,
   occurred_at: v.string(),
   kind: EventKind,
-  label: v.string(),
+  label: Label,
   message: v.string(),
   status: v.number(),
   flags: v.number(),
@@ -96,7 +104,7 @@ export const Exceptions = v.array(
 
 export const RepeatedQueries = v.array(
   v.object({
-    label: v.string(),
+    label: Label,
     kind: EventKind,
     query: v.nullable(v.string()),
     query_location: v.string(),
@@ -112,7 +120,7 @@ export const RepeatedQueries = v.array(
 const Total = v.object({
   kind: v.string(),
   key: v.string(),
-  label: v.string(),
+  label: Label,
   hits: count,
   failures: count,
   client_errors: count,
@@ -127,7 +135,7 @@ export const RunTotals = v.array(v.object({...Total.entries, kind: RunKind}))
 
 export const SlowRequests = v.array(
   v.object({
-    label: v.string(),
+    label: Label,
     status: v.number(),
     duration_us: microseconds,
     occurred_at: v.string(),
@@ -191,7 +199,7 @@ const TraceEvent = v.object({
   http_us: microseconds,
   user: v.nullable(v.string()),
   exception_class: v.string(),
-  label: v.string(),
+  label: Label,
   message: v.string(),
   stack: v.string()
 })
@@ -217,7 +225,7 @@ export type Traffic = v.InferOutput<typeof Traffic>
 
 export const Chart = v.object({
   /** The name of the route, query or job chosen, when it is known. */
-  label: v.nullable(v.string()),
+  label: v.nullable(Label),
   // In seconds since 1970, like the start of each point.
   start: v.number(),
   step: v.number(),

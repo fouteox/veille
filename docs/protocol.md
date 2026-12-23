@@ -29,7 +29,7 @@ is acknowledged.
 | `attempt`, `waited_us` | For a job: its attempt from 1, and the time during which a worker could have taken it. Zero when unknown |
 | `user` | Fingerprint of the signed-in user, zero when unknown |
 | `queue`, `server`, `release` | Queue of the job, machine and version of the application |
-| `label` | Route, job, command, masked SQL or host. In an entry, a detail only sends its text the first time |
+| `label` | Route, job, command, masked SQL or host. In an entry, a detail only sends its text the first time. `labels` in the schema has the names that are not from the application |
 
 | Flag | |
 |---|---|

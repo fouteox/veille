@@ -8,7 +8,7 @@ use std::{env, path::PathBuf};
 /// Without a command, receives the events and serves the dashboard. With --server, relays the events of this
 /// machine to another Veille instead.
 #[derive(Parser)]
-#[command(version)]
+#[command(name = "veille", version)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -156,6 +156,12 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_program_says_its_name_not_that_of_its_crate() {
+        let version = Cli::command().render_version();
+        assert_eq!(version, concat!("veille ", env!("CARGO_PKG_VERSION"), "\n"));
+    }
 
     #[test]
     fn the_command_line_is_consistent() {

@@ -66,7 +66,7 @@ test('the special statuses are those of the protocol', function () {
     expect(['error_only' => Entry::ERROR_ONLY, 'no_answer' => Entry::NO_RESPONSE])->toBe(Protocol::read()->statuses);
 });
 
-// The server judges a slow request and an N+1 the same way: crates/veille/src/storage/tests/issues.rs.
+// The server judges a slow request and an N+1 the same way: crates/veille-server/src/storage/tests/issues.rs.
 test('the thresholds are those of the protocol', function () {
     ['slow_us' => $slow, 'repeats' => $repeats] = Protocol::read()->thresholds;
     $flags = static fn (int $durationUs): int => Frame::first(entry(kept: false)->finish(200, $durationUs)->bytes)->int('flags');

@@ -5,9 +5,6 @@ on:
   push:
     branches: [main]
     paths: [.github/workflows/site.yml, dashboard/static/favicon.svg, site/**]
-  # Each week, for the fixes of Caddy.
-  schedule:
-    - cron: '17 4 * * 1'
   # From a release, whose documentation is new.
   workflow_dispatch:
 

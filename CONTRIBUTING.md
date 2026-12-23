@@ -105,6 +105,6 @@ approval of the `release` environment. Once approved, it publishes the image, th
 the tags that Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version
 is proposed.
 
-The image of the site has no version. `.github/workflows/site.yml` publishes it after each change of `site/`, after each
-release, and each week for the fixes of its web server. It takes the documentation of the last release, so that the site
-never describes what nobody can install yet.
+The image of the site has no version. `.github/workflows/site.yml` publishes it after each change of `site/` and after each
+release. Its web server has a fixed version, which Dependabot updates in a pull request. It takes the documentation of
+the last release, so that the site never describes what nobody can install yet.

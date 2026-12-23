@@ -56,3 +56,18 @@ fn an_issue_is_resolved_in_its_application_only() {
     assert!(resolved.unwrap().status().is_success());
     assert_eq!(todo(), [1, 0]);
 }
+
+/// macOS lets a program open 256 files, and many Linux systems 1,024.
+#[test]
+fn many_applications_do_not_run_out_of_files() {
+    let veille = Installation::new();
+    let _server = veille.start_with_files(64);
+    for index in 1..=10 {
+        veille.agent().send_from(&format!("App {index}"), "GET /");
+    }
+    wait("an application is missing", 15, || {
+        let applications = veille.json("/api/applications");
+        applications.as_array().unwrap().len() == 10
+            && (1..=10).all(|application| routes(&veille, application) == ["GET /"])
+    });
+}

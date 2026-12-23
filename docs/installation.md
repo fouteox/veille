@@ -4,26 +4,46 @@ Veille has two parts:
 
 - **a package**, which you add to your application. It records requests, jobs, commands, scheduled tasks, queries,
   outgoing requests and errors;
-- **the program**, which receives them, stores them and serves the dashboard.
+- **Veille itself**, a program that receives them, stores them and serves the dashboard.
 
-Start with the package of your framework:
+First, find the package for your framework:
 
 | Framework | Requires |
 |---|---|
-| [Laravel](laravel.md) | Laravel 13.16 and PHP 8.4 |
-| [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 |
+| [Laravel](laravel.md) | Laravel 13.17 and PHP 8.4, or later |
+| [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 or later |
 | [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
 
-Then choose where the program runs, on Linux (x86-64 or ARM64) or on a Mac with Apple silicon:
+Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple silicon:
 
 | Where | When |
 |---|---|
-| [In a Laravel application](laravel.md#install) | You want two commands and no container. PHP only |
+| [In a Laravel application](laravel.md#install) | You use PHP and want no container |
 | [In Docker](docker.md) | You already use Docker, Compose, Sail, Coolify or Dokploy |
-| [In Kubernetes](kubernetes.md) | k3s, or any other cluster |
+| [In Kubernetes](kubernetes.md) | You use k3s or any other cluster |
+| [The program alone](#the-program-alone) | You use Go or Rust and want no container |
 
-One installation monitors one application. If the application runs on several machines, each of them gets
-[a relay](network.md#an-application-on-another-machine).
+One installation monitors one application. If the application runs on several machines, install Veille on one of them
+and [a relay](network.md#an-application-on-another-machine) on each of the others.
 
-You can stop there: no setting is required. [Configuration](configuration.md) lists what you can change, from the
-retention to the sampling rate, and [Alerts](alerts.md) explains how to be told about a problem.
+Every setting is optional. You can change the password, retention, sampling and masking in
+[Configuration](configuration.md), and set up [Alerts](alerts.md).
+
+## The program alone
+
+Download the program from the [latest release](https://github.com/fouteox/veille/releases/latest), here for a Mac. For
+Linux, take `veille-linux-x86_64` or `veille-linux-arm64`.
+
+```bash
+curl -Lo veille https://github.com/fouteox/veille/releases/latest/download/veille-macos-arm64
+chmod +x veille
+export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock"
+./veille
+```
+
+It prints the address of the dashboard. Set the same `VEILLE_SOCKET` in the environment of the application, as a full
+path.
+
+On a Linux server, move the program to `/usr/local/bin` and let systemd start it as root, without any setting. It opens
+`/run/veille` and `/var/lib/veille`, then switches to an unprivileged user. The application needs no setting either.
+`sudo veille url` prints the address of the dashboard.

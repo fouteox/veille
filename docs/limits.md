@@ -1,0 +1,27 @@
+# Known limits
+
+The pages of [Laravel](laravel.md#what-is-not-recorded), [Laravel for Go](laravel-go.md#what-is-not-recorded) and
+[Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each package does not record.
+
+One Veille monitors one application, with at most 256 active relays. Its data needs a local disk or a block volume.
+
+## Lost events
+
+- If Veille is killed, the last second of events is lost, or up to four minutes if its disk was refusing writes. A relay
+  that is killed loses what it holds in memory.
+- Some losses are not counted: before the first start of Veille, after 262,144 failures in a row and, on macOS, at the
+  moment when Veille stops.
+- Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
+  still answers. If the disk is completely full, Veille does not start.
+- If the clock of the machine is ahead, Veille deletes the days that look too old, one every 30 seconds. Beyond 90 days,
+  it also deletes the hourly totals and the issues.
+- If the file of a day is damaged, this day disappears from the dashboard. The file stays in the data folder, and its
+  name ends in `.damaged`.
+
+## Dashboard
+
+- With a sampling rate below 100%, the 95th percentile of queries and outgoing requests is too high, because slow traces
+  are always kept. The totals, the errors and the means are corrected.
+- The wait of a queue covers all servers together.
+- With too many different routes, jobs or queries, a list takes over five seconds and shows an error until they expire.
+  This happens when names contain a variable value.

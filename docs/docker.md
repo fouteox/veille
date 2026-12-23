@@ -1,21 +1,9 @@
 # Docker
 
-## Start Veille
+## With Compose
 
-```bash
-docker run --detach --name veille --restart unless-stopped --publish 127.0.0.1:8345:8345 \
-  --volume veille:/var/lib/veille --volume /run/veille:/run/veille ghcr.io/fouteox/veille
-docker exec veille veille url
-```
-
-The second command prints the address of the dashboard. Then add the package of your framework:
-[Laravel](laravel.md), [Laravel for Go](laravel-go.md) or [Laravel for Rust](laravel-rust.md). It sends its events
-through a socket in `/run/veille`.
-
-## An application in a container
-
-The application must see the same `/run/veille` folder as Veille. With Compose, Sail, Coolify or Dokploy, share it with
-a volume:
+Add Veille beside your application, with a volume for the socket they share. The same works with Sail, Coolify and
+Dokploy:
 
 ```yaml
 services:
@@ -31,7 +19,48 @@ volumes:
   veille-socket:
 ```
 
-With Coolify or Dokploy, remove `ports` and give the `veille` service a domain on port 8345.
+```bash
+docker compose up --detach
+docker compose exec veille veille url
+```
 
-[compose.yaml](../compose.yaml) shows how to run the container with a read-only file system and only the capabilities it
-needs.
+The second command prints the address of the dashboard. On a server, [open it through an SSH tunnel or a domain
+name](network.md#open-the-dashboard-from-another-computer). With Coolify or Dokploy, remove `ports` and give the
+`veille` service a domain on port 8345.
+
+Then add the package for your framework: [Laravel](laravel.md), [Laravel for Go](laravel-go.md) or [Laravel for
+Rust](laravel-rust.md).
+
+Elsewhere in this documentation, replace `docker exec veille` with `docker compose exec veille`.
+
+## With docker run
+
+For an application that runs directly on a Linux machine:
+
+```bash
+docker run --detach --name veille --restart unless-stopped --publish 127.0.0.1:8345:8345 \
+  --volume veille:/var/lib/veille --volume /run/veille:/run/veille ghcr.io/fouteox/veille
+docker exec veille veille url
+```
+
+The package then finds Veille in `/run/veille`, without any setting.
+
+## In production
+
+Pin the image to the version of your package, `ghcr.io/fouteox/veille:<version>`, and update both together. Without a
+version, Docker takes the latest one.
+
+[compose.yaml](../compose.yaml) also makes the file system read-only and removes the capabilities that Veille does not
+need.
+
+## Several applications
+
+Start one Veille for each, with its own name, port, volume and folder:
+
+```bash
+docker run --detach --name veille-shop --restart unless-stopped --publish 127.0.0.1:8346:8345 \
+  --volume veille-shop:/var/lib/veille --volume /run/veille-shop:/run/veille ghcr.io/fouteox/veille
+```
+
+Then set `VEILLE_SOCKET=/run/veille-shop/events.sock` in the application. `veille url` still prints port 8345: use 8346
+instead.

@@ -1,33 +1,51 @@
 # Alerts
 
-Veille sends alerts as soon as it has a channel, a webhook or an email address. There is no threshold to set.
+Veille sends its alerts to a webhook, an email address or both, given in [its settings](configuration.md#veille). There
+is no threshold to set.
 
 ```bash
-# Slack, Mattermost or Rocket.Chat. For Discord, add "/slack" at the end of the address.
+# Slack, Mattermost or Rocket.Chat. For Discord, add "/slack" to the end of the URL.
 VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
-# The server and the account that already send the emails of the application are fine.
+# Email needs both settings. The SMTP account that sends the emails of your application works too.
 VEILLE_ALERT_EMAIL=you@example.com
 VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
 ```
 
-For a server on the port 587, write `smtp://`. In the user and the password, encode the special characters: `%40` for `@`,
-`%23` for `#`, `%2F` for `/`, `%3A` for `:`, `%25` for `%`. The sender is the user when it is an address, or else the
-recipient. `VEILLE_ALERT_FROM` gives another one.
+Any other service that accepts `{"text": "..."}` works as a webhook.
 
-[Restart Veille](configuration.md#apply-a-change), then send a test message, which says what is wrong:
+With port 587, write `smtp://`. Encode the special characters of the user and the password: `%40` for `@`, `%23` for
+`#`, `%2F` for `/`, `%3A` for `:`, `%25` for `%`. The sender is `VEILLE_ALERT_FROM`, or else the SMTP user if it is an
+email address, or else the recipient.
+
+[Restart Veille](configuration.md#apply-a-change), then send a test message. If it cannot be sent, the command prints
+the reason:
 
 ```bash
-php artisan veille:test-alerts      # or: docker exec veille veille test-alerts
+docker exec veille veille test-alerts                                 # with Docker
+php artisan veille:test-alerts                                        # with php artisan veille
+veille test-alerts                                                    # the program alone, with the same environment
+kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kubernetes
 ```
 
-| Alert | Starts | Ends |
+| Alert | When it is sent | When it ends |
 |---|---|---|
-| New issue, or issue that came back | An exception, a `Log::error`, a job, command or scheduled task that failed, a 5xx response, or a scheduled task that did not run. One message every 5 minutes at most, which gathers them | You mark it as resolved |
-| Too many errors | In 5 minutes, at least 10 errors and one request out of ten. Counted apart for the jobs and the scheduled tasks | Less than one out of twenty |
-| Scheduler stopped | A scheduled task is five minutes late, and `schedule:run` did not come back | It comes back |
-| No more requests, or no more jobs | Nothing for 15 minutes or more, where about twenty used to come at this hour. It needs a week of history | The first one that comes |
-| Disk almost full | Veille writes no more events, so the two alerts above wait | There has been room for five minutes |
+| New issue, or resolved issue that came back | An exception, an error in the log, a failed job, command or scheduled task, a 5xx response, or a scheduled task that did not run and is not due again within the hour. At most one message every 5 minutes, for all the new issues together | You resolve or ignore the issue |
+| Too many errors | At least 10 errors in 5 minutes, and at least 10% of requests failing. Jobs and scheduled tasks each have their own alert | Fewer than 5% fail |
+| Scheduler stopped | A scheduled task is five minutes late, and `schedule:run` has not run since | `schedule:run` runs again |
+| No more requests, or no more jobs | Nothing for at least 15 minutes, when at least 20 were expected from the same time in previous weeks. Needs a week of history | A new request or job arrives |
+| Disk almost full | Veille has stopped writing events. The two alerts above are paused in the meantime | There has been enough free space for five minutes |
 
-Slow routes and N+1 queries are on the dashboard, but send nothing. Each one is an issue from its fifth time in 24 hours, and a
-route also needs more than one request out of twenty over a second. A message that could not be sent is tried again for 24
-hours.
+Slow routes and N+1 queries send no alert. They become issues the fifth time in 24 hours. For a route, more than 5% of
+its requests must also take over a second.
+
+When an issue is fixed, click "Resolve". If it happens again, it comes back to the list, with an alert if it is an error
+or a missed task. "Ignore" stops its alerts for good.
+
+A message that could not be sent is tried again for 24 hours.
+
+## What sends no alert
+
+- A task that Laravel skips because of a condition, an overlap or another server. It is not a missed task.
+- The error rate of jobs that last more than five minutes. Their errors are still issues.
+- Veille itself, when it is stopped. Let an uptime monitor call the dashboard: without the password, it answers 401 when
+  it runs.

@@ -37,7 +37,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Share of the traces that keep their queries and outgoing requests. All
-    | entries are counted, and errors and slow requests are always kept.
+    | entries are counted, and what fails or takes more than one second keeps
+    | its own.
     |
     */
 

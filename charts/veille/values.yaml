@@ -84,7 +84,7 @@ affinity: {}
 # One relay on each node gives a socket to the applications of this node.
 relay:
   enabled: true
-  # Folder of the node that holds the socket. Mount it on /run/veille in the pods that run PHP.
+  # Folder of the node that holds the socket. Mount it on /run/veille in the pods of the application.
   hostPath: /run/veille
   # Address of a Veille installed elsewhere: this release then only installs relays.
   server: ""

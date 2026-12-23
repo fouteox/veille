@@ -13,7 +13,7 @@ const packages = [
     lang: 'bash',
     code: 'composer require fouteox/veille',
     guide: '/docs/laravel/',
-    needs: 'Laravel 13.16 and PHP 8.4, or later'
+    needs: 'Laravel 13.17 and PHP 8.4, or later'
   },
   {
     name: 'Laravel for Go',
@@ -27,7 +27,7 @@ const packages = [
     lang: 'bash',
     code: 'cargo add veille',
     guide: '/docs/laravel-rust/',
-    needs: 'Laravel for Rust 0.5 or later'
+    needs: 'Laravel for Rust 0.5'
   }
 ]
 ---
@@ -44,19 +44,19 @@ const packages = [
 >
   <div class="home not-content">
     <section>
-      <h2>It tells you what to fix</h2>
+      <h2>Issues to resolve or ignore</h2>
       <p>
-        Errors, slow routes, N+1 queries and tasks that did not run become issues, the most recent first. You resolve
-        them, and Veille says so when one comes back.
+        Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues. A resolved issue
+        comes back if it happens again.
       </p>
-      <Screenshot light={issuesLight} dark={issuesDark} alt="The issues of an application, the most recent first" />
+      <Screenshot light={issuesLight} dark={issuesDark} alt="The issues of an application" />
     </section>
 
     <section>
       <h2>A request, and everything it caused</h2>
       <p>
-        Requests, jobs, commands, SQL queries and outgoing requests are linked by trace: from the page that a user
-        opened to the job that failed after it.
+        Each trace shows a request with its SQL queries, its outgoing requests and the jobs that it started. A failed
+        job leads back to the request that queued it.
       </p>
       <Screenshot
         light={traceLight}
@@ -66,35 +66,50 @@ const packages = [
     </section>
 
     <section>
-      <h2>Safe to leave running</h2>
+      <h2>Before you install it</h2>
       <dl>
         <div>
-          <dt>Your data stays with you</dt>
+          <dt>Masking</dt>
           <dd>
-            Values, emails, tokens and addresses are masked inside your application, before they leave it. Nothing goes
-            to anyone else.
+            SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP
+            addresses and long numbers in error messages. An unquoted name stays visible, unless you
+            <a href="/docs/configuration/#packages">mask the whole message</a>.
           </dd>
         </div>
         <div>
-          <dt>Your application never waits</dt>
-          <dd>The package sends without waiting for an answer. If Veille stops, your application does not notice.</dd>
-        </div>
-        <div>
-          <dt>Nothing to run beside it</dt>
-          <dd>A single program of about 12 MB, with SQLite inside. A backup is a copy of one folder.</dd>
-        </div>
-        <div>
-          <dt>Alerts without a threshold to set</dt>
+          <dt>When Veille is down</dt>
           <dd>
-            Give Veille a webhook or an email address. It <a href="/docs/alerts/">tells you</a> about new issues, a
-            stopped scheduler or a site gone silent.
+            The package does not wait for Veille. Your application keeps working, and the dashboard later shows how many
+            events were lost.
           </dd>
+        </div>
+        <div>
+          <dt>Alerts</dt>
+          <dd>
+            Veille <a href="/docs/alerts/">alerts you by webhook or email</a> when a new error appears, the scheduler
+            stops or requests dry up. There is no threshold to set.
+          </dd>
+        </div>
+        <div>
+          <dt>Settings</dt>
+          <dd>
+            Every setting is optional. Environment variables change the retention, the sampling rate, the masking and{' '}
+            <a href="/docs/configuration/">more</a>.
+          </dd>
+        </div>
+        <div>
+          <dt>Size and backup</dt>
+          <dd>Veille is one program of about 12 MB. To back it up, stop it and copy one folder.</dd>
+        </div>
+        <div>
+          <dt>Data</dt>
+          <dd>It stays on your server, except in the alerts that you set up.</dd>
         </div>
       </dl>
     </section>
 
     <section>
-      <h2>Three packages, the same dashboard</h2>
+      <h2>Supported frameworks</h2>
       <ul class="packages">
         {packages.map(({name, lang, code, guide, needs}) => (
           <li>
@@ -107,9 +122,9 @@ const packages = [
         ))}
       </ul>
       <p>
-        Veille itself runs <a href="/docs/laravel/">from your application</a>,
-        <a href="/docs/docker/">with Docker</a> or <a href="/docs/kubernetes/">in Kubernetes</a>, on Linux
-        and on Macs with Apple silicon.
+        Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a> or, for a PHP
+        application, <a href="/docs/laravel/">with an Artisan command</a>. It supports Linux, and Macs with Apple
+        silicon.
       </p>
     </section>
   </div>

@@ -8,9 +8,18 @@ import Lamp from './Lamp.astro'
     <h1 id="_top" data-page-title>
       Self-hosted monitoring for Laravel
     </h1>
-    <p>Veille shows what breaks, what is slow, and where in your code. One program to start, no database to install.</p>
+    <p>
+      Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries
+      and errors. You add a package to the application and run one program, which keeps its data in SQLite.
+    </p>
     <Code lang="bash" code={'composer require fouteox/veille\nphp artisan veille'} />
-    <a href="/docs/installation/">Read the installation guide</a>
+    <p class="others">
+      Also available for <a href="/docs/laravel-go/">Laravel for Go</a> and{' '}
+      <a href="/docs/laravel-rust/">Laravel for Rust</a>.
+    </p>
+    <a class="button" href="/docs/installation/">
+      Read the installation guide
+    </a>
   </div>
   <Lamp />
 </div>
@@ -36,7 +45,15 @@ import Lamp from './Lamp.astro'
     line-height: 1.5;
     color: var(--muted);
   }
-  a {
+  .others {
+    margin-block: 1rem 0;
+    font-size: var(--sl-text-base);
+  }
+  .others a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+  .button {
     display: inline-block;
     margin-top: 1.5rem;
     padding: 0.625rem 1.125rem;
@@ -46,7 +63,7 @@ import Lamp from './Lamp.astro'
     color: var(--page);
     background: var(--text);
   }
-  a:hover {
+  .button:hover {
     text-decoration: underline;
   }
   @media (min-width: 60rem) {

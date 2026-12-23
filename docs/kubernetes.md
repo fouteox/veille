@@ -1,17 +1,17 @@
 # Kubernetes
 
 ```bash
-helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --create-namespace
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --create-namespace --wait
 kubectl exec --namespace veille deploy/veille -- veille url
 kubectl port-forward --namespace veille service/veille 8345
 ```
 
-The dashboard opens at the address printed by the second command. Veille runs once in the cluster, with a relay on each
-node. There is no key to copy: Veille gives the relays their access itself.
+The dashboard opens at the address printed by the second command. Veille runs once in the cluster. On each node, a relay
+receives the events of your pods through a socket and passes them to Veille. Veille gives these relays their key itself.
 
-Then add the package of your framework to the application ([Laravel](laravel.md), [Laravel for Go](laravel-go.md) or
-[Laravel for Rust](laravel-rust.md)), and mount the folder of the relay in each `Deployment`, `Job` or `CronJob` that runs
-it:
+Then add the package for your framework to the application: [Laravel](laravel.md), [Laravel for Go](laravel-go.md) or
+[Laravel for Rust](laravel-rust.md). In each `Deployment`, `Job` or `CronJob` that runs it, mount the folder of the
+relay:
 
 ```yaml
 spec:
@@ -26,20 +26,35 @@ spec:
           hostPath: {path: /run/veille, type: DirectoryOrCreate}
 ```
 
+Open a page of the application: its route appears in the dashboard within seconds. If not, read the log of the relay on
+its node.
+
+## Restricted clusters
+
+Veille meets the `restricted` level of the [Pod Security
+Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/). The relay on each node does not: it
+starts as root and shares a folder of the node with your pods. The `baseline` and `restricted` levels forbid this
+folder, even in the application's namespace.
+
+If your cluster enforces one of them, add `--set relay.enabled=false` to the first command, and put [a relay in each
+pod](#a-relay-in-each-pod). Without it, the command waits for the relays and fails. In that case, run it again with
+`helm upgrade --install` instead of `helm install`.
+
 ## Values
 
-All of them are in [values.yaml](../charts/veille/values.yaml). The most useful ones:
+[values.yaml](../charts/veille/values.yaml) has all of them. The most useful ones:
 
 | Value | What it sets |
 |---|---|
-| `settings` | The [settings](configuration.md) of Veille, such as `VEILLE_RETENTION_DAYS: "30"` |
-| `envFrom` | Where to read those that are secrets, such as the password or the webhook of the alerts |
-| `persistence` | Size and class of the volume. A local disk or a block volume, never NFS |
-| `ingress` | A domain name for the dashboard, always with a certificate |
-| `podSecurityContext`, `securityContext` | Account and [rights](#rights) of Veille |
+| `settings` | Password, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers: `VEILLE_RETENTION_DAYS: "30"` |
+| `envFrom` | Secrets that contain these settings, such as the password or the webhook |
+| `persistence` | Size and class of the volume, 10 GiB by default. A local disk or a block volume, not NFS |
+| `ingress` | Domain name of the dashboard. Fill `ingress.tls` too, or the password travels in clear text |
+| `resources`, `nodeSelector`, `tolerations`, `affinity` | For Veille, and under `relay` for the relays. A tainted node gets no relay unless you set `relay.tolerations` |
+| `podSecurityContext`, `securityContext` | User and permissions of Veille |
 | `relay.hostPath` | Folder of the socket on the nodes |
 
-For example, to receive the alerts:
+For example, to receive alerts:
 
 ```bash
 kubectl create secret generic veille-settings --namespace veille \
@@ -48,28 +63,15 @@ helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --res
   --set 'envFrom[0].secretRef.name=veille-settings'
 ```
 
-## Rights
-
-Veille runs under an account without any right, and respects the `restricted` level of the
-[Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/). The relays do not: they
-open a folder of their node, and start as root, the time to take it. A cluster that enforces these standards must allow
-it in this namespace:
-
-```bash
-kubectl label namespace veille pod-security.kubernetes.io/enforce=privileged
-```
-
-If nobody can allow it, put [a relay in each pod](#a-relay-in-each-pod) instead.
-
 ## Several applications
 
-Install Veille once for each application, in its own namespace, with `--set relay.hostPath=/run/veille-shop`. Mount this
-folder on `/run/veille` in the pods of the application.
+Install Veille once for each application, in a namespace of its own and with another folder, such as
+`--set relay.hostPath=/run/veille-shop`. Mount this folder on `/run/veille` in the pods of that application.
 
 ## Veille on another machine
 
-With `--set relay.server=10.0.0.5`, the chart only installs the relays. Give them
-[their settings](network.md#an-application-on-another-machine):
+With `--set relay.server=10.0.0.5`, the chart installs only the relays. Store [their
+settings](network.md#an-application-on-another-machine) in a secret:
 
 ```bash
 kubectl create secret generic veille-relay --namespace veille --from-env-file=relay.env
@@ -77,49 +79,57 @@ kubectl create secret generic veille-relay --namespace veille --from-env-file=re
 
 ## A relay in each pod
 
-When a relay is replaced, at each new version of Veille, the measures of its node are lost for about a second, and counted.
-Some namespaces also forbid `hostPath`. In both cases, a relay can go with each pod instead. It starts before the application
-and stops after it, under an account of its own and without any right. Set `relay.enabled` to `false`, then:
+Use it in a [restricted cluster](#restricted-clusters), or to keep every event during an update: while the relay of a
+node is replaced, the events sent to it are lost, and counted in the dashboard. A relay in the pod starts before the
+application and stops after it.
 
-```yaml
-spec:
-  template:
-    spec:
-      initContainers:
-        - name: veille
-          image: ghcr.io/fouteox/veille
-          restartPolicy: Always
-          envFrom:
-            - secretRef: {name: veille-relay} # From relay.env, in this namespace.
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 10001
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities: {drop: [ALL]}
-            seccompProfile: {type: RuntimeDefault}
-          startupProbe:
-            exec: {command: [veille, health]}
-            periodSeconds: 1
-          volumeMounts:
-            - {name: veille, mountPath: /run/veille}
-      volumes:
-        - name: veille
-          emptyDir: {} # On the disk: Veille refuses a volume in memory, open to all as /tmp is.
-```
+1. Install Veille with `--set relay.enabled=false`.
 
-Give the secret to the namespace of the application, here `shop`. Inside the cluster, the address of Veille is
-`veille.veille`: the service, then its namespace.
+2. Give the settings of the relays to the namespace of the application, here `shop`. `veille.veille` is the service of
+   Veille, then its namespace:
 
-```bash
-kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
-kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
-```
+   ```bash
+   kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
+   kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
+   ```
+
+3. Add the relay to the pod, and mount its folder in the container of the application:
+
+   ```yaml
+   spec:
+     template:
+       spec:
+         initContainers:
+           - name: veille
+             image: ghcr.io/fouteox/veille:<version> # Same as the chart.
+             restartPolicy: Always
+             envFrom:
+               - secretRef: {name: veille-relay}
+             securityContext:
+               runAsNonRoot: true
+               runAsUser: 10001
+               allowPrivilegeEscalation: false
+               readOnlyRootFilesystem: true
+               capabilities: {drop: [ALL]}
+               seccompProfile: {type: RuntimeDefault}
+             startupProbe:
+               exec: {command: [veille, health]}
+               periodSeconds: 1
+             volumeMounts:
+               - {name: veille, mountPath: /run/veille}
+         containers:
+           - name: app # Keep the rest of this container.
+             volumeMounts:
+               - {name: veille, mountPath: /run/veille}
+         volumes:
+           - name: veille
+             emptyDir: {} # Not "medium: Memory", which Veille refuses.
+   ```
 
 ## Keys chosen in advance
 
-Veille creates its keys at its first start, and keeps them in its volume. When all the secrets of the cluster come from Git,
-encrypted, choose them before:
+Veille creates its keys at its first start and keeps them in its volume. If you keep the secrets of your cluster
+encrypted in Git, generate the keys yourself:
 
 ```bash
 cat > veille.env <<EOF
@@ -129,8 +139,15 @@ EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
 ```
 
-`veille.env` is the secret of Veille: name it in `envFrom`, with its password if you choose that too. `relay.env` is the one of
-the relays of the pods. The relays of the nodes need nothing: Veille still gives them their access.
+Create a secret from `veille.env`, with `VEILLE_PASSWORD` if you choose it too, and name it in `envFrom`. `relay.env` is
+only for [relays in pods](#a-relay-in-each-pod).
 
-A relay only reads its access when it starts. After a change of these keys, restart Veille, then the relays:
-`kubectl rollout restart --namespace veille deployment/veille daemonset/veille-relay`.
+A relay reads its key when it starts. After a change of these keys, restart Veille, then the relays of the nodes:
+
+```bash
+kubectl rollout restart --namespace veille deployment/veille
+kubectl rollout status --namespace veille deployment/veille
+kubectl rollout restart --namespace veille daemonset/veille-relay
+```
+
+The relays in pods need a new `relay.env`.

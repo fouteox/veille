@@ -4,7 +4,7 @@
 
 # Veille
 
-**Self-hosted monitoring for Laravel. One command, one program, no database to install.**
+Self-hosted monitoring for Laravel
 
 [![CI](https://github.com/fouteox/veille/actions/workflows/ci.yml/badge.svg)](https://github.com/fouteox/veille/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/fouteox/veille)](https://packagist.org/packages/fouteox/veille)
@@ -12,22 +12,29 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/issues-dark.png">
-  <img src="docs/images/issues-light.png" alt="The issues of an application, the most recent first">
+  <img src="docs/images/issues-light.png" alt="The issues of an application">
 </picture>
 
 </div>
 
-## Why Veille
+Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries and
+errors. You add a package to the application and run one program, which keeps its data in SQLite.
 
-- **Everything in one place.** Requests, jobs, commands, scheduled tasks, SQL queries, outgoing requests and errors, linked
-  by trace.
-- **It tells you what to fix.** Errors, slow routes, N+1 queries and tasks that did not run become issues, and
-  [alerts](docs/alerts.md) without any threshold to set.
-- **Your data stays with you.** Values, emails, tokens and addresses are masked inside your application, before they leave
-  it.
-- **It stays out of the way.** The package never waits for Veille, and an outage of Veille never reaches your application.
-- **Nothing to run beside it.** A single program of about 12 MB, with SQLite inside.
-- **In English and in French**, light or dark, on a computer or a phone.
+## What it does
+
+Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues, which you resolve or
+ignore. The trace of a request shows its queries, its outgoing requests and the jobs that it started.
+
+- Veille [alerts you](docs/alerts.md) by webhook or email when a new error appears, the scheduler stops or requests dry
+  up.
+- SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP addresses
+  and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
+  message](docs/configuration.md#packages).
+- The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
+  counted.
+- Every setting is optional. Environment variables change the [retention, sampling, masking and
+  more](docs/configuration.md).
+- The dashboard works on phones, in English or French, with a light and a dark theme.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/trace-dark.png">
@@ -36,46 +43,42 @@
 
 ## Installation
 
-In a Laravel 13 application, with PHP 8.4 or later:
+In an application with Laravel 13.17 and PHP 8.4, or later:
 
 ```bash
 composer require fouteox/veille
 php artisan veille
 ```
 
-The second command downloads Veille, starts it and prints the address of the dashboard. Visit a page of your application:
-its route appears within seconds.
+The second command downloads Veille, starts it and prints the address of the dashboard. Visit a page of your
+application: its route appears within seconds.
 
-[Laravel for Go](docs/laravel-go.md) and [Laravel for Rust](docs/laravel-rust.md) have their
-own packages.
+There are also packages for [Laravel for Go](docs/laravel-go.md) and [Laravel for Rust](docs/laravel-rust.md).
 
-Veille also runs [with Docker](docs/docker.md) and [in Kubernetes](docs/kubernetes.md), on Linux and on Macs
-with Apple silicon.
+Veille runs [with Docker](docs/docker.md), [in Kubernetes](docs/kubernetes.md) or, for a PHP application, with the
+Artisan command above. It supports Linux, and Macs with Apple silicon.
 
 ## Documentation
 
-| | |
-|---|---|
-| [Installation](docs/installation.md) | [Laravel](docs/laravel.md), [Laravel for Go](docs/laravel-go.md), [Laravel for Rust](docs/laravel-rust.md), [Docker](docs/docker.md) and [Kubernetes](docs/kubernetes.md) |
-| [Domains and other machines](docs/network.md) | A domain name, a relay on another machine |
-| [Update, back up, uninstall](docs/maintenance.md) | |
-| [Configuration](docs/configuration.md) | Every setting. None is required |
-| [Alerts](docs/alerts.md) | What Veille tells you, by webhook or email |
-| [Architecture](docs/architecture.md) | How it works, what was chosen and why |
-| [Protocol](docs/protocol.md) | What the package sends to Veille |
-| [Benchmarking](docs/benchmarking.md) | What Veille costs to a request |
+- [Installation](docs/installation.md): [Laravel](docs/laravel.md), [Laravel for Go](docs/laravel-go.md), [Laravel for
+  Rust](docs/laravel-rust.md), [Docker](docs/docker.md), [Kubernetes](docs/kubernetes.md)
+- [Remote access and relays](docs/network.md): an SSH tunnel, a domain name, an application on another machine
+- [Update, back up, uninstall](docs/maintenance.md)
+- [Known limits](docs/limits.md)
+- [Configuration](docs/configuration.md) and [alerts](docs/alerts.md)
+- [Architecture](docs/architecture.md), [protocol](docs/protocol.md) and [benchmarking](docs/benchmarking.md)
 
 ## How Veille is made
 
 Veille is coded by an AI agent, supervised by a human.
 
-It is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
-Holdings, Inc.
+It is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel Holdings,
+Inc.
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and [SECURITY.md](SECURITY.md) for a vulnerability. Changes are listed in the
-[releases](https://github.com/fouteox/veille/releases).
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Each
+[release](https://github.com/fouteox/veille/releases) lists its changes.
 
 ## License
 

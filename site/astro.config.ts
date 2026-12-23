@@ -14,6 +14,8 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Veille',
+      // The page after Laravel is Laravel for Go, which nobody reads next.
+      pagination: false,
       logo: {src: '../dashboard/static/favicon.svg'},
       customCss: ['./src/styles/theme.css'],
       expressiveCode: {
@@ -33,10 +35,15 @@ export default defineConfig({
         ThemeSelect: './src/components/Nothing.astro'
       },
       sidebar: [
-        {label: 'Start', items: ['docs/installation', 'docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
-        {label: 'Run Veille', items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance']},
+        'docs/installation',
+        // One page for each framework: the rest of the documentation is the same for all of them.
+        {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
+        {
+          label: 'Run Veille',
+          items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/limits']
+        },
         {label: 'Customize', items: ['docs/configuration', 'docs/alerts']},
-        {label: 'Understand', items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']}
+        {label: 'Internals', items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']}
       ],
       plugins: [starlightLinksValidator()]
     })

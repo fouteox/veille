@@ -11,5 +11,5 @@ Open the dashboard at the address given by the first command:
 {{- end }}
 {{- if .Values.relay.enabled }}
 
-In each pod that runs PHP, mount the folder {{ .Values.relay.hostPath }} of the node on /run/veille.
+In each pod that runs the application, mount the folder {{ .Values.relay.hostPath }} of the node on /run/veille.
 {{- end }}

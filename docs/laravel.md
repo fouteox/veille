@@ -1,29 +1,29 @@
 # Laravel
 
-The package needs Laravel 13.16 and PHP 8.4, or later.
+The package needs Laravel 13.17 and PHP 8.4, or later.
 
 ## Install
 
-In the application:
+In the application (skip the second command if Veille runs in [Docker](docker.md) or [Kubernetes](kubernetes.md)):
 
 ```bash
 composer require fouteox/veille
 php artisan veille
 ```
 
-The second command downloads the program, starts it and prints the address of the dashboard. Open a page of your
-application: its route appears within seconds. `php artisan veille:url` prints the address again.
+The second command downloads Veille, starts it and prints the address of the dashboard. Open a page of your application:
+its route appears within seconds. `php artisan veille:url` prints the address again.
 
-From then on, `composer dev` also starts Veille.
+`php artisan dev` now starts Veille too, and so does `composer dev` if it runs this command. To leave Veille out, call
+`DevCommands::except('veille')` in a service provider.
 
-If Veille runs in [Docker](docker.md) or [Kubernetes](kubernetes.md), only run the first command. The package finds
-Veille in `/run/veille`. If you tried `php artisan veille` before, delete `storage/veille`, or the application keeps
-sending there.
+If you move from `php artisan veille` to Docker, stop it and delete `storage/veille` with the data it holds. Otherwise,
+the package keeps sending there.
 
 ## On a server
 
-Let the tool that runs your queue workers also run `php artisan veille`: a background process in Forge or Ploi,
-Supervisor, or systemd:
+Run `php artisan veille` with the process manager that already runs your queue workers, such as Supervisor, systemd, or
+a background process in Forge or Ploi. For example, with systemd:
 
 ```ini
 # /etc/systemd/system/veille.service, then: systemctl enable --now veille
@@ -37,46 +37,71 @@ Restart=always
 WantedBy=multi-user.target
 ```
 
+- The dashboard only listens on the server. From your computer, open it [through an SSH tunnel or a domain
+  name](network.md#open-the-dashboard-from-another-computer).
 - Run every Veille command as the user of this service, even the first time: `sudo -u www-data php artisan veille`. If
   another user started it first, stop it and run `sudo chown -R www-data storage/veille`.
-- End each deployment with `php artisan reload`, as the same user. It restarts Veille in the version of the package.
+- After installing, run `php artisan reload` and reload PHP-FPM, for example with `sudo systemctl reload php8.4-fpm`, so
+  that running processes load the package.
+- End each deployment with `php artisan reload`, as the same user. It restarts Veille at the version of the package.
 - The program and its data are in `storage/veille`, which Git ignores. If each deployment creates a new folder, share
-  `storage` between them, as Forge and Deployer do.
-- The command needs the `pcntl` and `posix` extensions, in the PHP of the command line only.
-- Several applications on the same machine each run their own Veille, on ports 8345, 8346 and so on.
+  `storage` between deployments, as Forge and Deployer do.
+- PHP on the command line needs the `pcntl` and `posix` extensions. PHP-FPM does not.
+- Several applications on the same machine each run their own Veille, on ports 8345, 8346 and so on. `VEILLE_LISTEN`
+  sets another address.
 
 ## Check the connection
 
-When the package cannot reach Veille, it stays silent rather than disturb the application. This command says what is
-wrong. Run it as the user of PHP:
+The package logs nothing and throws nothing when it cannot reach Veille. To find out why, run this command as the user
+of PHP-FPM:
 
 ```bash
 sudo -u www-data php artisan veille:check
 ```
 
-An application that was already running has to load the package: run `php artisan reload`, then reload PHP-FPM, for
-example with `sudo systemctl reload php8.4-fpm`.
-
-With a [relay](network.md#an-application-on-another-machine) configured in this `.env` file, the command only checks the
-relay. The log of the relay says whether it reaches Veille.
+If the `.env` file configures a [relay](network.md#an-application-on-another-machine), the command only checks the
+connection to the relay. The log of the relay says whether it reaches Veille.
 
 ## Settings
 
-Set them in the `.env` file of the application. `php artisan vendor:publish --tag=veille-config` copies them to
-`config/veille.php`. The [settings common to all packages](configuration.md#packages) apply, and Laravel has two more:
+Set them in the `.env` file of the application, or publish `config/veille.php` with
+`php artisan vendor:publish --tag=veille-config`. The [settings common to all packages](configuration.md#packages)
+apply. An empty `VEILLE_SOCKET` turns the package off, and `VEILLE_RELEASE` defaults to the commit seen by the last
+`composer install`: set it empty to show none. Laravel has two more settings:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VEILLE_FPM_PERSISTENT` | `false` | Keeps the connection to Veille open between two PHP-FPM requests |
+| `VEILLE_FPM_PERSISTENT` | `false` | Keeps the connection to Veille open between two PHP-FPM requests. Each process then holds one |
 | `VEILLE_BINARY` | downloaded | Path of a program that you compiled, for `php artisan veille` |
 
 ## Packages that use Guzzle
 
-Requests sent with Laravel's `Http` client are recorded without any setting. For those of packages that use Guzzle
-directly, add this line to `boot()` in `app/Providers/AppServiceProvider.php`:
+Requests sent with Laravel's `Http` client are recorded automatically. To also record those that packages send with
+Guzzle directly, add this line to `boot()` in `app/Providers/AppServiceProvider.php`:
 
 ```php
 \GuzzleHttp\Utils::setDefaultHandlerFactory(\Veille\GuzzleHandler::create(...));
 ```
 
-It needs Guzzle 8.5 or later. Packages that choose their own handler, or that call cURL themselves, are not recorded.
+This needs Guzzle 8.5 or later. Requests from packages that set their own Guzzle handler, or that call cURL directly,
+are not recorded.
+
+## What is not recorded
+
+- A command that never ends, such as `queue:work`, and a deployment command that succeeds, such as `migrate`.
+- A job attempt or a command killed by the system.
+- What runs after the response, except its errors.
+- With Octane on Swoole, a request stopped by `max_execution_time` or out of memory, and what `Octane::concurrently()`
+  runs, except its errors.
+- How long a job waited, if it belongs to a batch or was dispatched inside a transaction.
+- The user of a guard that is not the default one, on a route without `auth:<guard>` middleware.
+- What a queue worker reports between two jobs, and the visits that receive the page of `php artisan down`.
+- An exception with its own `report()` method, or a `->stop()` on its reporting, unless it makes a request or job fail.
+- In a request or job with more than ten different exceptions, those between the tenth and the last. Exceptions with the
+  same class and stack trace count once.
+- Errors logged by a request or job after the first one, or in addition to an exception.
+- The line of an error in a Blade view. The issue only names the view.
+
+The closures of `Concurrency::run()` appear as commands of their own, and their errors appear twice. A command that
+calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an entry larger than 8 KiB is lost.
+Homebrew and Herd include it.

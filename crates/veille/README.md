@@ -1,7 +1,8 @@
 # Veille for Laravel for Rust
 
-Shows in [Veille](https://github.com/fouteox/veille) what a [Laravel for Rust](https://crates.io/crates/laravel-rust) application
-does: its requests, jobs, commands and scheduled tasks, with their queries, outgoing requests and errors, linked by trace.
+This crate sends the requests, jobs, commands and scheduled tasks of a [Laravel for
+Rust](https://crates.io/crates/laravel-rust) application to [Veille](https://github.com/fouteox/veille), a self-hosted
+monitoring tool. Queries, outgoing requests and errors are included, linked by trace.
 
 ```bash
 cargo add veille
@@ -16,11 +17,12 @@ Application::configure().with_providers(|providers| {
 });
 ```
 
-It never blocks the application nor fails it, and masks every value before it leaves the process.
+The crate sends from its own thread, and no request waits for it. SQL values are masked before they leave the process. A
+name without quotes in an error message is not: `VEILLE_MASK_MESSAGES=true` masks the whole message.
 
-[Installation](https://github.com/fouteox/veille/blob/main/docs/laravel-rust.md) starts Veille itself, and
-[Configuration](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) lists the settings.
-None is required.
+You also need a running Veille: see the [installation
+guide](https://github.com/fouteox/veille/blob/main/docs/laravel-rust.md). The
+[settings](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) are all optional.
 
-Veille is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
+Veille is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel
 Holdings, Inc.

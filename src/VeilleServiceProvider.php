@@ -54,8 +54,14 @@ final class VeilleServiceProvider extends ServiceProvider
             Console\RestartCommand::class,
         ]);
         $this->reloads('veille:restart');
+        // Without it, "composer dev" does not start Veille. With an exception, no command of the application would run.
+        rescue($this->startWithTheRest(...), report: false);
+    }
+
+    /** "composer dev" starts Veille too, unless something else already runs it. */
+    private function startWithTheRest(): void
+    {
         if (config('veille.socket') === null && Binary::isAvailable() && ! new Installation()->isShared()) {
-            // "composer dev" starts it with the rest.
             DevCommands::artisan('veille');
         }
     }

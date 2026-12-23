@@ -19,7 +19,8 @@ final readonly class FreshApplication
     /** The files that Composer downloads. */
     public string $package;
 
-    public function __construct()
+    /** @param ?string $laravel the version of the framework, the last one by default */
+    public function __construct(private ?string $laravel = null)
     {
         $this->directory = Directory::temporary();
         $this->root = "$this->directory/app";
@@ -60,13 +61,16 @@ final readonly class FreshApplication
         // Copied, as Packagist would do: a link would find the files that are not published.
         $repository = ['type' => 'path', 'url' => $this->package, 'options' => ['symlink' => false]];
         $this->composer(['config', 'repositories.veille', json_encode($repository, JSON_THROW_ON_ERROR)], $this->root);
-        $this->composer(['require', 'fouteox/veille:@dev', 'laravel/octane', '--update-no-dev'], $this->root);
+        $packages = ['fouteox/veille:@dev', 'laravel/octane', ...($this->laravel === null ? [] : ["laravel/framework:$this->laravel"])];
+        $this->composer(['require', ...$packages, '--update-no-dev', '--with-all-dependencies'], $this->root);
     }
 
     /** @param list<string> $arguments */
     private function composer(array $arguments, string $folder): void
     {
-        $process = new Process(['composer', ...$arguments, '--no-interaction', '--no-ansi'], $folder, timeout: 300);
+        // Composer refuses an old version that has a known vulnerability. Some applications still run it.
+        $environment = $this->laravel === null ? [] : ['COMPOSER_NO_BLOCKING' => '1'];
+        $process = new Process(['composer', ...$arguments, '--no-interaction', '--no-ansi'], $folder, $environment, timeout: 300);
         if ($process->run() !== 0) {
             throw new RuntimeException($process->getErrorOutput());
         }

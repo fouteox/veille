@@ -47,6 +47,29 @@ it('publishes the code that runs in the application, and nothing else', function
         ->and(array_map(basename(...), $folders))->toEqualCanonicalizing(['config', 'src']);
 });
 
+it('works with the oldest Laravel that it accepts', function () {
+    $requirement = Str::match('/"laravel\/framework": "\^([\d.]+)"/', (string) file_get_contents(__DIR__.'/../../composer.json'));
+    $application = new FreshApplication("$requirement.0");
+    try {
+        // In vendor/, unlike in the other tests: Laravel 13.16 refused there what the package registers.
+        $commands = $application->artisan([], 'dev:list')->mustRun()->getOutput();
+        $version = $application->artisan([], '--version')->mustRun()->getOutput();
+        $veille = new Listener("$application->directory/oldest.sock");
+        new Process([PHP_BINARY, __DIR__.'/../Fixtures/octane.php', 'GET /up'], $application->root, [
+            'SESSION_DRIVER' => 'array',
+            'VEILLE_SOCKET' => "$application->directory/oldest.sock",
+        ])->mustRun();
+        $entries = $veille->frames()->entries();
+        $veille->stop();
+    } finally {
+        $application->delete();
+    }
+
+    expect($commands)->toContain('artisan veille')
+        ->and($version)->toContain("$requirement.0")
+        ->and($entries->rows('label', 'status'))->toBe([['GET /up', 200]]);
+});
+
 it('says whether this account reaches Veille', function () {
     $socket = freshApplication()->directory.'/check.sock';
     $check = freshApplication()->artisan(['VEILLE_SOCKET' => $socket], 'veille:check');

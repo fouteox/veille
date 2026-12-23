@@ -66,3 +66,18 @@ go test -run '^$' -bench . -benchmem -count 10 . | tee requests.txt
 ```
 
 [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) then compares two versions of this file.
+
+## Laravel for Rust
+
+Compile your application in release mode, then compare the processor time that it takes for the same requests with and without
+Veille. `VEILLE_SOCKET=none` stops the crate:
+
+```bash
+VEILLE_SOCKET=none target/release/app serve --port 8001 & target/release/app serve --port 8002 &
+wrk --duration 5s --latency http://localhost:8001/
+wrk --duration 5s --latency http://localhost:8002/
+grep --text '' /proc/$(pgrep --full 'port 8002')/task/*/schedstat
+```
+
+The first number of each line is the time that a thread spent on the processor, in nanoseconds. The thread `veille` works
+behind the requests.

@@ -18,15 +18,6 @@ use std::{
 };
 
 /// Records the requests, jobs, commands and scheduled tasks of the application.
-///
-/// ```no_run
-/// use laravel::Application;
-/// use veille::laravel::VeilleServiceProvider;
-///
-/// Application::configure().with_providers(|providers| {
-///     providers.add(VeilleServiceProvider::new());
-/// });
-/// ```
 #[derive(Debug, Default)]
 pub struct VeilleServiceProvider {
     /// Each listens to the users of one type.

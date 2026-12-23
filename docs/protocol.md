@@ -22,7 +22,7 @@ is acknowledged.
 |---|---|
 | `trace_id` | Shared by a request and the jobs it dispatches, or by a scheduled task and its command |
 | `entry_id` | One for each execution. Links the details to their entry |
-| `start_us`, `duration_us` | In microseconds. For a request, from its arrival in PHP. The largest duration means "71 minutes or more" |
+| `start_us`, `duration_us` | In microseconds. For a request, from its arrival in the application. The largest duration means "71 minutes or more" |
 | `key` | XXH3 hash, on 64 bits, of the whole masked label, before any cut |
 | `sample_percent` | The rate that decided to keep the trace: a detail counts for 100 / rate. An entry always counts for one |
 | `query_count`, `query_us` | Every query of the entry, sent or not |

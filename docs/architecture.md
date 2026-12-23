@@ -17,6 +17,7 @@ flowchart LR
 |---|---|
 | `src/`, `config/` | The Laravel package, at the root because Packagist only reads there |
 | `go/` | The package of Laravel for Go, a Go module of its own |
+| `crates/veille/` | The crate of Laravel for Rust |
 | `crates/veille-server/` | The program in Rust: server, dashboard and relay |
 | `crates/veille-protocol/` | What a monitored application sends: events, limits and encoding, shared by all the Rust code |
 | `dashboard/` | The interface in Svelte, compiled into the program |
@@ -43,6 +44,18 @@ The Go package follows the same rules, and shares their vectors in `protocol/`.
   name: comments, lengths of lists, names of parameters.
 - **A goroutine sends.** It masks, encodes and writes behind the requests. A thousand entries can wait: beyond, they are
   counted as lost.
+
+### Laravel for Rust
+
+The crate follows the same rules, with the same vectors, and shares the encoding of the events with the program.
+
+- **It listens to the spans of the framework**, with a layer of `tracing` that lives beside those of the application. Queries
+  and errors come from the hooks of Laravel, because its spans do not have their text.
+- **It adds no middleware.** Laravel runs its own faster when the application adds none.
+- **A thread sends.** It masks, finds the names of the calls, encodes and writes. It lets the entries gather for 20 ms,
+  because waking it up for each request would cost more than recording it. Its queue holds 8 MB: beyond, the entries are
+  counted as lost.
+- **What is left goes when the process stops**, within five seconds.
 
 ## The program
 
@@ -88,6 +101,15 @@ The Go package follows the same rules, and shares their vectors in `protocol/`.
 - The work of a command that never ends, except in the spans that it opens itself with `tracing.Start`.
 - How long a job waited after its first attempt. Its first wait includes the delay that the application chose, and the jobs
   before it in a chain. After `queue:retry`, it is counted from the first dispatch.
+
+**What the crate of Laravel for Rust cannot see**
+
+- How long a job waited: Laravel does not say it.
+- What runs in a task of `tokio::spawn` that does not have the span of its request, given by `.instrument(Span::current())`.
+- That a scheduled command belongs to its task: Laravel runs it in another process, so it has a trace of its own.
+- The error of a job whose payload cannot be read.
+- A failed query that the application handles without reporting its error.
+- The time of a query that fails.
 
 **What may be lost**
 

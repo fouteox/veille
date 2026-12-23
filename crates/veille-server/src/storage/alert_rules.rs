@@ -42,7 +42,7 @@ const ROOM: &str = "room";
 /// How long the disk must have had room before this alert ends. In seconds.
 const ROOM_HELD: u64 = 5 * MINUTE;
 const CHECK_AGENT: &str = "nothing reaches Veille any more. In that second case, \"php artisan veille:check\" \
-    tells why.";
+    tells why for a PHP application.";
 const END_TO_COME: &str = "Another message will tell when it is over.";
 
 struct Text {
@@ -295,7 +295,7 @@ fn scheduler(tx: &Transaction, now: u64, started: u64) -> Result<Option<Text>> {
         subject: "the scheduler is stopped".into(),
         body: format!(
             "Its last run was on {}. These tasks should have been launched since:\n{waiting}\n\n\
-             \"php artisan schedule:run\" is no longer launched every minute, or {CHECK_AGENT}\n{END_TO_COME}",
+             The scheduler is no longer launched, or {CHECK_AGENT}\n{END_TO_COME}",
             moment(tx, last)?
         ),
     }))

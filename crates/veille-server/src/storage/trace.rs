@@ -11,7 +11,7 @@ const MAX_TEXTS: usize = 700_000;
 const MAX_ROWS: usize = 2001;
 
 /// An event of a trace. A browser cannot hold 64 bits in a number: the identifiers are texts.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TraceEvent {
     pub entry_id: String,
     pub start_us: u64,

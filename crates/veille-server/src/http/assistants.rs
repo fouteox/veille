@@ -228,12 +228,12 @@ struct Detail {
 impl Entry {
     fn new(event: TraceEvent, mut details: Vec<Detail>) -> Result<Self> {
         details.sort_by_key(|detail| Reverse(detail.total_us));
-        let found = details.len();
         // The storage leaves out the last texts of a huge trace.
         details.retain(|detail| !detail.label.is_empty());
-        let unnamed = details.len() < found;
+        let shown = details.iter().map(|detail| detail.times).sum::<u32>();
         let mut details = Page::new(details, MAX_PART)?;
-        details.more |= unnamed;
+        // The package keeps the details of some traces only, and the first ones of a long entry.
+        details.more |= shown < event.query_count.saturating_add(event.http_count);
         Ok(Self {
             kind: event.kind,
             label: event.label,
@@ -262,10 +262,14 @@ fn entries(trace: Vec<TraceEvent>) -> Result<Vec<Entry>> {
             let same = details.entry(event.entry_id).or_default();
             let detail = same.entry((event.kind, event.key)).or_insert(Detail {
                 kind: event.kind,
-                label: event.label,
+                label: String::new(),
                 times: 0,
                 total_us: 0,
             });
+            // Its text only comes once, not always with the first one.
+            if detail.label.is_empty() {
+                detail.label = event.label;
+            }
             detail.times += 1;
             detail.total_us += u64::from(event.duration_us);
         } else {
@@ -387,20 +391,19 @@ impl Assistant {
     reason = "rmcp writes `list_tools` without anything to wait for"
 )]
 impl ServerHandler for Assistant {
-    /// Rmcp goes on with the call of a client that has left. Here, it stops waiting for its turn.
+    /// Rmcp goes on with the call of a client that has left. Here, it stops waiting for its turn. A read that has
+    /// begun cannot stop, and keeps its turn until its end.
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
         let client_left = context.ct.clone();
-        let call = async {
-            let _turn = self.turn.lock().await;
-            let context = ToolCallContext::new(self, request, context);
-            Self::tool_router().call(context).await
+        let Some(_turn) = client_left.run_until_cancelled(self.turn.lock()).await else {
+            return Err(ErrorData::internal_error("the client left", None));
         };
-        let answer = client_left.run_until_cancelled(call).await;
-        answer.unwrap_or_else(|| Err(ErrorData::internal_error("the client left", None)))
+        let context = ToolCallContext::new(self, request, context);
+        Self::tool_router().call(context).await
     }
 }
 
@@ -458,12 +461,36 @@ mod tests {
     }
 
     #[test]
-    fn a_query_without_its_text_is_said_missing() {
+    fn what_a_trace_has_lost_is_said_missing() {
+        let mut entry = event(1, 0, 1, 90);
+        entry.query_count = 2;
+        let detail = event(1, flag::DETAIL, 7, 10);
+        let mut unnamed = event(1, flag::DETAIL, 8, 10);
+        unnamed.label.clear();
+        for (details, rows, more) in [
+            (vec![detail.clone(), detail.clone()], 1, false),
+            (vec![detail.clone()], 1, true),
+            (vec![detail, unnamed], 1, true),
+            (vec![], 0, true),
+        ] {
+            let entries = entries([vec![entry.clone()], details].concat()).unwrap();
+            assert_eq!(entries[0].details.rows.len(), rows);
+            assert_eq!(entries[0].details.more, more);
+        }
+    }
+
+    /// The text of a query comes once, with the one that ended first.
+    #[test]
+    fn a_query_takes_its_text_from_any_of_its_runs() {
         let mut unnamed = event(1, flag::DETAIL, 7, 10);
         unnamed.label.clear();
-        let entries = entries(vec![event(1, 0, 1, 90), unnamed]);
-        let entries = read_back(&entries.unwrap());
-        assert_eq!(entries[0]["details"], json!({"rows": [], "more": true}));
+        let trace = vec![event(1, 0, 1, 90), unnamed, event(1, flag::DETAIL, 7, 5)];
+        let entries = read_back(&entries(trace).unwrap());
+        let detail = &entries[0]["details"]["rows"][0];
+        assert_eq!(
+            (&detail["label"], &detail["times"]),
+            (&json!("Label 7"), &json!(2))
+        );
     }
 
     #[test]

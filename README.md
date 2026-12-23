@@ -17,9 +17,6 @@
 
 </div>
 
-> [!NOTE]
-> No version is published yet. Until then, [run Veille from its sources](CONTRIBUTING.md#run-veille-from-its-sources).
-
 ## Why Veille
 
 - **Everything in one place.** Requests, jobs, commands, scheduled tasks, SQL queries, outgoing requests and errors, linked

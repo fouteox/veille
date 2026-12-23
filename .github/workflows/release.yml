@@ -120,6 +120,8 @@ jobs:
 
   publish:
     needs: [release-please, image, macos]
+    # Waits for an approval: nothing has a public name yet, and what follows cannot be undone.
+    environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

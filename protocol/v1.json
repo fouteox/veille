@@ -7,6 +7,7 @@
   "key": {"hash": "XXH3-64", "seed": 0, "order": "big-endian", "zero_becomes": 1, "input": "kind-independent, text before truncation"},
   "statuses": {"error_only": 100, "no_answer": 599},
   "thresholds": {"slow_us": 1000000, "repeats": 5},
+  "labels": {"unmatched_route": "HTTP (unmatched route)"},
   "fields": {
     "version": ["uint8", 1, 1],
     "type": ["uint8", 1, 3],

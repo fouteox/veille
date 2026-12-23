@@ -219,6 +219,7 @@
   "repeats_max": "Max.",
   "repeats_none": "Aucune requête SQL répétée {count: number} fois dans une même requête ou un même job.",
   "repeats_note": "Médiane, maximum et total comptent les exécutions de ce SQL, même au-delà de celles que montre une trace. Seul le SQL le plus répété de chaque requête ou job figure ici.",
+  "route_unmatched": "HTTP (aucune route trouvée)",
   "routes_title": "Routes",
   "routes_heading": "Par route",
   "routes_route": "Route",

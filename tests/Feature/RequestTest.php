@@ -20,6 +20,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Recorders\EntryTracker;
+use Veille\Tests\Support\Protocol;
 use Veille\VeilleServiceProvider;
 use Workbench\App\Jobs\Nested;
 
@@ -198,7 +199,7 @@ it('tells the errors of the application from the refusals of a request', functio
     $this->visit('/refusals')->assertStatus($status);
 
     expect($this->frames()->entries()->rows('label', 'status', 'flags'))
-        ->toBe([[$status === 404 && $route !== '/refusals' ? 'HTTP (unmatched route)' : 'GET /refusals', $status, $flags]]);
+        ->toBe([[$status === 404 && $route !== '/refusals' ? Protocol::read()->labels['unmatched_route'] : 'GET /refusals', $status, $flags]]);
 })->with([
     'no route' => ['/other', fn () => 'ok', 404, 0],
     'not found' => ['/refusals', fn () => abort(404), 404, 0],

@@ -301,10 +301,14 @@ mod files {
         let veille = Installation::new();
         let _running = veille.start();
         let page = veille.get("/");
+        // The first screen is one answer away, before any script.
+        assert_eq!(page.url().path(), "/issues");
         assert_eq!(header(&page, CACHE_CONTROL), "no-cache");
         assert!(header(&page, CONTENT_TYPE).starts_with("text/html"));
         let etag = header(&page, ETAG).to_owned();
-        let again = veille.request(Method::GET, "/").header(IF_NONE_MATCH, etag);
+        let again = veille
+            .request(Method::GET, "/issues")
+            .header(IF_NONE_MATCH, etag);
         assert_eq!(status(again), StatusCode::NOT_MODIFIED);
         let page = page.text().unwrap();
         // The header of the server leaves the scripts to the page.
@@ -316,7 +320,7 @@ mod files {
 
         let script = page
             .split('"')
-            .find(|text| text.starts_with("/_app/immutable/entry/start"));
+            .find(|text| text.starts_with("/_app/immutable/bundle"));
         let script = script.unwrap();
         let plain = veille.get(script);
         assert!(header(&plain, CONTENT_TYPE).contains("javascript"));

@@ -19,13 +19,13 @@ updates:
     groups: {go: {patterns: ['*']}}
     commit-message: {prefix: 'build(deps)'}
   - package-ecosystem: npm
-    directory: /dashboard
+    directories: [/dashboard, /site]
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
     groups: {npm: {patterns: ['*']}}
     commit-message: {prefix: 'build(deps)'}
   - package-ecosystem: docker
-    directories: [/, /tests/EndToEnd]
+    directories: [/, /site, /tests/EndToEnd]
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
     groups: {docker: {patterns: ['*']}}

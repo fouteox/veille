@@ -27,10 +27,11 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         if: github.event_name == 'pull_request'
         with:
-          # The list of deny.toml, then two licenses of development tools, which are not delivered.
+          # The list of deny.toml, then the licenses of development tools, which are not delivered.
           allow-licenses: >-
             0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, CC0-1.0,
-            CDLA-Permissive-2.0, ISC, MIT, MIT-0, Unicode-3.0, Unlicense, Zlib, MPL-2.0, WTFPL
+            CDLA-Permissive-2.0, ISC, MIT, MIT-0, Unicode-3.0, Unlicense, Zlib, BlueOak-1.0.0,
+            LGPL-3.0-or-later, MPL-2.0, WTFPL
           # BSD-3-Clause, with a grant of patents that only GitHub names as another license.
           allow-dependencies-licenses: >-
             pkg:golang/golang.org/x/crypto, pkg:golang/golang.org/x/net, pkg:golang/golang.org/x/sys
@@ -49,6 +50,8 @@ jobs:
         with:
           advanced-security: false
       - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          recursive: true
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # The default values, then the files that turn on the optional parts.
       - name: Check the chart
@@ -97,6 +100,41 @@ jobs:
           name: dashboard
           path: dashboard/build
           if-no-files-found: error
+
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/package.json
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+      - run: npm run format -- --check
+      - run: npm run lint
+      - run: npm run check
+      # With the only rights that it needs, and without any access to the network.
+      - name: Start the image of the site
+        run: |
+          docker build --file Dockerfile --tag veille-site ..
+          restrictions=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --user 65532)
+          docker run --detach --name alone "${restrictions[@]}" --network none veille-site
+          docker run --detach --name site "${restrictions[@]}" --publish 127.0.0.1:8080:8080 veille-site
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
+          test "$(docker inspect --format '{{.State.Running}}' alone)" = true
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          SITE_URL: http://127.0.0.1:8080
+      - run: docker logs site
+        if: failure()
 
   # On every kind of machine for which a binary is published.
   rust:
@@ -336,7 +374,7 @@ jobs:
   # The only check of this workflow that main requires: the jobs above may change without a change of the settings.
   ci:
     if: always()
-    needs: [dependencies, configuration, dashboard, rust, windows, php, go, end-to-end]
+    needs: [dependencies, configuration, dashboard, site, rust, windows, php, go, end-to-end]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

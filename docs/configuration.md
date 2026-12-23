@@ -1,21 +1,23 @@
 # Configuration
 
-Nothing is required. A setting is an environment variable:
+Every setting is an optional environment variable. The [packages](#packages) read theirs from the environment of the
+application. Set those of [Veille](#veille):
 
-- in the `.env` file of the application with `php artisan veille`,
-- with `--env` or `environment` with Docker,
-- in `settings` or `envFrom` with [Helm](kubernetes.md#values).
-
-The settings of the package always stay in the `.env` file of the application. An empty setting of Veille counts as absent.
+- with `php artisan veille`, in the `.env` file of the application;
+- with [the program alone](installation.md#the-program-alone), in its environment, such as `Environment=` in its systemd
+  unit;
+- with Docker, in `--env` or `environment`;
+- with Helm, in [`settings` or `envFrom`](kubernetes.md#values).
 
 ## Apply a change
 
-Veille reads its settings when it starts:
+Settings are read at startup. For those of a package, restart the application. For those of Veille:
 
-- **Without Docker**, `php artisan reload` when a process manager runs Veille, after `php artisan config:cache` if the
-  configuration is cached. Otherwise, stop `php artisan veille` and start it again.
-- **With Compose**, `docker compose up --detach`. With `docker run`, `docker rm --force veille`, then the same command
-  with the new settings: the data is in the volume.
+- **With `php artisan veille`**, run `php artisan config:cache` first if the configuration is cached. Then run
+  `php artisan reload` if a process manager runs Veille, or else restart `php artisan veille` yourself.
+- **With the program alone**, restart it.
+- **With Compose**, `docker compose up --detach`. With `docker run`, `docker stop veille && docker rm veille`, then the
+  first command with the new settings. The data is in the volume.
 - **With Kubernetes**, `helm upgrade`. When only a secret changes,
   `kubectl rollout restart --namespace veille deployment/veille`.
 
@@ -23,17 +25,20 @@ Veille reads its settings when it starts:
 
 `veille --help` lists them too.
 
-| Setting | Default | |
+| Setting | Default | What it does |
 |---|---|---|
-| `VEILLE_PASSWORD` | random | Password of the dashboard, 16 characters or more |
-| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90. The totals by hour stay 90 days |
-| `VEILLE_LISTEN` | `127.0.0.1:8345` | Address of the dashboard. By default, the first free port from 8345 |
-| `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](installation.md#an-application-on-another-machine). The image opens the port 8443 |
+| `VEILLE_PASSWORD` | random | Password of the user `veille` of the dashboard, 16 characters or more |
+| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90 |
+| `VEILLE_LISTEN` | `127.0.0.1:8345` | Address of the dashboard. By default, the first free port from 8345. In the image, `0.0.0.0:8345`: change the published port instead |
+| `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](network.md#an-application-on-another-machine). In the image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | random | Key of the relays, 64 hexadecimal characters |
 | `VEILLE_CA_KEY` | random | Private key of the certificate authority that the relays trust, in PEM or [on one line](kubernetes.md#keys-chosen-in-advance) |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
-| `VEILLE_DATA` | `/var/lib/veille` | Folder of the data, for one Veille at a time. Veille refuses a folder that already holds something else |
+| `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
+
+Two thresholds are fixed: a request is slow after one second, and an N+1 query is one that runs at least five times in
+the same request or job.
 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
@@ -42,40 +47,27 @@ Veille reads its settings when it starts:
 
 `veille relay-env` prints these three settings.
 
-| Setting | |
+| Setting | What it is |
 |---|---|
-| `VEILLE_SERVER` | Address of Veille, with its port unless it is 8443. With it, the program is a relay |
+| `VEILLE_SERVER` | Host of Veille, with its port unless it is 8443. With this setting, the program is a relay |
 | `VEILLE_KEY` | Key of the relays |
 | `VEILLE_CA` | Certificate authority of Veille, in PEM or on one line |
 
-When the relay cannot deliver, its log names the server that it tries to reach, and `VEILLE_KEY` when the server refuses it.
+When a delivery fails, the log of the relay names the server, and `VEILLE_KEY` if the server refuses the key.
 
-## Package
+## Packages
 
-`php artisan vendor:publish --tag=veille-config` copies them to `config/veille.php`.
+The packages of every framework read these settings, from the environment of the application:
 
-| Setting | Default | |
+| Setting | Default | What it does |
 |---|---|---|
-| `VEILLE_SOCKET` | found | Socket of Veille: the one of `php artisan veille` if it was started here, or else `/run/veille/events.sock`. Empty, the package stops. With `APP_ENV=testing`, nothing is recorded unless this setting is there |
-| `VEILLE_SAMPLE_PERCENT` | `100` | Share of the traces that keep their queries and outgoing requests. Every entry is counted, and errors and requests of more than one second are always kept |
-| `VEILLE_MASK_MESSAGES` | `false` | Masks the whole message of the errors. By default, only quoted values, emails, tokens, passwords, addresses and long numbers are masked: a name without quotes stays visible |
-| `VEILLE_RELEASE` | Git commit | Version shown with each entry. By default, the commit seen by the last `composer install`. Empty, there is none |
+| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel first tries the one from `php artisan veille` |
+| `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
+| `VEILLE_MASK_MESSAGES` | `false` | Masks the whole message of errors. By default, only quoted values, emails, tokens, passwords, IP addresses, long numbers and what follows the host in a URL are masked: a name without quotes stays visible |
+| `VEILLE_RELEASE` | Git commit, none in Rust | Version of the application, shown with each request, job and issue |
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
-| `VEILLE_FPM_PERSISTENT` | `false` | Keeps the connection to Veille between two requests of PHP-FPM |
-| `VEILLE_BINARY` | downloaded | Path of a program that you compiled, for `php artisan veille` |
 
-## Laravel for Go
+With `APP_ENV=testing`, nothing is recorded unless `VEILLE_SOCKET` is set.
 
-The Go package reads `VEILLE_SOCKET`, `VEILLE_SAMPLE_PERCENT`, `VEILLE_MASK_MESSAGES`, `VEILLE_RELEASE` and
-`VEILLE_SERVER_NAME` as above, with two differences:
-
-- `VEILLE_SOCKET=none` stops the package, because Laravel for Go does not tell an empty setting from a missing one. By
-  default, the socket is `/run/veille/events.sock`.
-- `VEILLE_RELEASE` is the commit that `go build` writes in the program. In an image built without the `.git` folder, there is
-  none: set it.
-
-## Laravel for Rust
-
-The crate reads the same settings as the Go package, `VEILLE_SOCKET=none` included. `VEILLE_RELEASE` has no default: Cargo
-does not write the commit in a program. The application can also set them in its code, in the `Veille` section of its
-configuration.
+Some settings differ between frameworks: see [Laravel](laravel.md#settings), [Laravel for Go](laravel-go.md#settings)
+and [Laravel for Rust](laravel-rust.md#settings).

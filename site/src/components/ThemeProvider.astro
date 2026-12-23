@@ -1,0 +1,9 @@
+{/* The system chooses, as in the dashboard. Inline, so that the page never flashes. */}
+<script is:inline>
+  {
+    const dark = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => (document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light')
+    apply()
+    dark.addEventListener('change', apply)
+  }
+</script>

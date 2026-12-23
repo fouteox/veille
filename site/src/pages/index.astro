@@ -1,0 +1,189 @@
+---
+import {Code} from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import issuesDark from '../../../docs/images/issues-dark.png'
+import issuesLight from '../../../docs/images/issues-light.png'
+import traceDark from '../../../docs/images/trace-dark.png'
+import traceLight from '../../../docs/images/trace-light.png'
+import Screenshot from '../components/Screenshot.astro'
+
+const packages = [
+  {
+    name: 'Laravel',
+    lang: 'bash',
+    code: 'composer require fouteox/veille',
+    guide: '/docs/laravel/',
+    needs: 'Laravel 13.17 and PHP 8.4, or later'
+  },
+  {
+    name: 'Laravel for Go',
+    lang: 'bash',
+    code: 'go get github.com/fouteox/veille/go',
+    guide: '/docs/laravel-go/',
+    needs: 'Laravel for Go 0.5 or later'
+  },
+  {
+    name: 'Laravel for Rust',
+    lang: 'bash',
+    code: 'cargo add veille',
+    guide: '/docs/laravel-rust/',
+    needs: 'Laravel for Rust 0.5'
+  }
+]
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Self-hosted monitoring for Laravel',
+    description:
+      'Errors, slow routes, N+1 queries, jobs and scheduled tasks of your Laravel application, in one program that you host.',
+    template: 'splash',
+    hero: {},
+    editUrl: false
+  }}
+>
+  <div class="home not-content">
+    <section>
+      <h2>Issues to resolve or ignore</h2>
+      <p>
+        Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues. A resolved issue
+        comes back if it happens again.
+      </p>
+      <Screenshot light={issuesLight} dark={issuesDark} alt="The issues of an application" />
+    </section>
+
+    <section>
+      <h2>A request, and everything it caused</h2>
+      <p>
+        Each trace shows a request with its SQL queries, its outgoing requests and the jobs that it started. A failed
+        job leads back to the request that queued it.
+      </p>
+      <Screenshot
+        light={traceLight}
+        dark={traceDark}
+        alt="The timeline of a trace: a request, its queries, its job and its error"
+      />
+    </section>
+
+    <section>
+      <h2>Before you install it</h2>
+      <dl>
+        <div>
+          <dt>Masking</dt>
+          <dd>
+            SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP
+            addresses and long numbers in error messages. An unquoted name stays visible, unless you
+            <a href="/docs/configuration/#packages">mask the whole message</a>.
+          </dd>
+        </div>
+        <div>
+          <dt>When Veille is down</dt>
+          <dd>
+            The package does not wait for Veille. Your application keeps working, and the dashboard later shows how many
+            events were lost.
+          </dd>
+        </div>
+        <div>
+          <dt>Alerts</dt>
+          <dd>
+            Veille <a href="/docs/alerts/">alerts you by webhook or email</a> when a new error appears, the scheduler
+            stops or requests dry up. There is no threshold to set.
+          </dd>
+        </div>
+        <div>
+          <dt>Settings</dt>
+          <dd>
+            Every setting is optional. Environment variables change the retention, the sampling rate, the masking and{' '}
+            <a href="/docs/configuration/">more</a>.
+          </dd>
+        </div>
+        <div>
+          <dt>Size and backup</dt>
+          <dd>Veille is one program of about 12 MB. To back it up, stop it and copy one folder.</dd>
+        </div>
+        <div>
+          <dt>Data</dt>
+          <dd>It stays on your server, except in the alerts that you set up.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Supported frameworks</h2>
+      <ul class="packages">
+        {packages.map(({name, lang, code, guide, needs}) => (
+          <li>
+            <h3>
+              <a href={guide}>{name}</a>
+            </h3>
+            <Code {lang} {code} />
+            <p>{needs}</p>
+          </li>
+        ))}
+      </ul>
+      <p>
+        Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a> or, for a PHP
+        application, <a href="/docs/laravel/">with an Artisan command</a>. It supports Linux, and Macs with Apple
+        silicon.
+      </p>
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6rem;
+    padding-top: 3rem;
+  }
+  h2 {
+    font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  section > p {
+    max-width: 62ch;
+    margin-block: 0.75rem 2rem;
+    font-size: var(--sl-text-lg);
+    color: var(--muted);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 2.25rem 4rem;
+    margin: 2rem 0 0;
+  }
+  dt {
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  dd {
+    max-width: 52ch;
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+  }
+  a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+  .packages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 2rem 1.25rem;
+    margin: 2rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  h3 {
+    margin-bottom: 0.75rem;
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  li p {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-sm);
+    color: var(--muted);
+  }
+</style>

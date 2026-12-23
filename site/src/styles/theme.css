@@ -1,0 +1,96 @@
+/* The colors of the dashboard, with the same names: gray everywhere, and the yellow of the lamp. */
+:root {
+  color-scheme: dark;
+  --page: #111111;
+  --menu: #161616;
+  --soft: #1f1f1f;
+  --selected: #2a2a2a;
+  --text: #ededed;
+  --muted: #b4b4b4;
+  --line: #2e2e2e;
+  --field: #757575;
+  --lamp: #ffc930;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --page: #ffffff;
+  --menu: #fafafa;
+  --soft: #f4f4f4;
+  --selected: #ebebeb;
+  --text: #171717;
+  --muted: #525252;
+  --line: #e5e5e5;
+  --field: #858585;
+}
+
+/* What Starlight calls them. */
+:root,
+:root[data-theme='light'] {
+  --sl-color-white: var(--text);
+  --sl-color-gray-1: var(--text);
+  --sl-color-gray-2: var(--text);
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: var(--field);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--soft);
+  --sl-color-gray-7: var(--menu);
+  --sl-color-black: var(--page);
+  --sl-color-accent-low: var(--selected);
+  --sl-color-accent: var(--text);
+  --sl-color-accent-high: var(--text);
+  --sl-color-text-accent: var(--text);
+  --sl-color-text-invert: var(--page);
+  --sl-color-bg-nav: var(--page);
+  --sl-color-bg-sidebar: var(--menu);
+  --sl-color-bg-inline-code: var(--soft);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-line-height: 1.65;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.625rem;
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.0625rem;
+}
+
+.site-title img {
+  height: 1.75rem;
+}
+/* The name of this button does not say its shortcut, which its aria-keyshortcuts attribute gives. */
+button[data-open-modal] > kbd {
+  display: none !important;
+}
+/* This line stands before the choice of a theme, that the system makes here. */
+.social-icons::after {
+  display: none;
+}
+
+.sl-markdown-content :is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+
+/* The page that is open: a gray background, as in the menu of the dashboard. */
+.sidebar-content a[aria-current='page'] {
+  color: var(--text);
+  background: var(--selected);
+}
+
+.diagram {
+  display: grid;
+  justify-items: center;
+  margin-inline: 0;
+}
+.pele {
+  --pele-bg: var(--page);
+  --pele-fg: var(--text);
+  --pele-muted: var(--muted);
+  --pele-line: var(--field);
+  --pele-surface: var(--menu);
+  --pele-surface-alt: var(--page);
+  --pele-border: var(--field);
+  --pele-accent: var(--text);
+  --pele-font: var(--__sl-font);
+  --pele-radius: 6px;
+}

@@ -1,7 +1,8 @@
 # Veille for Laravel for Go
 
-Shows in [Veille](https://github.com/fouteox/veille) what a [Laravel for Go](https://github.com/laravel/go-framework) application does: its
-requests, jobs, commands and scheduled tasks, with their queries, outgoing requests and errors, linked by trace.
+This package sends the requests, jobs, commands and scheduled tasks of a [Laravel for
+Go](https://github.com/laravel/go-framework) application to [Veille](https://github.com/fouteox/veille), a self-hosted
+monitoring tool. Queries, outgoing requests and errors are included, linked by trace.
 
 ```bash
 go get github.com/fouteox/veille/go
@@ -16,9 +17,9 @@ func main() {
 }
 ```
 
-[Installation](https://github.com/fouteox/veille/blob/main/docs/installation.md#laravel-for-go) starts Veille itself, and
-[Configuration](https://github.com/fouteox/veille/blob/main/docs/configuration.md#laravel-for-go) lists the settings.
-None is required.
+You also need a running Veille: see the [installation
+guide](https://github.com/fouteox/veille/blob/main/docs/laravel-go.md). The
+[settings](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) are all optional.
 
-Veille is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
+Veille is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel
 Holdings, Inc.

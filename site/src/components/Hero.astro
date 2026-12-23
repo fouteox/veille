@@ -1,0 +1,77 @@
+---
+import {Code} from '@astrojs/starlight/components'
+import Lamp from './Lamp.astro'
+---
+
+<div class="hero">
+  <div>
+    <h1 id="_top" data-page-title>
+      Self-hosted monitoring for Laravel
+    </h1>
+    <p>
+      Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries
+      and errors. You add a package to the application and run one program, which keeps its data in SQLite.
+    </p>
+    <Code lang="bash" code={'composer require fouteox/veille\nphp artisan veille'} />
+    <p class="others">
+      Also available for <a href="/docs/laravel-go/">Laravel for Go</a> and{' '}
+      <a href="/docs/laravel-rust/">Laravel for Rust</a>.
+    </p>
+    <a class="button" href="/docs/installation/">
+      Read the installation guide
+    </a>
+  </div>
+  <Lamp />
+</div>
+
+<style>
+  .hero {
+    display: grid;
+    gap: 3rem;
+    padding-block: 2.5rem 1rem;
+  }
+  h1 {
+    max-width: 12ch;
+    font-size: clamp(2.5rem, 1.5rem + 4.5vw, 4.5rem);
+    font-weight: 650;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  p {
+    max-width: 44ch;
+    margin-block: 1.5rem;
+    font-size: var(--sl-text-xl);
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .others {
+    margin-block: 1rem 0;
+    font-size: var(--sl-text-base);
+  }
+  .others a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+  .button {
+    display: inline-block;
+    margin-top: 1.5rem;
+    padding: 0.625rem 1.125rem;
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--page);
+    background: var(--text);
+  }
+  .button:hover {
+    text-decoration: underline;
+  }
+  @media (min-width: 60rem) {
+    .hero {
+      grid-template-columns: minmax(0, 1fr) 24rem;
+      gap: 4rem;
+      align-items: end;
+      padding-block: 5rem 3rem;
+    }
+  }
+</style>

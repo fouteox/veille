@@ -1,0 +1,9 @@
+*
+!dashboard/static/favicon.svg
+!docs
+!site
+site/.astro
+site/dist
+site/node_modules
+site/test-results
+site/tests

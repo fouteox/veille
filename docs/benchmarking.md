@@ -1,14 +1,15 @@
 # Benchmarking
 
-The goal: less than 50 µs added to a request at the 99th percentile, sending included. On a shared machine, durations prove
-nothing: compare instructions, or use two dedicated machines.
+The goal is to add less than 50 µs to a request at the 99th percentile, including the time to send its events. Durations
+measured on a shared machine are not reliable: count instructions instead, or use two dedicated machines. This goal has
+not been checked on dedicated machines yet.
 
-Both benchmarks use [PHPBench](https://phpbench.readthedocs.io), and measure what the package does of itself: the events of
-Laravel that bring its queries are not included.
+The two benchmarks of the Laravel package use [PHPBench](https://phpbench.readthedocs.io). They measure the code of the
+package only, without the cost of the Laravel events that report each query.
 
 ## Compare two versions
 
-The mean cost of an entry, on any machine:
+This measures the mean cost of an entry:
 
 ```bash
 composer bench -- --tag=before
@@ -18,12 +19,14 @@ composer bench -- --ref=before
 
 ## Measure on two machines
 
-The application on one machine, Veille on the other, and nothing else on either: this is what the goal is judged on.
+Run the application on one machine and Veille on the other, with nothing else on either. This is the measurement that
+decides whether the goal is met.
 
-1. On the machine of Veille, start it and open the port of its relays, as for
-   [any other machine](installation.md#an-application-on-another-machine).
-2. On the machine of the application, start a relay, then clone this repository and run `composer install`.
-3. Send 1,000 requests of five queries in each case, one every 10 ms. This takes less than a minute:
+1. On the first machine, start Veille and open its relay port, as described for [an application on another
+   machine](network.md#an-application-on-another-machine).
+2. On the second one, start a relay, then clone this repository and run `composer install`.
+3. Run the benchmark. For each case in the table below, it simulates 1,000 requests with five queries each, one every 10
+   ms. This takes less than a minute:
 
    ```bash
    VEILLE_SOCKET=/run/veille/events.sock composer bench:latency
@@ -35,23 +38,24 @@ The application on one machine, Veille on the other, and nothing else on either:
    datamash --header-in --sort --group subject median microseconds perc:95 microseconds perc:99 microseconds < requests.tsv
    ```
 
-| Case | |
+| Case | What it measures |
 |---|---|
-| `benchNothing` | What the measurement costs, to subtract from the others |
-| `benchEncode` | The entry, without sending it |
-| `benchSendOnANewConnection` | As PHP-FPM does by default |
-| `benchSendOnTheSameConnection` | As a worker does, or PHP-FPM with `VEILLE_FPM_PERSISTENT=true` |
+| `benchNothing` | The measurement itself. Subtract it from the other cases |
+| `benchEncode` | Building the entry, without sending it |
+| `benchSendOnANewConnection` | Building and sending, with a new connection each time, as PHP-FPM does by default |
+| `benchSendOnTheSameConnection` | Building and sending on an open connection, as a worker does, or PHP-FPM with `VEILLE_FPM_PERSISTENT=true` |
 
-A run only counts when:
+Before you trust a result, check that:
 
-- **no event is missing.** The live screen of the dashboard gains 12,000 stored events, and no loss;
-- **no processor time was stolen** by a neighbor: the `st` column of `vmstat 1` stays at zero;
-- **it repeats.** Run it ten times, and keep the median of each percentile.
+- no event was lost. On the "Live activity" screen, "Written" must have increased by 12,000 (two cases that send, 1,000
+  requests each, one entry and five queries per request), and "Lost" must not have changed;
+- no other virtual machine took processor time. The `st` column of `vmstat 1` must stay at zero;
+- the result is stable. Run the benchmark ten times and keep the median of each percentile.
 
 ## A whole request
 
 [Callgrind](https://valgrind.org/docs/manual/cl-manual.html) counts instructions, which do not depend on the load of the
-machine. Run PHP-FPM under it with and without the package, and compare the count of one request:
+machine. Run PHP-FPM under Callgrind with and without the package, and compare the count for one request:
 
 ```bash
 valgrind --tool=callgrind --dump-after=php_request_shutdown php-fpm8.4 --nodaemonize --force-stderr
@@ -59,7 +63,8 @@ valgrind --tool=callgrind --dump-after=php_request_shutdown php-fpm8.4 --nodaemo
 
 ## Laravel for Go
 
-In `go/`, a benchmark compares a request with and without Veille. `cpu-ns/op` counts what the background does too:
+The benchmark in `go/` compares a request with and without Veille. `cpu-ns/op` includes the work of the background
+goroutine:
 
 ```bash
 go test -run '^$' -bench . -benchmem -count 10 . | tee requests.txt
@@ -69,15 +74,16 @@ go test -run '^$' -bench . -benchmem -count 10 . | tee requests.txt
 
 ## Laravel for Rust
 
-Compile your application in release mode, then compare the processor time that it takes for the same requests with and without
-Veille. `VEILLE_SOCKET=none` stops the crate:
+Compile your application in release mode, then compare the CPU time of one request with and without Veille: the total of
+each process, divided by the number of requests that `wrk` prints. `VEILLE_SOCKET=none` turns the crate off. On Linux:
 
 ```bash
 VEILLE_SOCKET=none target/release/app serve --port 8001 & target/release/app serve --port 8002 &
-wrk --duration 5s --latency http://localhost:8001/
-wrk --duration 5s --latency http://localhost:8002/
-grep --text '' /proc/$(pgrep --full 'port 8002')/task/*/schedstat
+for port in 8001 8002; do
+  wrk --duration 5s --latency "http://localhost:$port/"
+  awk '{total += $1} END {print total}' /proc/$(pgrep --full "port $port")/task/*/schedstat
+done
 ```
 
-The first number of each line is the time that a thread spent on the processor, in nanoseconds. The thread `veille` works
-behind the requests.
+The total is in nanoseconds, for all the threads of the process. The thread named `veille` sends the events in the
+background.

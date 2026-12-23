@@ -35,6 +35,13 @@ To work on the dashboard, serve it with the data of a running Veille:
 VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix dashboard
 ```
 
+The site shows the pages of `docs/` as they are, and refuses a broken link between them. To read a change before it is
+published:
+
+```bash
+npm ci --prefix site && npm run dev --prefix site
+```
+
 ## Checks
 
 | Where | Fast checks | Everything |
@@ -43,6 +50,7 @@ VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix
 | The Go package, in `go/` | `golangci-lint run`, `go test ./...` | `VEILLE_BINARY=/path/to/veille/target/debug/veille go test -race ./...` |
 | The program and the crate, at the root | `cargo fmt --check`, `cargo clippy --workspace --all-targets` | `cargo test --workspace` |
 | The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e`, then `npm run size` |
+| The site, in `site/` | `npm run format -- --check`, `npm run lint`, `npm run check` | `npm test` |
 
 `composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 

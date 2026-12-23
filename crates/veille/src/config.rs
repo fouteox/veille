@@ -11,8 +11,8 @@ pub struct Veille {
     #[env("VEILLE_SOCKET")]
     pub socket: Option<PathBuf>,
 
-    /// Share of the traces that keep their queries and outgoing requests. All entries are counted, and errors and
-    /// slow requests are always kept.
+    /// Share of the traces that keep their queries and outgoing requests. All entries are counted, and what fails or
+    /// takes more than one second keeps its own.
     #[env("VEILLE_SAMPLE_PERCENT", default = 100)]
     pub sample_percent: u8,
 

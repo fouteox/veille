@@ -38,8 +38,8 @@ providers.add(VeilleServiceProvider::new().users::<User>());
 
 ## Line numbers in stack traces
 
-An issue shows the line of an error and the functions that led to it. To also get the line of each call in your code, add
-debug information to the release profile, without that of the dependencies:
+An issue shows the line of an error and the functions that led to it. To also get the line of each call in your code,
+add debug information to the release profile, without that of the dependencies:
 
 ```toml
 # Cargo.toml

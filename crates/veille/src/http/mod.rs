@@ -11,6 +11,7 @@ mod relays;
 mod tests;
 
 use crate::{
+    certificate::Authority,
     cli::Settings,
     credentials,
     ingest::{Counters, Intake},
@@ -48,9 +49,10 @@ pub async fn serve(settings: &Settings, storage: Arc<Storage>, intake: Arc<Intak
         address::announce(settings)?;
         return dashboard.await;
     };
-    let relays = relays::router(intake, &credentials::relay_key()?);
+    let relays = relays::router(intake, &credentials::relay_key(settings.key.as_ref())?);
+    let authority = Authority::open(settings.ca_key.as_ref())?;
     let listener = address::listen("VEILLE_RELAY_LISTEN", address).await?;
-    let relays = listener::accept(listener, relays, Some(listener::certificates()?));
+    let relays = listener::accept(listener, relays, Some(listener::certificates(authority)?));
     address::announce(settings)?;
     tokio::try_join!(dashboard, relays).map(drop)
 }

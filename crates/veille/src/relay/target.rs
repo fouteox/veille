@@ -1,5 +1,6 @@
 //! The server to reach, named by the settings.
 use crate::{
+    certificate,
     cli::Settings,
     network::direct_client,
     protocol::{BATCHES_PATH, SERVER_NAME},
@@ -64,10 +65,9 @@ impl Target {
     }
 }
 
-/// `line` is the body of the PEM certificate on a single line, to fit in an environment file.
 /// reqwest only checks a certificate when it builds a client, without saying which one it refuses.
-fn parse_authority(line: &str) -> Result<Certificate> {
-    let pem = format!("-----BEGIN CERTIFICATE-----\n{line}\n-----END CERTIFICATE-----\n");
+fn parse_authority(text: &str) -> Result<Certificate> {
+    let pem = certificate::from_body("CERTIFICATE", &certificate::body(text));
     let der = CertificateDer::from_pem_slice(pem.as_bytes())?;
     let certificate = Certificate::from_der(&der)?;
     RootCertStore::empty().add(der)?;
@@ -114,6 +114,8 @@ mod tests {
             assert_eq!(target.key, key);
             target.client().build().unwrap();
         }
+        // As the file that holds it, too.
+        Target::new("veille", &key, &certificate::from_body("CERTIFICATE", CA)).unwrap();
     }
 
     #[test]

@@ -1,12 +1,13 @@
 //! A certificate authority of this installation, and the certificate it signs at each start for the relays. No
 //! browser sees them.
 use crate::{protocol::SERVER_NAME, secret_file};
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose,
     GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose, NameConstraints,
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use secrecy::{ExposeSecret, SecretString};
 use std::path::Path;
 use time::{Duration, OffsetDateTime};
 
@@ -52,22 +53,58 @@ pub fn prepare() -> Result<()> {
     Ok(())
 }
 
-pub fn authority() -> Result<String> {
-    secret_file::read_text(Path::new(AUTHORITY), MAX_BYTES)
+/// What a PEM file holds, on one line to fit in an environment file. Such a line stays as it is.
+pub fn body(pem: &str) -> String {
+    pem.lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect()
 }
 
-/// A new certificate, whose key never leaves the memory.
-pub fn issue() -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>)> {
-    let key = secret_file::read_text(Path::new(AUTHORITY_KEY), MAX_BYTES)?;
-    let authority = Issuer::new(authority_params()?, KeyPair::from_pem(&key)?);
-    let mut params = params(vec![SERVER_NAME.into()], DAYS)?;
-    params.use_authority_key_identifier_extension = true;
-    params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let key = KeyPair::generate()?;
-    let certificate = params.signed_by(&key, &authority)?;
-    let key = PrivatePkcs8KeyDer::from(key.serialize_der());
-    Ok((certificate.der().clone(), key.into()))
+pub fn from_body(label: &str, body: &str) -> String {
+    format!("-----BEGIN {label}-----\n{body}\n-----END {label}-----\n")
+}
+
+pub struct Authority {
+    pem: String,
+    issuer: Issuer<'static, KeyPair>,
+}
+
+impl Authority {
+    /// Ours, unless the installation has chosen its key. Its certificate is then made again each time: a relay only
+    /// looks at its name and its key, which stay the same.
+    pub fn open(chosen: Option<&SecretString>) -> Result<Self> {
+        let params = authority_params()?;
+        let (key, pem) = if let Some(chosen) = chosen {
+            let key = from_body("PRIVATE KEY", &body(chosen.expose_secret()));
+            // The error could show the key.
+            let key = KeyPair::from_pem(&key)
+                .map_err(|_| anyhow!("VEILLE_CA_KEY: invalid private key"))?;
+            let pem = params.self_signed(&key)?.pem();
+            (key, pem)
+        } else {
+            let key = secret_file::read_text(Path::new(AUTHORITY_KEY), MAX_BYTES)?;
+            let pem = secret_file::read_text(Path::new(AUTHORITY), MAX_BYTES)?;
+            (KeyPair::from_pem(&key)?, pem)
+        };
+        let issuer = Issuer::new(params, key);
+        Ok(Self { pem, issuer })
+    }
+
+    pub fn pem(&self) -> &str {
+        &self.pem
+    }
+
+    /// A new certificate, whose key never leaves the memory.
+    pub fn issue(&self) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>)> {
+        let mut params = params(vec![SERVER_NAME.into()], DAYS)?;
+        params.use_authority_key_identifier_extension = true;
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        let key = KeyPair::generate()?;
+        let certificate = params.signed_by(&key, &self.issuer)?;
+        let key = PrivatePkcs8KeyDer::from(key.serialize_der());
+        Ok((certificate.der().clone(), key.into()))
+    }
 }
 
 #[cfg(test)]

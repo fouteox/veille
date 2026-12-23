@@ -354,12 +354,14 @@ fn a_wrong_setting_is_named_without_its_secret() {
         ("VEILLE_SOCKET", "relative.sock"),
         ("VEILLE_DATA", "/dev/null/data"),
         ("VEILLE_KEY", "hidden-value"),
+        ("VEILLE_CA_KEY", "hidden-value"),
+        ("VEILLE_CA", "hidden-value"),
     ] {
         let mut veille = Installation::bare().with(name, value);
-        if name == "VEILLE_KEY" {
+        if name == "VEILLE_CA" {
             veille = veille
                 .with("VEILLE_SERVER", "127.0.0.1")
-                .with("VEILLE_CA", "hidden-value");
+                .with("VEILLE_KEY", &"a".repeat(64));
         }
         if name == "VEILLE_ALERT_SMTP" {
             veille = veille.with("VEILLE_ALERT_EMAIL", "a@b.test");

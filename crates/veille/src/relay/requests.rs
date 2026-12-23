@@ -50,7 +50,10 @@ mod tests {
     fn payload(events: usize) -> Wire {
         let mut batch = Batch::default();
         for _ in 0..events {
-            assert_eq!(batch.push(&sample_event(200, 1).encode()), Push::Added);
+            assert_eq!(
+                batch.push(&sample_event(200, 1).encode().unwrap()),
+                Push::Added
+            );
         }
         batch.into_wire(1, 1, &[]).unwrap()
     }

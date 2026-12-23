@@ -168,7 +168,7 @@ mod tests {
         // Full batches: two small ones would merge.
         for _ in 0..batches {
             let mut batch = Batch::default();
-            while batch.push(&sample_event(200, 1).encode()) == Push::Added {}
+            while batch.push(&sample_event(200, 1).encode().unwrap()) == Push::Added {}
             outbox.offer(batch);
         }
         let answers = async {

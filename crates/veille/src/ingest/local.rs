@@ -100,15 +100,15 @@ mod tests {
         let large = largest_event(1);
         for (event, limit) in [
             (&small, MAX_EVENTS),
-            (&large, MAX_PLAIN / large.encode().len()),
+            (&large, MAX_PLAIN / large.encode().unwrap().len()),
         ] {
             let mut batch = DecodedBatch::default();
             assert_eq!(batch.push(b"something else"), Push::Invalid);
             assert!(batch.is_empty());
             for _ in 0..limit {
-                assert_eq!(batch.push(&event.encode()), Push::Added);
+                assert_eq!(batch.push(&event.encode().unwrap()), Push::Added);
             }
-            assert_eq!(batch.push(&event.encode()), Push::Full);
+            assert_eq!(batch.push(&event.encode().unwrap()), Push::Full);
             assert_eq!(batch.envelope.events, vec![event.clone(); limit]);
         }
     }

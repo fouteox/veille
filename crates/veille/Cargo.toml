@@ -29,7 +29,6 @@ problem_details = { version = "0.11", default-features = false, features = ["axu
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rmp = "0.8"
-rmp-serde = "1"
 # The version that rusqlite_migration supports: both move together.
 rusqlite = { version = "0.43", features = ["bundled", "fallible_uint", "functions", "hooks"] }
 rusqlite_migration = "2.9"
@@ -47,7 +46,7 @@ tower = { version = "0.5", default-features = false, features = ["limit", "load-
 tower-http = { version = "0.7", features = ["compression-zstd", "csrf", "limit", "set-header", "timeout", "validate-request"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
-twox-hash = { version = "2", default-features = false, features = ["xxhash3_64"] }
+veille-protocol.workspace = true
 webpki-roots = "1"
 zstd = { version = "0.14", default-features = false }
 
@@ -57,4 +56,6 @@ socket2 = { version = "0.6", features = ["all"] }
 [dev-dependencies]
 nix = { version = "0.32", default-features = false, features = ["signal"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking"] }
+rmp-serde = "1"
 tokio = { version = "1", features = ["test-util"] }
+veille-protocol = { workspace = true, features = ["testing"] }

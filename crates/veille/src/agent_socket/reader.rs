@@ -78,7 +78,7 @@ mod tests {
     }
 
     fn frame(duration_us: u32) -> RawFrame {
-        RawFrame::from(&*sample_event(200, duration_us).encode())
+        RawFrame::from(&*sample_event(200, duration_us).encode().unwrap())
     }
 
     fn invalid() -> RawFrame {
@@ -119,7 +119,7 @@ mod tests {
         let losses = Losses::default();
         let (sender, mut reader) = channel(64);
         for n in 0..64 {
-            let frame = RawFrame::from(&*largest_event(n).encode());
+            let frame = RawFrame::from(&*largest_event(n).encode().unwrap());
             sender.try_send(frame).unwrap();
         }
         drop(sender);

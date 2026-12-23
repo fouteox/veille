@@ -4,7 +4,7 @@ Shows in [Veille](https://github.com/fouteox/veille) what a [Laravel for Rust](h
 does: its requests, jobs, commands and scheduled tasks, with their queries, outgoing requests and errors, linked by trace.
 
 ```bash
-cargo add veille --git https://github.com/fouteox/veille
+cargo add veille
 ```
 
 ```rust,no_run

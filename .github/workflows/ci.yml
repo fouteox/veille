@@ -101,8 +101,9 @@ jobs:
           path: dashboard/build
           if-no-files-found: error
 
+  # On the kind of machine that serves the site.
   site:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     defaults:
       run:
@@ -120,15 +121,8 @@ jobs:
       - run: npm run format -- --check
       - run: npm run lint
       - run: npm run check
-      # With the only rights that it needs, and without any access to the network.
-      - name: Start the image of the site
-        run: |
-          docker build --file Dockerfile --tag veille-site ..
-          restrictions=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --user 65532)
-          docker run --detach --name alone "${restrictions[@]}" --network none veille-site
-          docker run --detach --name site "${restrictions[@]}" --publish 127.0.0.1:8080:8080 veille-site
-          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
-          test "$(docker inspect --format '{{.State.Running}}' alone)" = true
+      - run: docker build --file Dockerfile --tag veille-site ..
+      - run: tests/start-image.sh veille-site
       - run: npx playwright install --with-deps chromium
       - run: npm test
         env:

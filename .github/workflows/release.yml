@@ -251,3 +251,7 @@ jobs:
         run: |
           gh workflow run ci.yml --ref "$BRANCH"
           gh workflow run title.yml --ref "$BRANCH"
+      # Nor on a release that a workflow publishes: the site would keep the documentation of the previous version.
+      - name: Publish the documentation of this version
+        if: needs.publish.result == 'success'
+        run: gh workflow run site.yml

@@ -1,0 +1,88 @@
+name: Site
+
+# Publishes the image of the site. Its signature names this file: whoever checks it expects this path.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/site.yml, dashboard/static/favicon.svg, site/**]
+  # Each week, for the fixes of Caddy.
+  schedule:
+    - cron: '17 4 * * 1'
+  # From a release, whose documentation is new.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+
+env:
+  IMAGE: ghcr.io/fouteox/veille-site
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The documentation of main can describe what nobody can install yet.
+      - name: Take the documentation of the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          git fetch --depth 1 origin "refs/tags/$tag"
+          git restore --source FETCH_HEAD docs
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Without a name until its tests pass.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          file: site/Dockerfile
+          labels: |
+            org.opencontainers.image.description=The site and the documentation of Veille
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/package.json
+          package-manager-cache: false
+      - name: Test the image
+        working-directory: site
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SITE_URL: http://127.0.0.1:8080
+        run: |
+          tests/start-image.sh "$IMAGE@$DIGEST"
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Name the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: run-${{ github.run_number }}.${{ github.run_attempt }}.0
+        run: docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$DIGEST"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

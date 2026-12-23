@@ -95,3 +95,7 @@ changelog, from the titles of the merged pull requests. Merging it builds the bi
 approval of the `release` environment. Once approved, it publishes the image, the chart, the crates, the binaries, then
 the tags that Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version
 is proposed.
+
+The image of the site has no version. `.github/workflows/site.yml` publishes it after each change of `site/`, after each
+release, and each week for the fixes of its web server. It takes the documentation of the last release, so that the site
+never describes what nobody can install yet.

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -71,7 +72,9 @@ func TestQueriesAreMaskedAndTheMostRepeatedOneIsLocated(t *testing.T) {
 			return web.NoContent()
 		})
 	}), nil)
+	before := uint64(time.Now().UnixMicro())
 	app.Get("/orders").AssertNoContent()
+	after := uint64(time.Now().UnixMicro())
 
 	frames := app.received()
 	request := only(t, frames, "request")
@@ -88,13 +91,26 @@ func TestQueriesAreMaskedAndTheMostRepeatedOneIsLocated(t *testing.T) {
 	if queries[0].text("label") == "" || queries[1].text("label") != "" {
 		t.Error("a label must be sent once")
 	}
+	if request.number("start_us") < before || request.number("start_us")+request.number("duration_us") > after {
+		t.Errorf("got %v, between %d and %d", request, before, after)
+	}
+	start, total := request.number("start_us"), uint64(0)
 	for _, query := range queries {
+		if query.number("start_us") < start || query.number("start_us") > after {
+			t.Errorf("got %v after %d", query, start)
+		}
+		start = query.number("start_us")
+		total += query.number("duration_us")
 		if strings.Contains(query.text("label"), "canary") || query.number("entry_id") != request.number("entry_id") {
 			t.Errorf("got %v", query)
 		}
 		if query.number("status") != 200 || !query.has("detail") {
 			t.Errorf("got %v", query)
 		}
+	}
+	// Each duration of a query loses less than a microsecond.
+	if sum := request.number("query_us"); sum < total || sum > total+7 {
+		t.Errorf("%d µs of queries, want %d", sum, total)
 	}
 	if request.has("missing_details") {
 		t.Error("no detail is missing")
@@ -140,6 +156,9 @@ func TestAnOutgoingRequestShowsItsHostOnlyAndGetsNoHeader(t *testing.T) {
 	calls := entries(frames, "http")
 	if request.number("http_count") != 2 || len(calls) != 2 {
 		t.Fatalf("got %v with %v", request, calls)
+	}
+	if sum, total := request.number("http_us"), calls[0].number("duration_us")+calls[1].number("duration_us"); total == 0 || sum < total || sum > total+2 {
+		t.Errorf("%d µs of outgoing requests, want %d", sum, total)
 	}
 	if calls[0].number("status") != http.StatusTeapot || calls[1].number("status") != 599 {
 		t.Errorf("got %v", calls)
@@ -215,12 +234,15 @@ func readMissingTable(ctx context.Context) error {
 }
 
 func TestNothingIsRecordedInTestsUnlessAskedNorWithoutASocket(t *testing.T) {
-	app := monitor(t, routes(func(route *routing.Router) {
-		route.Get("/", func(*web.Request) *web.Response { return web.NoContent() })
-	}), map[string]string{"VEILLE_SOCKET": "none"})
-	app.Get("/").AssertNoContent()
+	// Laravel takes an empty variable for a missing one.
+	for _, socket := range []string{"none", ""} {
+		app := monitor(t, laravel.Options{}, map[string]string{"VEILLE_SOCKET": socket})
 
-	if frames := app.received(); len(frames) != 0 {
-		t.Errorf("got %v", frames)
+		if tracer := app.provider.Tracer("go.laravel.com"); tracer != nil {
+			t.Errorf("with the socket %q, Veille asks for the spans", socket)
+		}
+		if frames := app.received(); len(frames) != 0 {
+			t.Errorf("with the socket %q, got %v", socket, frames)
+		}
 	}
 }

@@ -171,6 +171,17 @@ jobs:
           path: target/debug/veille
           if-no-files-found: error
 
+  # An application may be written on Windows. Veille records nothing there, but must not stop it from compiling.
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo check --locked --package veille --features laravel/database-sqlite
+
   php:
     needs: rust
     runs-on: ${{ matrix.os }}
@@ -363,7 +374,7 @@ jobs:
   # The only check of this workflow that main requires: the jobs above may change without a change of the settings.
   ci:
     if: always()
-    needs: [dependencies, configuration, dashboard, site, rust, php, go, end-to-end]
+    needs: [dependencies, configuration, dashboard, site, rust, windows, php, go, end-to-end]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

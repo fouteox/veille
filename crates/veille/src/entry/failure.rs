@@ -58,14 +58,19 @@ impl Failure {
     }
 }
 
+/// Laravel already leaves out the folder of Cargo.
+pub(super) fn place(file: &str, line: u32, is_in_app: bool) -> String {
+    let is_dependency = !is_in_app && !file.starts_with('/');
+    let folder = if is_dependency { "vendor/" } else { "" };
+    folder.to_owned() + &masking::place(file, line)
+}
+
 /// Finding the names of the calls is slow, and done only here.
 fn stack(error: &laravel::Error) -> Text {
     let calls = error.frames().into_iter().map(|frame| Call {
-        place: frame.file.map(|file| {
-            let is_dependency = !frame.in_app && !file.starts_with('/');
-            let folder = if is_dependency { "vendor/" } else { "" };
-            folder.to_owned() + &masking::place(&file, frame.line.unwrap_or(0))
-        }),
+        place: frame
+            .file
+            .map(|file| place(&file, frame.line.unwrap_or(0), frame.in_app)),
         function: frame.function,
     });
     let calls = calls.collect::<Vec<_>>();

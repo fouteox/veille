@@ -3,6 +3,7 @@ package veille
 import (
 	"cmp"
 	"context"
+	"log/slog"
 
 	"go.laravel.com/config"
 	"go.opentelemetry.io/otel/attribute"
@@ -38,10 +39,21 @@ func newExporter(cfg *config.Config) (trace.TracerProvider, error) {
 	}
 
 	return sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
+		sdktrace.WithBatcher(loggedExporter{exporter}),
 		sdktrace.WithResource(merged),
 		sdktrace.WithSampler(sampler(cfg.Tracing)),
 	), nil
+}
+
+// loggedExporter logs a failed export as Laravel does. OpenTelemetry would log it for information only.
+type loggedExporter struct{ sdktrace.SpanExporter }
+
+func (e loggedExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
+	if err := e.SpanExporter.ExportSpans(ctx, spans); err != nil {
+		slog.WarnContext(ctx, "tracing spans couldn't be exported", "error", err, "spans", len(spans))
+	}
+
+	return nil
 }
 
 func sampler(cfg config.Tracing) sdktrace.Sampler {

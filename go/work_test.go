@@ -90,6 +90,36 @@ func TestEveryAttemptOfAJobHasItsNumberAndItsError(t *testing.T) {
 	}
 }
 
+type releasedOnce struct{}
+
+func (releasedOnce) JobOptions() queue.Options { return queue.Options{Queue: "mail", Tries: 2} }
+
+func (releasedOnce) Handle(ctx context.Context) error {
+	if queue.AttemptOf(ctx).Number() == 1 {
+		return queue.Release(0)
+	}
+
+	return nil
+}
+
+func TestAReleasedJobIsASuccessThatComesBack(t *testing.T) {
+	options := dispatching(releasedOnce{})
+	options.Jobs = []any{releasedOnce{}}
+	app := monitor(t, options, nil)
+	app.Get("/orders").AssertNoContent()
+	app.Command("queue:work --stop-when-empty --queue=mail").AssertSuccessful()
+
+	jobs := entries(app.received(), "job")
+	if len(jobs) != 2 {
+		t.Fatalf("got %v, want 2 attempts", jobs)
+	}
+	for i, job := range jobs {
+		if job.number("status") != 200 || job.has("requeued") != (i == 0) || job.has("exception") {
+			t.Errorf("got %v", job)
+		}
+	}
+}
+
 func TestASyncJobHasNoQueue(t *testing.T) {
 	app := monitor(t, dispatching(sendInvoice{}), map[string]string{"QUEUE_CONNECTION": "sync"})
 	app.Get("/orders").AssertNoContent()

@@ -20,14 +20,12 @@ use std::{
     panic::Location,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use veille_protocol::{ERROR_ONLY, Kind, flag, key};
+use veille_protocol::{ERROR_ONLY, Kind, MAX_DETAILS, SLOW, flag, key};
 
-const MAX_DETAILS: usize = 1000;
 /// SQL texts held until the end of the entry.
 const MAX_SQL_BYTES: usize = 1 << 20;
 /// Errors sent on their own for the same execution. A loop must not send thousands.
 pub(crate) const MAX_FOLLOW_UPS: usize = 10;
-const SLOW: Duration = Duration::from_secs(1);
 
 pub(crate) struct Entry {
     pub kind: Kind,

@@ -24,6 +24,14 @@ type vectors struct {
 		Line     string
 		Cut      bool
 	}
+	Canary string
+	SQL    []struct{ Dialect, Raw, Masked string }
+	Values []struct{ Dialect, Value string } `json:"sql_values"`
+	Long   []struct {
+		Dialect string
+		Raw     [][2]any
+		Masked  string
+	} `json:"long_sql"`
 }
 
 // readVectors returns what every package must mask, whatever its language.

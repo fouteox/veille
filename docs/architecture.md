@@ -16,6 +16,7 @@ flowchart LR
 | | |
 |---|---|
 | `src/`, `config/` | The Laravel package, at the root because Packagist only reads there |
+| `go/` | The package of Laravel for Go, in progress: a Go module of its own |
 | `crates/veille/` | The program in Rust: server, dashboard and relay |
 | `crates/veille-protocol/` | What a monitored application sends: events, limits and encoding, shared by all the Rust code |
 | `dashboard/` | The interface in Svelte, compiled into the program |

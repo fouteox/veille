@@ -8,6 +8,7 @@ please open an issue first.
 - Rust, whose version is in `rust-toolchain.toml`: rustup installs it by itself.
 - Node.js 26.
 - PHP 8.4 or later with `mbstring`, `pcntl`, `pdo_sqlite` and `posix`, and Composer 2.
+- For the Go package, Go 1.27 and [golangci-lint](https://golangci-lint.run) 2.
 - For the integration tests, `redis-server` and PHP-FPM. For the image, Docker.
 
 ## Run Veille from its sources
@@ -39,10 +40,11 @@ VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix
 | Where | Fast checks | Everything |
 |---|---|---|
 | The package, at the root | `composer check` | `VEILLE_BINARY=$PWD/target/debug/veille composer test:integration` |
+| The Go package, in `go/` | `golangci-lint run` | `go test -race ./...` |
 | The program, at the root | `cargo fmt --check`, `cargo clippy --all-targets` | `cargo test` |
 | The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e`, then `npm run size` |
 
-`composer lint`, `cargo fmt` and `npm run format` fix the style.
+`composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 
 The end-to-end tests send some traffic to a **new** Veille, then read it back:
 

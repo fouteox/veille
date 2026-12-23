@@ -31,6 +31,9 @@ jobs:
           allow-licenses: >-
             0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, CC0-1.0,
             CDLA-Permissive-2.0, ISC, MIT, MIT-0, Unicode-3.0, Unlicense, Zlib, MPL-2.0, WTFPL
+          # BSD-3-Clause, with a grant of patents that only GitHub names as another license.
+          allow-dependencies-licenses: >-
+            pkg:golang/golang.org/x/crypto, pkg:golang/golang.org/x/net, pkg:golang/golang.org/x/sys
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
 
   configuration:
@@ -172,6 +175,32 @@ jobs:
         env:
           VEILLE_BINARY: ${{ github.workspace }}/bin/veille
 
+  go:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - run: go mod tidy -diff
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.16.0
+          working-directory: go
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - run: go test -race ./...
+
   # The image, the package and the dashboard together, with Docker then in a cluster.
   end-to-end:
     runs-on: ubuntu-24.04
@@ -263,7 +292,7 @@ jobs:
   # The only check of this workflow that main requires: the jobs above may change without a change of the settings.
   ci:
     if: always()
-    needs: [dependencies, configuration, dashboard, rust, php, end-to-end]
+    needs: [dependencies, configuration, dashboard, rust, php, go, end-to-end]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

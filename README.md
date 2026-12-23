@@ -6,6 +6,8 @@
 
 Self-hosted monitoring for Laravel
 
+[veille.fadogen.app](https://veille.fadogen.app)
+
 [![CI](https://github.com/fouteox/veille/actions/workflows/ci.yml/badge.svg)](https://github.com/fouteox/veille/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/fouteox/veille)](https://packagist.org/packages/fouteox/veille)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -59,6 +61,9 @@ Veille runs [with Docker](docs/docker.md), [in Kubernetes](docs/kubernetes.md) o
 Artisan command above. It supports Linux, and Macs with Apple silicon.
 
 ## Documentation
+
+[veille.fadogen.app](https://veille.fadogen.app/docs/installation/) describes the latest release. The pages below follow
+this branch:
 
 - [Installation](docs/installation.md): [Laravel](docs/laravel.md), [Laravel for Go](docs/laravel-go.md), [Laravel for
   Rust](docs/laravel-rust.md), [Docker](docs/docker.md), [Kubernetes](docs/kubernetes.md)

@@ -2,10 +2,11 @@
     "name": "fouteox/veille",
     "description": "Self-hosted monitoring for Laravel: requests, jobs, commands, scheduled tasks, SQL queries and errors",
     "keywords": ["laravel", "monitoring", "observability", "apm", "performance", "self-hosted"],
-    "homepage": "https://github.com/fouteox/veille",
+    "homepage": "https://veille.fadogen.app",
     "license": "MIT",
     "type": "library",
     "support": {
+        "docs": "https://veille.fadogen.app/docs/installation/",
         "issues": "https://github.com/fouteox/veille/issues",
         "source": "https://github.com/fouteox/veille"
     },

@@ -23,7 +23,7 @@ Veille reads its settings when it starts:
 
 `veille --help` lists them too.
 
-| Setting | Default | |
+| Setting | Default | What it does |
 |---|---|---|
 | `VEILLE_PASSWORD` | random | Password of the dashboard, 16 characters or more |
 | `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90. The totals by hour stay 90 days |
@@ -42,7 +42,7 @@ Veille reads its settings when it starts:
 
 `veille relay-env` prints these three settings.
 
-| Setting | |
+| Setting | What it is |
 |---|---|
 | `VEILLE_SERVER` | Address of Veille, with its port unless it is 8443. With it, the program is a relay |
 | `VEILLE_KEY` | Key of the relays |
@@ -54,7 +54,7 @@ When the relay cannot deliver, its log names the server that it tries to reach, 
 
 `php artisan vendor:publish --tag=veille-config` copies them to `config/veille.php`.
 
-| Setting | Default | |
+| Setting | Default | What it does |
 |---|---|---|
 | `VEILLE_SOCKET` | found | Socket of Veille: the one of `php artisan veille` if it was started here, or else `/run/veille/events.sock`. Empty, the package stops. With `APP_ENV=testing`, nothing is recorded unless this setting is there |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Share of the traces that keep their queries and outgoing requests. Every entry is counted, and errors and requests of more than one second are always kept |

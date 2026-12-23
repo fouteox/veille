@@ -1,6 +1,6 @@
 # Installation
 
-| Your case | |
+| Your case | Where to start |
 |---|---|
 | A Laravel application, on a computer or a server | [Without Docker](#without-docker) |
 | Docker, Compose, Sail, Coolify, Dokploy | [Docker](#docker) |

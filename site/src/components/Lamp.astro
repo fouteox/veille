@@ -1,0 +1,138 @@
+---
+// The lamp of the dashboard, that the visitor can light: without a script, the choice is all the state there is.
+const levels = ['Calm', 'Usual', 'Busy', 'Exceptional']
+const shade = 'M11 7.5h10l4.5 11h-19z'
+---
+
+<form class="lamp" autocomplete="off">
+  <svg viewBox="0 -6 32 35.75" aria-hidden="true">
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="var(--lamp)"></stop>
+      <stop offset=".45" stop-color="var(--lamp)" stop-opacity=".45"></stop>
+      <stop offset="1" stop-color="var(--lamp)" stop-opacity="0"></stop>
+    </radialGradient>
+    <circle cx="16" cy="13" r="19" fill="url(#glow)"></circle>
+    <path class="shade" d={shade}></path>
+    <g stroke="currentColor">
+      <path d={shade}></path>
+      <path d="M16 18.5v10.500M10.5 29h11"></path>
+      <path class="ray" d="M5 12.5l-3-1M27 12.5l3-1"></path>
+      <path class="ray" d="M8 5.5 6 3M24 5.5l2-2.5"></path>
+      <path class="ray" d="M16 3.7v-3"></path>
+    </g>
+  </svg>
+  <fieldset>
+    <legend>In the dashboard, a lamp brightens with your traffic</legend>
+    {levels.map((level, index) => (
+      <label>
+        <input type="radio" name="traffic" checked={index === 2} />
+        {level}
+      </label>
+    ))}
+  </fieldset>
+</form>
+
+<style>
+  .lamp {
+    --light: 0.2;
+    --reach: 0.5;
+    --glow: 0.15;
+  }
+  .lamp:has(label:nth-of-type(2) :checked) {
+    --light: 0.55;
+    --reach: 0.7;
+    --glow: 0.35;
+  }
+  .lamp:has(label:nth-of-type(3) :checked) {
+    --light: 0.85;
+    --reach: 0.85;
+    --glow: 0.55;
+  }
+  .lamp:has(label:nth-of-type(4) :checked) {
+    --light: 1;
+    --reach: 1;
+    --glow: 0.8;
+  }
+  svg {
+    display: block;
+    width: min(100%, 19rem);
+    margin-inline: auto;
+    overflow: visible;
+    fill: none;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  circle,
+  path {
+    transition:
+      opacity 0.6s,
+      scale 0.6s;
+  }
+  circle {
+    opacity: var(--glow);
+    scale: var(--reach);
+    transform-origin: 16px 13px;
+  }
+  .shade {
+    fill: var(--lamp);
+    opacity: var(--light);
+  }
+  /* One more ray on each side at each level, as in the dashboard: the shape is enough, without the color. */
+  .lamp:has(label:nth-of-type(1) :checked) .ray,
+  .lamp:has(label:nth-of-type(2) :checked) .ray:nth-child(n + 4),
+  .lamp:has(label:nth-of-type(3) :checked) .ray:nth-child(5) {
+    opacity: 0;
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0.875rem 0 0;
+    border: 0;
+    border-top: 1.5px solid var(--text);
+  }
+  legend {
+    float: left;
+    width: 100%;
+    padding: 0 0 0.5rem;
+    font-size: var(--sl-text-sm);
+    text-align: center;
+    color: var(--muted);
+  }
+  label {
+    position: relative;
+    padding: 0.25rem 0.75rem;
+    border-radius: 6px;
+    font-size: var(--sl-text-sm);
+    color: var(--text);
+    cursor: pointer;
+  }
+  label:hover {
+    background: var(--soft);
+  }
+  label:has(:checked) {
+    font-weight: 600;
+    color: var(--page);
+    background: var(--text);
+  }
+  label:has(:focus-visible) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    circle,
+    path {
+      transition: none;
+    }
+  }
+</style>

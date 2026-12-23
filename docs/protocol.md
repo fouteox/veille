@@ -12,13 +12,13 @@ The same stream reaches the server of the machine, or the relay that stands besi
 ordered Unix stream. A frame is a MessagePack array, after its length on two bytes in network order (1 to 16,384). Nothing
 is acknowledged.
 
-| Type | Frame | |
+| Type | Frame | What it tells |
 |---|---|---|
 | 1 | Entry | A request, job, command or scheduled task. Always sent, even when its trace is not kept |
 | 2 | Detail | A SQL query or an outgoing request. Sent only when its entry is kept, in the same write |
 | 3 | Schedule | A pass of the scheduler, sent before it runs anything: its start, then the name and next date of each task that this machine would run |
 
-| Field | |
+| Field | What it holds |
 |---|---|
 | `trace_id` | Shared by a request and the jobs it dispatches, or by a scheduled task and its command |
 | `entry_id` | One for each execution. Links the details to their entry |
@@ -34,7 +34,7 @@ is acknowledged.
 | `queue`, `server`, `release` | Queue of the job, machine and version of the application |
 | `label` | Route, job, command, masked SQL or host. In an entry, a detail only sends its text the first time. `labels` in the schema has the names that are not from the application |
 
-| Flag | |
+| Flag | What it means |
 |---|---|
 | 1 | The trace is kept |
 | 2 | Detail |
@@ -92,7 +92,7 @@ compressed with zstd when that makes it shorter, and `Content-Encoding: zstd` th
   for the server. A number goes from 1 to 2^63 - 1.
 - **Events**: the arrays above, without their length.
 
-| Answer | | What the relay does |
+| Answer | Meaning | What the relay does |
 |---|---|---|
 | 202 | Admitted in memory, or already received | Sends the next batch |
 | 409 | Unknown sender: first batch, or the server restarted | Sends again, in order, every batch that is not stored |

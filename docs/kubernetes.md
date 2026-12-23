@@ -29,7 +29,7 @@ spec:
 
 All of them are in [values.yaml](../charts/veille/values.yaml). The most useful ones:
 
-| Value | |
+| Value | What it sets |
 |---|---|
 | `settings` | The [settings](configuration.md) of Veille, such as `VEILLE_RETENTION_DAYS: "30"` |
 | `envFrom` | Where to read those that are secrets, such as the password or the webhook of the alerts |

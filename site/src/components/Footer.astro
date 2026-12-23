@@ -1,0 +1,35 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro'
+import {repository} from '../links.ts'
+---
+
+<Default />
+<footer>
+  <p>
+    Veille is coded by an AI agent, supervised by a human, and open source under the
+    <a href={`${repository}/blob/HEAD/LICENSE`}>MIT license</a>.
+  </p>
+  <p>
+    It is an independent project, neither affiliated with Laravel nor approved by it. Laravel is a trademark of Laravel
+    Holdings, Inc.
+  </p>
+</footer>
+
+<style>
+  footer {
+    margin-top: 2rem;
+    padding: 1.5rem 0;
+    border-top: 1px solid var(--line);
+    font-size: var(--sl-text-sm);
+    color: var(--muted);
+  }
+  p {
+    max-width: 70ch;
+  }
+  p + p {
+    margin-top: 0.5rem;
+  }
+  a {
+    color: inherit;
+  }
+</style>

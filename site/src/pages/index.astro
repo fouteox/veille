@@ -1,0 +1,174 @@
+---
+import {Code} from '@astrojs/starlight/components'
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import issuesDark from '../../../docs/images/issues-dark.png'
+import issuesLight from '../../../docs/images/issues-light.png'
+import traceDark from '../../../docs/images/trace-dark.png'
+import traceLight from '../../../docs/images/trace-light.png'
+import Screenshot from '../components/Screenshot.astro'
+
+const packages = [
+  {
+    name: 'Laravel',
+    lang: 'bash',
+    code: 'composer require fouteox/veille',
+    guide: '/docs/installation/',
+    needs: 'Laravel 13.16 and PHP 8.4, or later'
+  },
+  {
+    name: 'Laravel for Go',
+    lang: 'bash',
+    code: 'go get github.com/fouteox/veille/go',
+    guide: '/docs/installation/#laravel-for-go',
+    needs: 'Laravel for Go 0.5 or later'
+  },
+  {
+    name: 'Laravel for Rust',
+    lang: 'bash',
+    code: 'cargo add veille',
+    guide: '/docs/installation/#laravel-for-rust',
+    needs: 'Laravel for Rust 0.5 or later'
+  }
+]
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Self-hosted monitoring for Laravel',
+    description:
+      'Errors, slow routes, N+1 queries, jobs and scheduled tasks of your Laravel application, in one program that you host.',
+    template: 'splash',
+    hero: {},
+    editUrl: false
+  }}
+>
+  <div class="home not-content">
+    <section>
+      <h2>It tells you what to fix</h2>
+      <p>
+        Errors, slow routes, N+1 queries and tasks that did not run become issues, the most recent first. You resolve
+        them, and Veille says so when one comes back.
+      </p>
+      <Screenshot light={issuesLight} dark={issuesDark} alt="The issues of an application, the most recent first" />
+    </section>
+
+    <section>
+      <h2>A request, and everything it caused</h2>
+      <p>
+        Requests, jobs, commands, SQL queries and outgoing requests are linked by trace: from the page that a user
+        opened to the job that failed after it.
+      </p>
+      <Screenshot
+        light={traceLight}
+        dark={traceDark}
+        alt="The timeline of a trace: a request, its queries, its job and its error"
+      />
+    </section>
+
+    <section>
+      <h2>Safe to leave running</h2>
+      <dl>
+        <div>
+          <dt>Your data stays with you</dt>
+          <dd>
+            Values, emails, tokens and addresses are masked inside your application, before they leave it. Nothing goes
+            to anyone else.
+          </dd>
+        </div>
+        <div>
+          <dt>Your application never waits</dt>
+          <dd>The package sends without waiting for an answer. If Veille stops, your application does not notice.</dd>
+        </div>
+        <div>
+          <dt>Nothing to run beside it</dt>
+          <dd>A single program of about 12 MB, with SQLite inside. A backup is a copy of one folder.</dd>
+        </div>
+        <div>
+          <dt>Alerts without a threshold to set</dt>
+          <dd>
+            Give Veille a webhook or an email address. It <a href="/docs/alerts/">tells you</a> about new issues, a
+            stopped scheduler or a site gone silent.
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Three packages, the same dashboard</h2>
+      <ul class="packages">
+        {packages.map(({name, lang, code, guide, needs}) => (
+          <li>
+            <h3>
+              <a href={guide}>{name}</a>
+            </h3>
+            <Code {lang} {code} />
+            <p>{needs}</p>
+          </li>
+        ))}
+      </ul>
+      <p>
+        Veille itself runs <a href="/docs/installation/#without-docker">from your application</a>,
+        <a href="/docs/installation/#docker">with Docker</a> or <a href="/docs/kubernetes/">in Kubernetes</a>, on Linux
+        and on Macs with Apple silicon.
+      </p>
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6rem;
+    padding-top: 3rem;
+  }
+  h2 {
+    font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+  }
+  section > p {
+    max-width: 62ch;
+    margin-block: 0.75rem 2rem;
+    font-size: var(--sl-text-lg);
+    color: var(--muted);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 2.25rem 4rem;
+    margin: 2rem 0 0;
+  }
+  dt {
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  dd {
+    max-width: 52ch;
+    margin: 0.25rem 0 0;
+    color: var(--muted);
+  }
+  a {
+    color: var(--text);
+    text-underline-offset: 0.2em;
+  }
+  .packages {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 2rem 1.25rem;
+    margin: 2rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  h3 {
+    margin-bottom: 0.75rem;
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  li p {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-sm);
+    color: var(--muted);
+  }
+</style>

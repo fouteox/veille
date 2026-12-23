@@ -35,7 +35,7 @@ The application on one machine, Veille on the other, and nothing else on either:
    datamash --header-in --sort --group subject median microseconds perc:95 microseconds perc:99 microseconds < requests.tsv
    ```
 
-| Case | |
+| Case | What it measures |
 |---|---|
 | `benchNothing` | What the measurement costs, to subtract from the others |
 | `benchEncode` | The entry, without sending it |

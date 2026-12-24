@@ -208,6 +208,25 @@ fn a_refused_relay_says_which_setting_to_check() {
 }
 
 #[test]
+fn a_relay_sends_nothing_to_the_server_of_another_installation() {
+    let (veille, other) = (Installation::new(), Installation::new());
+    let _servers = (veille.start(), other.start());
+    let relay = other.relay();
+    // The right address and the right key, with another authority.
+    let relay = ["VEILLE_SERVER", "VEILLE_KEY"]
+        .into_iter()
+        .fold(relay, |relay, name| {
+            relay.with(name, veille.relay().setting(name))
+        });
+    let _relay = relay.start();
+    assert!(relay.agent().send("GET /kept"));
+    wait("the authority is not named", 15, || {
+        relay.read("log").contains("VEILLE_CA")
+    });
+    assert_eq!(veille.hits("GET /kept"), 0);
+}
+
+#[test]
 fn a_relay_stopped_without_its_server_leaves_the_count_of_what_it_held() {
     let veille = Installation::new();
     let server = veille.start();

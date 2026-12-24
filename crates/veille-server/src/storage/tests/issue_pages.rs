@@ -29,14 +29,29 @@ fn the_page_of_an_issue_shows_its_own_occurrences_and_no_other() {
         other_job(error(NOW - 5, TIMEOUT)),
         entry(NOW, 7),
     ]);
-    store.receive(vec![slow(NOW - 50); 5]);
-    store.receive(vec![repeated(NOW - 40); 5]);
+    store.receive(vec![slow(NOW); 5]);
+    let sampled = Event {
+        flags: 0,
+        ..repeated(NOW - 39)
+    };
+    store.receive([vec![repeated(NOW - 40); 4], vec![sampled]].concat());
     let id = |issue_type: &str, label: &str| {
         let issues = store.issues(State::Todo);
         let mut issues = issues.iter();
         let issue = issues.find(|issue| issue["label"] == label && issue["type"] == issue_type);
         issue.unwrap()["id"].as_u64().unwrap()
     };
+    // The errors first, however recent the others are.
+    let types = [
+        "failure",
+        "failure",
+        "exception",
+        "exception",
+        "slow_request",
+        "n_plus_one",
+    ];
+    let shown = pick_all(&store.issues(State::Todo), ["type"]);
+    assert_eq!(shown, types.map(|name| json!([name])));
     let page = |id| store.page(id, Period::Day).unwrap();
     let occurrences = |id, names: [&str; 3]| {
         let page = page(id);
@@ -78,6 +93,14 @@ fn the_page_of_an_issue_shows_its_own_occurrences_and_no_other() {
     assert_eq!(
         occurrences(again, ["repeats", "kind", "status"]),
         vec![json!([5, "request", 200]); 5]
+    );
+    // Null: a trace that is not kept.
+    assert_eq!(
+        occurrences(again, ["occurred_at", "flags", "trace_id"])[..2],
+        [
+            json!(["2024-10-04T10:29:21Z", 0, null]),
+            json!(["2024-10-04T10:29:20Z", KEPT, "9"]),
+        ]
     );
 
     // The chart counts the same occurrences.

@@ -4,6 +4,7 @@ use super::{
         alert_rules::{self, Subject},
         outbox,
     },
+    issues::repeated,
     *,
 };
 use crate::alerts::{LONGEST_ADDRESS, Message};
@@ -72,7 +73,9 @@ fn a_new_issue_is_told_once_with_what_it_takes_to_judge_it() {
         user: 9,
         ..refusal(NOW - 30)
     };
-    store.insert(vec![refusal(NOW - 60), met, slow(NOW)]);
+    store.insert(vec![refusal(NOW - 60), met]);
+    // Neither of these issues is worth a message.
+    store.insert([vec![slow(NOW); 5], vec![repeated(NOW); 5]].concat());
     let messages = store.messages(0);
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].subject, "an issue needs your attention");
@@ -167,6 +170,18 @@ fn an_alert_leads_to_each_issue_in_the_dashboard() {
         let body = store.messages_about(&about(id), 0).remove(0).body;
         assert!(body.ends_with(end), "{body}");
     }
+    let mut store = Store::new();
+    store.insert((1..=5).map(|n| numbered(NOW - 9 + n as u64, n)).collect());
+    let body = store.messages_about(&about(1), 0).remove(0).body;
+    // The last one first.
+    let links = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("https://veille.test/issues/"));
+    assert!(links.eq(["5", "4", "3", "2", "1"]), "{body}");
+    assert!(
+        !body.contains("Everything is on the Issues screen"),
+        "{body}"
+    );
     // The issues that are not shown, and the other alerts, lead to the list.
     let mut store = Store::new();
     store.insert((0..10).map(|n| numbered(NOW, n)).collect());
@@ -391,7 +406,9 @@ fn a_disk_almost_full_is_not_taken_for_a_silence() {
     assert!(store.alerts().is_empty());
     store.schedule(&[(store.now, &[("backup", store.now + HOUR)])]);
     store.insert(vec![entry(store.now, 7)]);
-    store.now += 300;
+    store.now += 239;
+    assert!(store.alerts().is_empty());
+    store.now += 1;
     assert_eq!(store.alerts(), ["the disk has room again"]);
     // A real silence is told as before.
     store.now += 900;
@@ -450,10 +467,17 @@ fn a_silence_of_the_jobs_names_the_workers() {
 
 #[test]
 fn a_stopped_scheduler_names_five_late_tasks() {
-    let tasks = ["a", "b", "c", "d", "e", "f"].map(|task| (task, NOW + 60));
-    for (tasks, end) in [(&tasks[..5], "d\ne\n\n"), (&tasks, "d\ne\nAnd 1 more.\n\n")] {
+    // In the order of their dates. The first one has two of them.
+    let due = (NOW + 60..).step_by(60);
+    let tasks = ["a", "a", "b", "c", "d", "e", "f"].into_iter().zip(due);
+    let tasks = tasks.collect::<Vec<_>>();
+    for (count, end) in [
+        (6, "\na\nb\nc\nd\ne\n\n"),
+        (7, "\na\nb\nc\nd\ne\nAnd 1 more.\n\n"),
+    ] {
         let mut store = Store::new();
-        store.schedule(&[(NOW, tasks)]);
+        let tasks = tasks[..count].iter().rev().copied().collect::<Vec<_>>();
+        store.schedule(&[(NOW, &tasks)]);
         store.now += 600;
         let body = store.messages(0).remove(0).body;
         assert!(body.contains(end), "{body}");

@@ -159,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_weighs_all_its_texts() {
+    fn a_batch_weighs_all_its_texts_and_little_more() {
         let text = || "é".repeat(100);
         let bare = Envelope {
             shares: vec![vec![Event::default()].into()],
@@ -187,7 +187,8 @@ mod tests {
             shares: vec![full],
             ..Envelope::default()
         };
-        assert!(weight(&full) - weight(&bare) >= 59 * 200);
+        let texts = 59 * 200;
+        assert!((texts..texts + 4096).contains(&(weight(&full) - weight(&bare))));
     }
 
     #[tokio::test]

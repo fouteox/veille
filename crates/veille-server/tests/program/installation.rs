@@ -2,7 +2,7 @@
 use crate::agent::Agent;
 use nix::{
     sys::signal::{Signal, kill},
-    unistd::{Pid, geteuid},
+    unistd::Pid,
 };
 use reqwest::{
     Method, StatusCode,
@@ -47,7 +47,8 @@ pub fn client() -> ClientBuilder {
 pub struct Installation {
     folder: TempDir,
     settings: Vec<(String, String)>,
-    account: u32,
+    /// Another account than that of the tests.
+    account: Option<u32>,
 }
 
 impl Installation {
@@ -56,7 +57,7 @@ impl Installation {
         let mut bare = Self {
             folder: tempfile::tempdir().unwrap(),
             settings: vec![],
-            account: geteuid().as_raw(),
+            account: None,
         };
         for (name, path) in [
             ("VEILLE_DATA", "data"),
@@ -83,7 +84,7 @@ impl Installation {
 
     /// Started by root under another account, which can write in this folder.
     pub fn without_rights(mut self) -> Self {
-        self.account = 10001;
+        self.account = Some(10001);
         let open = Permissions::from_mode(0o777);
         fs::set_permissions(self.folder.path(), open).unwrap();
         self
@@ -106,9 +107,12 @@ impl Installation {
         let mut command = Command::new(env!("CARGO_BIN_EXE_veille"));
         command
             .args(arguments)
-            .uid(self.account)
             .env_clear()
             .envs(self.settings.clone());
+        // Even with the same account, `uid` would take away the groups of root, that Veille has to give up itself.
+        if let Some(account) = self.account {
+            command.uid(account);
+        }
         command
     }
 
@@ -148,7 +152,6 @@ impl Installation {
         command
             .args(["-c", &format!("ulimit -Sn {count}; exec \"$0\"")])
             .arg(env!("CARGO_BIN_EXE_veille"))
-            .uid(self.account)
             .env_clear()
             .envs(self.settings.clone());
         self.wait_until_ready(self.spawn(command))

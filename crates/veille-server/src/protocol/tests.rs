@@ -148,6 +148,9 @@ fn an_event_without_a_name_never_joins_the_application_before_it() {
     let mut empty = Batch::default();
     assert!(empty.append_if_fits(&batch_of(&[("", 1)])));
     assert!(!batch_of(&[("Shop", 1)]).append_if_fits(&empty));
+    let mut empty = Batch::default();
+    assert!(empty.append_if_fits(&batch_of(&[("Blog", 1)])));
+    assert!(batch_of(&[("Shop", 1)]).append_if_fits(&empty));
 }
 
 #[test]

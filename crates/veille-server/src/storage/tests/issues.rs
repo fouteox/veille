@@ -63,11 +63,16 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
         NOW - 30,
         ["Refused", "still no", "app/A.php:9"],
     )]);
-    // Received late, it is not the last one.
-    store.receive(vec![error(
-        NOW - 80,
-        ["Refused", "already no", "app/A.php:1"],
-    )]);
+    // Received late, it is not the last one: nothing of it is shown.
+    store.receive(vec![Event {
+        status: 503,
+        duration_us: 9,
+        repeat_max: 2,
+        repeat_key: 9,
+        key: 2,
+        label: "GET /2".into(),
+        ..error(NOW - 80, ["Refused", "already no", "app/A.php:1"])
+    }]);
     let issues = store.issues(State::Todo);
     assert_eq!(
         issues,
@@ -129,6 +134,9 @@ fn an_issue_counts_its_users_and_knows_its_releases() {
     for users in [2..80, 60..300, 500..900] {
         store.receive(users.map(|user| seen(NOW - 20, user, "v3")).collect());
     }
+    assert_eq!(known(&store)[0], 101);
+    let mut store = Store::new();
+    store.receive((1..=300).map(|user| seen(NOW, user, "v3")).collect());
     assert_eq!(known(&store)[0], 101);
 }
 
@@ -252,7 +260,11 @@ fn a_resolved_issue_comes_back_only_with_a_new_occurrence() {
     // Started before the fix, arrived after it.
     store.receive(vec![refusal(NOW - 1)]);
     assert!(store.todo().is_empty());
-    assert_eq!(store.issues(State::Resolved).len(), 1);
+    let resolved = store.issues(State::Resolved);
+    assert_eq!(
+        pick_all(&resolved, SHOWN),
+        [json!(["exception", "GET /1", 2, false])]
+    );
 
     store.now += 60;
     store.receive(vec![refusal(store.now - 1)]);
@@ -363,15 +375,18 @@ fn a_route_still_slow_just_after_its_resolution_comes_back() {
 #[test]
 fn a_trace_is_shown_for_as_long_as_its_own_file() {
     let mut store = Store::new();
-    store.receive(vec![repeated(NOW); 5]);
+    let trace = |store: &Store| store.issues(State::Todo)[0]["trace_id"].clone();
     // The next ones are not kept.
-    store.now += 8 * DAY;
-    let sampled = Event {
+    let sampled = |at| Event {
         flags: 0,
-        ..repeated(store.now)
+        trace_id: 8,
+        ..repeated(at)
     };
-    store.receive(vec![sampled]);
-    assert_eq!(store.issues(State::Todo)[0]["trace_id"], Value::Null);
+    store.receive([vec![repeated(NOW - 1); 5], vec![sampled(NOW)]].concat());
+    assert_eq!(trace(&store), "9");
+    store.now += 8 * DAY;
+    store.receive(vec![sampled(store.now)]);
+    assert_eq!(trace(&store), Value::Null);
 }
 
 #[test]
@@ -446,33 +461,54 @@ fn entries_of_a_new_day_and_of_a_long_stop_are_examined() {
 
 #[test]
 fn a_scheduled_command_that_fails_is_one_issue() {
-    let mut store = Store::new();
-    let failed = |kind, trace_id, flags, label: &str, event| Event {
+    let ended = |kind, label: &str, status, event| Event {
         kind,
         key: u8::from(kind).into(),
-        trace_id,
-        status: 500,
-        flags: flags | KEPT,
+        trace_id: 1,
+        status,
         label: label.into(),
         ..event
     };
-    let task = |trace_id, at| failed(Kind::Task, trace_id, 0, "evening report", entry(at, 1));
-    let command = failed(
-        Kind::Command,
-        1,
-        flag::COUNTED | flag::EXCEPTION,
-        "artisan report",
-        refusal(NOW - 9),
-    );
-    let names = ["label", "exception_class", "hits"];
-    // The command knows why. The task only knows that it failed.
-    store.receive(vec![command, task(1, NOW - 9)]);
-    let issues = pick_all(&store.issues(State::Todo), names);
-    assert_eq!(issues, [json!(["artisan report", "Refused", 1])]);
-    // Killed, a command sends nothing: the task is the only one to tell.
-    store.receive(vec![task(2, NOW)]);
-    let last = &store.issues(State::Todo)[0];
-    assert_eq!(pick(last, names), json!(["evening report", "", 1]));
+    let command = |status, event: Event| Event {
+        flags: event.flags | flag::COUNTED,
+        ..ended(Kind::Command, "artisan report", status, event)
+    };
+    let task = |event| ended(Kind::Task, "evening report", 500, event);
+    let [silent, raised] = [entry(NOW, 1), refusal(NOW)];
+    for (events, expected) in [
+        // The command knows why. The task only knows that it failed.
+        (
+            vec![command(500, raised.clone()), task(silent.clone())],
+            vec![json!(["artisan report", "Refused", 1])],
+        ),
+        (
+            vec![command(500, silent.clone()), task(silent.clone())],
+            vec![json!(["artisan report", "", 1])],
+        ),
+        // Killed, a command sends nothing: the task is the only one to tell.
+        (
+            vec![task(silent.clone())],
+            vec![json!(["evening report", "", 1])],
+        ),
+        // The command did its work, and what the task did next failed.
+        (
+            vec![command(200, silent.clone()), task(silent.clone())],
+            vec![json!(["evening report", "", 1])],
+        ),
+        (
+            vec![command(500, silent), task(raised)],
+            vec![
+                json!(["artisan report", "", 1]),
+                json!(["evening report", "Refused", 1]),
+            ],
+        ),
+    ] {
+        let mut store = Store::new();
+        store.receive(events);
+        let names = ["label", "exception_class", "hits"];
+        let issues = pick_all(&store.issues(State::Todo), names);
+        assert_eq!(issues, expected);
+    }
 }
 
 #[test]
@@ -480,7 +516,13 @@ fn an_issue_shows_what_its_last_occurrence_did() {
     let shown = |events: Vec<Event>| {
         let mut store = Store::new();
         store.receive(events);
-        let names = ["status", "duration_us", "repeats", "limit"];
+        let names = [
+            "status",
+            "duration_us",
+            "repeats",
+            "limit",
+            "query_location",
+        ];
         pick(&store.issues(State::Todo)[0], names)
     };
     let repeats = |n: u32| Event {
@@ -488,19 +530,20 @@ fn an_issue_shows_what_its_last_occurrence_did() {
         ..repeated(NOW - u64::from(n))
     };
     let events = (0..5).map(repeats).collect();
-    assert_eq!(shown(events), json!([200, 1000, 7, 5]));
+    assert_eq!(shown(events), json!([200, 1000, 7, 5, "app/Orders.php:12"]));
     let slow = |n: u32| Event {
         duration_us: 2_000_000 + n,
         ..slow(NOW - u64::from(n))
     };
     let events = (0..5).map(slow).collect();
-    assert_eq!(shown(events), json!([200, 2_000_000, 0, 1_000_000]));
+    assert_eq!(shown(events), json!([200, 2_000_000, 0, 1_000_000, ""]));
+    // The queries that it repeats are not what makes it an issue.
     let failed = |status, at| Event {
         status,
-        ..entry(at, 7)
+        ..repeated(at)
     };
     let events = vec![failed(503, NOW), failed(502, NOW - 1)];
-    assert_eq!(shown(events), json!([503, 1000, 0, 0]));
+    assert_eq!(shown(events), json!([503, 1000, 5, 0, ""]));
 }
 
 #[test]
@@ -511,6 +554,8 @@ fn a_repeated_query_stays_one_issue_when_its_line_moves() {
         ..repeated(NOW - 1)
     };
     store.receive([vec![repeated(NOW - 9); 5], vec![moved]].concat());
+    // Received late, this one still has the former line.
+    store.receive(vec![repeated(NOW - 5)]);
     assert_eq!(
         pick_all(&store.issues(State::Todo), ["query_location"]),
         [json!(["app/Orders.php:14"])]
@@ -522,17 +567,25 @@ fn a_failed_request_explains_a_failure_that_says_nothing_else() {
     const TRACE: u64 = 8;
     let cause = |entry: Event, requests: Vec<Event>| {
         let mut store = Store::new();
-        let ours = requests.into_iter().map(|request| Event {
-            entry_id: entry.entry_id,
-            ..request
-        });
+        // An occurrence of before, whose cause was another one.
+        let former = |seconds: u64| {
+            let former = Event {
+                start_us: entry.start_us - seconds * 1_000_000,
+                trace_id: TRACE - 1,
+                ..entry.clone()
+            };
+            vec![former, http(TRACE - 1, "former.test", 599)]
+        };
+        store.receive(former(60));
         // The same request in another entry of the trace has nothing to do with it.
         let elsewhere = Event {
             entry_id: entry.entry_id + 1,
             ..http(TRACE, "elsewhere.test", 599)
         };
-        let events = [entry.clone()].into_iter().chain(ours).chain([elsewhere]);
-        store.receive(events.collect());
+        // Five times: enough for a slow request to be an issue.
+        store.receive([vec![entry.clone(); 5], requests, vec![elsewhere]].concat());
+        // Received late, it is not the last one.
+        store.receive(former(30));
         let names = ["cause_host", "cause_status"];
         pick(&store.issues(State::Todo)[0], names)
     };
@@ -555,6 +608,11 @@ fn a_failed_request_explains_a_failure_that_says_nothing_else() {
     assert_eq!(cause(silent.clone(), vec![]), none);
     let success = vec![http(TRACE, "maps.test:8443", 200)];
     assert_eq!(cause(silent, success), none);
+    let slow = Event {
+        trace_id: TRACE,
+        ..slow(NOW)
+    };
+    assert_eq!(cause(slow, requests()), none);
     let raised = |class: &str| Event {
         trace_id: TRACE,
         ..error(NOW, [class, "no", "app/A.php:1"])

@@ -7,7 +7,7 @@ use tokio::{
     net::TcpListener,
     sync::watch,
     task::JoinHandle,
-    time::{Instant, sleep},
+    time::{Instant, pause, resume, sleep},
 };
 
 fn message(id: i64, created_at: u64) -> Message {
@@ -286,25 +286,34 @@ async fn a_heartbeat_follows_the_work_of_veille() {
     let heartbeat = Heartbeat::new(&settings).unwrap().unwrap();
     let rounds = watch::Sender::default();
     tokio::spawn(heartbeat.follow(rounds.subscribe()));
-    let beat = async || {
-        let accepted = timeout(Duration::from_millis(500), server.accept()).await;
+    let beat = async |limit| {
+        let accepted = timeout(Duration::from_secs(limit), server.accept()).await;
         let (mut stream, _) = accepted.ok()?.unwrap();
         let mut request = Vec::new();
         while !request.ends_with(b"\r\n\r\n") {
             stream.read_buf(&mut request).await.unwrap();
         }
-        let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+        // The next signal leaves all the same.
+        let answer = b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n";
         stream.write_all(answer).await.unwrap();
         String::from_utf8(request).ok()
     };
-    assert_eq!(beat().await, None);
+    // The clock of a silence is paused, not that of an exchange.
+    pause();
+    assert_eq!(beat(3600).await, None);
+    resume();
     rounds.send_replace(());
-    let request = beat().await.unwrap();
+    let request = beat(10).await.unwrap();
     assert!(
         request.starts_with("GET /hidden-value?status=up HTTP/1.1"),
         "{request}"
     );
-    // Not at each round.
+    // Not at each round: the next one that ends after 50 seconds.
+    pause();
+    sleep(Duration::from_secs(40)).await;
     rounds.send_replace(());
-    assert_eq!(beat().await, None);
+    assert_eq!(beat(3600).await, None);
+    resume();
+    rounds.send_replace(());
+    assert!(beat(10).await.is_some());
 }

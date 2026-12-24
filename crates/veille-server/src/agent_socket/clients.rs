@@ -214,7 +214,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn stopping_reads_what_was_delivered_and_refuses_the_rest() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("events.sock");
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(seen, [2, 3, 4, 5]);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_oldest_stream_leaves_only_when_another_one_needs_its_place() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("events.sock");

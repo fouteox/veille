@@ -84,6 +84,7 @@ pub fn random_id() -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nix::{sys::stat::Mode, unistd::mkfifo};
     use std::os::unix::fs::symlink;
 
     #[test]
@@ -117,7 +118,9 @@ mod tests {
         let mode = fs::metadata(&opened).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         symlink(path("key"), path("link")).unwrap();
-        for name in ["link", ".", "absent"] {
+        // Opened as a file, it would wait for a writer.
+        mkfifo(&path("pipe"), Mode::S_IRUSR).unwrap();
+        for name in ["link", "pipe", ".", "absent"] {
             assert!(read_key(&path(name)).is_err(), "{name}");
         }
         assert_eq!(read(&path("key"), 64).unwrap(), key.as_bytes());

@@ -123,6 +123,18 @@ async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
     assert_eq!(intake.counters.borrow().accepted, 1);
 }
 
+#[tokio::test]
+async fn a_batch_that_cannot_wait_for_the_storage_stays_with_its_relay() {
+    let store = testing::FragileStore::new(0);
+    // Without its writer, the queue accepts nothing.
+    let (intake, _) = Intake::with_writer(store, testing::INSTANCE);
+    intake.recognize(3).await.unwrap();
+    let router = relays::routes(Arc::new(intake), 1);
+    let wire = Batch::of(1, 1).into_wire(3, 41, &[]).unwrap();
+    let answer = send(&router, request(Body::from(wire.body), None)).await;
+    assert_eq!(answer, (StatusCode::SERVICE_UNAVAILABLE, None));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_choice_that_never_ends_gives_its_slot_back() {
     let folder = tempfile::tempdir().unwrap();

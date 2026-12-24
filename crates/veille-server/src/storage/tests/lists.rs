@@ -3,7 +3,9 @@ use super::*;
 #[test]
 fn routes_count_every_request_of_the_last_day() {
     let mut store = Store::new();
-    let mut events = vec![entry(THIS_HOUR, 7); 19];
+    let mut events = vec![entry(THIS_HOUR, 7); 18];
+    // The first whole hour of the 24.
+    events.push(entry(THIS_HOUR - 23 * HOUR, 7));
     events.push(Event {
         status: 503,
         duration_us: 80_000,
@@ -42,7 +44,8 @@ fn the_slowest_route_is_first_however_few_requests_it_takes() {
     };
     store.insert(busy.chain([slow]).collect());
     for _ in 0..2 {
-        assert_eq!(store.list(List::Routes)[0]["hits"], 2);
+        let routes = store.list(List::Routes);
+        assert_eq!((routes.len(), &routes[4999]["hits"]), (5000, &json!(2)));
         assert_eq!(store.list(List::SlowRoutes)[0]["label"], "GET /9999");
         store.refresh();
     }
@@ -58,7 +61,8 @@ fn a_route_tells_how_many_requests_it_refused() {
     store.insert(vec![
         answer(THIS_HOUR - 60, 404),
         answer(THIS_HOUR - 60, 404),
-        answer(THIS_HOUR, 403),
+        answer(THIS_HOUR, 400),
+        answer(THIS_HOUR, 499),
         answer(THIS_HOUR, 200),
         answer(THIS_HOUR, 302),
         answer(THIS_HOUR, 500),
@@ -83,7 +87,10 @@ fn a_route_tells_how_many_requests_it_refused() {
         ];
         assert_eq!(
             pick_all(&store.list(List::Routes), names),
-            [json!([6, 1, 3, {"403": 1, "404": 2}]), json!([1, 0, 0, {}])]
+            [
+                json!([7, 1, 4, {"400": 1, "404": 2, "499": 1}]),
+                json!([1, 0, 0, {}])
+            ]
         );
         assert_eq!(store.list(List::Jobs)[0]["client_errors"], 0);
         store.refresh();
@@ -233,7 +240,7 @@ fn the_runs_of_a_job_can_be_read_by_date_by_error_and_by_duration() {
     store.insert(vec![
         run(NOW - DAY - 1000, 9, 200, KEPT, 9000),
         run(NOW - DAY, 1, 200, KEPT, 4000),
-        run(NOW - 40_000, 2, 500, FAILED, 1000),
+        run(NOW - 40_000, 2, 500, KEPT, 1000),
     ]);
     store.now = NOW;
     store.insert(vec![
@@ -345,7 +352,7 @@ fn a_queue_shows_how_long_its_jobs_wait() {
 fn a_kept_trace_stays_reachable_among_minutes_without_one() {
     let mut store = Store::new();
     // Beyond half of the integers, SQLite stores this identifier below zero.
-    for (n, trace) in [(0, 0), (1, u64::MAX), (2, 0)] {
+    for (n, trace) in [(0, 0), (1, u64::MAX), (1, 0), (2, 0)] {
         let at = THIS_HOUR - 600 + 60 * n;
         for event in [entry(at, 7), query(at, 9)] {
             let kept = if trace == 0 { 0 } else { KEPT };
@@ -566,14 +573,96 @@ fn repeated_queries_are_grouped_by_entry() {
         flags,
         ..entry(NOW - 60 + n, 7)
     });
-    store.insert([query(NOW - 60, 9)].into_iter().chain(repeated).collect());
+    let other = Event {
+        repeat_max: 5,
+        repeat_key: 10,
+        ..entry(NOW - 50, 7)
+    };
+    let events = [query(NOW - 60, 9), query(NOW - 60, 10), other];
+    store.insert(events.into_iter().chain(repeated).collect());
+    let rows = store.list(List::NPlusOne);
     assert_eq!(
-        store.list(List::NPlusOne),
-        [
-            json!({"label": "GET /7", "kind": "request", "query": "select 9", "entries": 4, "median": 30,
-                "max": 40, "total": 81, "query_location": "app/Orders.php:4", "trace_id": "4"})
-        ]
+        rows[0],
+        json!({"label": "GET /7", "kind": "request", "query": "select 9", "entries": 4, "median": 30,
+            "max": 40, "total": 81, "query_location": "app/Orders.php:4", "trace_id": "4"})
     );
+    // The same route repeats another query.
+    assert_eq!(
+        pick_all(&rows[1..], ["query", "total"]),
+        [json!(["select 10", 5])]
+    );
+}
+
+#[test]
+fn a_long_list_keeps_the_hundred_rows_that_matter_most() {
+    let mut store = Store::new();
+    let costs = |kind| {
+        move |n: u32| Event {
+            kind,
+            duration_us: 1000 + n,
+            label: n.to_string(),
+            ..query(NOW - 60, 1000 + u64::from(n))
+        }
+    };
+    let slow = |n: u32| Event {
+        duration_us: 2_000_000 + n,
+        label: n.to_string(),
+        ..entry(NOW - 60, 2000 + u64::from(n))
+    };
+    let repeated = |n: u32| Event {
+        repeat_max: 5 + n,
+        repeat_key: 1000,
+        label: n.to_string(),
+        ..entry(NOW - 60, 3000 + u64::from(n))
+    };
+    let run = |n: u32| Event {
+        label: n.to_string(),
+        waited_us: n.into(),
+        ..job(entry(NOW - 200 + u64::from(n), 5))
+    };
+    let failed = |n: u32| {
+        let texts = [&format!("Error{n}"), "no", "app/A.php:1"];
+        error(NOW - 200 + u64::from(n), texts)
+    };
+    let of = |event: &dyn Fn(u32) -> Event| (0..=100).map(event).collect::<Vec<_>>();
+    let events = [
+        of(&costs(Kind::Query)),
+        of(&costs(Kind::Http)),
+        of(&slow),
+        of(&repeated),
+        of(&run),
+        of(&failed),
+    ];
+    // More runs in the file of the day before.
+    let yesterday = Event {
+        waited_us: 200,
+        ..run(0)
+    };
+    store.now -= DAY - HOUR;
+    store.insert(vec![
+        Event {
+            start_us: store.now * 1_000_000,
+            ..yesterday
+        };
+        9
+    ]);
+    store.now = NOW;
+    store.receive(events.concat());
+    // The hundred and first one is the least important.
+    let check = |rows: Vec<Value>, name: &str, [first, last]: [Value; 2]| {
+        let ends = (rows.len(), &rows[0][name], &rows[99][name]);
+        assert_eq!(ends, (100, &first, &last), "{name}");
+    };
+    let labels = || ["100", "1"].map(Value::from);
+    let classes = || ["Error100", "Error1"].map(Value::from);
+    check(store.list(List::Queries), "label", labels());
+    check(store.list(List::OutgoingRequests), "label", labels());
+    check(store.list(List::SlowRequests), "label", labels());
+    check(store.list(List::NPlusOne), "label", labels());
+    check(store.list(List::Exceptions), "exception_class", classes());
+    check(store.issues(State::Todo), "exception_class", classes());
+    let runs = store.runs(RunKind::Job, Order::Latest);
+    check(runs, "waited_us", [100, 1].map(Value::from));
 }
 
 #[test]
@@ -585,7 +674,8 @@ fn a_route_never_leads_to_an_expired_trace() {
     };
     store.insert(vec![kept(NOW, 7, u64::MAX), kept(NOW, 8, 5)]);
     store.now += 9 * DAY;
-    store.insert(vec![kept(store.now - 2 * HOUR, 7, 2)]);
+    // In the first hour of the oldest day.
+    store.insert(vec![kept(store.now / DAY * DAY, 7, 2)]);
     store.refresh();
     store.now += DAY;
     store.insert(vec![kept(store.now, 9, 3)]);

@@ -97,7 +97,17 @@ async fn an_application_is_known_to_have_sent_something_from_its_first_event() {
     let applications = open(folder.path());
     let received = async || applications.list().await[0].received;
     assert!(!received().await);
-    send(&applications, 1, vec![share("", vec![entry(now(), 7)])]).await;
+    // The losses that a relay counts are not those of an application.
+    let losses = Envelope {
+        sender: 3,
+        sequence: 1,
+        losses: vec![(Loss::Agent, 1)],
+        ..Envelope::default()
+    };
+    let losses = Arc::new(QueuedBatch::new(losses));
+    applications.insert(vec![losses]).await.unwrap();
+    assert!(!received().await);
+    send(&applications, 2, vec![share("", vec![entry(now(), 7)])]).await;
     assert!(received().await);
 }
 
@@ -258,13 +268,10 @@ async fn an_application_without_any_data_left_disappears() {
 async fn an_alert_names_its_application_when_there_are_several() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());
-    let subjects = async || {
-        let all = applications.all();
-        for storage in &all {
+    let subjects = async |several| {
+        for storage in applications.all() {
             storage.track_issues().await.unwrap();
-            let written = storage
-                .write_alerts(vec!["test"], all.len() > 1, None)
-                .await;
+            let written = storage.write_alerts(vec!["test"], several, None).await;
             written.unwrap();
         }
         let mut subjects = Vec::new();
@@ -276,11 +283,11 @@ async fn an_alert_names_its_application_when_there_are_several() {
         subjects
     };
     send(&applications, 1, vec![failing("Shop")]).await;
-    assert_eq!(subjects().await, ["an issue needs your attention"]);
+    assert_eq!(subjects(false).await, ["an issue needs your attention"]);
     let blogs = ["Blog", "Le café de l'été"].map(failing);
     send(&applications, 2, blogs.to_vec()).await;
     assert_eq!(
-        subjects().await,
+        subjects(true).await,
         [
             "[Blog] an issue needs your attention",
             "[Le café de l'été] an issue needs your attention"

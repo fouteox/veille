@@ -73,13 +73,14 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm test
-      - name: Name the image
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-          TAG: run-${{ github.run_number }}.${{ github.run_attempt }}.0
-        run: docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$DIGEST"
+      # Before its name, which whoever watches the tags may check at once.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+      - name: Name the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAG: run-${{ github.run_number }}.${{ github.run_attempt }}.0
+        run: docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$DIGEST"

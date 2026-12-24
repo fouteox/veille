@@ -279,7 +279,7 @@ fn a_shared_folder_is_never_taken_for_the_socket() {
     let link = veille.path("link");
     symlink(&elsewhere, &link).unwrap();
     let veille = veille.with("VEILLE_SOCKET", link.join("events.sock").to_str().unwrap());
-    assert!(!veille.run(&[]).status.success());
+    refusal(&veille);
     assert_eq!(mode(&elsewhere), 0o700);
 
     refused(folder(0o775, &["other"]));
@@ -377,9 +377,7 @@ fn a_wrong_setting_is_named_without_its_secret() {
         if name == "VEILLE_ALERT_SMTP" {
             veille = veille.with("VEILLE_ALERT_EMAIL", "a@b.test");
         }
-        let output = veille.run(&[]);
-        let error = String::from_utf8(output.stderr).unwrap();
-        assert!(!output.status.success(), "{name}");
+        let error = refusal(&veille);
         assert!(error.contains(name), "{name}: {error}");
         assert!(!error.contains("hidden-value"), "{error}");
     }

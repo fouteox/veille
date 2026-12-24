@@ -227,14 +227,23 @@ async fn a_password_never_leaves_without_encryption() {
 
 #[tokio::test]
 async fn a_test_message_tells_how_each_channel_went() {
-    assert!(test(&[]).await.is_err());
-    let working: Arc<dyn Channel> = Arc::new(Frozen {
+    assert!(test(&[], None).await.is_err());
+    let (address, request) = http("200 OK").await;
+    let working: Arc<dyn Channel> = Arc::new(webhook(&address).unwrap());
+    let dashboard = Some("https://veille.test".into());
+    let told = test(slice::from_ref(&working), dashboard).await.unwrap();
+    assert_eq!(told, "webhook: sent");
+    let request = request.await.unwrap();
+    assert!(request.ends_with(r#"\nhttps://veille.test"}"#), "{request}");
+    let broken = Arc::new(webhook("http://127.0.0.1:1/secret").unwrap());
+    let working = Arc::new(Frozen {
         until: Instant::now(),
         sent: Mutex::default(),
     });
-    assert_eq!(test(slice::from_ref(&working)).await.unwrap(), "test: sent");
-    let broken = Arc::new(webhook("http://127.0.0.1:1/secret").unwrap());
-    let error = test(&[working, broken]).await.unwrap_err().to_string();
+    let error = test(&[working, broken], None)
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(
         error.starts_with("test: sent\nwebhook: failed, "),
         "{error}"

@@ -7,7 +7,8 @@
   "key": {"hash": "XXH3-64", "seed": 0, "order": "big-endian", "zero_becomes": 1, "input": "kind-independent, text before truncation"},
   "statuses": {"error_only": 100, "no_answer": 599},
   "thresholds": {"slow_us": 1000000, "repeats": 5},
-  "labels": {"unmatched_route": "HTTP (unmatched route)"},
+  "labels": {"unmatched_route": "HTTP (unmatched route)", "masked_message": "[masked]"},
+  "vague_errors": ["*errors.errorString", "*errors.joinError", "*fmt.wrapErrors", "*queue.PanicError", "*schedule.PanicError", "*web.PanicError", "Log::alert", "Log::critical", "Log::emergency", "Log::error", "anyhow::Error", "core::io::error::Error", "laravel::error::Message", "laravel::errors::panic::Panic", "std::io::error::Error"],
   "fields": {
     "version": ["uint8", 1, 1],
     "type": ["uint8", 1, 4],

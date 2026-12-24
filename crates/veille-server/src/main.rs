@@ -69,7 +69,8 @@ fn main() -> Result<()> {
         }
         Some(Command::TestAlerts) => {
             let channels = alerts::channels(&settings)?;
-            block_on(async { print(&alerts::test(&channels).await?) })
+            let dashboard = alerts::dashboard(&settings)?;
+            block_on(async { print(&alerts::test(&channels, dashboard).await?) })
         }
     }
 }

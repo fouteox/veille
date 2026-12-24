@@ -65,5 +65,10 @@ async fn what_happened_before_the_launch_proves_nothing() {
     let storage = applications.first();
     storage.track_issues().await.unwrap();
     assert!(storage.issues(State::Todo).await.unwrap().is_empty());
-    assert!(!storage.write_alerts(vec!["test"], false).await.unwrap());
+    assert!(
+        !storage
+            .write_alerts(vec!["test"], false, None)
+            .await
+            .unwrap()
+    );
 }

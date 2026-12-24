@@ -19,13 +19,17 @@ impl Store {
     }
 
     fn messages(&self, started: u64) -> Vec<Message> {
-        self.track();
-        let started = self.files.attentive_since(self.now, started);
         let about = Subject {
-            tells_room: true,
+            id: 1,
             ..Subject::default()
         };
-        let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"], &about);
+        self.messages_about(&about, started)
+    }
+
+    fn messages_about(&self, about: &Subject, started: u64) -> Vec<Message> {
+        self.track();
+        let started = self.files.attentive_since(self.now, started);
+        let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"], about);
         let written = written.unwrap();
         let messages = iter::from_fn(|| {
             let message = outbox::next(&self.files, 1, "test").unwrap()?;
@@ -104,6 +108,62 @@ fn a_failure_without_exception_tells_its_status_and_the_request_that_failed() {
 }
 
 #[test]
+fn an_error_of_a_vague_type_is_named_by_its_message() {
+    let vague = "*errors.errorString";
+    for (class, message, told) in [
+        (vague, "card refused", "card refused\nGET /1\nSeen once"),
+        (vague, "", "*errors.errorString\nGET /1\nSeen once"),
+        (
+            vague,
+            "[masked]",
+            "*errors.errorString\nGET /1\n[masked]\nSeen once",
+        ),
+        (
+            "*pay.Refusal",
+            "card refused",
+            "*pay.Refusal\nGET /1\ncard refused\nSeen once",
+        ),
+    ] {
+        let mut store = Store::new();
+        store.insert(vec![error(NOW, [class, message, "app/A.go:1"])]);
+        let body = store.messages(0).remove(0).body;
+        assert!(body.starts_with(told), "{body}");
+    }
+}
+
+#[test]
+fn the_vague_types_are_those_that_the_dashboard_knows() {
+    let protocol = include_str!("../../../../../protocol/v1.json");
+    let protocol = serde_json::from_str::<Value>(protocol).unwrap();
+    assert_eq!(protocol["vague_errors"], json!(alert_rules::VAGUE_ERRORS));
+}
+
+#[test]
+fn an_alert_leads_to_each_issue_in_the_dashboard() {
+    let about = |id| Subject {
+        id,
+        dashboard: Some("https://veille.test".into()),
+        ..Subject::default()
+    };
+    for (id, end) in [
+        (1, "\nhttps://veille.test/issues/1"),
+        (2, "\nhttps://veille.test/issues/1?app=2"),
+    ] {
+        let mut store = Store::new();
+        store.insert(vec![refusal(NOW)]);
+        let body = store.messages_about(&about(id), 0).remove(0).body;
+        assert!(body.ends_with(end), "{body}");
+    }
+    // The issues that are not shown, and the other alerts, lead to the list.
+    let mut store = Store::new();
+    store.insert((0..10).map(|n| numbered(NOW, n)).collect());
+    for message in store.messages_about(&about(2), 0) {
+        let list = "https://veille.test/issues?app=2";
+        assert!(message.body.ends_with(list), "{}", message.body);
+    }
+}
+
+#[test]
 fn a_burst_of_issues_makes_two_messages() {
     let mut store = Store::new();
     store.insert(vec![numbered(NOW, 0)]);
@@ -164,18 +224,32 @@ fn a_message_of_long_issues_stays_short_enough_for_discord() {
     };
     store.insert(issues(NOW));
     store.alerts();
-    for _ in 0..9 {
-        store.choose(State::Resolved);
+    let about = |dashboard| Subject {
+        id: 123,
+        application: long.clone(),
+        among_others: true,
+        dashboard,
+    };
+    let host = "a".repeat(60);
+    for (dashboard, shown) in [
+        (None, 84),
+        (Some(format!("https://{host}.test")), 54),
+        (Some("https://veille.test".into()), 72),
+    ] {
+        for _ in 0..9 {
+            store.choose(State::Resolved);
+        }
+        store.now += 600;
+        store.insert(issues(store.now));
+        let messages = store.messages_about(&about(dashboard), 0);
+        let of_issues = |message: &&Message| message.subject.ends_with("need your attention");
+        let Message { subject, body, .. } = messages.iter().find(of_issues).unwrap();
+        let start = format!("Back again: {}…\n", "é".repeat(shown));
+        assert!(body.starts_with(&start), "{body}");
+        assert!(body.contains(", more than 100 users affected"));
+        let length = format!("Veille: {subject}\n{body}").chars().count();
+        assert!((1500..2000).contains(&length), "{length}");
     }
-    store.now += 600;
-    store.insert(issues(store.now));
-    let messages = store.messages(0);
-    let Message { subject, body, .. } = &messages[0];
-    let start = format!("Back again: {}…\n", "é".repeat(89));
-    assert!(body.starts_with(&start), "{body}");
-    assert!(body.contains(", more than 100 users affected"));
-    let length = format!("Veille: {subject}\n{body}").chars().count();
-    assert!((1500..1950).contains(&length), "{length}");
 }
 
 #[test]

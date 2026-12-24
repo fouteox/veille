@@ -35,6 +35,7 @@ Settings are read at startup. For those of a package, restart the application. F
 | `VEILLE_CA_KEY` | random | Private key of the certificate authority that the relays trust, in PEM or [on one line](kubernetes.md#keys-chosen-in-advance) |
 | `VEILLE_ASSISTANT_KEY` | none | Token of the [coding assistants](assistants.md), 64 hexadecimal characters. Without it, they stay out until `veille mcp` creates one |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
+| `VEILLE_PUBLIC_URL` | none | Address where you open the dashboard, such as `https://veille.example.com`. [Alerts](alerts.md) then link to it |
 | `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
 

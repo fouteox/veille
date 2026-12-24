@@ -84,6 +84,15 @@ pub struct Settings {
     )]
     pub retention_days: u64,
 
+    /// Address where you open the dashboard, such as `https://veille.example.com`, for the links of the alerts
+    #[arg(
+        long,
+        env = "VEILLE_PUBLIC_URL",
+        value_name = "URL",
+        hide_env_values = true
+    )]
+    pub public_url: Option<SecretString>,
+
     /// Webhook of Slack, or a compatible one, that receives the alerts
     #[arg(
         long,
@@ -209,6 +218,7 @@ mod tests {
     fn no_secret_appears_in_the_settings_or_their_help() {
         let secrets = [
             "--password",
+            "--public-url",
             "--alert-webhook",
             "--alert-smtp",
             "--key",
@@ -221,6 +231,7 @@ mod tests {
             let name = argument.get_id().as_str();
             let secrets = [
                 "password",
+                "public_url",
                 "alert_webhook",
                 "alert_smtp",
                 "key",

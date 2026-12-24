@@ -9,10 +9,12 @@ use crate::{
     cli::Settings,
     clock::{DAY, now},
 };
-use anyhow::{Chain, Result, bail};
+use anyhow::{Chain, Context, Result, bail};
 use backon::{ExponentialBuilder, Retryable};
 use futures_util::future::BoxFuture;
 use mail::Mail;
+use reqwest::Url;
+use secrecy::{ExposeSecret, SecretString};
 use std::{error::Error, sync::Arc, time::Duration};
 use tokio::{sync::Notify, time::timeout};
 use tracing::warn;
@@ -66,6 +68,23 @@ pub fn channels(settings: &Settings) -> Result<Channels> {
         channels.push(Arc::new(Webhook::new(address)?));
     }
     Ok(channels)
+}
+
+/// Where the readers of the alerts open the dashboard, without the password that this address may hold.
+pub fn dashboard(settings: &Settings) -> Result<Option<String>> {
+    let Some(address) = &settings.public_url else {
+        return Ok(None);
+    };
+    let origin = web_address(address)
+        .context("VEILLE_PUBLIC_URL: expected an address such as https://veille.example.com")?
+        .origin();
+    Ok(Some(origin.ascii_serialization()))
+}
+
+fn web_address(address: &SecretString) -> Option<Url> {
+    let address = Url::parse(address.expose_secret()).ok()?;
+    let is_web = matches!(address.scheme(), "https" | "http");
+    is_web.then_some(address)
 }
 
 /// The words of rustls, before the expected names and those of the certificate.
@@ -128,16 +147,20 @@ async fn empty(channel: &dyn Channel, outbox: &dyn Outbox) -> Result<()> {
 }
 
 /// Sends a test message to each channel, and tells how it went. Fails when one of them does not work.
-pub async fn test(channels: &[Arc<dyn Channel>]) -> Result<String> {
+pub async fn test(channels: &[Arc<dyn Channel>], dashboard: Option<String>) -> Result<String> {
     if channels.is_empty() {
         bail!("no channel: set VEILLE_ALERT_WEBHOOK, or VEILLE_ALERT_EMAIL and VEILLE_ALERT_SMTP");
+    }
+    let mut body = "This channel works. Veille will send its alerts here.".to_owned();
+    if let Some(dashboard) = dashboard {
+        body = format!("{body}\n{dashboard}");
     }
     let message = Message {
         application: 0,
         id: 0,
         created_at: 0,
         subject: "test message".into(),
-        body: "This channel works. Veille will send its alerts here.".into(),
+        body,
     };
     let mut failed = false;
     let mut lines = Vec::new();

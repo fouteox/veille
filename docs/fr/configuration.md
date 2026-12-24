@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob b592b98db7da1a129410b2e44838552e4f8560b4 -->
+<!-- Translated from docs/configuration.md, git blob 1558184b57caaaf8d8915b9306e61f4b5c1f8486 -->
 
 # Configuration
 
@@ -38,6 +38,7 @@ Les réglages sont lus au démarrage. Pour ceux d'un paquet, redémarrez l'appli
 | `VEILLE_CA_KEY` | aléatoire | Clé privée de l'autorité de certification à laquelle les relais font confiance, en PEM ou [sur une ligne](kubernetes.md#des-clés-choisies-davance) |
 | `VEILLE_ASSISTANT_KEY` | aucun | Jeton des [assistants de code](assistants.md), 64 caractères hexadécimaux. Sans lui, ils n'ont pas accès à Veille tant que `veille mcp` n'en a pas créé un |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | aucun | Voir [Alertes](alerts.md) |
+| `VEILLE_PUBLIC_URL` | aucune | Adresse où vous ouvrez le tableau de bord, par exemple `https://veille.example.com`. Les [alertes](alerts.md) y mènent alors par un lien |
 | `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
 

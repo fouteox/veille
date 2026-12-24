@@ -9,7 +9,7 @@ mod tests;
 mod text;
 
 pub(crate) use host::host;
-pub(crate) use message::{MASKED, message, queue};
+pub(crate) use message::{message, queue};
 pub(crate) use sql::{readable_sql, sql};
 pub(crate) use stack::{Call, caller, is_application, place, stack};
 pub(crate) use text::Text;

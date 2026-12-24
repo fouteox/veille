@@ -78,6 +78,7 @@
         "enum": [
           "VEILLE_PASSWORD",
           "VEILLE_RETENTION_DAYS",
+          "VEILLE_PUBLIC_URL",
           "VEILLE_ALERT_WEBHOOK",
           "VEILLE_ALERT_EMAIL",
           "VEILLE_ALERT_FROM",

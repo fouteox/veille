@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob ee97e060be3ad176f5da9b82e57435b823fa3b03 -->
+<!-- Translated from docs/kubernetes.md, git blob ec403d7b659f7871f560200659621399ee9073aa -->
 
 # Kubernetes
 
@@ -65,7 +65,8 @@ Par exemple, pour recevoir les alertes :
 kubectl create secret generic veille-settings --namespace veille \
   --from-literal=VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
 helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --reset-then-reuse-values \
-  --set 'envFrom[0].secretRef.name=veille-settings'
+  --set 'envFrom[0].secretRef.name=veille-settings' \
+  --set settings.VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
 ## Plusieurs applications

@@ -3,6 +3,7 @@
   import ErrorIcon from '#lib/components/ErrorIcon.svelte'
   import More from '#lib/components/More.svelte'
   import Stack from '#lib/components/Stack.svelte'
+  import {nameAndRest} from '#lib/errors.ts'
   import {PAGE_SIZE} from '#lib/limits.ts'
   import {m} from '#lib/paraglide/messages.js'
   import type {Entry, Line} from '#lib/trace.ts'
@@ -22,9 +23,10 @@
 
 <div class="table">
   {#if summary?.exception_class}
+    {const [name, rest] = $derived(nameAndRest(summary))}
     <div class="panel">
-      <strong class="red"><ErrorIcon /> {summary.exception_class}</strong>
-      <p>{summary.message}</p>
+      <strong class="red"><ErrorIcon /> {name}</strong>
+      <p>{rest}</p>
       <Stack text={summary.stack} />
     </div>
   {/if}

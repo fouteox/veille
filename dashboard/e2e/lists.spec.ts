@@ -28,6 +28,13 @@ test('exceptions show their dates and their stack', async ({page}) => {
   await expect(rows(page).locator('.stack span')).toHaveCount(2)
 })
 
+test('an error whose type says nothing has its message for a name', async ({page, api}) => {
+  api.answers['exceptions'] = [exception('core::io::error::Error', {message: 'no disk'})]
+  await page.goto('/exceptions')
+  await expect(rows(page).locator('strong')).toHaveText('no disk')
+  await expect(rows(page).locator('p')).toHaveText('core::io::error::Error')
+})
+
 test('the line that repeats a query can be read and searched', async ({page}) => {
   await page.goto('/n-plus-one')
   await expect(rows(page).locator('.stack')).toHaveText(['app/Blog.php:14'])

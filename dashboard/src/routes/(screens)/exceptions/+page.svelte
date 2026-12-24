@@ -5,6 +5,7 @@
   import Stack from '#lib/components/Stack.svelte'
   import TimeAgo from '#lib/components/TimeAgo.svelte'
   import TraceCell from '#lib/components/TraceCell.svelte'
+  import {nameAndRest} from '#lib/errors.ts'
   import {number, users} from '#lib/format.ts'
   import {m} from '#lib/paraglide/messages.js'
   import type {PageProps} from './$types'
@@ -13,9 +14,10 @@
 </script>
 
 {#snippet cells(exception: PageProps['data']['rows'][number])}
+  {const [name, rest] = $derived(nameAndRest(exception))}
   <td class="text">
-    <strong>{exception.exception_class}</strong>
-    <p>{exception.message}</p>
+    <strong>{name}</strong>
+    <p>{rest}</p>
     {#if exception.distinct_messages > 1}
       <div>{m.exceptions_messages({count: exception.distinct_messages})}</div>
     {/if}

@@ -10,7 +10,7 @@
   import TimeAgo from '#lib/components/TimeAgo.svelte'
   import {decisions} from '#lib/decisions.svelte.ts'
   import {number, users} from '#lib/format.ts'
-  import {line, states} from '#lib/issues.ts'
+  import {line, states, title} from '#lib/issues.ts'
   import {LIST_LIMIT, USERS_LIMIT} from '#lib/limits.ts'
   import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -53,7 +53,7 @@
 {#snippet cells(issue: Issue)}
   <td class="text">
     <a href={link(page.url, `/issues/${issue.id}`, {period: ISSUE_PERIOD})}>
-      {#if issue.exception_class}<strong>{issue.exception_class}</strong>{:else}<code>
+      {#if issue.exception_class}<strong>{title(issue)}</strong>{:else}<code>
           {issue.type === 'n_plus_one' ? issue.query || m.sql_missing() : issue.label}
         </code>{/if}
     </a>

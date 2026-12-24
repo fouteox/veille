@@ -39,6 +39,8 @@ pub const SLOW: Duration = Duration::from_secs(1);
 pub const REPEATED: u32 = 5;
 /// Label of a request that no route answers.
 pub const UNMATCHED_ROUTE: &str = "HTTP (unmatched route)";
+/// Message of an error that must not be read.
+pub const MASKED_MESSAGE: &str = "[masked]";
 
 /// Status of an outgoing request without an answer. No server sends it.
 pub const NO_ANSWER: u16 = 599;

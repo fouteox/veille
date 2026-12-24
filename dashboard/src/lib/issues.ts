@@ -2,6 +2,7 @@ import {m} from '#lib/paraglide/messages.js'
 import type {Issue, IssueState} from './api/schemas.ts'
 import {statuses} from '../../../protocol/v1.json' with {type: 'json'}
 import {SEPARATOR} from './entries.ts'
+import {nameAndRest} from './errors.ts'
 import {duration} from './format.ts'
 
 /** What each state is called in the list, and what the list says when it is empty. */
@@ -26,9 +27,11 @@ export const typeName = ({type, exception_class}: Pick<Issue, 'type' | 'exceptio
 /** Only slows things down. An exception that happened in the same request does not explain it. */
 export const isSlowdown = ({type}: Pick<Issue, 'type'>): boolean => type === 'slow_request' || type === 'n_plus_one'
 
-/** The name of an issue: its exception, else the route, job or task at fault. */
-export const title = ({type, exception_class, label}: Pick<Issue, 'type' | 'exception_class' | 'label'>): string =>
-  exception_class || (type === 'n_plus_one' ? m.issue_n_plus_one_in({label}) : label)
+/** The name of an issue: that of its error, else the route, job or task at fault. */
+export function title(issue: Pick<Issue, 'type' | 'exception_class' | 'message' | 'label'>): string {
+  if (issue.exception_class) return nameAndRest(issue)[0]
+  return issue.type === 'n_plus_one' ? m.issue_n_plus_one_in({label: issue.label}) : issue.label
+}
 
 type Facts = Pick<
   Issue,
@@ -65,7 +68,7 @@ export function reason(issue: Facts): string {
 
 /** What happened, in one sentence. */
 export function summary(issue: Issue): string {
-  if (issue.exception_class) return issue.message
+  if (issue.exception_class) return nameAndRest(issue)[1]
   if (issue.type !== 'missed_task') return reason(issue)
   const missed = m.reason_missed({date: m.date_second({at: issue.scheduled_at ?? issue.last_seen})})
   return issue.next_run_at === null

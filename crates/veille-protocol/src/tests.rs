@@ -200,7 +200,11 @@ fn flags_kinds_and_names_are_those_of_the_schema() {
     assert_eq!(schema["statuses"], numbers(statuses));
     let kinds = Kind::ALL.map(|kind| (kind.name(), kind as u8));
     assert_eq!(schema["kinds"], numbers(kinds));
-    assert_eq!(schema["labels"]["unmatched_route"], UNMATCHED_ROUTE);
+    let labels = [
+        ("unmatched_route", UNMATCHED_ROUTE),
+        ("masked_message", MASKED_MESSAGE),
+    ];
+    assert_eq!(schema["labels"], numbers(labels));
 }
 
 #[test]

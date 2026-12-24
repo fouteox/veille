@@ -9,6 +9,8 @@ VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
 # Email needs both settings. The SMTP account that sends the emails of your application works too.
 VEILLE_ALERT_EMAIL=you@example.com
 VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
+# Where you open the dashboard, for a link to the issue in each alert.
+VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
 Any other service that accepts `{"text": "..."}` works as a webhook.

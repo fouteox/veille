@@ -380,6 +380,11 @@ fn every_text_is_cut_at_the_limit_of_the_protocol() {
     let mut failed = request();
     failed.report(laravel::Error::msg("é".repeat(10_000)), "é".repeat(10_000));
     assert!(sent(failed, 500)[0][0].has(flag::CUT_TEXT));
+    for (size, is_cut) in [(16_384, false), (16_385, true)] {
+        let mut slow = request();
+        select(&mut slow, &format!("select a{}", " ".repeat(size - 8)));
+        assert_eq!(sent(slow, 500)[0][1].has(flag::CUT_TEXT), is_cut);
+    }
     let mut unnamed = request();
     unnamed.label.clear();
     assert_eq!(sent(unnamed, 200)[0][0].label, "[unknown]");

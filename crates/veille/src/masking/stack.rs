@@ -223,6 +223,36 @@ mod tests {
     }
 
     #[test]
+    fn a_stack_keeps_all_that_fits() {
+        let first = |size| "a".repeat(size);
+        // With its end, each of these lines takes 100 bytes, among 8,192.
+        let dependency = format!("vendor/{}", "d".repeat(92));
+        let application = "b".repeat(99);
+        for (size, dependencies, kept, omitted) in [
+            (91, 80, 80, ""),
+            (92, 80, 79, "[1 frame omitted]\n"),
+            (91, 81, 79, "[2 frames omitted]\n"),
+        ] {
+            let mut lines = vec![dependency.clone(); dependencies];
+            lines.insert(0, first(size));
+            lines.push(application.clone());
+            let kept = format!("{dependency}\n").repeat(kept);
+            let expected = format!("{}\n{kept}{omitted}{application}", first(size));
+            let stack = join(&lines);
+            assert_eq!((stack.value, stack.is_cut), (expected, false));
+        }
+        for (size, is_cut) in [(92, false), (93, true)] {
+            let mut lines = vec![application.clone(); 81];
+            lines.insert(0, first(size));
+            let stack = join(&lines);
+            assert_eq!(
+                (stack.value.len(), stack.is_cut),
+                (8192 - usize::from(is_cut) * 99, is_cut)
+            );
+        }
+    }
+
+    #[test]
     fn a_stack_of_the_application_is_cut_between_two_lines() {
         let calls = (0..1000).map(|_| call("src/a.rs", "deep"));
         let stack = stack("src/a.rs:7".to_owned(), &calls.collect::<Vec<_>>());

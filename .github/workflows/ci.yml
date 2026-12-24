@@ -275,7 +275,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Its volume then receives this version, which must open it.
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          extensions: pdo_sqlite
+          coverage: none
+      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
+      # Its volume then receives this version, which must open it. Nothing here may start Laravel in between: the events
+      # that it sends to a stopped Veille are counted as lost.
       - name: Start the last published version
         run: docker compose pull && docker compose up --detach --wait && docker compose down
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -285,12 +292,6 @@ jobs:
           tags: ghcr.io/fouteox/veille:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
-        with:
-          php-version: '8.6'
-          extensions: pdo_sqlite
-          coverage: none
-      - uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # 4.0.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: dashboard/package.json

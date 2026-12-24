@@ -76,9 +76,10 @@ final readonly class Binary
         try {
             File::replace($path, $binary, 0755);
         } finally {
-            // The previous version, and what a full disk leaves of this one.
-            File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
+            // Laravel leaves its temporary file, with at least six letters more, when the disk is full.
+            File::delete(File::glob($path.'??????*'));
         }
+        File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
     }
 
     private static function get(string $url): string

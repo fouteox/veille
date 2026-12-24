@@ -59,14 +59,16 @@ it('keeps nothing of a binary that does not match its checksum', function () {
         ->and($this->installation->socket())->toBe('/run/veille/events.sock');
 });
 
-it('leaves no part of a binary that it cannot write', function () {
+it('leaves no part of a binary that it cannot write, and keeps the previous version', function () {
     publish(CONTENT, hash('sha256', CONTENT));
+    $previous = $this->installation->directory.'/veille-0.0.0';
+    File::put($previous, 'the previous version');
     // Nothing takes the name of a folder that is not empty: like a full disk, it stops the installation half-way.
     $folder = $this->installation->directory.'/veille-'.Binary::VERSION;
     File::ensureDirectoryExists("$folder/file");
 
     expect($this->path)->toThrow(ErrorException::class)
-        ->and(File::glob($this->installation->directory.'/*'))->toBe([$folder]);
+        ->and(File::glob($this->installation->directory.'/*'))->toBe([$previous, $folder]);
 });
 
 it('refuses a release without the checksum of this binary', function () {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"math"
 	"net"
 	"os"
 	"sync"
@@ -46,16 +47,21 @@ type Transport struct {
 	// greeting begins each connection.
 	greeting []byte
 	waiting  chan Message
-	// dropped counts the events that did not find room, until the background reports them.
-	dropped atomic.Int64
+
+	// mu guards the counts, so that an event is lost only once.
+	mu sync.Mutex
 	// unsent and held count the events and the bytes that wait, or are being sent.
-	unsent, held atomic.Int64
+	unsent, held int
+	// lost counts the lost events, until they are reported.
+	lost int
+	// reporting makes Shutdown wait for the report that the background writes: the process ends after it.
+	reporting sync.Mutex
+	// abandoned says that Shutdown did not wait for the end, and has counted what was left.
+	abandoned atomic.Bool
 
 	start, stop sync.Once
 	stopping    chan struct{}
 	stopped     chan struct{}
-	// abandoned says that Shutdown did not wait for the end, and has counted what was left.
-	abandoned atomic.Bool
 
 	// The background goroutine alone uses the rest.
 	conn    net.Conn
@@ -77,22 +83,19 @@ func New(path string, greeting []byte) *Transport {
 // Send hands a message to the background, and returns at once.
 func (t *Transport) Send(message Message) {
 	t.start.Do(func() { go t.run() })
-	t.unsent.Add(int64(message.Events))
-	if t.held.Add(int64(message.Bytes)) <= maxWaitingBytes {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.held+message.Bytes <= maxWaitingBytes {
 		select {
 		case t.waiting <- message:
+			t.unsent += message.Events
+			t.held += message.Bytes
+
 			return
 		default:
 		}
 	}
-	t.release(message)
-	t.dropped.Add(int64(message.Events))
-}
-
-// release forgets a message that no longer waits.
-func (t *Transport) release(message Message) {
-	t.unsent.Add(-int64(message.Events))
-	t.held.Add(-int64(message.Bytes))
+	t.lost += message.Events
 }
 
 // Shutdown sends what still waits, until the end of ctx. The rest is lost: the process ends.
@@ -103,18 +106,26 @@ func (t *Transport) Shutdown(ctx context.Context) error {
 	case <-t.stopped:
 		return nil
 	case <-ctx.Done():
-		if !t.abandoned.Swap(true) {
-			t.report(t.unsent.Load() + t.dropped.Swap(0))
-		}
+		t.abandon()
+		t.report()
 
 		return context.Cause(ctx)
+	}
+}
+
+// abandon counts as lost what is not sent yet.
+func (t *Transport) abandon() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.abandoned.Swap(true) {
+		t.lost += t.unsent
 	}
 }
 
 func (t *Transport) run() {
 	defer close(t.stopped)
 	defer t.close()
-	defer func() { t.report(t.dropped.Swap(0)) }()
+	defer t.report()
 	for !t.abandoned.Load() {
 		select {
 		case message := <-t.waiting:
@@ -130,16 +141,35 @@ func (t *Transport) run() {
 }
 
 func (t *Transport) deliver(message Message) {
-	defer t.release(message)
 	frames, ok := encode(message)
 	sent := t.write(frames)
 	lost := completeFrames(frames) - completeFrames(frames[:sent])
 	if !ok {
 		lost = message.Events
 	}
+	t.release(message, lost)
+	t.report()
+}
+
+// release forgets a message that no longer waits, except the events that it lost.
+func (t *Transport) release(message Message, lost int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.unsent -= message.Events
+	t.held -= message.Bytes
 	if !t.abandoned.Load() {
-		t.report(int64(lost) + t.dropped.Swap(0))
+		t.lost += lost
 	}
+}
+
+// takeLost returns the events that are not reported yet, once.
+func (t *Transport) takeLost() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lost := t.lost
+	t.lost = 0
+
+	return lost
 }
 
 // encode never lets a panic stop the application.
@@ -246,7 +276,10 @@ func (t *Transport) close() {
 // report leaves the count in a file that Veille reads when it is back. The processes of the application share it:
 // appending four bytes is atomic, and Veille locks the file while it empties it. The other accounts may write in the file
 // of Veille but not read it. Before Veille has ever started, the application creates its own.
-func (t *Transport) report(lost int64) {
+func (t *Transport) report() {
+	t.reporting.Lock()
+	defer t.reporting.Unlock()
+	lost := t.takeLost()
 	if lost == 0 {
 		return
 	}
@@ -264,6 +297,6 @@ func (t *Transport) report(lost int64) {
 	}
 	defer func() { _ = file.Close() }()
 	if info, err := file.Stat(); err == nil && info.Size() < maxReportBytes {
-		_, _ = file.Write(binary.BigEndian.AppendUint32(nil, uint32(min(lost, 1<<32-1))))
+		_, _ = file.Write(binary.BigEndian.AppendUint32(nil, uint32(min(uint64(lost), math.MaxUint32))))
 	}
 }

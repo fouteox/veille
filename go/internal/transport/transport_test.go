@@ -222,8 +222,29 @@ func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 		t.Error("the end did not say that events are missing")
 	}
 
-	if lost := losses(t, socket); lost < messages-100 || lost > messages {
+	// The kernel took a few of them. The background may not know yet that it took the very first one.
+	if lost := losses(t, socket); lost < messages-100 || lost > messages+1 {
 		t.Errorf("%d events counted out of %d", lost, messages)
+	}
+}
+
+func TestAnEventIsLostOnlyOnce(t *testing.T) {
+	const messages = 3
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	for wait := range 300 * time.Microsecond / time.Microsecond {
+		socket := newSocket(t)
+		sender := transport.New(socket, nil)
+		for range messages {
+			sender.Send(message(frame(1)))
+		}
+		// It gives up while the background loses the same messages.
+		time.Sleep(wait * time.Microsecond)
+		_ = sender.Shutdown(stopped)
+		shutdown(t, sender)
+		if lost := losses(t, socket); lost != messages {
+			t.Fatalf("%d events counted, want %d", lost, messages)
+		}
 	}
 }
 

@@ -137,7 +137,6 @@ impl Files {
     }
 
     /// The durable file and those of the requested days that exist, named `main` and `d<day>`.
-    /// SQLite opens 31 of them together at most, according to `.cargo/config.toml`.
     pub fn read(&self, days: &[u64]) -> Result<(Connection, Vec<String>)> {
         let db = self.read_durable()?;
         let mut names = vec!["main".to_owned()];

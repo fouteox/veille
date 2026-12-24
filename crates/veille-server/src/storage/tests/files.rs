@@ -191,6 +191,17 @@ fn a_label_leaves_with_its_last_hour() {
     }
 }
 
+#[test]
+fn a_stuck_clock_does_not_stop_the_hours() {
+    let mut store = Store::new();
+    for day in 0..40 {
+        store.now = NOW + day * DAY;
+        store.insert(vec![entry(NOW - HOUR, 7)]);
+    }
+    store.closed = hours::close_hours(&store.files, store.now).unwrap();
+    assert_eq!(store.hours(7), 1);
+}
+
 /// What a failing disk leaves: noise, or an empty file.
 const DAMAGES: [&[u8]; 2] = [&[0x55; 8192], &[]];
 

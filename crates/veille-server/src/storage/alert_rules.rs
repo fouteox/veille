@@ -201,10 +201,13 @@ fn describe(tx: &Transaction, row: &Row, about: &Subject) -> Result<String> {
         .map_or(0, |link| (link.len() * 6).div_ceil(15));
     let shown = TEXT_SHOWN.saturating_sub(taken);
     let text = |column| anyhow::Ok(shorten(row.get(column)?, shown));
-    let (mut class, mut message) = (text("class")?, text("message")?);
-    if VAGUE_ERRORS.contains(&&*class) && !["", MASKED_MESSAGE].contains(&&*message) {
-        class = mem::take(&mut message);
-    }
+    let (class, mut message): (String, _) = (row.get("class")?, text("message")?);
+    let is_vague = VAGUE_ERRORS.contains(&&*class);
+    let class = if is_vague && !["", MASKED_MESSAGE].contains(&&*message) {
+        mem::take(&mut message)
+    } else {
+        shorten(class, shown)
+    };
     let missed = row
         .get::<_, Option<u64>>("scheduled_at")?
         .zip(row.get::<_, Option<u64>>("next_run_at")?);

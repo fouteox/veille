@@ -132,6 +132,19 @@ fn an_error_of_a_vague_type_is_named_by_its_message() {
 }
 
 #[test]
+fn an_error_of_a_vague_type_is_recognized_however_short_its_message_must_be() {
+    let about = Subject {
+        dashboard: Some(format!("{:a<LONGEST_ADDRESS$}", "https://")),
+        ..Subject::default()
+    };
+    let mut store = Store::new();
+    let class = "core::io::error::Error";
+    store.insert(vec![error(NOW, [class, "no disk", "src/lib.rs:1"])]);
+    let body = store.messages_about(&about, 0).remove(0).body;
+    assert!(body.starts_with("no disk\nGET /1\nSeen once"), "{body}");
+}
+
+#[test]
 fn the_vague_types_are_those_that_the_dashboard_knows() {
     let protocol = include_str!("../../../../../protocol/v1.json");
     let protocol = serde_json::from_str::<Value>(protocol).unwrap();

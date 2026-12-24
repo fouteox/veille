@@ -43,21 +43,9 @@ mod tests {
     use super::*;
     use crate::{
         network::direct_client,
-        protocol::{BATCHES_PATH, Batch, MAX_EVENTS, Push, decode_wire, testing::sample_event},
+        protocol::{BATCHES_PATH, Batch, MAX_EVENTS, decode_wire},
     };
     use reqwest::header::AUTHORIZATION;
-    use std::sync::Arc;
-
-    fn payload(events: usize) -> Wire {
-        let mut batch = Batch::default();
-        for _ in 0..events {
-            assert_eq!(
-                batch.push(&Arc::default(), &sample_event(200, 1).encode().unwrap()),
-                Push::Added
-            );
-        }
-        batch.into_wire(1, 1, &[]).unwrap()
-    }
 
     #[tokio::test]
     async fn requests_share_their_headers_and_keep_the_key_out_of_the_logs() {
@@ -66,7 +54,8 @@ mod tests {
         let key = "a".repeat(64);
         let requests = Requests::new(&client, &endpoint, &key, 5).unwrap();
         for events in [MAX_EVENTS, 2, MAX_EVENTS, 1] {
-            let post = requests.batch(payload(events)).unwrap();
+            let wire = Batch::of(events, 1).into_wire(1, 1, &[]).unwrap();
+            let post = requests.batch(wire).unwrap();
             assert_eq!(post.method(), reqwest::Method::POST);
             assert_eq!(post.url().as_str(), endpoint);
             let headers = post.headers();

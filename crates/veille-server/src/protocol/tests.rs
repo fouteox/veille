@@ -10,10 +10,7 @@ use std::sync::Arc;
 fn batches_are_bounded_by_events_and_bytes_without_partial_changes() {
     let unnamed = Arc::default();
     let small = sample_event(200, 1).encode().unwrap();
-    let mut full = Batch::default();
-    for _ in 0..MAX_EVENTS {
-        assert_eq!(full.push(&unnamed, &small), Push::Added);
-    }
+    let mut full = Batch::of(MAX_EVENTS, 1);
     assert_eq!(full.push(&unnamed, &small), Push::Full);
     let name = "x".repeat(MAX_NAME);
     let large = Event {

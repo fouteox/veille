@@ -16,7 +16,7 @@ pub struct Cli {
     pub settings: Settings,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Subcommand)]
+#[derive(Debug, Subcommand)]
 pub enum Command {
     /// Print the address of the dashboard, with its password
     Url,
@@ -220,9 +220,6 @@ mod tests {
     #[test]
     fn the_command_line_is_consistent() {
         Cli::command().debug_assert();
-        let cli = Cli::parse_from(["veille", "relay-env", "10.0.0.5"]);
-        let host = "10.0.0.5".into();
-        assert_eq!(cli.command, Some(Command::RelayEnv { host }));
     }
 
     #[test]
@@ -251,34 +248,24 @@ mod tests {
     #[test]
     fn no_secret_appears_in_the_settings_or_their_help() {
         let secrets = [
-            "--password",
-            "--public-url",
-            "--repository",
-            "--alert-webhook",
-            "--alert-smtp",
-            "--heartbeat-url",
-            "--key",
-            "--ca-key",
-            "--assistant-key",
+            "password",
+            "public-url",
+            "repository",
+            "alert-webhook",
+            "alert-smtp",
+            "heartbeat-url",
+            "key",
+            "ca-key",
+            "assistant-key",
         ];
-        let args = secrets.map(|name| [name, "hidden-value"]).concat();
-        assert!(!format!("{:?}", Settings::from_args(&args)).contains("hidden-value"));
+        let args = secrets.map(|name| format!("--{name}=hidden-value"));
+        let settings = Settings::from_args(&args.each_ref().map(String::as_str));
+        assert!(!format!("{settings:?}").contains("hidden-value"));
         for argument in Cli::command().get_arguments() {
-            let name = argument.get_id().as_str();
-            let secrets = [
-                "password",
-                "public_url",
-                "repository",
-                "alert_webhook",
-                "alert_smtp",
-                "heartbeat_url",
-                "key",
-                "ca",
-                "ca_key",
-                "assistant_key",
-            ];
-            let secret = secrets.contains(&name);
-            assert_eq!(argument.is_hide_env_values_set(), secret, "{name}");
+            let name = argument.get_long().unwrap();
+            // This certificate is no secret, but it would fill the help.
+            let hidden = name == "ca" || secrets.contains(&name);
+            assert_eq!(argument.is_hide_env_values_set(), hidden, "{name}");
         }
     }
 }

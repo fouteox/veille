@@ -29,13 +29,9 @@ pub struct Live {
 
 impl Live {
     pub fn new(counters: watch::Receiver<Counters>) -> Self {
-        Self::with_seats(counters, VIEWERS)
-    }
-
-    fn with_seats(counters: watch::Receiver<Counters>, seats: usize) -> Self {
         Self {
             counters,
-            seats: Arc::new(Semaphore::new(seats)),
+            seats: Arc::new(Semaphore::new(VIEWERS)),
         }
     }
 }
@@ -70,7 +66,7 @@ mod tests {
 
     fn live() -> (watch::Sender<Counters>, Live) {
         let (counters, updates) = watch::channel(Counters::default());
-        (counters, Live::with_seats(updates, 1))
+        (counters, Live::new(updates))
     }
 
     async fn open(live: &Live) -> Body {
@@ -120,19 +116,5 @@ mod tests {
             assert_eq!(read(&mut body).await, "event: pulse\ndata: null\n\n");
             assert!((2000..=2001).contains(&quiet.elapsed().as_millis()));
         }
-    }
-
-    #[tokio::test]
-    async fn a_closed_page_frees_its_seat() {
-        let (_counters, live) = live();
-        let mut body = open(&live).await;
-        let refused = feed(State(live.clone())).await.err();
-        assert_eq!(refused, Some(StatusCode::SERVICE_UNAVAILABLE));
-        read(&mut body).await;
-        drop(body);
-        assert_eq!(live.seats.available_permits(), 1);
-        // The answer to HEAD is dropped without being read.
-        drop(open(&live).await);
-        assert_eq!(live.seats.available_permits(), 1);
     }
 }

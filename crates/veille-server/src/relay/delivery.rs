@@ -122,11 +122,8 @@ mod tests {
     use crate::{
         agent_socket::Sink,
         network::direct_client,
-        protocol::{
-            BATCHES_PATH, Batch, Loss, Losses, MAX_EVENTS, Push, decode_wire, testing::sample_event,
-        },
+        protocol::{BATCHES_PATH, Batch, Loss, Losses, MAX_EVENTS, decode_wire},
     };
-    use std::sync::Arc;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
@@ -168,10 +165,7 @@ mod tests {
         let outbox = Outbox::new(9);
         // Full batches: two small ones would merge.
         for _ in 0..batches {
-            let mut batch = Batch::default();
-            let event = sample_event(200, 1).encode().unwrap();
-            while batch.push(&Arc::default(), &event) == Push::Added {}
-            outbox.offer(batch);
+            outbox.offer(Batch::of(MAX_EVENTS, 1));
         }
         let answers = async {
             let mut seen = Vec::new();

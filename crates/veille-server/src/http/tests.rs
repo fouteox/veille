@@ -2,9 +2,7 @@
 use super::*;
 use crate::{
     ingest::testing,
-    protocol::{
-        BATCHES_PATH, Batch, CONTENT_TYPE, MAX_PLAIN, STORED_HEADER, testing::sample_event,
-    },
+    protocol::{BATCHES_PATH, Batch, CONTENT_TYPE, MAX_PLAIN, STORED_HEADER},
 };
 use axum::{
     body::{Body, Bytes},
@@ -105,9 +103,7 @@ async fn an_interrupted_body_is_not_a_size_error() {
 async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
     let (intake, router) = single_slot().await;
     let valid = || {
-        let mut batch = Batch::default();
-        batch.push(&Arc::default(), &sample_event(200, 1).encode().unwrap());
-        let wire = batch.into_wire(3, 41, &[]).unwrap();
+        let wire = Batch::of(1, 1).into_wire(3, 41, &[]).unwrap();
         request(Body::from(wire.body), None)
     };
     let pending = Body::from_stream(stream::pending::<Result<Bytes, Infallible>>());

@@ -258,3 +258,17 @@ fn read_losses(input: &mut &[u8]) -> Option<Losses> {
 
 #[cfg(test)]
 pub(super) const LARGEST_ENVELOPE: usize = ENVELOPE;
+
+#[cfg(test)]
+impl Batch {
+    /// So many events of this duration, without a name.
+    pub fn of(events: usize, duration_us: u32) -> Self {
+        let event = super::testing::sample_event(200, duration_us);
+        let event = event.encode().unwrap();
+        let mut batch = Self::default();
+        for _ in 0..events {
+            assert_eq!(batch.push(&Arc::default(), &event), Push::Added);
+        }
+        batch
+    }
+}

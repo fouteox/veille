@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 1558184b57caaaf8d8915b9306e61f4b5c1f8486 -->
+<!-- Translated from docs/configuration.md, git blob 1e62d9adee1561ea51b32dcccac22b80d25489da -->
 
 # Configuration
 
@@ -39,6 +39,7 @@ Les réglages sont lus au démarrage. Pour ceux d'un paquet, redémarrez l'appli
 | `VEILLE_ASSISTANT_KEY` | aucun | Jeton des [assistants de code](assistants.md), 64 caractères hexadécimaux. Sans lui, ils n'ont pas accès à Veille tant que `veille mcp` n'en a pas créé un |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | aucun | Voir [Alertes](alerts.md) |
 | `VEILLE_PUBLIC_URL` | aucune | Adresse où vous ouvrez le tableau de bord, par exemple `https://veille.example.com`. Les [alertes](alerts.md) y mènent alors par un lien |
+| `VEILLE_HEARTBEAT_URL` | aucune | Adresse d'un service de surveillance, appelée chaque minute tant que Veille fonctionne. Voir [Quand Veille elle-même s'arrête](alerts.md#quand-veille-elle-même-sarrête) |
 | `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
 

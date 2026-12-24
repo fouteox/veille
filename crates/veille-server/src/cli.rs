@@ -119,6 +119,15 @@ pub struct Settings {
     )]
     pub alert_smtp: Option<SecretString>,
 
+    /// Address of a monitoring service, that Veille calls every minute as long as it works
+    #[arg(
+        long,
+        env = "VEILLE_HEARTBEAT_URL",
+        value_name = "URL",
+        hide_env_values = true
+    )]
+    pub heartbeat_url: Option<SecretString>,
+
     /// Relay the events of this machine to this Veille
     #[arg(long, env = "VEILLE_SERVER", value_name = "HOST[:PORT]")]
     pub server: Option<String>,
@@ -221,6 +230,7 @@ mod tests {
             "--public-url",
             "--alert-webhook",
             "--alert-smtp",
+            "--heartbeat-url",
             "--key",
             "--ca-key",
             "--assistant-key",
@@ -234,6 +244,7 @@ mod tests {
                 "public_url",
                 "alert_webhook",
                 "alert_smtp",
+                "heartbeat_url",
                 "key",
                 "ca",
                 "ca_key",

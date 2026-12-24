@@ -355,6 +355,7 @@ fn a_wrong_setting_is_named_without_its_secret() {
         ("VEILLE_PASSWORD", "hidden-value"),
         ("VEILLE_PUBLIC_URL", "veille:hidden-value@shop.test"),
         ("VEILLE_ALERT_WEBHOOK", "hidden-value"),
+        ("VEILLE_HEARTBEAT_URL", "hidden-value"),
         ("VEILLE_ALERT_SMTP", "smtp://me:hidden-value"),
         ("VEILLE_LISTEN", "nowhere"),
         ("VEILLE_RELAY_LISTEN", "nowhere"),
@@ -488,6 +489,21 @@ fn an_error_becomes_an_issue_and_an_alert() {
     let answer = choice.json(&json!({"state": "resolved"})).send().unwrap();
     assert_eq!(answer.status(), StatusCode::NO_CONTENT);
     assert_eq!(veille.json("/api/issues?state=todo"), json!([]));
+}
+
+#[test]
+fn a_monitoring_service_hears_that_veille_works() {
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/ping", service.local_addr().unwrap());
+    let veille = Installation::new().with("VEILLE_HEARTBEAT_URL", &address);
+    let _running = veille.start();
+    let heard = thread::spawn(move || {
+        let mut start = [0; 9];
+        service.accept().unwrap().0.read_exact(&mut start).unwrap();
+        start
+    });
+    wait("no heartbeat is sent", 30, || heard.is_finished());
+    assert_eq!(&heard.join().unwrap(), b"GET /ping");
 }
 
 #[test]

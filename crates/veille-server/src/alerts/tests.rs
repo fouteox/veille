@@ -5,6 +5,7 @@ use std::{future::pending, io, slice, sync::Mutex};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
+    sync::watch,
     task::JoinHandle,
     time::{Instant, sleep},
 };
@@ -144,6 +145,13 @@ async fn no_error_shows_the_secret_of_a_channel() {
         let error = channel.send(&message(1, now())).await.unwrap_err();
         assert!(!format!("{error:#} {error:?}").contains("secret"));
     }
+    let heartbeat =
+        |address: &str| Heartbeat::new(&Settings::from_args(&["--heartbeat-url", address]));
+    let closed = heartbeat("http://127.0.0.1:1/secret").unwrap().unwrap();
+    let error = closed.beat().await.unwrap_err();
+    assert!(!format!("{error:#} {error:?}").contains("secret"));
+    let error = format!("{:?}", heartbeat("secret").err().unwrap());
+    assert!(!error.contains("secret"), "{error}");
     let refused = [
         webhook("secret").err(),
         webhook("ftp://a/secret").err(),
@@ -265,4 +273,38 @@ async fn a_test_message_tells_how_each_channel_went() {
         "{error}"
     );
     assert!(!error.contains("secret"), "{error}");
+}
+
+#[tokio::test]
+async fn a_heartbeat_follows_the_work_of_veille() {
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!(
+        "http://{}/hidden-value?status=up",
+        server.local_addr().unwrap()
+    );
+    let settings = Settings::from_args(&["--heartbeat-url", &address]);
+    let heartbeat = Heartbeat::new(&settings).unwrap().unwrap();
+    let rounds = watch::Sender::default();
+    tokio::spawn(heartbeat.follow(rounds.subscribe()));
+    let beat = async || {
+        let accepted = timeout(Duration::from_millis(500), server.accept()).await;
+        let (mut stream, _) = accepted.ok()?.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            stream.read_buf(&mut request).await.unwrap();
+        }
+        let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+        stream.write_all(answer).await.unwrap();
+        String::from_utf8(request).ok()
+    };
+    assert_eq!(beat().await, None);
+    rounds.send_replace(());
+    let request = beat().await.unwrap();
+    assert!(
+        request.starts_with("GET /hidden-value?status=up HTTP/1.1"),
+        "{request}"
+    );
+    // Not at each round.
+    rounds.send_replace(());
+    assert_eq!(beat().await, None);
 }

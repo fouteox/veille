@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 1ee46c84165c35594b401dca8d02254e499707df -->
+<!-- Translated from docs/alerts.md, git blob f77d2ab26bc79fc30f199af9f577a7d214c1ebe0 -->
 
 # Alertes
 
@@ -50,10 +50,24 @@ c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes 
 
 Un message qui n'a pas pu partir est retenté pendant 24 heures.
 
+## Quand Veille elle-même s'arrête
+
+Créez une surveillance de type « heartbeat » (signal de vie) dans un service comme Healthchecks.io, Better Stack ou
+Uptime Kuma (sonde « Push »), sur une autre machine que Veille. Donnez son adresse à Veille :
+
+```bash
+VEILLE_HEARTBEAT_URL=https://hc-ping.com/...
+```
+
+Veille appelle alors cette adresse environ une fois par minute, tant qu'elle peut lire et écrire ses données. Le service
+vous prévient quand les appels cessent : Veille ou sa machine est arrêtée, son réseau est coupé, ou elle ne peut plus
+enregistrer les événements qu'elle reçoit. Dans le service, choisissez une période d'une minute et une tolérance de cinq
+minutes, ce qui laisse le temps d'une mise à jour.
+
 ## Ce qui n'envoie pas d'alerte
 
 - Une tâche que Laravel saute à cause d'une condition, d'un chevauchement ou d'un autre serveur. Ce n'est pas une tâche
   non lancée.
 - Le taux d'erreur des jobs qui durent plus de cinq minutes. Leurs erreurs restent des problèmes.
-- Veille elle-même, quand elle est arrêtée. Faites appeler le tableau de bord par un service de surveillance : sans le
-  mot de passe, il répond 401 quand il tourne.
+- Veille elle-même, quand elle s'arrête. [Un service sur une autre machine](#quand-veille-elle-même-sarrête) peut vous
+  prévenir.

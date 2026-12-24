@@ -82,7 +82,8 @@
           "VEILLE_ALERT_WEBHOOK",
           "VEILLE_ALERT_EMAIL",
           "VEILLE_ALERT_FROM",
-          "VEILLE_ALERT_SMTP"
+          "VEILLE_ALERT_SMTP",
+          "VEILLE_HEARTBEAT_URL"
         ]
       },
       "additionalProperties": {

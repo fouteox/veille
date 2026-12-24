@@ -48,9 +48,21 @@ or a missed task. "Ignore" stops its alerts for good.
 
 A message that could not be sent is tried again for 24 hours.
 
+## When Veille itself stops
+
+Create a "heartbeat" check in a monitoring service, such as Healthchecks.io, Better Stack or Uptime Kuma (a "Push"
+monitor), on another machine than Veille. Give Veille the address of this check:
+
+```bash
+VEILLE_HEARTBEAT_URL=https://hc-ping.com/...
+```
+
+Veille then calls this address about once a minute, as long as it can read and write its data. The service tells you when
+the calls stop: Veille or its machine is stopped, its network is down, or it can no longer store the events it receives.
+In the service, choose a period of one minute and a tolerance of five minutes, which leaves time for an update.
+
 ## What sends no alert
 
 - A task that Laravel skips because of a condition, an overlap or another server. It is not a missed task.
 - The error rate of jobs that last more than five minutes. Their errors are still issues.
-- Veille itself, when it is stopped. Let an uptime monitor call the dashboard: without the password, it answers 401 when
-  it runs.
+- Veille itself, when it stops. [A service on another machine](#when-veille-itself-stops) can tell you.

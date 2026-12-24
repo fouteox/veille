@@ -15,6 +15,9 @@ pub struct Counters {
     pub failed: u64,
     /// Lost before the admission, as reported by the agent or the relay.
     pub lost: u64,
+    /// The last attempt to write failed. Another one always follows, even without new events.
+    #[serde(skip)]
+    pub is_failing: bool,
 }
 
 #[derive(Debug, PartialEq)]

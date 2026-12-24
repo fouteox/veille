@@ -229,10 +229,7 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
             auth.session::<Users>();
         })
         .with_commands(|commands, _| {
-            commands
-                .add::<send_reports>()
-                .add::<list_reports>()
-                .add::<warm_cache>();
+            commands.add::<send_reports>().add::<warm_cache>();
         })
         .with_schedule(|schedule, _| {
             schedule.command("reports:send --key=secret");

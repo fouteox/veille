@@ -70,6 +70,14 @@ impl Process {
     }
 }
 
+/// Two containers may start a process with the same number at the same time, and two machines too: this start of the
+/// machine, then the namespace of the numbers, which a scheduler and its commands share.
+fn system() -> String {
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
+    let namespace = fs::read_link("/proc/self/ns/pid").unwrap_or_default();
+    format!("{} {}", boot.trim_end(), namespace.display())
+}
+
 /// Veille receives this number. The arguments, which may hold a password, thus only count under the key of the
 /// application: without this key, trying every password would find it.
 fn draw(
@@ -83,7 +91,8 @@ fn draw(
     let key = config.app.key.as_deref();
     let mut hmac = Hmac::<Sha256>::new_from_slice(key.unwrap_or_default().as_bytes()).ok()?;
     let arguments = arguments.iter().filter(|_| key.is_some());
-    for part in [&scheduler.id, &scheduler.started_at, command]
+    let system = system();
+    for part in [&system, &scheduler.id, &scheduler.started_at, command]
         .into_iter()
         .chain(arguments.map(String::as_str))
     {
@@ -107,5 +116,14 @@ mod tests {
         let read = (&*process.id, &*process.parent, &*process.started_at);
         assert_eq!(read, ("42", "7", "123456"));
         assert!(Process::parse("42 (app) S 7").is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_system_is_told_from_the_others() {
+        let system = system();
+        let (boot, namespace) = system.split_once(' ').unwrap();
+        assert_eq!(boot.len(), 36, "{system}");
+        assert!(namespace.starts_with("pid:["), "{system}");
     }
 }

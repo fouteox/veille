@@ -1,7 +1,7 @@
 //! The socket of a Veille that only listens.
 use std::{
     io::Read,
-    os::unix::net::UnixListener,
+    os::unix::net::{UnixListener, UnixStream},
     sync::{Arc, Condvar, Mutex},
     time::Duration,
 };
@@ -15,17 +15,23 @@ impl Received {
     pub fn listen(&self, listener: UnixListener) {
         let received = self.clone();
         std::thread::spawn(move || {
-            for mut client in listener.incoming().map(Result::unwrap) {
-                let mut length = [0; 2];
-                while client.read_exact(&mut length).is_ok() {
-                    let mut frame = vec![0; u16::from_be_bytes(length).into()];
-                    client.read_exact(&mut frame).unwrap();
-                    let (frames, arrived) = &*received.0;
-                    frames.lock().unwrap().push(parse_frame(&frame).unwrap());
-                    arrived.notify_all();
-                }
+            for client in listener.incoming().map(Result::unwrap) {
+                // A scheduler and its commands write at the same time.
+                let received = received.clone();
+                std::thread::spawn(move || received.read(client));
             }
         });
+    }
+
+    fn read(&self, mut client: UnixStream) {
+        let mut length = [0; 2];
+        while client.read_exact(&mut length).is_ok() {
+            let mut frame = vec![0; u16::from_be_bytes(length).into()];
+            client.read_exact(&mut frame).unwrap();
+            let (frames, arrived) = &*self.0;
+            frames.lock().unwrap().push(parse_frame(&frame).unwrap());
+            arrived.notify_all();
+        }
     }
 
     /// Waits for the first frame that has an answer.

@@ -68,18 +68,23 @@ test('nothing but the chart is lost when the colors are imposed by the system', 
   await page.emulateMedia({forcedColors: 'active'})
   await page.goto('/routes?period=7d')
   await settled(page)
-  // The screen, the period and the order chosen differ from their neighbors.
-  for (const group of [
-    page.getByRole('navigation', {name: 'Screens'}),
-    page.getByRole('group', {name: 'Period'}),
-    page.getByRole('group', {name: 'Order'})
-  ]) {
+  // The screen, the view, the period and the order chosen differ from their neighbors.
+  for (const [group, property] of [
     // Not the background: without any, it already differs from that of a link that has one.
+    [page.getByRole('navigation', {name: 'Screens'}), 'color'],
+    [page.getByRole('navigation', {name: 'Views'}), 'border-bottom-color'],
+    [page.getByRole('group', {name: 'Period'}), 'color'],
+    [page.getByRole('group', {name: 'Order'}), 'color']
+  ] as const) {
     const color = (selector: string) =>
       group
         .locator(selector)
         .first()
-        .evaluate(node => getComputedStyle(node).color)
+        .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property)
     expect(await color('[aria-current]')).not.toBe(await color('a:not([aria-current])'))
   }
+  // On a black background, a mark takes the color of the other texts.
+  await page.emulateMedia({forcedColors: 'active', colorScheme: 'dark'})
+  await page.goto('/issues')
+  await expect(page.locator('mark').first()).toHaveCSS('color', 'rgb(255, 255, 255)')
 })

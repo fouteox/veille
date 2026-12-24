@@ -7,7 +7,8 @@ const vendor = 'vendor/laravel/framework/src/Illuminate/View/Factory.php:149 Ill
 const own = 'app/Http/Controllers/TagController.php:180 view'
 
 test('a folded stack starts with the code of the application', () => {
-  expect(lines(vendor, own, 'public/index.php:20 handle')).toEqual([own])
+  // Once, even when it calls itself.
+  expect(lines(vendor, own, own, 'public/index.php:20 handle')).toEqual([own])
   expect(lines(vendor, '[external]/routes.php:3 {closure}', 'public/index.php:20')).toEqual([
     '[external]/routes.php:3 {closure}'
   ])

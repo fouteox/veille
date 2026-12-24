@@ -38,7 +38,7 @@ test('a small site is counted by the hour, without announcing more than it recei
 test('a silence and a stopped server switch the lamp off', () => {
   const silent = describe(traffic({level: 0, silent_since: '2026-12-22T08:30:00Z'}))
   expect(silent).toMatchObject({light: null, level: null, title: 'No more requests'})
-  expect(silent.text).toMatch(/^Nothing since 09:30, /)
+  expect(silent.text).toMatch(/^Nothing since Dec 22, 09:30, /)
   expect(describe(null)).toMatchObject({light: null, level: null, title: 'Traffic unknown'})
 })
 

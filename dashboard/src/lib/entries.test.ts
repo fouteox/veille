@@ -14,6 +14,7 @@ test('only a request has a status in figures', () => {
 test('a job says whether it will run again', () => {
   const said = (status: number, flags: number) => outcome({kind: 'job', status, flags})
   expect(said(200, bits.requeued)).toBe('Requeued')
+  expect(said(200, bits.requeued | bits.exception)).toBe('Requeued, error reported')
   expect(said(500, bits.requeued | bits.exception)).toBe('Failed, will retry')
   expect(said(500, bits.exception)).toBe('Failed for good')
 })
@@ -24,7 +25,7 @@ test('an error sent on its own is not taken for the result of the run', () => {
   expect(said(statuses.error_only)).toBe('Reported error')
   expect(said(statuses.error_only, 'request')).toBe('Reported error')
   // A command started by a task has the same flag, with its own result.
-  expect(said(200)).toBe('Succeeded')
+  expect(said(200)).toBe('Succeeded, error reported')
 })
 
 test('an outgoing request shows its status, or that nobody answered', () => {

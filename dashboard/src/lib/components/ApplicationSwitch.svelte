@@ -1,6 +1,6 @@
 <script lang="ts">
   import {goto} from '$app/navigation'
-  import {page} from '$app/state'
+  import {navigating, page} from '$app/state'
   import type {Application} from '#lib/api/schemas.ts'
   import {number} from '#lib/format.ts'
   import {appOf, link} from '#lib/links.ts'
@@ -10,7 +10,8 @@
 
   let {applications}: {applications: Application[]} = $props()
   let choice = $state<HTMLElement>()
-  let current = $derived(appOf(page.url))
+  // Also during a change of screen: another link followed before the answer cancels the choice.
+  let current = $derived(appOf((navigating.to ?? page).url))
   let sorted = $derived(applications.toSorted((a, b) => a.name.localeCompare(b.name)))
 
   function text({name, todo}: Application): string {
@@ -23,7 +24,7 @@
     const path = Object.keys(page.params).length ? sectionOf(trail.screen)?.path : pathname
     await goto(link(page.url, path ?? '/issues', {app, period: trail.period}))
     // A new screen starts from its top. The keyboard stays on the choice, which it may be going through.
-    choice?.focus()
+    if (appOf(page.url) === app) choice?.focus()
   }
 </script>
 

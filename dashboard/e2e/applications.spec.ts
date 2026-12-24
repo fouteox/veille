@@ -1,3 +1,4 @@
+import type {Route} from '@playwright/test'
 import {issue, issues, total, traffic} from './data.ts'
 import {checkAccessibility, expect, settled, test} from './fixtures.ts'
 
@@ -67,6 +68,26 @@ test.describe('with several applications', () => {
     const first = page.locator('tbody tr').first()
     await expect(first).toContainText(issues.exception.exception_class)
     await expect(first.getByRole('button')).toHaveText(['Resolve', 'Ignore'])
+  })
+
+  test('another link cancels a choice still waiting for its answer', async ({page}) => {
+    await page.goto('/issues')
+    await settled(page)
+    const choice = page.getByRole(menu).getByRole('combobox', {name: 'Application'})
+    const held = Promise.withResolvers<Route>()
+    await page.route('**/api/issues?app=2*', route => held.resolve(route))
+    await choice.selectOption('2')
+    const route = await held.promise
+    await expect(choice).toHaveValue('2')
+    await page.getByRole('link', {name: 'Routes'}).click()
+    await expect(page).toHaveTitle('Routes · Shop · Veille')
+    await expect(choice).toHaveValue('1')
+    // The late answer does not take the keyboard from where it is now.
+    const filter = page.getByLabel('Filter')
+    await filter.focus()
+    await route.fallback()
+    await (await route.request().response())?.finished()
+    await expect(filter).toBeFocused()
   })
 
   test('an application that is gone leaves the choice of another one', async ({page, api}) => {

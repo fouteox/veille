@@ -153,6 +153,13 @@
       max-height: calc(100vh - 173px);
     }
   }
+  /* A phone on its side, or a page enlarged four times: the text goes over the lamp, rather than out of the screen. */
+  @media (max-width: 940px) and (max-height: 400px) {
+    [popover] {
+      inset: 16px 16px auto auto;
+      max-height: calc(100vh - 32px);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .lamp,
     .lamp * {

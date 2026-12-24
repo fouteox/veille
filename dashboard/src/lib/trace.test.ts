@@ -79,6 +79,8 @@ test('a query rejected by the database keeps its own line among the repeated one
 test('queries without their summary can still be read', () => {
   const entry = only([query('7', 50), query('7', 80)])
   expect(entry).toMatchObject({summary: null, start: 50, span: 40})
+  // Their bars are drawn on this length: never on nothing.
+  expect(only([query('7', 50, {duration_us: 0})]).span).toBe(1)
 })
 
 test('the entries follow their time, not their arrival', () => {

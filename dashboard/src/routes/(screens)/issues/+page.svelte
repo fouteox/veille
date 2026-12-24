@@ -26,12 +26,15 @@
   // The issues that appeared since the list was read. It does not move by itself under the mouse.
   let news = $derived.by(() => {
     const {state, issues, readAt, traffic, trafficReadAt} = data
+    const app = appOf(page.url)
     // An issue missing from a list cut by the server is not always new.
     if (state !== 'todo' || !traffic || trafficReadAt < readAt || issues.length === LIST_LIMIT) return 0
-    const open = new Set(
-      issues.filter(issue => decisions.stateOf(appOf(page.url), issue, readAt) === 'todo').map(({id}) => id)
+    // An issue decided here before the traffic was read, and still counted in it, came back: it is a new one.
+    const known = issues.filter(
+      issue => decisions.stateOf(app, issue, readAt) === decisions.stateOf(app, issue, trafficReadAt)
     )
-    return traffic.todo.filter(id => !open.has(id)).length
+    const ids = new Set(known.map(({id}) => id))
+    return traffic.todo.filter(id => !ids.has(id)).length
   })
   // The menu counts the issues to do: it agrees with the list just read.
   afterNavigate(({type}) => {

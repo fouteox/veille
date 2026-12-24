@@ -11,15 +11,11 @@
   import type {PageProps} from './$types'
 
   let {data}: PageProps = $props()
-  type Run = PageProps['data']['runs'][number]
-  // It went well, with an error reported by the application.
-  const result = (run: Run) =>
-    isRed(run) && run.status < 500 ? m.outcome_reported({outcome: outcome(run)}) : outcome(run)
 </script>
 
-{#snippet cells(run: Run)}
+{#snippet cells(run: PageProps['data']['runs'][number])}
   <td>{m.date_second({at: run.started_at})}<small>{origin(run).join(SEPARATOR)}</small></td>
-  <td class={{red: isRed(run)}}>{result(run)}</td>
+  <td class={{red: isRed(run)}}>{outcome(run)}</td>
   <td>{duration(run.waited_us || null)}</td>
   <td>{spent(run)}</td>
   <td>{number(run.query_count)}</td>

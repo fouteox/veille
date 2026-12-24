@@ -9,7 +9,8 @@
   import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
 
-  let {issue, readAt}: {issue: Issue; readAt: number} = $props()
+  // `alone`: no list around says the state of this issue.
+  let {issue, readAt, alone = false}: {issue: Issue; readAt: number; alone?: boolean} = $props()
   let current = $derived(decisions.stateOf(appOf(page.url), issue, readAt))
   let group = $state<HTMLElement>()
   let busy = $state(false)
@@ -56,7 +57,9 @@
   {#each actions[current] as { state, text } (state)}
     <button class="plain" aria-disabled={busy} onclick={() => busy || choose(state)}>{text()}</button>
   {/each}
-  <div role="status">{failure || (current === issue.state ? '' : done[current]())}</div>
+  <div role="status">
+    {failure || (current !== issue.state || (alone && current !== 'todo') ? done[current]() : '')}
+  </div>
 </div>
 
 <style>

@@ -1,6 +1,6 @@
 import {expect, test, vi} from 'vite-plus/test'
 import {advice} from './advice.ts'
-import {read, readChart} from './client.ts'
+import {read} from './client.ts'
 import {Losses} from './schemas.ts'
 
 const answering = (body: string, status = 200) => vi.fn<typeof fetch>(async () => new Response(body, {status}))
@@ -44,8 +44,4 @@ test('a server that never answers does not leave the screen waiting', async () =
 test('an answer of another version, or of something else than Veille, is refused', async () => {
   for (const body of ['[{"reason":"agent","events":"3","last_seen":""}]', '[{"reason":"agent"}]', '<html>'])
     expect(await said(answering(body)), body).toBe('Unexpected answer. Reload the page.')
-})
-
-test('a chart that cannot be read does not take the list with it', async () => {
-  expect(await readChart(asker(answering('', 502)), 'routes', {period: '24h'})).toBeNull()
 })

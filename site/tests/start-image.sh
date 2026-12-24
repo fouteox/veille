@@ -9,4 +9,5 @@ start() {
 start --name site --publish 127.0.0.1:8080:8080 "$1"
 start --name site-alone --network none "$1"
 curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
-test "$(docker inspect --format '{{.State.Running}}' site-alone)" = true
+# Still there after a few seconds: "docker wait" says nothing.
+test -z "$(timeout 3 docker wait site-alone)"

@@ -1,5 +1,5 @@
 import type {Page, Route} from '@playwright/test'
-import {cost, exception, total} from './data.ts'
+import {chart, cost, exception, total} from './data.ts'
 import {attributes, expect, hide, settled, test, texts} from './fixtures.ts'
 
 const rows = (page: Page) => page.locator('tbody tr')
@@ -45,6 +45,7 @@ test('a request without a method has only its name', async ({page, api}) => {
 test('the line that repeats a query can be read and searched', async ({page}) => {
   await page.goto('/n-plus-one')
   await expect(rows(page).locator('.stack')).toHaveText(['app/Blog.php:14'])
+  await expect(rows(page).last()).toContainText('SQL text not kept')
   await page.getByLabel('Filter').fill('blog.php')
   await expect(rows(page)).toHaveCount(1)
   // The filter does not follow to another screen.
@@ -66,8 +67,9 @@ test('a refresh keeps the filter and the focus, and shows the new numbers', asyn
 test('a refresh leaves open the stack that the reader opened', async ({page, api}) => {
   await page.goto('/exceptions')
   await rows(page).last().getByRole('button').click()
-  // Another one arrived meanwhile.
-  api.answers['exceptions'] = [exception('Gamma'), exception('Alpha'), exception('Beta', {users: 77})]
+  // Another one arrived meanwhile, of the same type but from another place.
+  const other = exception('Beta', {stack: 'app/Other.php:1\nvendor/a.php:2'})
+  api.answers['exceptions'] = [other, exception('Alpha'), exception('Beta', {users: 77})]
   await refresh(page).click()
   await expect(rows(page)).toHaveCount(3)
   await expect(rows(page).last()).toContainText('77 users')
@@ -83,7 +85,8 @@ test('a failure says what to do', async ({page, api}) => {
   await expect(page.getByRole('alert')).toContainText('The storage does not answer.')
   // The button went away with the list: the keyboard starts again from the title.
   await expect(page.getByRole('heading', {level: 1})).toBeFocused()
-  // It can be tried again without leaving the page.
+  // It can be tried again, or for another period, without leaving the page.
+  await expect(page.getByRole('group', {name: 'Period'})).toBeVisible()
   delete api.failures['exceptions']
   await refresh(page).click()
   await expect(rows(page)).toHaveCount(2)
@@ -123,9 +126,12 @@ test('the period is in the address and follows from one screen to the next', asy
   await expect(view(page, 'N+1')).toHaveAttribute('href', '/n-plus-one?period=30d')
   // What is no longer kept is announced, instead of a wrong total.
   await expect(page.getByText('Data kept since')).toBeVisible()
-  await expect(page.locator('.chart .unknown')).toHaveCount(1)
-  await page.getByRole('slider').press('Home')
-  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Dec 17, 20:31 to 20:32 · nothing kept')
+  await expect(page.locator('.chart .unknown')).toHaveAttribute('width', '50%')
+  const slider = page.getByRole('slider')
+  await slider.press('Home')
+  await expect(slider).toHaveAttribute('aria-valuetext', 'Dec 17, 19:59 to 20:00 · nothing kept')
+  await slider.press('ArrowRight')
+  await expect(slider).toHaveAttribute('aria-valuetext', /^Dec 17, 20:00 to 20:01 · 0 · /)
   await rows(page).first().getByRole('link', {name: 'View →'}).click()
   await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()
   // The new screen is read aloud.
@@ -147,17 +153,17 @@ test('routes have four orders, without asking the server again', async ({page, a
   api.answers['routes'] = [
     total('request', '1', 'GET /fast', 90, 0, {p95_us: 10}),
     total('request', '2', 'GET /broken', 20, 3, {p95_us: 20}),
-    total('request', '3', 'GET /slow', 5, 1, {
+    total('request', '3', 'GET /slow', 6, 1, {
       p95_us: 30,
-      client_errors: 4,
-      client_errors_by_status: {404: 1, 422: 3}
+      client_errors: 5,
+      client_errors_by_status: {401: 1, 404: 1, 419: 1, 422: 2}
     }),
     total('request', '4', 'GET /unknown', 1, 0, {p95_us: null})
   ]
   await page.goto('/routes?period=30d')
   await expect(rows(page)).toHaveCount(4)
   await settled(page)
-  expect(await texts(figures(page))).toEqual(['Calls 116 Errors 4 3.4% Client errors 4 3.4%'])
+  expect(await texts(figures(page))).toEqual(['Calls 117 Errors 4 3.4% Client errors 5 4.3%'])
   api.asked.length = 0
   const order = page.getByRole('group', {name: 'Order'})
   for (const [name, routes] of [
@@ -172,7 +178,7 @@ test('routes have four orders, without asking the server again', async ({page, a
   }
   expect(api.asked).toEqual([])
   await expect(page).toHaveURL('/routes?period=30d&order=errors')
-  expect((await texts(rows(page).last().getByRole('cell')))[3]).toBe('4 3 × 422, 1 × 404')
+  expect((await texts(rows(page).last().getByRole('cell')))[3]).toBe('5 2 × 422, 1 × 401, 1 × 404, …')
   // The order stays after a trace, and when a route is chosen then left.
   await rows(page).first().getByRole('link', {name: 'View →'}).click()
   await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()
@@ -187,6 +193,7 @@ test('routes have four orders, without asking the server again', async ({page, a
   api.answers['routes'] = [total('request', '5', 'GET /a', 1234, 0)]
   await refresh(page).click()
   await expect(page.getByText('No errors in this period.')).toBeVisible()
+  await expect(figures(page).locator('.red')).toHaveCount(0)
   await order.getByRole('link', {name: 'Client errors'}).click()
   await expect(page.getByText('No client errors in this period.')).toBeVisible()
 })
@@ -205,20 +212,23 @@ test('the chart of one route is read with the keyboard', async ({page}) => {
   // Its new title is what a screen reader says.
   await expect(page).toHaveTitle('GET /a · Routes · Veille')
   await expect(rows(page)).toHaveClass(/chosen/)
-  // Ten calls, none, then four, one of them with an error. The line of the durations stops where nothing was measured.
+  await expect(page.locator('.drawing > svg > text')).toHaveText(['10', 'p95, scale to 1s', '20:00'])
+  // Ten calls, none, then four, one of them with an error. The line of the durations stops where nothing was measured, and
+  // the smallest one is not on the axis.
   await expect(page.locator('.chart .failed')).toHaveCount(1)
+  await expect(page.locator('.chart').getByText('with errors', {exact: true})).toBeVisible()
   expect(await attributes(page.locator('.chart svg svg').first().locator('rect'), 'height')).toEqual([
     '100',
     '40',
     '10'
   ])
-  await expect(page.locator('.chart path')).toHaveAttribute('d', /^M0\.5 [\d.]+h0M2\.5 [\d.]+h0$/)
+  await expect(page.locator('.chart path')).toHaveAttribute('d', 'M0.1 98.5h.8M2.1 10h.8')
   const slider = page.getByRole('slider')
   const reading = page.locator('.reading')
   const [first, second, last] = [
-    'Dec 17, 20:31 to 20:32 · 10 · 0 with errors · p95 2ms',
-    'Dec 17, 20:32 to 20:33 · 0 · 0 with errors · p95 —',
-    'Dec 17, 20:33 to now · 4 · 1 with errors · p95 900ms'
+    'Dec 17, 19:59 to 20:00 · 10 · 0 with errors · p95 2ms',
+    'Dec 17, 20:00 to 20:01 · 0 · 0 with errors · p95 —',
+    'Dec 17, 20:01 to now · 4 · 1 with errors · p95 900ms'
   ]
   const drawing = page.locator('.chart .drawing')
   // A finger that explores the screen finds the cursor all over the drawing.
@@ -269,16 +279,35 @@ test('the chart of one route is read with the keyboard', async ({page}) => {
   await expect(page.getByRole('heading', {name: 'GET /a'})).toHaveCount(0)
 })
 
+test('a route without a call in the period does not take the totals of the others', async ({page, api}) => {
+  api.answers['charts/routes?key=9'] = {...chart, points: []}
+  await page.goto('/routes?key=9')
+  await expect(page.getByRole('heading', {name: 'Nothing received in this period'})).toBeVisible()
+  await expect(figures(page)).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(1)
+  // Called, but the event that carried its name was lost.
+  api.answers['charts/routes?key=9'] = {...chart, label: null}
+  await page.reload()
+  await expect(page.getByRole('heading', {name: 'Name not kept'})).toBeVisible()
+  // Its name can still be known, from earlier the same day.
+  api.answers['charts/routes?key=9'] = {...chart, points: [], label: 'GET /a'}
+  await page.getByRole('button', {name: 'Refresh'}).click()
+  await expect(page.getByRole('heading', {name: 'GET /a'})).toBeVisible()
+  await expect(page.getByText('Nothing received in this period')).toBeVisible()
+})
+
 test('without its chart, the list stays and says that it may be incomplete', async ({page, api}) => {
   api.failures['charts'] = 502
   await page.goto('/routes')
   await expect(page.getByText('Chart unavailable.')).toBeVisible()
+  await expect(figures(page)).toContainText('Calls 1,234')
   await expect(rows(page)).toHaveCount(1)
 })
 
 test('jobs and queues, then the runs of one job', async ({page, api}) => {
   await page.goto('/jobs?period=30d')
   await expect(page.getByText('Runs per 6 hours')).toBeVisible()
+  expect(await texts(figures(page))).toEqual(['Runs 14 Errors 2 14.3%'])
   const queues = page.getByRole('table', {name: 'Queues'}).locator('tbody tr')
   expect(await texts(queues.last().getByRole('cell'))).toEqual(['slow', '1', '0', '—', '—'])
   const jobs = page.locator('table:not([aria-label]) tbody tr')
@@ -323,6 +352,7 @@ test('without anything to show, the order can still be changed', async ({page}) 
 test('a long query is folded, and one without its text is still counted', async ({page, api}) => {
   const long = `select ${'a, '.repeat(200)}b`
   api.answers['queries'] = [cost('4', long), cost('9', null)]
+  api.answers['charts/queries?key=4'] = {...chart, label: long}
   await page.goto('/queries')
   await expect(rows(page)).toHaveCount(2)
   await expect(rows(page).last()).toContainText('SQL text not kept')
@@ -332,6 +362,11 @@ test('a long query is folded, and one without its text is still counted', async 
   await page.getByRole('button', {name: 'Full text'}).click()
   await expect(text).toHaveText(long)
   await expect(page.getByRole('button', {name: 'Collapse'})).toHaveAttribute('aria-expanded', 'true')
+  // As it is above its chart.
+  await rows(page).first().getByRole('link', {name: 'Show its chart'}).click()
+  await expect(page.locator('h2 code')).toHaveText(`${long.slice(0, 300)}…`)
+  await rows(page).last().getByRole('link', {name: 'Show its chart'}).click()
+  await expect(page.locator('h2').first()).toHaveText('SQL text not kept Show all')
 })
 
 test('the start of a list too long is not sorted: the worst may be elsewhere', async ({page, api}) => {
@@ -347,6 +382,10 @@ test('the start of a list too long is not sorted: the worst may be elsewhere', a
   // Nor is what the filter does not find always missing.
   await page.getByLabel('Filter').fill('service-100')
   await expect(page.getByText('No results among the first 100.')).toBeVisible()
+  // The server sends many more routes: a hundred of them are all there.
+  api.answers['routes'] = services.map(({key}) => total('request', key, `GET /r${key}`, 1, 0))
+  await page.goto('/routes')
+  await expect(page.getByText('100 rows')).toBeVisible()
 })
 
 test('what is shown stays in place, and is said to be busy, until the next screen', async ({page}) => {
@@ -422,10 +461,13 @@ test('a long list comes in parts, but its total and its filter cover it all', as
   await expect(rows(page)).toHaveCount(1)
   await filter.fill('')
   await expect(rows(page)).toHaveCount(200)
-  for (const count of [400, 600, 800, 1000]) {
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-    await expect.poll(() => rows(page).count()).toBeGreaterThanOrEqual(count)
-  }
+  // Held at its end, the list goes on: each part arrives before the browser sees the end move away.
+  await page.locator('tbody').evaluate(body => {
+    const end = () => scrollTo(0, document.body.scrollHeight)
+    new MutationObserver(end).observe(body, {childList: true})
+    end()
+  })
+  await expect(rows(page)).toHaveCount(1000)
   await expect(page.getByRole('button', {name: 'Show more'})).toHaveCount(0)
 })
 
@@ -448,7 +490,59 @@ test('a long list stays where it is when the traffic is read again, and after a 
   await expect(row.getByRole('link', {name: 'View →'})).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()
-  await page.goBack()
-  await expect(row).toBeInViewport()
-  await expect(page.getByLabel('Filter')).toHaveValue('/r')
+  // With the button of the browser, or with the link of the page, which some click twice.
+  for (const back of [() => page.goBack(), () => page.getByRole('link', {name: '← Back'}).dblclick()]) {
+    await back()
+    await expect(row).toBeInViewport()
+    await expect(page.getByLabel('Filter')).toHaveValue('/r')
+    await row.getByRole('link', {name: 'View →'}).click()
+    await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()
+  }
+})
+
+test('the link "Back" leads to the list, and no further', async ({page, context}) => {
+  await page.goto('/routes')
+  await page.getByRole('link', {name: 'Issues'}).click()
+  await expect(rows(page)).toHaveCount(5)
+  const filter = page.getByLabel('Filter')
+  await filter.fill('get')
+  const issue = rows(page).first().getByRole('link').first()
+  const back = page.getByRole('link', {name: '← Back'})
+  await issue.click()
+  // A second click, while the list is awaited, does not leave it.
+  const held = Promise.withResolvers<Route>()
+  await page.route('**/api/issues?*', route => held.resolve(route))
+  await back.click()
+  const route = await held.promise
+  await expect(page).toHaveURL('/issues')
+  await back.click()
+  await route.fallback()
+  await expect(filter).toHaveValue('get')
+  await settled(page)
+  await page.unroute('**/api/issues?*')
+  await expect(page).toHaveURL('/issues')
+  // The link that skips the menu adds a step to the history: "Back" is not stuck on it.
+  await issue.click()
+  await expect(page).toHaveURL(/\/issues\/3/)
+  await page.getByRole('link', {name: 'Skip'}).press('Enter')
+  await expect(page).toHaveURL(/#content$/)
+  await back.click()
+  await expect(page).toHaveURL('/issues')
+  // It still leads there while the button of the browser leads elsewhere.
+  await filter.fill('get')
+  await issue.click()
+  await page.getByRole('link', {name: '30 days'}).click()
+  await expect(page).toHaveURL(/period=30d$/)
+  await settled(page)
+  await page.route('**/api/issues/3*', () => {})
+  await page.evaluate(() => history.back())
+  await expect(page).not.toHaveURL(/period=30d$/)
+  await back.click()
+  await expect(filter).toHaveValue('get')
+  await expect(page).toHaveURL('/issues')
+  await page.unroute('**/api/issues/3*')
+  // In another tab, the list leaves this screen where it is.
+  await issue.click()
+  await Promise.all([context.waitForEvent('page'), back.click({modifiers: ['ControlOrMeta']})])
+  await expect(page).toHaveURL(/\/issues\/3/)
 })

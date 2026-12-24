@@ -61,6 +61,11 @@
     panel?.querySelector('input')?.focus()
   }
   let missing = $derived(chart ? gap(chart, runs) : '')
+  // Without a name, either nothing was received, or the event that carried it was lost.
+  let unnamed = $derived.by(() => {
+    if (!chart?.points.length) return m.chart_nothing()
+    return sql ? m.sql_missing() : m.name_missing()
+  })
 </script>
 
 {#snippet share(count: number)}
@@ -71,9 +76,10 @@
   <p class="warning">{m.chart_missing()}</p>
 {:else if all !== undefined}
   <h2>
-    {#if sql && chart.label !== null}<Sql text={chart.label} />{:else}{chart.label ?? m.chart_nothing()}{/if}
+    {#if sql && chart.label !== null}<Sql text={chart.label} />{:else}{chart.label ?? unnamed}{/if}
     <a href={all}>{m.list_all()}</a>
   </h2>
+  {#if chart.label !== null && !chart.points.length}<p>{m.chart_nothing()}</p>{/if}
 {/if}
 {#if counted.length || chart?.points.length}
   <div class="panel" bind:this={panel}>
@@ -86,10 +92,12 @@
         {/if}
       </dl>
     {/if}
-    {#if folded}
-      <button class="link" onclick={unfold}>{m.chart_show()}</button>
-    {:else if chart?.points.length}
-      <TimeChart {chart} {period} {title} {format} />
+    {#if chart?.points.length}
+      {#if folded}
+        <button class="link" onclick={unfold}>{m.chart_show()}</button>
+      {:else}
+        <TimeChart {chart} {period} {title} {format} />
+      {/if}
     {/if}
   </div>
 {/if}

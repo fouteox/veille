@@ -23,9 +23,12 @@ export const isRed = ({status, flags}: Omit<Result, 'kind'>): boolean => status 
 export function outcome({kind, status, flags}: Result): string {
   if (status === statuses.error_only) return m.outcome_error_only()
   if (kind === 'request') return String(status)
-  if (has(flags, 'requeued')) return status >= 500 ? m.outcome_retry() : m.outcome_requeued()
-  if (status < 500) return m.outcome_succeeded()
-  return kind === 'job' ? m.outcome_failed_for_good() : m.outcome_failed()
+  if (status >= 500) {
+    if (has(flags, 'requeued')) return m.outcome_retry()
+    return kind === 'job' ? m.outcome_failed_for_good() : m.outcome_failed()
+  }
+  const well = has(flags, 'requeued') ? m.outcome_requeued() : m.outcome_succeeded()
+  return has(flags, 'exception') ? m.outcome_reported({outcome: well}) : well
 }
 
 export const answer = (status: number): string =>

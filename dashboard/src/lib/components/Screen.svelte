@@ -36,6 +36,18 @@
   // What is shown stays true, and in place, until the answer.
   let busy = $derived(refreshing || navigating.to !== null)
 
+  /** Opened from the list, a screen goes back in the history: a new visit would lose the filter and the place reached. */
+  function leave(event: MouseEvent & {currentTarget: HTMLAnchorElement}) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    const {href} = event.currentTarget
+    // Already on the way: the history has moved, and going back again would leave the list.
+    const leaving = navigating.to?.url.href === href
+    const before = window.navigation?.entries()[(navigation.currentEntry?.index ?? 0) - 1]
+    if (!leaving && before?.url !== href) return
+    event.preventDefault()
+    if (!leaving) navigation.back()
+  }
+
   async function refresh() {
     refreshing = true
     await refreshAll()
@@ -50,7 +62,7 @@
 </svelte:head>
 
 <header>
-  {#if back !== undefined}<a class="back" href={back}>{m.nav_back()}</a>{/if}
+  {#if back !== undefined}<a class="back" href={back} onclick={leave}>{m.nav_back()}</a>{/if}
   <h1 tabindex="-1" bind:this={heading}>{title}</h1>
   {#if views.length}
     <nav aria-label={m.nav_views()}>

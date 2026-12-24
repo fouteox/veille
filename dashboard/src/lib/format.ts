@@ -16,10 +16,9 @@ export function duration(us: number | null): string {
 }
 
 const LEAST_SHARE = 0.0001
-/** A share of nothing does not exist. A tiny share is not rounded to zero. */
+/** A tiny share is not rounded to zero. */
 export function percent(part: number, whole: number): string {
-  if (!whole) return ''
-  const share = part / whole
+  const share = whole && part / whole
   if (share > 0 && share < LEAST_SHARE) return m.percent_tiny({share: LEAST_SHARE})
   return share < 0.01 ? m.percent_small({share}) : m.percent({share})
 }

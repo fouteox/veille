@@ -79,6 +79,11 @@
       scrollTo(0, left.y)
     }
   })
+  let told = $derived.by(() => {
+    if (!partial) return m.list_rows({count: matching.length})
+    if (filter) return m.list_matching_first({matching: m.list_rows({count: matching.length}), count: rows.length})
+    return m.list_first({count: rows.length})
+  })
   let none = $derived.by(() => {
     if (filter) return partial ? m.list_no_match_first({count: rows.length}) : m.list_no_match()
     return order === 'client_errors' ? m.list_no_client_errors() : m.list_no_errors()
@@ -95,7 +100,7 @@
     />
   {/if}
   {#if rows.length && !titled}
-    <span role="status">{partial ? m.list_first({count: rows.length}) : m.list_rows({count: matching.length})}</span>
+    <span role="status">{told}</span>
     {#if texts}<input aria-label={m.list_filter()} placeholder={m.list_filter()} bind:value={filter} />{/if}
   {/if}
 </div>

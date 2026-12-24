@@ -4,22 +4,26 @@ import {counts} from './data.ts'
 import {expect, hide, test} from './fixtures.ts'
 
 test('the live screen comes back after a refusal, then follows the server', async ({page, api}) => {
-  api.live.refusals = 1
+  api.live.refusals = 2
   await page.goto('/live')
   const status = page.locator('main').getByRole('status').first()
   const figures = page.locator('.figures dd')
   await expect(status).toContainText('Connection refused')
   await expect(figures).toHaveText(['—', '—', '—', '—'])
   // Without harassing the server.
-  await page.clock.runFor(4000)
-  expect(api.live.opened).toBe(1)
-  await page.clock.runFor(1500)
-  // Received, written, waiting and lost.
-  await expect(figures).toHaveText(['1,005', '1,003', '1', '3'])
+  for (const opened of [1, 2]) {
+    await page.clock.runFor(4000)
+    expect(api.live.opened).toBe(opened)
+    await page.clock.runFor(1000)
+  }
+  await expect(page.locator('.figures > div')).toHaveText(
+    [/^Events received\s1,005$/, /^Written\s1,003$/, /^Waiting to be written\s1$/, /^Lost\s3$/],
+    {useInnerText: true}
+  )
+  await expect(page.locator('.figures .red')).toHaveText('3')
   // Nothing arrived since the screen is open.
-  await expect(page.getByText('At most')).toHaveCount(0)
+  await expect(page.getByText('Peak')).toHaveCount(0)
   await expect(status).not.toContainText('refused')
-  expect(api.live.opened).toBeGreaterThanOrEqual(2)
   // Restarted, the server counts from zero: the chart does not go below its axis.
   api.live.counts.accepted = 10
   await expect(figures.first()).toHaveText('10')
@@ -83,7 +87,7 @@ test('a silent server is lost, and a mere sign of life brings it back', async ({
   send(1012)
   await expect(received).toHaveText('1,012')
   await page.clock.runFor(1000)
-  await expect(page.getByText('At most 7')).toBeVisible()
+  await expect(page.getByText('Peak: 7')).toBeVisible()
   // The highest bar takes the whole height, and the others stand on the axis.
   const bars = page.locator('main svg[role="img"] rect')
   await expect(bars).toHaveCount(60)
@@ -91,11 +95,20 @@ test('a silent server is lost, and a mere sign of life brings it back', async ({
   await expect(bars.last()).toHaveAttribute('y', '0')
   await expect(bars.first()).toHaveAttribute('y', '1')
 
-  await page.clock.runFor(4000)
+  // Five seconds of silence, not of connection.
+  await page.clock.runFor(2000)
+  send(1013)
+  await expect(received).toHaveText('1,013')
+  await page.clock.runFor(3000)
+  await expect(status).toHaveText('Live')
+  expect(streams).toHaveLength(1)
+  await page.clock.runFor(2000)
   await expect(status).toHaveText('Connection lost, trying again...')
   // What was known stays in sight.
-  await expect(received).toHaveText('1,012')
+  await expect(received).toHaveText('1,013')
   await expect.poll(() => streams.length).toBeGreaterThan(1)
+  // The server only has eight places: the one that was silent is given back.
+  await expect.poll(() => streams[0]?.closed).toBe(true)
   streams.at(-1)?.write('event: pulse\ndata: null\n\n')
   await expect(status).toHaveText('Live')
   server.closeAllConnections()

@@ -1,4 +1,5 @@
 {
+  "languageSelect.accessibleLabel": "Sélectionner la langue",
   "pagefind.clear_search": "Effacer",
   "pagefind.load_more": "Afficher plus de résultats",
   "pagefind.zero_results": "Aucun résultat pour [SEARCH_TERM]",

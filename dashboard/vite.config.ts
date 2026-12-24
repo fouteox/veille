@@ -1,8 +1,25 @@
 import {paraglideVitePlugin} from '@inlang/paraglide-js'
 import adapter from '@sveltejs/adapter-static'
 import {sveltekit} from '@sveltejs/kit/vite'
-import {defineConfig} from 'vite-plus'
+import {readFileSync} from 'node:fs'
+import {defineConfig, type Plugin} from 'vite-plus'
 import {version} from './package.json' with {type: 'json'}
+
+const LICENSES = 'licenses.md'
+
+/** Paraglide writes its own code in src/lib/paraglide, where Vite does not see a library: its license is added here. */
+const paraglideLicense: Plugin = {
+  name: 'paraglide-license',
+  generateBundle: {
+    order: 'post',
+    handler(_, bundle) {
+      const licenses = bundle[LICENSES]
+      if (licenses?.type !== 'asset') return
+      const text = readFileSync('node_modules/@inlang/paraglide-js/LICENSE', 'utf8')
+      licenses.source += `\n## @inlang/paraglide-js (MIT)\n\n${text}`
+    }
+  }
+}
 
 // The running Veille whose data the development server shows: the link that it prints, with its password.
 const veille = new URL(process.env['VEILLE_URL'] ?? 'http://127.0.0.1:8345')
@@ -56,9 +73,10 @@ export default defineConfig({
       csp: {directives: {'default-src': ['self'], 'style-src-attr': ['unsafe-inline']}},
       // A page open since an older version finds the new one when the reader comes back to it: see +layout.svelte.
       version: {name: version}
-    })
+    }),
+    paraglideLicense
   ],
-  build: {license: {fileName: 'licenses.md'}},
+  build: {license: {fileName: LICENSES}},
   server: {proxy: {'/api': {target: veille.origin, auth: `${veille.username}:${veille.password}`}}},
   // The clocks change in this time zone: UTC+1 in winter, UTC+2 in summer.
   test: {include: ['src/**/*.test.ts'], env: {TZ: 'Europe/Paris'}}

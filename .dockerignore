@@ -5,7 +5,6 @@
 !Cargo.lock
 !Cargo.toml
 !crates
-crates/*/tests
 !dashboard
 dashboard/.svelte-kit
 dashboard/build

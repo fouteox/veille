@@ -174,6 +174,7 @@ struct Harness {
     received: Received,
     runtime: Runtime,
     _logs: laravel::foundation::LogGuard,
+    _services: client::HttpFake,
     _folder: tempfile::TempDir,
 }
 
@@ -236,8 +237,16 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
         .create();
     let migrate = app.scope(async || db::transaction(async |tx| tables::migrate(tx).await).await);
     runtime.block_on(migrate).unwrap();
+    // One for all the tests, which run at the same time: only the last fake answers.
+    let services = app.scope(async || {
+        client::fake()
+            .with("api.test/*", 503)
+            .with("beyond.test/*", 999)
+            .with("unreachable.test/*", client::failed_connection())
+    });
     Harness {
         _logs: app.init_logging().unwrap(),
+        _services: runtime.block_on(services),
         app,
         received,
         runtime,
@@ -251,13 +260,11 @@ fn routes(route: &mut laravel::routing::Router) {
             db::query!("select 1 where 'secret' = 'x'").select().await?;
         }
         db::transaction(async |_| Ok(())).await?;
-        let _http = client::fake().with("api.test/*", 503);
         client::get("https://user:password@api.test/customers/42").await?;
         Ok::<_, laravel::Error>("shown")
     });
     route.get("/unreachable", async || {
-        let _http = client::fake().with("api.test/*", client::failed_connection());
-        client::get("https://api.test").await?;
+        client::get("https://unreachable.test").await?;
         Ok::<_, laravel::Error>("found")
     });
     route.get("/reported", async || {
@@ -285,8 +292,7 @@ fn routes(route: &mut laravel::routing::Router) {
         Err::<&str, laravel::Error>(OutOfStock.into())
     });
     route.get("/beyond-the-standard", async || {
-        let _http = client::fake().with("api.test/*", 999);
-        client::get("https://api.test").await?;
+        client::get("https://beyond.test").await?;
         Ok::<_, laravel::Error>("shown")
     });
     route.get("/download", async || {
@@ -617,12 +623,7 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
         received
             .has_none(app, &["schedule:run", "veille:announce-schedule"])
             .await;
-    });
-}
-
-#[test]
-fn a_schedule_that_cannot_be_listed_does_not_fail_the_scheduler() {
-    run(async |app, _| {
+        // In the same test, because the whole application shares its fake processes.
         let run = app
             .scope(async || {
                 let _processes = process::fake().with("*schedule:list*", "Loading\n[]");

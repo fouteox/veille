@@ -71,5 +71,5 @@ The packages of every framework read these settings, from the environment of the
 
 With `APP_ENV=testing`, nothing is recorded unless `VEILLE_SOCKET` is set.
 
-Some settings differ between frameworks: see [Laravel](laravel.md#settings), [Laravel for Go](laravel-go.md#settings)
-and [Laravel for Rust](laravel-rust.md#settings).
+Some settings differ between frameworks: see [Laravel for PHP](laravel.md#settings), [Laravel for
+Go](laravel-go.md#settings) and [Laravel for Rust](laravel-rust.md#settings).

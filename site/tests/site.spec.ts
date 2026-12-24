@@ -72,6 +72,15 @@ for (const [language, {home, docs, menu, search, headings, levels}] of Object.en
       await expect(found).toHaveAttribute('href', new RegExp(`^${docs}configuration/`))
     })
 
+    test('the home page gives the command of each framework, next to its guide', async ({page}) => {
+      await page.goto(home)
+      const frameworks = page.locator('.hero li')
+      await expect(frameworks).toHaveText([/composer require/, /go get/, /cargo add/])
+      const guide = frameworks.getByRole('link')
+      const targets = await guide.evaluateAll(links => links.map(link => link.getAttribute('href')))
+      expect(targets).toEqual(['laravel/', 'laravel-go/', 'laravel-rust/'].map(name => docs + name))
+    })
+
     test('a visitor lights the lamp with the keyboard', async ({page}) => {
       await page.goto(home)
       const busy = page.getByRole('radio', {name: levels.busy})

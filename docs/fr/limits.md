@@ -1,10 +1,10 @@
-<!-- Translated from docs/limits.md, git blob 752d5f4f6003dcae17c25e7d67f152ffd9e420c5 -->
+<!-- Translated from docs/limits.md, git blob 72f3b8d59f2d2b9411b3748132d8e570b5bb916a -->
 
 # Limites connues
 
-Les pages de [Laravel](laravel.md#ce-qui-nest-pas-enregistré), [Laravel for
-Go](laravel-go.md#ce-qui-nest-pas-enregistré) et [Laravel for Rust](laravel-rust.md#ce-qui-nest-pas-enregistré) disent ce
-que chaque paquet n'enregistre pas.
+Les pages de [Laravel for PHP](laravel.md#ce-qui-nest-pas-enregistré), [Laravel for
+Go](laravel-go.md#ce-qui-nest-pas-enregistré) et [Laravel for Rust](laravel-rust.md#ce-qui-nest-pas-enregistré) disent
+ce que chaque paquet n'enregistre pas.
 
 Une installation de Veille suit au plus 50 applications, avec au plus 256 relais actifs. Ses données demandent un disque
 local ou un volume en mode bloc. Les événements perdus sont comptés pour toutes les applications ensemble.

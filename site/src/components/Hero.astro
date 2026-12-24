@@ -2,6 +2,7 @@
 import {Code} from '@astrojs/starlight/components'
 import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
 import {getRelativeLocaleUrl} from 'astro:i18n'
+import {packages} from '../packages.ts'
 import {textsIn} from '../texts.ts'
 import Lamp from './Lamp.astro'
 
@@ -19,8 +20,14 @@ const {title, hero} = textsIn(lang)
       {title}
     </h1>
     <p>{hero.intro}</p>
-    <Code lang="bash" code={'composer require fouteox/veille\nphp artisan veille'} />
-    <p class="others" set:html={hero.others} />
+    <ul>
+      {packages.map(({name, command, guide}) => (
+        <li>
+          <a href={getRelativeLocaleUrl(lang, guide)}>{name}</a>
+          <Code lang="bash" code={command} />
+        </li>
+      ))}
+    </ul>
     <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
       {hero.guide}
     </a>
@@ -52,11 +59,20 @@ const {title, hero} = textsIn(lang)
     line-height: 1.5;
     color: var(--muted);
   }
-  .others {
-    margin-block: 1rem 0;
-    font-size: var(--sl-text-base);
+  ul {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0;
+    list-style: none;
   }
-  .others :global(a) {
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem 1rem;
+    align-items: center;
+  }
+  li a {
+    font-weight: 600;
     color: var(--text);
     text-underline-offset: 0.2em;
   }
@@ -72,6 +88,11 @@ const {title, hero} = textsIn(lang)
   }
   .button:hover {
     text-decoration: underline;
+  }
+  @media (min-width: 40rem) {
+    li {
+      grid-template-columns: 9rem minmax(0, 1fr);
+    }
   }
   @media (min-width: 60rem) {
     .hero {

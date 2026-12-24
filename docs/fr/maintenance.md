@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob 320da6aeefefa8194c91f94e17d5d45cb7f9901b -->
+<!-- Translated from docs/maintenance.md, git blob 228c253d22b7c45c18770a4a3f49a2ca0eac59aa -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -60,9 +60,9 @@ fait tourner Veille.
 
 Retirez d'abord le paquet de l'application :
 
-- **Laravel** : supprimez la ligne de [Guzzle](laravel.md#les-paquets-qui-utilisent-guzzle) si vous l'avez ajoutée, sinon
-  l'application ne démarrera plus. Lancez ensuite `composer remove fouteox/veille`, et supprimez `config/veille.php` s'il
-  existe.
+- **Laravel for PHP** : supprimez la ligne de [Guzzle](laravel.md#les-paquets-qui-utilisent-guzzle) si vous l'avez
+  ajoutée, sinon l'application ne démarrera plus. Lancez ensuite `composer remove fouteox/veille`, et supprimez
+  `config/veille.php` s'il existe.
 - **Laravel for Go** : retirez `veille.Monitor` de `main.go`, puis lancez `go mod tidy`.
 - **Laravel for Rust** : retirez `VeilleServiceProvider`, puis lancez `cargo remove veille`.
 

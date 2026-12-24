@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob a090a4968ba7706ef3496a37fba4dee3f7c68765 -->
+<!-- Translated from docs/kubernetes.md, git blob ee97e060be3ad176f5da9b82e57435b823fa3b03 -->
 
 # Kubernetes
 
@@ -14,9 +14,9 @@ et le mot de passe : le navigateur les demande si vous passez par un nom de dom
 Veille tourne une seule fois dans le cluster. Sur chaque nœud, un relais reçoit les événements de vos pods par une socket
 et les transmet à Veille, qui donne elle-même leur clé à ces relais.
 
-Ajoutez ensuite à l'application le paquet de votre framework : [Laravel](laravel.md), [Laravel for Go](laravel-go.md) ou
-[Laravel for Rust](laravel-rust.md). Dans chaque `Deployment`, `Job` ou `CronJob` qui la lance, montez le dossier du
-relais :
+Ajoutez ensuite à l'application le paquet de votre framework : [Laravel for PHP](laravel.md), [Laravel for
+Go](laravel-go.md) ou [Laravel for Rust](laravel-rust.md). Dans chaque `Deployment`, `Job` ou `CronJob` qui la lance,
+montez le dossier du relais :
 
 ```yaml
 spec:

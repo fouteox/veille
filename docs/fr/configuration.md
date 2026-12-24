@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob dfd589a68e2a1861c26a4261a3045f14b62514ac -->
+<!-- Translated from docs/configuration.md, git blob b592b98db7da1a129410b2e44838552e4f8560b4 -->
 
 # Configuration
 
@@ -74,5 +74,5 @@ Les paquets de tous les frameworks lisent ces réglages dans l'environnement de 
 
 Avec `APP_ENV=testing`, rien n'est enregistré, sauf si `VEILLE_SOCKET` est réglé.
 
-Quelques réglages changent d'un framework à l'autre : voir [Laravel](laravel.md#réglages), [Laravel for
+Quelques réglages changent d'un framework à l'autre : voir [Laravel for PHP](laravel.md#réglages), [Laravel for
 Go](laravel-go.md#réglages) et [Laravel for Rust](laravel-rust.md#réglages).

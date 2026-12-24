@@ -10,7 +10,7 @@ First, find the package for your framework:
 
 | Framework | Requires |
 |---|---|
-| [Laravel](laravel.md) | Laravel 13.17 and PHP 8.4, or later |
+| [Laravel for PHP](laravel.md) | Laravel 13.17 and PHP 8.4, or later |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 or later |
 | [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
 
@@ -18,7 +18,7 @@ Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple
 
 | Where | When |
 |---|---|
-| [In a Laravel application](laravel.md#install) | You use PHP and want no container |
+| [In a PHP application](laravel.md#install) | You use PHP and want no container |
 | [In Docker](docker.md) | You already use Docker, Compose, Sail, Coolify or Dokploy |
 | [In Kubernetes](kubernetes.md) | You use k3s or any other cluster |
 | [The program alone](#the-program-alone) | You use Go or Rust and want no container |

@@ -1,4 +1,4 @@
-# Laravel
+# Laravel for PHP
 
 The package needs Laravel 13.17 and PHP 8.4, or later.
 

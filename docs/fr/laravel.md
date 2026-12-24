@@ -1,6 +1,6 @@
-<!-- Translated from docs/laravel.md, git blob eee8345a522ef603a2bda7b5cb25cf851959ccf6 -->
+<!-- Translated from docs/laravel.md, git blob 65a3780556832e3a6f1a9f95115b658cabce3011 -->
 
-# Laravel
+# Laravel for PHP
 
 Le paquet demande Laravel 13.17 et PHP 8.4, ou plus récents.
 

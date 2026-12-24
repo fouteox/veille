@@ -12,9 +12,9 @@ password: the browser asks for them if you use a domain name.
 Veille runs once in the cluster. On each node, a relay receives the events of your pods through a socket and passes them
 to Veille. Veille gives these relays their key itself.
 
-Then add the package for your framework to the application: [Laravel](laravel.md), [Laravel for Go](laravel-go.md) or
-[Laravel for Rust](laravel-rust.md). In each `Deployment`, `Job` or `CronJob` that runs it, mount the folder of the
-relay:
+Then add the package for your framework to the application: [Laravel for PHP](laravel.md), [Laravel for
+Go](laravel-go.md) or [Laravel for Rust](laravel-rust.md). In each `Deployment`, `Job` or `CronJob` that runs it, mount
+the folder of the relay:
 
 ```yaml
 spec:

@@ -3,6 +3,7 @@ package veille_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -275,6 +276,14 @@ func TestAStuckVeilleLeavesItsTimeToTheProviderOfTheApplication(t *testing.T) {
 	}
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "the collector is away") {
 		t.Errorf("got %v, want both errors", err)
+	}
+	// What is left behind is counted: each request comes with its 20 queries.
+	report, err := os.ReadFile(socket + ".lost")
+	if err != nil || len(report) != 4 {
+		t.Fatalf("got the losses %v, %v", report, err)
+	}
+	if lost := binary.BigEndian.Uint32(report); lost == 0 || lost%21 != 0 {
+		t.Errorf("%d events are lost", lost)
 	}
 }
 

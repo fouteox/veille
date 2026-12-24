@@ -107,6 +107,7 @@ return [
         'VEILLE_ALERT_EMAIL' => env('VEILLE_ALERT_EMAIL'),
         'VEILLE_ALERT_FROM' => env('VEILLE_ALERT_FROM'),
         'VEILLE_ALERT_SMTP' => env('VEILLE_ALERT_SMTP'),
+        'VEILLE_HEARTBEAT_URL' => env('VEILLE_HEARTBEAT_URL'),
         'VEILLE_SERVER' => env('VEILLE_SERVER'),
         'VEILLE_KEY' => env('VEILLE_KEY'),
         'VEILLE_CA' => env('VEILLE_CA'),

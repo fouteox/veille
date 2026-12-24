@@ -65,9 +65,12 @@ pub async fn write_batches(
                 abandoned.counters.send_modify(|totals| {
                     totals.stored += stored;
                     totals.failed += refused;
+                    totals.is_failing = false;
                 });
             }
             Err(error) => {
+                let fails = |totals: &mut Counters| !mem::replace(&mut totals.is_failing, true);
+                abandoned.counters.send_if_modified(fails);
                 failures += 1;
                 if failures.is_power_of_two() {
                     error!(failures, "events not written: {error:#}");
@@ -237,6 +240,7 @@ mod tests {
         wait(&intake, |totals| totals.failed == 2).await;
         let waited = began.elapsed().as_secs();
         assert!((230..=240).contains(&waited), "{waited}");
+        assert!(intake.counters.borrow().is_failing);
         // The relay can forget this batch, the server carries its loss.
         assert_eq!(intake.stored(3), Some(41));
         *store.failures.lock().unwrap() = 0;
@@ -247,6 +251,7 @@ mod tests {
         ];
         assert_eq!(*store.written.lock().unwrap(), expected);
         assert_eq!(intake.counters.borrow().stored, 0);
+        assert!(!intake.counters.borrow().is_failing);
     }
 
     #[tokio::test(start_paused = true)]

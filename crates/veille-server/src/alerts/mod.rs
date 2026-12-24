@@ -1,5 +1,6 @@
 //! The alerts. Each channel empties its own queue, kept on the disk. A slow or broken channel delays neither the
 //! other one, nor the reception, which does not know this part of Veille.
+mod heartbeat;
 mod mail;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ use crate::{
 use anyhow::{Chain, Context, Result, bail};
 use backon::{ExponentialBuilder, Retryable};
 use futures_util::future::BoxFuture;
+pub use heartbeat::Heartbeat;
 use mail::Mail;
 use reqwest::Url;
 use secrecy::{ExposeSecret, SecretString};

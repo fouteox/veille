@@ -1,12 +1,12 @@
 //! Veille itself: receives the events, stores them and serves the dashboard.
 use crate::{
     agent_socket::{self, AgentSocket},
-    alerts::{self, Channels},
+    alerts::{self, Channels, Heartbeat},
     certificate,
     cli::Settings,
     credentials,
     http::{self, address},
-    ingest::{Intake, LocalAgents},
+    ingest::{Counters, Intake, LocalAgents},
     kubernetes,
     network::direct_client,
     secret_file::random_id,
@@ -51,12 +51,23 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
     }
     let channels = alerts::channels(&settings)?;
     let dashboard = alerts::dashboard(&settings)?;
+    let heartbeat = Heartbeat::new(&settings)?;
     let applications = Arc::new(Applications::open(".".into(), settings.retention_days)?);
     tokio::spawn(refresh(applications.clone()));
-    tokio::spawn(track(applications.clone(), channels, dashboard));
     let (intake, writer) = Intake::with_writer(applications.clone(), random_id()?);
     let mut writer = tokio::spawn(writer);
     let intake = Arc::new(intake);
+    let rounds = watch::Sender::default();
+    if let Some(heartbeat) = heartbeat {
+        tokio::spawn(heartbeat.follow(rounds.subscribe()));
+    }
+    tokio::spawn(track(
+        applications.clone(),
+        channels,
+        dashboard,
+        intake.counters.subscribe(),
+        rounds,
+    ));
     let agents = LocalAgents::new(&intake)?;
     let (stopping, stopped) = watch::channel(());
     let mut agents = pin!(socket.read(&agents, stopped));
@@ -96,8 +107,15 @@ async fn refresh(applications: Arc<Applications>) {
     }
 }
 
-/// Keeps the list of issues up to date, and prepares the alerts when a channel is given.
-async fn track(applications: Arc<Applications>, channels: Channels, dashboard: Option<String>) {
+/// Keeps the list of issues up to date, and prepares the alerts when a channel is given. `rounds` only hears of those
+/// where Veille reads and writes all that it should.
+async fn track(
+    applications: Arc<Applications>,
+    channels: Channels,
+    dashboard: Option<String>,
+    counters: watch::Receiver<Counters>,
+    rounds: watch::Sender<()>,
+) {
     let names = channels.iter().map(|channel| channel.name());
     let names = names.collect::<Vec<_>>();
     let mut news = Vec::new();
@@ -112,8 +130,10 @@ async fn track(applications: Arc<Applications>, channels: Channels, dashboard: O
     }
     loop {
         let followed = applications.all();
+        let mut works = !counters.borrow().is_failing;
         for storage in &followed {
             if let Err(error) = storage.track_issues().await {
+                works = false;
                 error!("the issues were not updated: {error:#}");
             }
             if names.is_empty() {
@@ -125,8 +145,14 @@ async fn track(applications: Arc<Applications>, channels: Channels, dashboard: O
             {
                 Ok(true) => news.iter().for_each(|news| news.notify_one()),
                 Ok(false) => {}
-                Err(error) => error!("the alerts were not written: {error:#}"),
+                Err(error) => {
+                    works = false;
+                    error!("the alerts were not written: {error:#}");
+                }
             }
+        }
+        if works {
+            rounds.send_replace(());
         }
         sleep(TRACK_INTERVAL).await;
     }
@@ -160,6 +186,34 @@ mod tests {
             () = refresh(Arc::new(applications)) => panic!("the refresh stopped"),
             () = removed => {}
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_round_only_counts_when_veille_reads_and_writes() {
+        let folder = tempfile::tempdir().unwrap();
+        let applications = Applications::open(folder.path().into(), 1).unwrap();
+        let (counters, writes) = watch::channel(Counters::default());
+        let (rounds, mut done) = watch::channel(());
+        tokio::spawn(track(
+            Arc::new(applications),
+            Channels::new(),
+            None,
+            writes,
+            rounds,
+        ));
+        let mut works = async || {
+            // The round under way may have begun before the change.
+            sleep(TRACK_INTERVAL * 2).await;
+            done.mark_unchanged();
+            timeout(TRACK_INTERVAL * 2, done.changed()).await.is_ok()
+        };
+        assert!(works().await);
+        counters.send_modify(|totals| totals.is_failing = true);
+        assert!(!works().await);
+        counters.send_modify(|totals| totals.is_failing = false);
+        assert!(works().await);
+        fs::write(folder.path().join("veille.db"), "damaged").unwrap();
+        assert!(!works().await);
     }
 
     #[tokio::test(start_paused = true)]

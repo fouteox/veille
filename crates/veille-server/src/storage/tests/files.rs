@@ -309,6 +309,19 @@ fn a_day_that_cannot_be_created_does_not_condemn_the_one_before() {
 }
 
 #[test]
+fn a_damaged_durable_file_does_not_stop_the_events_of_the_next_day() {
+    for damage in DAMAGES {
+        let mut store = Store::new();
+        store.insert(vec![entry(NOW, 7)]);
+        fs::write(store.folder.path().join("veille.db"), damage).unwrap();
+        store.write(NOW + DAY, &[queued(2, 1)]).unwrap();
+        let db = store.files.read_day(NOW / DAY + 1).unwrap();
+        let count = db.query_row("SELECT count(*) FROM entry", [], |row| row.get(0));
+        assert_eq!(count, Ok(1));
+    }
+}
+
+#[test]
 fn a_write_never_takes_the_last_room_of_the_machine() {
     let mut store = Store::new();
     store.insert(vec![entry(NOW, 7)]);

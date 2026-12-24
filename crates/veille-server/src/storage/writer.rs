@@ -86,7 +86,13 @@ fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<(u64, Conne
     }
     if !files.has(day) {
         // A new file starts its numbers again: the last entry examined in the old one would hide its errors.
-        durable.execute("DELETE FROM tracked WHERE day = ?1", [day])?;
+        let forgotten = durable.execute("DELETE FROM tracked WHERE day = ?1", [day]);
+        // Damaged, it takes its issues away, but neither the events nor the other applications.
+        if let Err(error) = forgotten.map_err(anyhow::Error::from)
+            && !damaged(&error)
+        {
+            return Err(error);
+        }
     }
     // Absent or unreadable, the day before stops nothing.
     let before = day.checked_sub(1).and_then(|day| senders(files, day).ok());

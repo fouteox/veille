@@ -9,7 +9,6 @@ use axum::{
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, HeaderName, StatusCode, header},
-    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use secrecy::SecretString;
@@ -19,9 +18,9 @@ use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 /// Batches received together.
 const SLOTS: usize = 8;
 
-impl IntoResponse for Unavailable {
-    fn into_response(self) -> Response {
-        StatusCode::SERVICE_UNAVAILABLE.into_response()
+impl From<Unavailable> for StatusCode {
+    fn from(_: Unavailable) -> Self {
+        Self::SERVICE_UNAVAILABLE
     }
 }
 
@@ -66,16 +65,14 @@ async fn receive(
     State(intake): State<Arc<Intake>>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<Answer, Response> {
-    let zstd = is_compressed(&headers).map_err(IntoResponse::into_response)?;
-    let batch = decode_wire(&body, zstd).ok_or_else(|| StatusCode::BAD_REQUEST.into_response())?;
+) -> Result<Answer, StatusCode> {
+    let zstd = is_compressed(&headers)?;
+    let batch = decode_wire(&body, zstd).ok_or(StatusCode::BAD_REQUEST)?;
     let sender = batch.sender;
-    let admission = intake.admit(batch).map_err(IntoResponse::into_response)?;
-    match admission {
+    match intake.admit(batch)? {
         Admission::Admitted => Ok(answer(&intake, StatusCode::ACCEPTED, sender)),
         Admission::UnknownSender => {
-            let known = intake.recognize(sender).await;
-            known.map_err(IntoResponse::into_response)?;
+            intake.recognize(sender).await?;
             Ok(answer(&intake, StatusCode::CONFLICT, sender))
         }
     }
@@ -85,7 +82,7 @@ async fn receive(
 async fn progress(
     State(intake): State<Arc<Intake>>,
     Path(sender): Path<u64>,
-) -> Result<Answer, Unavailable> {
+) -> Result<Answer, StatusCode> {
     if intake.stored(sender).is_some() {
         return Ok(answer(&intake, StatusCode::ACCEPTED, sender));
     }

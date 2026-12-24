@@ -266,6 +266,40 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
     }
 }
 
+/// A vector of any type, with this value in this field, is still a frame.
+fn accepts(schema: &Value, field: &str, value: u64) -> bool {
+    let vectors = schema["stream_vectors"].as_object().unwrap();
+    vectors.values().any(|vector| {
+        let mut frame: Vec<Value> = rmp_serde::from_slice(&unhex(vector)[PREFIX..]).unwrap();
+        let names = schema["arrays"][frame[1].to_string()].as_array().unwrap();
+        let place = names.iter().position(|name| name == field);
+        place.is_some_and(|place| {
+            frame[place] = value.into();
+            is_valid(&rmp_serde::to_vec(&frame).unwrap())
+        })
+    })
+}
+
+#[test]
+fn the_numbers_have_the_bounds_of_the_schema() {
+    let schema = vectors();
+    for (name, field) in schema["fields"].as_object().unwrap() {
+        let bounds = (field[0] == "utf8", field[1].as_u64(), field[2].as_u64());
+        let (false, Some(min), Some(max)) = bounds else {
+            continue;
+        };
+        assert!(accepts(&schema, name, min), "{name}: {min}");
+        // Other fields also bound these two: no frame has every flag, nor more repetitions than queries.
+        if !["flags", "repeat_max"].contains(&name.as_str()) {
+            assert!(accepts(&schema, name, max), "{name}: {max}");
+        }
+        let outside = [min.checked_sub(1), max.checked_add(1)];
+        for outside in outside.into_iter().flatten() {
+            assert!(!accepts(&schema, name, outside), "{name}: {outside}");
+        }
+    }
+}
+
 #[test]
 fn a_run_of_the_scheduler_follows_the_protocol() {
     let read = |data: &[u8]| match parse_frame(data)? {

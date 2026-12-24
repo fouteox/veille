@@ -222,12 +222,8 @@ impl Outbox {
 
     /// The server holds the batch. It will confirm it with `stored`.
     pub fn admitted(&self, sequence: u64) {
-        for batch in self
-            .sealed
-            .borrow_mut()
-            .iter_mut()
-            .filter(|batch| batch.sequence == sequence)
-        {
+        let mut sealed = self.sealed.borrow_mut();
+        if let Some(batch) = sealed.iter_mut().find(|batch| batch.sequence == sequence) {
             batch.admitted = true;
             batch.since = Instant::now();
         }

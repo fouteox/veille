@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/fouteox/veille/compare/v0.3.0...v0.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **rust:** file a scheduled command that fails under one issue, not two ([#45](https://github.com/fouteox/veille/issues/45)) ([098cd96](https://github.com/fouteox/veille/commit/098cd96d70cdd010add5bfcd0a499dff92e96ffd))
+* say errors instead of exceptions, which Go and Rust do not have ([#43](https://github.com/fouteox/veille/issues/43)) ([822a7b8](https://github.com/fouteox/veille/commit/822a7b8c92c371e1ebe0288bab6918e5f14c7ae4))
+* stop giving PHP advice to applications in Go and Rust ([#41](https://github.com/fouteox/veille/issues/41)) ([72f59d8](https://github.com/fouteox/veille/commit/72f59d851f16e4fc5b63eff72f5b02d6bc7405f5))
+
 ## [0.3.0](https://github.com/fouteox/veille/compare/v0.2.0...v0.3.0) (2026-12-23)
 
 

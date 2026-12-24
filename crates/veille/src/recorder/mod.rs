@@ -1,4 +1,5 @@
 //! What Laravel for Rust says of the application: its spans open and close the entries, and its hooks fill them.
+mod launch;
 mod layer;
 mod running;
 pub(crate) mod schedule;

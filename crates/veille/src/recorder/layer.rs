@@ -1,4 +1,4 @@
-use super::{running::Running, schedule};
+use super::{launch, running::Running, schedule};
 use crate::{entry::Entry, masking, trace::Trace, worker::Queue};
 use std::{
     fmt::{Debug, Write},
@@ -141,9 +141,14 @@ impl Recorder {
                     return None;
                 }
                 let only_failure = DEPLOYMENT_COMMANDS.contains(&name.as_str());
-                let mut entry = Entry::new(Kind::Command, name, trace);
+                // In the process of the scheduler, as in a test, or in its own.
+                let shared = match task {
+                    Some(_) => Some(trace),
+                    None => launch::trace_of_this_process(self.sample_percent),
+                };
+                let mut entry = Entry::new(Kind::Command, name, shared.unwrap_or(trace));
                 entry.only_failure = only_failure;
-                if task.is_some() {
+                if shared.is_some() {
                     entry.flags = flag::COUNTED;
                 }
                 Some(entry)

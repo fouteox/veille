@@ -76,11 +76,11 @@ impl Files {
         }
     }
 
-    /// The name of the application, empty before it gives one.
-    pub fn name(&self) -> Result<String> {
+    /// The name of the application, once it has given one.
+    pub fn name(&self) -> Result<Option<String>> {
         let db = self.read_durable()?;
         let name = db.query_row("SELECT name FROM application", [], |row| row.get(0));
-        Ok(name.optional()?.unwrap_or_default())
+        Ok(name.optional()?)
     }
 
     pub fn rename(&self, name: &str) -> Result<()> {

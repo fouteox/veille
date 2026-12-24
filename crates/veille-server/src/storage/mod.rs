@@ -37,7 +37,7 @@ use files::Files;
 use std::{
     path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError, RwLock,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -53,8 +53,8 @@ const READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Inner {
     files: Files,
-    /// The name of the application, empty before it gives one.
-    name: RwLock<Arc<str>>,
+    /// The name of the application, once it has given one. It never changes.
+    name: OnceLock<Arc<str>>,
     writer: Mutex<Writer>,
     /// End of the last computed hour.
     closed: AtomicU64,
@@ -105,12 +105,12 @@ impl Storage {
             0
         });
         let writer = Mutex::new(Writer::open(&files, now())?);
-        let name = RwLock::new(files.name()?.into());
+        let name = files.name()?.map(|name| OnceLock::from(Arc::from(name)));
         Ok(Self {
             id,
             inner: Arc::new(Inner {
                 files,
-                name,
+                name: name.unwrap_or_default(),
                 writer,
                 closed: AtomicU64::new(closed),
                 retention_days,
@@ -120,15 +120,15 @@ impl Storage {
         })
     }
 
+    /// Empty before the application gives one.
     pub fn name(&self) -> Arc<str> {
-        let name = self.inner.name.read();
-        name.unwrap_or_else(PoisonError::into_inner).clone()
+        self.inner.name.get().cloned().unwrap_or_default()
     }
 
     async fn rename(&self, name: Arc<str>) -> Result<()> {
         self.run(move |inner| {
             inner.files.rename(&name)?;
-            *inner.name.write().unwrap_or_else(PoisonError::into_inner) = name;
+            inner.name.get_or_init(|| name);
             Ok(())
         })
         .await

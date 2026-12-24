@@ -24,7 +24,7 @@ pub async fn share_access(secret: String, access: [(&str, SecretString); 2]) {
 async fn write(secret: &str, access: &[(&str, SecretString)]) -> Result<()> {
     let account = |name| fs::read_to_string(Path::new(ACCOUNT).join(name));
     let authority = Certificate::from_pem_bundle(account("ca.crt")?.as_bytes())?;
-    let client = direct_client().tls_certs_only(authority).build()?;
+    let client = direct_client(authority).build()?;
     let address = format!(
         "https://kubernetes.default.svc/api/v1/namespaces/{}/secrets/{secret}",
         account("namespace")?
@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn a_patch_only_names_the_access_of_the_relays() {
-        let request = direct_client().build().unwrap().patch("https://api.test");
+        let request = direct_client([]).build().unwrap().patch("https://api.test");
         let access = [("VEILLE_KEY", "a\"b".into()), ("VEILLE_CA", "c".into())];
         let request = fill(request, &access).build().unwrap();
         let types = request.headers().get_all(CONTENT_TYPE).iter();

@@ -35,6 +35,20 @@ fn routes_count_every_request_of_the_last_day() {
 }
 
 #[test]
+fn a_minute_adds_up_what_every_write_brings() {
+    let mut store = Store::new();
+    for duration_us in [80_000, 1000] {
+        store.insert(vec![Event {
+            duration_us,
+            ..entry(THIS_HOUR, 7)
+        }]);
+    }
+    let route = &store.list(List::Routes)[0];
+    near(&route["p95_us"], 80_000.0);
+    assert_eq!(route["mean_us"], 40_500.0);
+}
+
+#[test]
 fn the_slowest_route_is_first_however_few_requests_it_takes() {
     let mut store = Store::new();
     let busy = (1..=5000).flat_map(|key| vec![entry(THIS_HOUR, key); 2]);
@@ -351,21 +365,25 @@ fn a_queue_shows_how_long_its_jobs_wait() {
 #[test]
 fn a_kept_trace_stays_reachable_among_minutes_without_one() {
     let mut store = Store::new();
-    // Beyond half of the integers, SQLite stores this identifier below zero.
-    for (n, trace) in [(0, 0), (1, u64::MAX), (1, 0), (2, 0)] {
-        let at = THIS_HOUR - 600 + 60 * n;
-        for event in [entry(at, 7), query(at, 9)] {
-            let kept = if trace == 0 { 0 } else { KEPT };
-            store.insert(vec![Event {
-                trace_id: trace.max(1),
-                flags: event.flags & !KEPT | kept,
-                ..event
-            }]);
-        }
+    let not_kept = |event: Event| Event {
+        flags: event.flags & !KEPT,
+        ..event
+    };
+    for minute in [0, 1, 2] {
+        let at = THIS_HOUR - 600 + 60 * minute;
+        let events = [entry(at, 7), entry(at, 8), query(at, 9), query(at, 10)];
+        store.insert(events.map(not_kept).into());
     }
+    // Beyond half of the integers, SQLite stores this identifier below zero.
+    let kept = [entry(THIS_HOUR - 540, 7), query(THIS_HOUR - 540, 9)].map(|event| Event {
+        trace_id: u64::MAX,
+        ..event
+    });
+    store.insert(kept.into());
     for _ in 0..2 {
         for list in [List::Routes, List::Queries] {
-            assert_eq!(store.list(list)[0]["trace_id"], u64::MAX.to_string());
+            let traces = pick_all(&store.list(list), ["trace_id"]);
+            assert_eq!(traces, [json!([u64::MAX.to_string()]), json!([null])]);
         }
         // Then the hours, computed from these minutes.
         store.refresh();
@@ -383,7 +401,7 @@ fn refused_and_sampled_queries_do_not_distort_costs() {
     }];
     // More numerous than the successes, the refusals do not make this query look fast.
     events.extend(vec![refused_query(at, 9); 12]);
-    events.extend(vec![query(at, 9); 9]);
+    events.extend((0..9).map(|minute| query(at + minute * MINUTE, 9)));
     // At a rate of 10 %, each kept detail counts for ten. An entry counts for one.
     let sampled = Event {
         sample_percent: 10,
@@ -468,17 +486,19 @@ fn an_outgoing_request_is_kept_in_its_trace_and_counted_by_host() {
 #[test]
 fn a_sampled_request_weighs_as_much_in_errors_as_in_calls() {
     let mut store = Store::new();
-    let http = |status, sample_percent| Event {
+    let http = |status, sample_percent, ago| Event {
         kind: Kind::Http,
         status,
         sample_percent,
-        ..query(THIS_HOUR - 60, 9)
+        ..query(THIS_HOUR - ago, 9)
     };
-    store.insert(vec![http(200, 10), http(503, 10), http(503, 100)]);
+    // Twice in the same minute, then in another one.
+    store.insert(vec![http(200, 10, 60), http(503, 10, 60)]);
+    store.insert(vec![http(503, 100, 60), http(503, 100, 120)]);
     // The minutes, then the hours.
     for _ in 0..2 {
         let hosts = store.list(List::OutgoingRequests);
-        assert_eq!(pick_all(&hosts, ["hits", "failures"]), [json!([21, 11])]);
+        assert_eq!(pick_all(&hosts, ["hits", "failures"]), [json!([22, 12])]);
         store.refresh();
     }
 }
@@ -529,13 +549,15 @@ fn one_error_with_a_variable_message_keeps_one_row() {
         (format!("{LINE}\nvendor/a.php:1"), "Other"),
     ];
     for (n, (stack, class)) in stacks.iter().enumerate() {
-        // The first two arrive in the same second.
+        // The first two arrive in the same second, and the last one twice.
         let message = format!("Order {n} refused");
-        store.insert(vec![Event {
-            start_us: (NOW - 60) * 1_000_000 + n as u64,
+        let ago = if n == 2 { 90 } else { 60 };
+        let event = Event {
+            start_us: (NOW - ago) * 1_000_000 + n as u64,
             trace_id: n as u64 + 1,
             ..error(0, [class, &message, stack])
-        }]);
+        };
+        store.insert(vec![event; if n == 4 { 2 } else { 1 }]);
     }
     let rows = store.list(List::Exceptions);
     let names = [
@@ -548,13 +570,13 @@ fn one_error_with_a_variable_message_keeps_one_row() {
     assert_eq!(
         pick_all(&rows, names),
         [
+            json!(["Other", 2, 1, "Order 4 refused", "5"]),
             json!(["Refused", 2, 2, "Order 3 refused", "4"]),
             json!(["Refused", 2, 2, "Order 1 refused", "2"]),
-            json!(["Other", 1, 1, "Order 4 refused", "5"]),
         ]
     );
-    assert_eq!(rows[0]["stack"], stacks[3].0);
-    assert_eq!(rows[0]["last_seen"], "2024-10-04T10:29:00Z");
+    assert_eq!(rows[1]["stack"], stacks[3].0);
+    assert_eq!(rows[1]["last_seen"], "2024-10-04T10:29:00Z");
 }
 
 #[test]
@@ -576,6 +598,7 @@ fn repeated_queries_are_grouped_by_entry() {
     let other = Event {
         repeat_max: 5,
         repeat_key: 10,
+        flags: 0,
         ..entry(NOW - 50, 7)
     };
     let events = [query(NOW - 60, 9), query(NOW - 60, 10), other];
@@ -586,10 +609,10 @@ fn repeated_queries_are_grouped_by_entry() {
         json!({"label": "GET /7", "kind": "request", "query": "select 9", "entries": 4, "median": 30,
             "max": 40, "total": 81, "query_location": "app/Orders.php:4", "trace_id": "4"})
     );
-    // The same route repeats another query.
+    // The same route repeats another query, in no entry that was kept.
     assert_eq!(
-        pick_all(&rows[1..], ["query", "total"]),
-        [json!(["select 10", 5])]
+        pick_all(&rows[1..], ["query", "total", "trace_id"]),
+        [json!(["select 10", 5, null])]
     );
 }
 

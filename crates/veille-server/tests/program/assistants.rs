@@ -39,7 +39,7 @@ impl<'a> Assistant<'a> {
         let ours = &settings["mcpServers"]["veille"];
         let port = veille.setting("VEILLE_LISTEN").rsplit_once(':').unwrap().1;
         assert_eq!(ours["type"], "http");
-        assert_eq!(ours["url"], format!("http://localhost:{port}/mcp"));
+        assert_eq!(ours["url"], format!("http://127.0.0.1:{port}/mcp"));
         let authorization = ours["headers"]["Authorization"].as_str().unwrap().into();
         Self {
             veille,

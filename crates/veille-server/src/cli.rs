@@ -1,4 +1,5 @@
 //! The command line. Every setting is an option, or the environment variable that `--help` names.
+use crate::protocol::DEFAULT_SOCKET;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use secrecy::SecretString;
 use std::{env, path::PathBuf};
@@ -44,7 +45,7 @@ pub struct Settings {
         long,
         env = "VEILLE_SOCKET",
         value_name = "PATH",
-        default_value = veille_protocol::DEFAULT_SOCKET
+        default_value = DEFAULT_SOCKET
     )]
     pub socket: PathBuf,
 

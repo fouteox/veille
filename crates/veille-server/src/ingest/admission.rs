@@ -4,7 +4,7 @@ use crate::protocol::Envelope;
 use anyhow::Result;
 use serde::Serialize;
 use std::sync::Arc;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 /// The totals of the live screen, since Veille started.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -37,6 +37,7 @@ pub struct Intake {
     pub counters: watch::Sender<Counters>,
     pub(super) senders: Arc<Senders>,
     queue: Queue,
+    given_up: Arc<Notify>,
 }
 
 impl Intake {
@@ -44,11 +45,12 @@ impl Intake {
     pub fn with_writer(
         store: Arc<dyn BatchStore>,
         instance: u64,
-    ) -> (Self, impl Future<Output = ()> + Send) {
+    ) -> (Self, impl Future<Output = u64> + Send) {
         let (queue, waiting) = Queue::new();
         let intake = Self::new(store.clone(), queue);
         let (counters, senders) = (intake.counters.clone(), intake.senders.clone());
-        let writer = write_batches(waiting, store, counters, senders, instance);
+        let given_up = intake.given_up.clone();
+        let writer = write_batches(waiting, store, counters, senders, instance, given_up);
         (intake, writer)
     }
 
@@ -58,17 +60,19 @@ impl Intake {
             counters: watch::Sender::default(),
             senders: Arc::default(),
             queue,
+            given_up: Arc::default(),
         }
     }
 
     /// Counts a batch and queues it, or gives it back when the queue is full.
     pub(super) fn accept(&self, envelope: Envelope) -> Result<(), Envelope> {
         let events = envelope.event_count() as u64;
-        let lost = envelope.losses.iter().map(|(_, n)| n).sum::<u64>();
+        let losses = envelope.losses.iter().map(|(_, n)| *n);
+        let lost = losses.fold(0, u64::saturating_add);
         self.queue.push(envelope)?;
         self.counters.send_modify(|totals| {
             totals.accepted += events;
-            totals.lost += lost;
+            totals.lost = totals.lost.saturating_add(lost);
         });
         Ok(())
     }
@@ -103,14 +107,22 @@ impl Intake {
     pub async fn emptied(&self) {
         self.queue.emptied().await;
     }
+
+    /// The writer stops, and gives the number of events that are lost with it.
+    pub fn give_up(&self) {
+        self.given_up.notify_one();
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ingest::{
-        queue::weight,
-        testing::{intake, numbered, sample},
+    use crate::{
+        ingest::{
+            queue::weight,
+            testing::{intake, numbered, sample},
+        },
+        protocol::Loss,
     };
 
     #[tokio::test]
@@ -138,5 +150,17 @@ mod tests {
         waiting.recv().await.unwrap();
         assert!(intake.admit(numbered(2, vec![])).is_ok());
         assert_eq!(waiting.recv().await.unwrap().envelope.sequence, 2);
+    }
+
+    #[tokio::test]
+    async fn the_largest_losses_of_the_protocol_do_not_overflow_their_total() {
+        let (queue, _waiting) = Queue::new();
+        let intake = intake(queue);
+        let largest = i64::MAX.cast_unsigned();
+        let losses = [Loss::Agent, Loss::Invalid, Loss::Relay].map(|loss| (loss, largest));
+        for sequence in [1, 2] {
+            assert!(intake.admit(numbered(sequence, losses.to_vec())).is_ok());
+        }
+        assert_eq!(intake.counters.borrow().lost, u64::MAX);
     }
 }

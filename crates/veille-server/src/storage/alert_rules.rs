@@ -7,15 +7,15 @@ use super::{
 };
 use crate::{
     clock::{DAY, HOUR, MINUTE},
-    protocol::{Kind, NO_ANSWER},
+    protocol::{Kind, MASKED_MESSAGE, NO_ANSWER},
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{fmt::Write, mem};
-use veille_protocol::MASKED_MESSAGE;
 
-/// Between two messages about issues. A failed deployment creates dozens of them in a row. In seconds.
-const ISSUES_PAUSE: u64 = 5 * MINUTE;
+/// Between two messages about issues, or two starts of the same alert. A failed deployment creates dozens of issues in a
+/// row. In seconds.
+const PAUSE: u64 = 5 * MINUTE;
 /// Issues detailed in a message, which counts the others.
 const ISSUES_SHOWN: usize = 5;
 /// Beyond, the tracking of the issues no longer counts.
@@ -150,7 +150,7 @@ pub fn write_alerts(
 const NEWS: &str = "type IN (1, 2, 5) AND state = 0 AND announced = 0 AND raised_us > ?1";
 
 fn issues(tx: &Transaction, now: u64, about: &Subject) -> Result<Option<Text>> {
-    if since(tx, "issues")?.is_some_and(|last| last.abs_diff(now) < ISSUES_PAUSE) {
+    if since(tx, "issues")?.is_some_and(|last| last.abs_diff(now) < PAUSE) {
         return Ok(None);
     }
     let yesterday = now.saturating_sub(DAY) * 1_000_000;
@@ -264,7 +264,9 @@ fn error_rate(tx: &Transaction, recent: &Recent, kind: Kind, many: &str) -> Resu
     let figures = format!("{errors} errors out of {calls} {many} in 5 minutes.");
     match since(tx, &name)? {
         None if errors >= MIN_ERRORS && errors * RATE_START >= calls => {
-            begin(tx, &name, recent.now)?;
+            if !start(tx, &name, recent.now, recent.now)? {
+                return Ok(None);
+            }
             Ok(Some(Text {
                 subject: format!("too many errors in the {many}"),
                 body: format!("{figures}\n{END_TO_COME}"),
@@ -330,7 +332,9 @@ fn silence(tx: &Transaction, recent: &Recent, kind: Kind, many: &str) -> Result<
     let Some(Silence { since, expected }) = recent.silence(kind, last)? else {
         return Ok(None);
     };
-    begin(tx, &name, since)?;
+    if !start(tx, &name, since, recent.now)? {
+        return Ok(None);
+    }
     Ok(Some(Text {
         subject: format!("no more {many}"),
         body: format!(
@@ -370,7 +374,9 @@ fn scheduler(tx: &Transaction, now: u64, started: u64) -> Result<Option<Text>> {
     if due == 0 || due.max(started) + SCHEDULER_LATE > now {
         return Ok(None);
     }
-    begin(tx, "scheduler", last)?;
+    if !start(tx, "scheduler", last, now)? {
+        return Ok(None);
+    }
     let mut tasks = tx.prepare(
         "SELECT DISTINCT value ->> 0 FROM schedule, json_each(tasks) WHERE value ->> 1 <= ?1
          ORDER BY value ->> 1",
@@ -404,6 +410,17 @@ fn begin(tx: &Transaction, name: &str, at: u64) -> Result<()> {
         params![name, at],
     )?;
     Ok(())
+}
+
+/// Begins this alert, unless it already did a short time ago: false, and it will be told later if it lasts.
+fn start(tx: &Transaction, name: &str, at: u64, now: u64) -> Result<bool> {
+    let told = format!("start of {name}");
+    if since(tx, &told)?.is_some_and(|last| last.abs_diff(now) < PAUSE) {
+        return Ok(false);
+    }
+    begin(tx, &told, now)?;
+    begin(tx, name, at)?;
+    Ok(true)
 }
 
 fn end(tx: &Transaction, name: &str) -> Result<()> {

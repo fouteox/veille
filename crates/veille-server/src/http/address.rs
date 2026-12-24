@@ -8,19 +8,20 @@ use serde_json::json;
 use std::{
     fs,
     io::{self, IsTerminal},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     ops::RangeInclusive,
     path::Path,
     time::Duration,
 };
 use tokio::{
-    net::TcpListener,
+    net::{TcpListener, lookup_host},
     time::{Instant, sleep},
 };
 use tracing::info;
 
 /// Outside of a container, only this machine can reach Veille. Each application has its own: the first one takes
 /// the port 8345, the next ones the ports after it.
-const HOST: &str = "127.0.0.1";
+const HOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const PORTS: RangeInclusive<u16> = 8345..=8444;
 /// The address that was found, for `veille url` and the next start.
 const FOUND: &str = "address";
@@ -55,12 +56,18 @@ pub async fn listen(setting: &str, address: &str) -> Result<TcpListener> {
 }
 
 pub(super) async fn bind(address: &str) -> io::Result<TcpListener> {
-    let listener = TcpListener::bind(address).await?;
+    let listener = TcpListener::bind(resolve(address).await?).await?;
     // Every accepted connection inherits it. It counts the time of undelivered bytes: a healthy or idle one has
     // no limit.
     #[cfg(target_os = "linux")]
     socket2::SockRef::from(&listener).set_tcp_user_timeout(Some(Duration::from_secs(10)))?;
     Ok(listener)
+}
+
+/// A name such as "localhost" can have several addresses. The first one serves, or none: another program could hold it.
+async fn resolve(address: &str) -> io::Result<SocketAddr> {
+    let first = lookup_host(address).await?.next();
+    first.ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
 /// Veille runs, and its dashboard answers. Its socket first: it alone can open it, while its port,
@@ -70,8 +77,7 @@ pub async fn check(settings: &Settings) -> Result<()> {
     agent_socket::check(socket).with_context(|| socket.display().to_string())?;
     let address = current(settings).context("the address of the dashboard is unknown")?;
     // Without the password, "401" is the expected answer: it proves that the program runs its tasks.
-    let request = direct_client()
-        .tls_certs_only([])
+    let request = direct_client([])
         .build()?
         .head(format!("http://{address}/"));
     request.send().await?;
@@ -92,13 +98,13 @@ async fn ready(settings: &Settings) -> Result<()> {
 
 pub async fn ready_url(settings: &Settings) -> Result<String> {
     ready(settings).await?;
-    url(settings)
+    url(settings).await
 }
 
 /// In the format that most assistants read. The access opens at once, without a restart.
 pub async fn assistant_settings(settings: &Settings) -> Result<String> {
     ready(settings).await?;
-    let url = format!("http://localhost:{}{}", port(settings)?, assistants::PATH);
+    let url = format!("http://{}{}", local(settings).await?, assistants::PATH);
     let key = credentials::admit_assistants(settings.assistant_key.as_ref())?;
     let authorization = format!("Bearer {}", key.expose_secret());
     let veille = json!({"type": "http", "url": url, "headers": {"Authorization": authorization}});
@@ -107,24 +113,27 @@ pub async fn assistant_settings(settings: &Settings) -> Result<String> {
     )?)
 }
 
-fn port(settings: &Settings) -> Result<String> {
-    let address = current(settings)?;
-    let port = address.rsplit_once(':').map(|(_, port)| port.to_owned());
-    port.context("VEILLE_LISTEN: expected address:port")
+/// The address for a program of this machine. That of all its networks is not one to connect to.
+async fn local(settings: &Settings) -> io::Result<SocketAddr> {
+    let mut address = resolve(&current(settings)?).await?;
+    if address.ip().is_unspecified() {
+        address.set_ip(HOST);
+    }
+    Ok(address)
 }
 
 /// One click opens the dashboard: the address holds the password.
-fn url(settings: &Settings) -> Result<String> {
-    let port = port(settings)?;
+async fn url(settings: &Settings) -> Result<String> {
+    let address = local(settings).await?;
     let password = credentials::password(settings.password.as_ref())?;
     let password = utf8_percent_encode(password.expose_secret(), NON_ALPHANUMERIC);
-    Ok(format!("http://{ACCOUNT}:{password}@localhost:{port}/"))
+    Ok(format!("http://{ACCOUNT}:{password}@{address}/"))
 }
 
 /// The password only goes to a terminal, never to a log.
-pub fn announce(settings: &Settings) -> Result<()> {
+pub async fn announce(settings: &Settings) -> Result<()> {
     if io::stderr().is_terminal() {
-        info!("Veille is ready: {}", url(settings)?);
+        info!("Veille is ready: {}", url(settings).await?);
     } else {
         info!(
             "Veille is ready. For its address and its password: \"veille url\", in its container if it has one, or \
@@ -144,6 +153,35 @@ mod tests {
         let settings = Settings::from_args(&["--socket", "/nowhere/events.sock"]);
         let url = timeout(READY * 2, ready_url(&settings)).await.unwrap();
         assert!(url.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_program_of_this_machine_gets_the_address_where_veille_listens() {
+        for (listen, reached) in [
+            ("127.0.0.1:8345", "127.0.0.1:8345"),
+            ("0.0.0.0:8345", "127.0.0.1:8345"),
+            ("[::]:8345", "127.0.0.1:8345"),
+            ("[::1]:8345", "[::1]:8345"),
+            ("127.0.0.2:8345", "127.0.0.2:8345"),
+        ] {
+            let settings = Settings::from_args(&["--listen", listen]);
+            assert_eq!(
+                local(&settings).await.unwrap().to_string(),
+                reached,
+                "{listen}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_name_leads_to_the_address_where_veille_listens() {
+        let listener = bind("localhost:0").await.unwrap();
+        let listen = format!("localhost:{}", listener.local_addr().unwrap().port());
+        let settings = Settings::from_args(&["--listen", &listen]);
+        assert_eq!(
+            local(&settings).await.unwrap(),
+            listener.local_addr().unwrap()
+        );
     }
 
     #[tokio::test]

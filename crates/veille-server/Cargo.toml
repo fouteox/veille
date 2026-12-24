@@ -26,9 +26,8 @@ hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 integer-encoding = "4"
 lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
-nix = { version = "0.32", default-features = false, features = ["dir", "fs", "resource", "user"] }
+nix = { version = "0.32", default-features = false, features = ["dir", "fs", "process", "resource", "user"] }
 percent-encoding = "2"
-problem_details = { version = "0.11", default-features = false, features = ["axum", "json"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }

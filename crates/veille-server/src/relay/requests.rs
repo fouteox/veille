@@ -50,7 +50,7 @@ mod tests {
     #[tokio::test]
     async fn requests_share_their_headers_and_keep_the_key_out_of_the_logs() {
         let endpoint = format!("https://127.0.0.1:12345{BATCHES_PATH}");
-        let client = direct_client().https_only(true).build().unwrap();
+        let client = direct_client([]).https_only(true).build().unwrap();
         let key = "a".repeat(64);
         let requests = Requests::new(&client, &endpoint, &key, 5).unwrap();
         for events in [MAX_EVENTS, 2, MAX_EVENTS, 1] {

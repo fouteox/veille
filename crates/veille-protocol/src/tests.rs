@@ -1,5 +1,5 @@
 use super::{
-    testing::{parse_event, sample_event},
+    testing::{parse_event, sample_event, unhex},
     *,
 };
 use serde_json::{Value, json};
@@ -159,18 +159,17 @@ fn a_detail_follows_the_protocol() {
     check(&sample, &bad, false);
 }
 
+/// The frame of a vector, after its length.
+fn frame(vector: &Value) -> Vec<u8> {
+    let bytes = unhex(vector.as_str().unwrap()).unwrap();
+    let (size, frame) = bytes.split_first_chunk().unwrap();
+    assert_eq!(usize::from(u16::from_be_bytes(*size)), frame.len());
+    frame.to_vec()
+}
+
 fn vectors() -> Value {
     serde_json::from_str(include_str!("../../../protocol/v1.json")).unwrap()
 }
-
-fn unhex(value: &Value) -> Vec<u8> {
-    let hex = value.as_str().unwrap();
-    let byte = |pair| u8::from_str_radix(str::from_utf8(pair).unwrap(), 16).unwrap();
-    hex.as_bytes().chunks(2).map(byte).collect()
-}
-
-/// The length before each frame of the stream.
-const PREFIX: usize = 2;
 
 /// The names and the numbers of one object of the schema.
 fn numbers<'a, N: Into<Value>>(known: impl IntoIterator<Item = (&'a str, N)>) -> Value {
@@ -235,15 +234,13 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
         assert_eq!(schema["fields"][name][2], max, "{name}");
     }
     for value in schema["stream_vectors"].as_object().unwrap().values() {
-        let mut bytes = unhex(value);
-        let size = usize::from(u16::from_be_bytes([bytes[0], bytes[1]]));
-        assert_eq!(bytes.len(), size + PREFIX);
-        assert!(is_valid(&bytes[PREFIX..]));
+        let mut frame = frame(value);
+        assert!(is_valid(&frame));
         // The version follows the header of the array, on one or three bytes.
-        let version = if bytes[2] == 0xdc { 5 } else { 3 };
-        assert_eq!(bytes[version], 1);
-        bytes[version] = 2;
-        assert!(!is_valid(&bytes[PREFIX..]));
+        let version = if frame[0] == 0xdc { 3 } else { 1 };
+        assert_eq!(frame[version], 1);
+        frame[version] = 2;
+        assert!(!is_valid(&frame));
     }
 }
 
@@ -251,9 +248,9 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
 fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
     let schema = vectors();
     for vector in schema["stream_vectors"].as_object().unwrap().values() {
-        let frame = &unhex(vector)[PREFIX..];
-        let values: Vec<Value> = rmp_serde::from_slice(frame).unwrap();
-        let read = match parse_frame(frame).unwrap() {
+        let frame = frame(vector);
+        let values: Vec<Value> = rmp_serde::from_slice(&frame).unwrap();
+        let read = match parse_frame(&frame).unwrap() {
             Frame::Event(event) => serde_json::to_value(event),
             Frame::Schedule(schedule) => serde_json::to_value(schedule),
             Frame::Application(name) => Ok(json!({ "application": name })),
@@ -271,7 +268,7 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
 fn accepts(schema: &Value, field: &str, value: u64) -> bool {
     let vectors = schema["stream_vectors"].as_object().unwrap();
     vectors.values().any(|vector| {
-        let mut frame: Vec<Value> = rmp_serde::from_slice(&unhex(vector)[PREFIX..]).unwrap();
+        let mut frame: Vec<Value> = rmp_serde::from_slice(&frame(vector)).unwrap();
         let names = schema["arrays"][frame[1].to_string()].as_array().unwrap();
         let place = names.iter().position(|name| name == field);
         place.is_some_and(|place| {

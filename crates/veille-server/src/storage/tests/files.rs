@@ -31,11 +31,15 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
         ]
     );
     // Older losses, written afterwards, count too.
+    store.now += 60;
     store.send(vec![Envelope {
         shares: vec![],
         ..batch(1, vec![(Loss::Agent, 1)])
     }]);
-    assert_eq!(store.list(List::Losses)[0]["events"], 6);
+    assert_eq!(
+        pick(&store.list(List::Losses)[0], ["events", "last_seen"]),
+        json!([6, "2024-10-04T10:31:00Z"])
+    );
 
     let last = |store: &Store, sender| last_batch(&store.files, store.now, sender).unwrap();
     assert_eq!((last(&store, u64::MAX), last(&store, 4)), (2, 0));
@@ -121,6 +125,8 @@ fn hours_follow_late_events_and_outlive_their_minutes() {
     assert_eq!(calls(&store), found(3));
     // One hour late, then one day.
     store.insert(vec![entry(at + 3599, 7)]);
+    store.refresh();
+    assert_eq!(calls(&store), found(4));
     store.now += DAY;
     store.insert(vec![entry(at + 60, 7)]);
     store.refresh();
@@ -146,12 +152,13 @@ fn hours_follow_late_events_and_outlive_their_minutes() {
 #[test]
 fn hours_missed_during_a_long_stop_are_computed_before_their_minutes_expire() {
     let mut store = Store::new();
-    store.insert(vec![entry(THIS_HOUR - 60, 7)]);
+    // A job, in an hour without any request.
+    store.insert(vec![job(entry(THIS_HOUR - 60, 5))]);
     // Stopped before the computation of the hour, launched again ten days later.
     store.now += 10 * DAY;
     store.refresh();
     assert!(store.files.days().unwrap().is_empty());
-    assert_eq!(store.total(Curve::Routes, Some(7), Period::Month), 1);
+    assert_eq!(store.total(Curve::Jobs, None, Period::Month), 1);
 }
 
 #[test]

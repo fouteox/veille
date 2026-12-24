@@ -19,8 +19,11 @@ WITH dated AS (
         -- A failed outgoing request only explains a failure without an exception, even logged, or an exception
         -- of the HTTP client. Anywhere else, an ordinary 404 would pass for the cause.
         iif(type <= 2 AND (class = '' OR class GLOB 'Illuminate\Http\Client\*' OR (class GLOB 'Log::*' AND status >= 500)), (
-            SELECT worst_request(block) FROM day.detail
-            WHERE detail.trace_id = e.trace_id AND detail.entry_id = e.entry_id
+            -- A package sends a thousand details with an entry at most. Entries that lie about their identity would
+            -- share many more, read again for each of them.
+            SELECT worst_request(block) FROM (
+                SELECT block FROM day.detail WHERE trace_id = e.trace_id AND entry_id = e.entry_id LIMIT 1000
+            )
         ), NULL) AS request
     FROM grouped AS g JOIN day.entry AS e ON e.id = g.last
 )

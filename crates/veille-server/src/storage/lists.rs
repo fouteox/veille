@@ -61,7 +61,7 @@ impl Reader<'_> {
     pub fn list(&self, list: List, period: Period) -> Result<Rows> {
         let sums = |sql: &str, kinds: &str| {
             let sql = sql.replace("IN ($)", &format!("IN ({kinds})"));
-            rows(&self.sums(period, self.closed)?.db, &sql, [])
+            rows(&self.sums(period, self.closed, "*", "")?.db, &sql, [])
         };
         let totals = |kinds, by| {
             let sql = TOTALS.replace("ORDER BY $", &format!("ORDER BY {by}"));

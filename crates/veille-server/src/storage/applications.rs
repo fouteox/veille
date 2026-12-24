@@ -4,7 +4,7 @@
 //! The first one is in the data folder itself, where it was when Veille only followed one. It keeps the events of the
 //! applications that give no name, and the first name it hears becomes its own. Its files also hold what does not
 //! belong to any application: the losses, and where each relay stands.
-use super::{Storage, writer::Part};
+use super::{Storage, issues, writer::Part};
 use crate::{
     alerts::{Message, Outbox},
     ingest::{BatchStore, Group},
@@ -39,7 +39,7 @@ pub struct Application {
     /// Empty when it gives none.
     pub name: String,
     /// Issues to handle.
-    pub todo: u64,
+    pub todo: usize,
     /// False as long as nothing arrived from it.
     pub received: bool,
 }
@@ -99,10 +99,10 @@ impl Applications {
 
     pub async fn list(&self) -> Vec<Application> {
         let applications = self.all().into_iter().map(async |storage| {
-            let read = async {
-                let unused = storage.read(|reader| reader.files.is_unused()).await?;
-                anyhow::Ok((storage.count_todo().await?, !unused))
-            };
+            let read = storage.read(|reader| {
+                let todo = issues::todo(&reader.files.read_durable()?)?;
+                Ok((todo.len(), !reader.files.is_unused()?))
+            });
             // An unreadable one does not hide the others: its own screens say that it is.
             let (todo, received) = read.await.unwrap_or_else(|error| {
                 error!("{}: {error:#}", storage.name());

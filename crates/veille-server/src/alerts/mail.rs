@@ -82,6 +82,7 @@ impl Mail {
         sent.map(drop).map_err(|error| match error.status() {
             // The answer of the server can mention the user: only its code is kept.
             Some(code) => anyhow::anyhow!("SMTP {code}"),
+            None if error.is_response() => anyhow::anyhow!("unreadable answer"),
             None => anyhow::anyhow!(origin(&error)),
         })
     }

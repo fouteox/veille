@@ -1,7 +1,7 @@
 //! What every encrypted connection shares.
 use crate::protocol::CLIENT_TIMEOUT;
 use anyhow::Result;
-use reqwest::{Client, ClientBuilder, redirect::Policy};
+use reqwest::{Certificate, Client, ClientBuilder, redirect::Policy};
 use rustls::{
     ClientConfig, RootCertStore,
     crypto::{CryptoProvider, aws_lc_rs},
@@ -16,10 +16,11 @@ pub fn tls_provider() -> Arc<CryptoProvider> {
     provider.into()
 }
 
-/// A client that talks to one known server: no proxy, no redirect.
-pub fn direct_client() -> ClientBuilder {
+/// A client that talks to one known server: no proxy, no redirect, and no other authority than its own.
+pub fn direct_client(authorities: impl IntoIterator<Item = Certificate>) -> ClientBuilder {
     tls_provider();
     Client::builder()
+        .tls_certs_only(authorities)
         .no_proxy()
         .redirect(Policy::none())
         .timeout(CLIENT_TIMEOUT)

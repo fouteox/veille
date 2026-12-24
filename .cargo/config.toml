@@ -1,5 +1,9 @@
 # SQLite attaches ten files at most by default. A machine whose clock is stuck sends events of the same hour on each of
 # the 90 days that Veille can keep: 125 is the highest limit.
-# Percentiles are an option of its compilation.
+# Percentiles are an option of its compilation. Nothing reads the statistics of its memory, which take a lock at each
+# allocation: https://sqlite.org/compile.html#recommended_compile_time_options. The full-text and spatial searches would
+# add half a megabyte to the program.
 [env]
-LIBSQLITE3_FLAGS = "-DSQLITE_MAX_ATTACHED=125 -DSQLITE_ENABLE_PERCENTILE"
+LIBSQLITE3_FLAGS = """\
+    -DSQLITE_MAX_ATTACHED=125 -DSQLITE_ENABLE_PERCENTILE -DSQLITE_DEFAULT_MEMSTATUS=0 \
+    -USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE"""

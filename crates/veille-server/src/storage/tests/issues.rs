@@ -58,30 +58,38 @@ pub const TIMEOUT: [&str; 3] = ["TimeoutExceededException", "too long", "vendor/
 fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
     let mut store = Store::new();
     store.receive(vec![entry(NOW - 90, 7), refusal(NOW - 60)]);
-    // The next deployment moves the line and changes the message.
-    store.receive(vec![error(
-        NOW - 30,
-        ["Refused", "still no", "app/A.php:9"],
-    )]);
-    // Received late, it is not the last one: nothing of it is shown.
-    store.receive(vec![Event {
-        status: 503,
-        duration_us: 9,
-        repeat_max: 2,
+    // The next deployment moves the line and changes the message. Another route fails there too.
+    let last = Event {
+        status: 502,
+        duration_us: 8,
+        repeat_max: 3,
         repeat_key: 9,
-        key: 2,
-        label: "GET /2".into(),
-        ..error(NOW - 80, ["Refused", "already no", "app/A.php:1"])
-    }]);
+        key: 3,
+        label: "GET /3".into(),
+        ..error(NOW - 30, ["Refused", "still no", "app/A.php:9"])
+    };
+    store.receive(vec![last, refusal(NOW - 70)]);
+    // Received late, these are not the last ones: nothing of them is shown, except the first date.
+    for ago in [80, 45] {
+        store.receive(vec![Event {
+            status: 503,
+            duration_us: 9,
+            repeat_max: 2,
+            repeat_key: 9,
+            key: 2,
+            label: "GET /2".into(),
+            ..error(NOW - ago, ["Refused", "already no", "app/A.php:1"])
+        }]);
+    }
     let issues = store.issues(State::Todo);
     assert_eq!(
         issues,
         [json!({
             "id": 1, "type": "exception", "state": "todo", "reopened": false, "entry_kind": null,
-            "label": "GET /1", "exception_class": "Refused", "message": "still no", "stack": "app/A.php:9",
-            "query": "", "query_location": "", "hits": 3, "users": 0,
+            "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "app/A.php:9",
+            "query": "", "query_location": "", "hits": 5, "users": 0,
             "first_seen": "2024-10-04T10:28:40Z", "last_seen": "2024-10-04T10:29:30Z",
-            "first_release": "", "last_release": "", "status": 500, "duration_us": 1000, "repeats": 0,
+            "first_release": "", "last_release": "", "status": 502, "duration_us": 8, "repeats": 3,
             "limit": 0, "cause_host": "", "cause_status": 0, "trace_id": (NOW - 30).to_string(),
             "scheduled_at": null, "next_run_at": null,
         })]
@@ -132,9 +140,9 @@ fn an_issue_counts_its_users_and_knows_its_releases() {
     assert_eq!(known(&store), json!([3, "v1", "v3"]));
     // The list has an end, reached in one or several times.
     for users in [2..80, 60..300, 500..900] {
-        store.receive(users.map(|user| seen(NOW - 20, user, "v3")).collect());
+        store.receive(users.map(|user| seen(NOW - 20, user, "v4")).collect());
     }
-    assert_eq!(known(&store)[0], 101);
+    assert_eq!(known(&store), json!([101, "v1", "v4"]));
     let mut store = Store::new();
     store.receive((1..=300).map(|user| seen(NOW, user, "v3")).collect());
     assert_eq!(known(&store)[0], 101);
@@ -180,9 +188,12 @@ fn each_failure_is_a_single_issue() {
 #[test]
 fn a_repeated_query_is_an_issue_after_five_entries_in_a_day() {
     let mut store = Store::new();
-    store.receive(vec![query(NOW, 9)]);
-    // Four days in a row, only once: a task of the night, not a slow screen.
-    for _ in 0..4 {
+    // Four days in a row, only once: a task of the night, not a slow screen. The text of the query was lost, except
+    // on the second day.
+    for day in 0..4 {
+        if day == 1 {
+            store.insert(vec![query(store.now, 9)]);
+        }
         store.receive(vec![repeated(store.now)]);
         store.now += DAY + 1;
     }
@@ -235,6 +246,16 @@ fn five_occurrences_count_together_whenever_the_day_starts() {
         store.receive(vec![repeated(store.now); count]);
     }
     assert_eq!(store.todo(), [json!(["n_plus_one", "GET /7", 6, false])]);
+}
+
+#[test]
+fn only_the_last_five_occurrences_count_among_those_received_together() {
+    for (recent, issues) in [(4, 0), (5, 1)] {
+        let mut store = Store::new();
+        let old = vec![repeated(NOW - 2 * DAY); 5];
+        store.receive([old, vec![repeated(NOW); recent]].concat());
+        assert_eq!(store.todo().len(), issues);
+    }
 }
 
 #[test]
@@ -294,6 +315,12 @@ fn an_ignored_issue_is_still_counted_and_never_comes_back() {
 #[test]
 fn a_slow_route_is_found_in_the_hour_that_is_not_finished() {
     let mut store = Store::new();
+    // Another route is quick, before and now.
+    store.insert(
+        [THIS_HOUR - 60, NOW]
+            .map(|at| vec![entry(at, 8); 200])
+            .concat(),
+    );
     store.refresh();
     assert_eq!(store.closed, THIS_HOUR);
     store.receive(vec![slow(NOW); 5]);
@@ -387,6 +414,8 @@ fn a_trace_is_shown_for_as_long_as_its_own_file() {
     store.now += 8 * DAY;
     store.receive(vec![sampled(store.now)]);
     assert_eq!(trace(&store), Value::Null);
+    store.receive(vec![repeated(store.now)]);
+    assert_eq!(trace(&store), "9");
 }
 
 #[test]
@@ -553,7 +582,8 @@ fn a_repeated_query_stays_one_issue_when_its_line_moves() {
         repeat_location: "app/Orders.php:14".into(),
         ..repeated(NOW - 1)
     };
-    store.receive([vec![repeated(NOW - 9); 5], vec![moved]].concat());
+    store.receive(vec![repeated(NOW - 9); 5]);
+    store.receive(vec![moved]);
     // Received late, this one still has the former line.
     store.receive(vec![repeated(NOW - 5)]);
     assert_eq!(
@@ -679,4 +709,30 @@ fn issues_are_found_while_the_day_is_being_written() {
     day.execute_batch("BEGIN IMMEDIATE").unwrap();
     store.track();
     assert_eq!(store.todo().len(), 1);
+}
+
+/// Each issue of a trace looks for its cause: reading every detail of the trace each time would take minutes.
+#[test]
+fn the_cause_of_an_issue_is_looked_for_in_a_thousand_details_at_most() {
+    let mut store = Store::new();
+    let silent = Event {
+        status: 502,
+        trace_id: 8,
+        ..entry(NOW, 7)
+    };
+    let mut events = vec![http(8, "seen.test", 503); 999];
+    events.extend([http(8, "last.test", 504), http(8, "beyond.test", 505)]);
+    // Another entry after each one: each detail makes a block.
+    let other = Event {
+        entry_id: silent.entry_id + 1,
+        ..http(8, "elsewhere.test", 599)
+    };
+    let mut events = events
+        .into_iter()
+        .flat_map(|event| [event, other.clone()])
+        .collect::<Vec<_>>();
+    events.push(silent);
+    store.receive(events);
+    let issues = store.issues(State::Todo);
+    assert_eq!(pick(&issues[0], ["cause_host"]), json!(["last.test"]));
 }

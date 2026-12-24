@@ -227,10 +227,6 @@ impl Storage {
             .await
     }
 
-    async fn count_todo(&self) -> Result<u64> {
-        self.read(|reader| issues::count_todo(reader.files)).await
-    }
-
     pub async fn issues(&self, state: State) -> Result<Rows> {
         self.read(move |reader| reader.issues(state)).await
     }

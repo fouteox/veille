@@ -1,13 +1,14 @@
 //! The durable file and those of the days of a period, gathered behind views.
 use super::{files::Files, period::Period};
 use crate::clock::{DAY, HOUR};
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use rusqlite::{Connection, Params};
 use serde_json::value::RawValue;
 use std::time::{Duration, Instant};
 
-/// A longer answer would only slow the browser down. In bytes.
-const MAX_ANSWER: usize = 2 << 20;
+/// A hundred rows with the longest texts of the protocol fit. The next ones are left out: they would only slow the
+/// browser down. In bytes.
+const MAX_ANSWER: usize = 4 << 20;
 
 /// Rows that SQLite already wrote in JSON.
 pub type Rows = Vec<Box<RawValue>>;
@@ -43,7 +44,10 @@ pub fn rows(db: &Connection, sql: &str, params: impl Params) -> Result<Rows> {
     while let Some(row) = rows.next()? {
         let json: String = row.get(0)?;
         size += json.len();
-        ensure!(size <= MAX_ANSWER, "too much data for one answer");
+        // The most important rows come first. Without them, nobody could resolve the huge ones.
+        if size > MAX_ANSWER {
+            break;
+        }
         found.push(RawValue::from_string(json)?);
     }
     Ok(found)
@@ -116,9 +120,9 @@ impl Reader<'_> {
         Ok(window)
     }
 
-    /// The sums of a period, as `recent`. A finished hour saves reading 60 minutes.
-    /// `closed`: end of the last hour to use.
-    pub fn sums(&self, period: Period, closed: u64) -> Result<Window> {
+    /// These columns of the sums of a period, as `recent`. A finished hour saves reading 60 minutes.
+    /// `closed`: end of the last hour to use. `rest`: the end of the selection, made in each table.
+    pub fn sums(&self, period: Period, closed: u64, columns: &str, rest: &str) -> Result<Window> {
         let now = self.now;
         let start = period.start(now);
         let first = start.next_multiple_of(HOUR);
@@ -131,13 +135,15 @@ impl Reader<'_> {
         window.view_with(
             "recent",
             &format!(
-                "SELECT * FROM $.minute WHERE start >= {start} AND start < {first} UNION ALL
-                 SELECT * FROM $.minute WHERE start >= {closed} AND start <= {now}"
+                "SELECT {columns} FROM $.minute WHERE start >= {start} AND start < {first} {rest} UNION ALL
+                 SELECT {columns} FROM $.minute WHERE start >= {closed} AND start <= {now} {rest}"
             ),
             &format!(
-                "UNION ALL SELECT kind, start, key, calls, errors, est_calls, est_errors, est_us,
-                     iif(start >= {kept}, trace_id, 0), durations
-                 FROM main.hour WHERE start >= {first} AND start < {closed}"
+                "UNION ALL SELECT {columns} FROM (
+                     SELECT kind, start, key, calls, errors, est_calls, est_errors, est_us,
+                         iif(start >= {kept}, trace_id, 0) AS trace_id, durations
+                     FROM main.hour
+                 ) WHERE start >= {first} AND start < {closed} {rest}"
             ),
         )?;
         Ok(window)
@@ -152,17 +158,16 @@ impl Reader<'_> {
     /// Where the sums start, then the events. An installation starts at its first minute. Later, the events go
     /// back to the oldest kept day, whether it began quietly or not.
     pub fn beginnings(&self) -> Result<(u64, u64)> {
-        let Some(&day) = self.files.days()?.first() else {
-            return Ok((self.now, self.now));
-        };
-        let day_start = day * DAY;
+        let day_start = self.oldest_day()?;
         let first = |db: Connection, table: &str| {
             let sql = format!("SELECT min(start) FROM {table} WHERE kind = 0");
             let first = db.query_row(&sql, [], |row| row.get::<_, Option<u64>>(0))?;
             anyhow::Ok(first.unwrap_or(day_start))
         };
         let hour = first(self.files.read_durable()?, "hour")?;
-        if hour < day_start {
+        let day = day_start / DAY;
+        // An application that has been silent for long only has its hours left.
+        if hour < day_start || !self.files.has(day) {
             return Ok((hour, day_start));
         }
         // A job received that day may have started the day before.

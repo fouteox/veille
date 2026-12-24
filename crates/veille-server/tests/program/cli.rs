@@ -196,10 +196,28 @@ fn started_as_root_it_becomes_an_account_without_rights() {
             "Groups:\t \n",
             "CapPrm:\t0000000000000000\n",
             "CapEff:\t0000000000000000\n",
+            "NoNewPrivs:\t1\n",
         ] {
             assert!(status.contains(expected), "{expected}{status}");
         }
     }
+}
+
+#[test]
+fn a_folder_that_the_account_of_veille_cannot_reach_is_named() {
+    if !getuid().is_root() {
+        return;
+    }
+    let veille = Installation::new();
+    let closed = veille.path("closed");
+    fs::create_dir(&closed).unwrap();
+    fs::set_permissions(&closed, Permissions::from_mode(0o700)).unwrap();
+    let data = closed.join("data").display().to_string();
+    let error = refusal(&veille.with("VEILLE_DATA", &data));
+    assert!(
+        error.contains("VEILLE_DATA") && error.contains("10001"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -238,6 +256,18 @@ fn a_relay_says_that_it_is_one() {
     let error = String::from_utf8(output.stderr).unwrap();
     assert!(!output.status.success());
     assert!(error.contains("No such file"), "{error}");
+}
+
+#[test]
+fn a_damaged_file_of_the_data_folder_is_named() {
+    let veille = Installation::bare();
+    drop(veille.start());
+    // Veille reads the second one first.
+    for name in ["veille.db", "ca-key.pem"] {
+        fs::write(veille.path("data").join(name), "damaged").unwrap();
+        let error = refusal(&veille);
+        assert!(error.contains(name), "{error}");
+    }
 }
 
 #[test]

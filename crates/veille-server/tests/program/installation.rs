@@ -46,7 +46,11 @@ pub fn wait(what: &str, seconds: u64, mut ready: impl FnMut() -> bool) {
 pub fn client() -> ClientBuilder {
     // The first test installs it for all.
     let _ = aws_lc_rs::default_provider().install_default();
-    Client::builder().no_proxy().timeout(Duration::from_secs(8))
+    // Without the authorities of the system: a machine can have none.
+    Client::builder()
+        .tls_certs_only([])
+        .no_proxy()
+        .timeout(Duration::from_secs(8))
 }
 
 pub struct Installation {

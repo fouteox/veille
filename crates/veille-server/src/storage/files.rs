@@ -17,10 +17,11 @@ use std::{
 use tracing::error;
 
 const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
+const FAILED_COMMAND: M = M::up(include_str!("../../migrations/day/002_failed_command.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
 const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
 
-static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS] });
+static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND] });
 /// The durable file has the tables of a day too, so that one query reads them all.
 static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION] });
 
@@ -282,7 +283,8 @@ fn create(path: &Path, migrations: &Migrations) -> Result<()> {
 fn write(path: &Path) -> Result<Connection> {
     let db = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     // A batch confirmed to a relay must survive a power cut.
-    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA cache_size=-16384;")?;
+    db.pragma_update(None, "synchronous", "FULL")
+        .with_context(|| path.display().to_string())?;
     Ok(db)
 }
 

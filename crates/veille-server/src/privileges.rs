@@ -103,6 +103,14 @@ pub fn open_socket(path: &Path) -> Result<AgentSocket> {
     let socket = share(path).with_context(|| format!("VEILLE_SOCKET: {}", path.display()));
     if geteuid().is_root() {
         become_service_account()?;
+        // SQLite opens its files from the root of the disk.
+        let data = env::current_dir()?;
+        fs::metadata(&data).with_context(|| {
+            let data = data.display();
+            format!(
+                "VEILLE_DATA: the account {SERVICE_ACCOUNT} must go through the folders of {data}"
+            )
+        })?;
     }
     socket
 }
@@ -184,6 +192,9 @@ fn become_service_account() -> nix::Result<()> {
     // macOS, where Veille has no reason to run as root, cannot empty this list.
     #[cfg(not(target_os = "macos"))]
     nix::unistd::setgroups(&[])?;
+    // No program that it could start gives them back, as those of root with the setuid bit would.
+    #[cfg(target_os = "linux")]
+    nix::sys::prctl::set_no_new_privs()?;
     setgid(Gid::from_raw(SERVICE_ACCOUNT))?;
     setuid(Uid::from_raw(SERVICE_ACCOUNT))
 }

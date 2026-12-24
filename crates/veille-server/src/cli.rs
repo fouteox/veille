@@ -16,7 +16,7 @@ pub struct Cli {
     pub settings: Settings,
 }
 
-#[derive(Debug, Subcommand)]
+#[derive(Debug, Eq, PartialEq, Subcommand)]
 pub enum Command {
     /// Print the address of the dashboard, with its password
     Url,
@@ -39,7 +39,7 @@ pub enum Command {
 
 #[derive(Args, Debug)]
 pub struct Settings {
-    /// Unix socket where the agents of this machine send their events
+    /// Unix socket where the applications of this machine send their events
     #[arg(
         long,
         env = "VEILLE_SOCKET",
@@ -116,7 +116,7 @@ pub struct Settings {
     #[arg(long, env = "VEILLE_ALERT_EMAIL", value_name = "EMAIL")]
     pub alert_email: Option<String>,
 
-    /// Sender of the alerts [default: the user of the SMTP server]
+    /// Sender of the alerts [default: the user of the SMTP server, or else the address that receives them]
     #[arg(long, env = "VEILLE_ALERT_FROM", value_name = "EMAIL")]
     pub alert_from: Option<String>,
 

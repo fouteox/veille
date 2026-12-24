@@ -148,6 +148,8 @@ test.describe('on a phone', () => {
         await page.goto(path)
         await settled(page)
         await expect(page.locator('.table').first()).toBeVisible()
+        // As wide as the fonts of phones: those of a computer can be much wider.
+        await page.locator('html').evaluate(root => (root.style.fontFamily = 'Liberation Sans, Arial'))
         // Not innerWidth: a phone zooms out to show what sticks out.
         const wide = await page.evaluate(
           width => ({

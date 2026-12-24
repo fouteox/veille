@@ -233,7 +233,7 @@ fn a_message_of_long_issues_stays_short_enough_for_discord() {
     let longest = format!("{:a<LONGEST_ADDRESS$}", "https://");
     for (dashboard, shown) in [
         (None, 84),
-        (Some(longest), 16),
+        (Some(longest), 17),
         (Some("https://veille.test".into()), 69),
     ] {
         for _ in 0..9 {

@@ -22,14 +22,17 @@ mod storage;
 
 use anyhow::{Result, ensure};
 use cli::{Cli, Command, Settings};
-use std::io::Write;
+use std::{io::Write, time::Duration};
 
 /// A single thread serves the connections. SQLite has its own.
 fn block_on(work: impl Future<Output = Result<()>>) -> Result<()> {
-    tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?
-        .block_on(work)
+        .build()?;
+    let done = runtime.block_on(work);
+    // Dropped, it would wait without any limit for what SQLite is doing. Docker kills two seconds after the drain.
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    done
 }
 
 fn main() -> Result<()> {

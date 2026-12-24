@@ -5,6 +5,7 @@ use crate::{
 };
 use nix::sys::signal::Signal;
 use rcgen::KeyPair;
+use rusqlite::Connection;
 use std::{
     fs,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
@@ -137,6 +138,30 @@ fn an_update_loses_nothing_that_it_has_taken() {
     wait("the losses are not counted", 15, || {
         veille.losses("agent") == refused * EVENTS
     });
+}
+
+/// A copy or a backup holds the file of the day, for example.
+#[test]
+fn a_storage_that_refuses_writes_does_not_hold_the_stop() {
+    let veille = Installation::new();
+    let server = veille.start();
+    let files = fs::read_dir(veille.path("data/days")).unwrap();
+    let mut files = files.map(|file| file.unwrap().path());
+    let day = files.find(|file| file.extension().is_some_and(|end| end == "db"));
+    let blocked = Connection::open(day.unwrap()).unwrap();
+    blocked.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(veille.agent().send("GET /held"));
+    wait("nothing is refused", 15, || {
+        veille.read("log").contains("events not written")
+    });
+    // Each write waits five seconds for the file: one of them begins just before the limit of the stop.
+    thread::sleep(Duration::from_millis(4500));
+    let (status, elapsed) = server.stop();
+    // Docker kills after ten seconds.
+    assert!(
+        status.success() && elapsed < Duration::from_secs(10),
+        "{elapsed:?}"
+    );
 }
 
 #[test]

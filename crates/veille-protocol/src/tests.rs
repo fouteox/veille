@@ -211,6 +211,7 @@ fn flags_kinds_and_names_are_those_of_the_schema() {
 fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
     let schema = vectors();
     assert_eq!(schema["stream"]["max_event_bytes"], MAX_EVENT);
+    assert_eq!(schema["stream"]["default_socket"], DEFAULT_SOCKET);
     let trace = [
         ("max_details", MAX_DETAILS),
         ("max_detail_label_bytes", MAX_DETAIL_LABEL),

@@ -49,6 +49,22 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
     assert_eq!(store.list(List::Losses)[0]["events"], i64::MAX);
 }
 
+#[test]
+fn a_write_tried_again_after_midnight_is_not_doubled() {
+    let mut store = Store::new();
+    let batches = [queued(1, 1)];
+    store.write(NOW, &batches).unwrap();
+    store.now += DAY;
+    // By the same process, then after a restart.
+    for _ in 0..2 {
+        store.write(store.now, &batches).unwrap();
+        store.writer = Writer::open(&store.files, store.now).unwrap();
+    }
+    assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 1);
+    store.write(store.now, &[queued(2, 1)]).unwrap();
+    assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 2);
+}
+
 fn queued(sequence: u64, events: usize) -> Arc<QueuedBatch> {
     Arc::new(QueuedBatch::new(Envelope {
         sender: 3,

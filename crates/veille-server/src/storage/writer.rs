@@ -29,9 +29,13 @@ pub struct Part {
     pub refused: Vec<Arc<str>>,
 }
 
+/// The last batch of each relay in a file.
+type Senders = HashMap<i64, i64>;
+
 /// The file of the day, kept open.
 pub struct Writer {
-    today: Option<(u64, Connection)>,
+    /// With what the day before knows: a batch is sometimes tried again after midnight.
+    today: Option<(u64, Connection, Senders)>,
     /// It stays open: the first one to open a file creates two small files next to it, even to read it. On a full
     /// disk, no screen would work any more.
     durable: Connection,
@@ -42,7 +46,7 @@ impl Writer {
         let durable = files.write_durable()?;
         let day = now / DAY;
         Ok(Self {
-            today: Some((day, open_day(files, &durable, day)?)),
+            today: Some(open_day(files, &durable, day)?),
             durable,
         })
     }
@@ -61,12 +65,12 @@ impl Writer {
         // Removed or set aside, an open file would still accept writes that nobody could read. Closed first: on its
         // way out, SQLite deletes the journal that has this name, even that of a new file.
         let open = self.today.take();
-        let today = match open.filter(|(known, _)| *known == day && files.has(day)) {
+        let today = match open.filter(|(known, ..)| *known == day && files.has(day)) {
             Some(today) => today,
-            None => (day, open_day(files, &self.durable, day)?),
+            None => open_day(files, &self.durable, day)?,
         };
-        let (_, db) = self.today.insert(today);
-        let written = save(db, now, batches, part);
+        let (_, db, before) = self.today.insert(today);
+        let written = save(db, before, now, batches, part);
         if written.as_ref().is_err_and(damaged) {
             files.set_aside(day)?;
         }
@@ -74,7 +78,7 @@ impl Writer {
     }
 }
 
-fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<Connection> {
+fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<(u64, Connection, Senders)> {
     // The table that a relay reads before its first write. Unreadable, it would refuse them all.
     let known = || last_sequence(&files.write_day(day)?, 0);
     if files.has(day) && known().as_ref().is_err_and(damaged) {
@@ -84,10 +88,25 @@ fn open_day(files: &Files, durable: &Connection, day: u64) -> Result<Connection>
         // A new file starts its numbers again: the last entry examined in the old one would hide its errors.
         durable.execute("DELETE FROM tracked WHERE day = ?1", [day])?;
     }
-    files.write_day(day)
+    // Absent or unreadable, the day before stops nothing.
+    let before = day.checked_sub(1).and_then(|day| senders(files, day).ok());
+    Ok((day, files.write_day(day)?, before.unwrap_or_default()))
 }
 
-fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>], part: &Part) -> Result<()> {
+fn senders(files: &Files, day: u64) -> Result<Senders> {
+    let db = files.read_day(day)?;
+    let mut senders = db.prepare("SELECT id, sequence FROM sender")?;
+    let senders = senders.query_map([], |row| row.try_into())?;
+    Ok(senders.collect::<rusqlite::Result<_>>()?)
+}
+
+fn save(
+    db: &mut Connection,
+    before: &Senders,
+    now: u64,
+    batches: &[Arc<QueuedBatch>],
+    part: &Part,
+) -> Result<()> {
     let mut minutes = Minutes::default();
     let tx = db.transaction()?;
     for batch in batches.iter().map(|batch| &batch.envelope) {
@@ -107,12 +126,16 @@ fn save(db: &mut Connection, now: u64, batches: &[Arc<QueuedBatch>], part: &Part
             continue;
         }
         // A write whose confirmation got lost is tried again: its batches are known.
+        let (sender, sequence) = (batch.sender.cast_signed(), batch.sequence.cast_signed());
+        if before.get(&sender).is_some_and(|last| sequence <= *last) {
+            continue;
+        }
         let fresh = tx
             .prepare_cached(
                 "INSERT INTO sender VALUES (?1, ?2) ON CONFLICT DO UPDATE
                  SET sequence = excluded.sequence WHERE excluded.sequence > sequence",
             )?
-            .execute([batch.sender.cast_signed(), batch.sequence.cast_signed()])?;
+            .execute([sender, sequence])?;
         if fresh != 0 {
             for share in shares {
                 save_schedules(&tx, &share.schedules)?;

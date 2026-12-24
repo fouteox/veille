@@ -1,5 +1,8 @@
 # Kubernetes
 
+You need [Helm](https://helm.sh) and `kubectl`, connected to your cluster. On a k3s server, first run
+`export KUBECONFIG=/etc/rancher/k3s/k3s.yaml` as root.
+
 ```bash
 helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --create-namespace --wait
 kubectl exec --namespace veille deploy/veille -- veille url
@@ -29,8 +32,14 @@ spec:
           hostPath: {path: /run/veille, type: DirectoryOrCreate}
 ```
 
-Open a page of the application: its route appears in the dashboard within seconds. If not, read the log of the relay on
-its node.
+In a `CronJob`, this `template` is under `spec.jobTemplate.spec`.
+
+Open a page of the application: its route appears in the dashboard within seconds. If not, check that its pod mounts
+`/run/veille`, then read the logs of the relays, which name the deliveries that fail:
+
+```bash
+kubectl logs --namespace veille --selector app.kubernetes.io/component=relay --prefix
+```
 
 ## Restricted clusters
 
@@ -49,8 +58,8 @@ pod](#a-relay-in-each-pod). Without it, the command waits for the relays and fai
 
 | Value | What it sets |
 |---|---|
-| `settings` | Password of the user `veille`, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers: `VEILLE_RETENTION_DAYS: "30"` |
-| `envFrom` | Secrets that contain these settings, such as the password or the webhook |
+| `settings` | Password of the user `veille`, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers, `VEILLE_RETENTION_DAYS: "30"`, or use `--set-string` |
+| `envFrom` | Secrets that contain these settings, such as the password or the webhook. `VEILLE_KEY`, `VEILLE_CA_KEY` and `VEILLE_ASSISTANT_KEY` are only accepted here |
 | `persistence` | Size and class of the volume, 10 GiB by default. A local disk or a block volume, not NFS |
 | `ingress` | Domain name of the dashboard. Fill `ingress.tls` too, or the password travels in clear text |
 | `resources`, `nodeSelector`, `tolerations`, `affinity` | For Veille, and under `relay` for the relays. A tainted node gets no relay unless you set `relay.tolerations` |
@@ -67,6 +76,10 @@ helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --res
   --set settings.VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
+`--set` replaces the whole list. If `envFrom` already names a secret, such as that of [your
+keys](#keys-chosen-in-advance), name both:
+`--set 'envFrom[0].secretRef.name=veille-keys' --set 'envFrom[1].secretRef.name=veille-settings'`.
+
 ## Several applications
 
 They can [share one Veille](installation.md#several-applications): mount the folder of the relay in the pods of each
@@ -77,11 +90,13 @@ To separate them completely, install Veille once for each, in a namespace of its
 
 ## Veille on another machine
 
-With `--set relay.server=10.0.0.5`, the chart installs only the relays. Store [their
-settings](network.md#an-application-on-another-machine) in a secret:
+With `relay.server`, the chart installs only the relays. Put [their
+settings](network.md#an-application-on-another-machine) in a secret first:
 
 ```bash
+kubectl create namespace veille
 kubectl create secret generic veille-relay --namespace veille --from-env-file=relay.env
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --wait --set relay.server=10.0.0.5
 ```
 
 ## A relay in each pod
@@ -146,9 +161,16 @@ EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
 ```
 
-Create a secret from `veille.env`, and name it in `envFrom`. Add `VEILLE_PASSWORD` if you choose it too, and
-`VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)` if [coding assistants](assistants.md) may read Veille. `relay.env` is
-only for [relays in pods](#a-relay-in-each-pod).
+Add `VEILLE_PASSWORD` to `veille.env` if you choose it too, and `VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)` if
+[coding assistants](assistants.md) may read Veille. `relay.env` is only for [relays in pods](#a-relay-in-each-pod).
+Create a secret from `veille.env` before you install Veille:
+
+```bash
+kubectl create namespace veille
+kubectl create secret generic veille-keys --namespace veille --from-env-file=veille.env
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --wait \
+  --set 'envFrom[0].secretRef.name=veille-keys'
+```
 
 A relay reads its key when it starts. After a change of these keys, restart Veille, then the relays of the nodes:
 
@@ -158,4 +180,4 @@ kubectl rollout status --namespace veille deployment/veille
 kubectl rollout restart --namespace veille daemonset/veille-relay
 ```
 
-The relays in pods need a new `relay.env`.
+The relays in pods need a new `relay.env`: delete their secret, create it again, then restart the application.

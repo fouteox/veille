@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob f77d2ab26bc79fc30f199af9f577a7d214c1ebe0 -->
+<!-- Translated from docs/alerts.md, git blob 264103252d3a73bcac692451ce86f6383560a7a8 -->
 
 # Alertes
 
@@ -15,11 +15,13 @@ VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
 VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
-Tout autre service qui accepte `{"text": "..."}` peut servir de webhook.
+Tout autre service qui accepte `{"text": "..."}` peut servir de webhook. Son certificat doit venir d'une autorité
+publique, comme celui du serveur d'e-mail. Veille ne passe pas par un proxy pour les joindre.
 
 Avec le port 587, écrivez `smtp://`. Encodez les caractères spéciaux de l'utilisateur et du mot de passe : `%40` pour
-`@`, `%23` pour `#`, `%2F` pour `/`, `%3A` pour `:`, `%25` pour `%`. L'expéditeur est `VEILLE_ALERT_FROM`, à défaut
-l'utilisateur SMTP s'il s'agit d'une adresse e-mail, à défaut le destinataire.
+`@`, `%23` pour `#`, `%2F` pour `/`, `%3A` pour `:`, `%3F` pour `?`, `%25` pour `%`. Dans un fichier Compose, écrivez
+aussi `$$` pour `$`. L'expéditeur est `VEILLE_ALERT_FROM`, à défaut l'utilisateur SMTP s'il s'agit d'une adresse e-mail,
+à défaut le destinataire.
 
 [Redémarrez Veille](configuration.md#appliquer-un-changement), puis envoyez un message d'essai. S'il ne peut pas partir,
 la commande affiche la raison :
@@ -27,14 +29,14 @@ la commande affiche la raison :
 ```bash
 docker exec veille veille test-alerts                                 # avec Docker
 php artisan veille:test-alerts                                        # avec php artisan veille
-veille test-alerts                                                    # le programme seul, avec le même environnement
+veille test-alerts                                                    # le programme seul, avec les mêmes réglages
 kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kubernetes
 ```
 
 | Alerte | Quand elle part | Quand elle prend fin |
 |---|---|---|
 | Nouveau problème, ou problème résolu qui réapparaît | Une erreur signalée ou journalisée par l'application, un échec de job, de commande ou de tâche planifiée, une réponse 5xx, ou une tâche planifiée non lancée dont la prochaine exécution n'est pas prévue dans l'heure. Un message au plus toutes les 5 minutes, pour tous les nouveaux problèmes ensemble | Vous résolvez ou ignorez le problème |
-| Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
+| Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
 | Planificateur arrêté | Une tâche planifiée a cinq minutes de retard, et `schedule:run` n'a pas tourné depuis | `schedule:run` tourne à nouveau |
 | Plus aucune requête, ou plus aucun job | Rien depuis au moins 15 minutes, alors qu'au moins 20 étaient attendus d'après la même heure des semaines précédentes. Demande une semaine d'historique | Une nouvelle requête ou un nouveau job arrive |
 | Disque presque plein | Veille a cessé d'écrire les événements. Les deux alertes ci-dessus sont suspendues en attendant | Il y a assez d'espace libre depuis cinq minutes |
@@ -42,8 +44,8 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kub
 Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par son nom, par
 exemple `[Shop]`. Seule l'alerte sur le disque vaut pour toutes.
 
-Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problèmes à la cinquième fois en 24 heures. Pour
-une route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
+Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problèmes quand ils se produisent cinq fois en
+24 heures. Pour une route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
 
 Quand un problème est corrigé, cliquez sur « Résoudre ». S'il se reproduit, il revient dans la liste, avec une alerte si
 c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon.
@@ -53,7 +55,7 @@ Un message qui n'a pas pu partir est retenté pendant 24 heures.
 ## Quand Veille elle-même s'arrête
 
 Créez une surveillance de type « heartbeat » (signal de vie) dans un service comme Healthchecks.io, Better Stack ou
-Uptime Kuma (sonde « Push »), sur une autre machine que Veille. Donnez son adresse à Veille :
+Uptime Kuma (sonde « Push »), sur une autre machine que Veille. Donnez à Veille l'adresse de cette surveillance :
 
 ```bash
 VEILLE_HEARTBEAT_URL=https://hc-ping.com/...

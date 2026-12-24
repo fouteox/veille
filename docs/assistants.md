@@ -12,7 +12,7 @@ This access is closed until you ask for it:
 docker exec veille veille mcp                                 # with Docker
 php artisan veille:mcp                                        # with php artisan veille
 sudo veille mcp                                               # the program alone, with systemd
-./veille mcp                                                  # the program alone, with the same environment
+./veille mcp                                                  # the program alone, with the same settings
 kubectl exec --namespace veille deploy/veille -- veille mcp   # in Kubernetes
 ```
 
@@ -57,7 +57,7 @@ Then ask, for example: "Which issues does Veille show? Find the cause of the fir
 | `list_issues` | The issues to handle, or those that are resolved or ignored |
 | `get_issue` | One issue, with its stack trace or its query, and its last occurrences |
 | `get_trace` | What a request, job, command or scheduled task did: its queries, its outgoing requests, its jobs and its errors |
-| `slow_routes` | The routes with the highest 95th percentile, over 24 hours by default |
+| `slow_routes` | The routes with the highest p95 (95% of their requests are faster), over 24 hours by default |
 | `slow_queries` | The SQL queries that took the most time, over 24 hours by default |
 
 A list stops at 30 rows, or earlier when they are long, and says that it was cut. When Veille monitors [several

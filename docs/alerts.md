@@ -13,11 +13,12 @@ VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
 VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
-Any other service that accepts `{"text": "..."}` works as a webhook.
+Any other service that accepts `{"text": "..."}` works as a webhook. Its certificate must come from a public authority,
+and so must that of the mail server. Veille does not use a proxy to reach them.
 
 With port 587, write `smtp://`. Encode the special characters of the user and the password: `%40` for `@`, `%23` for
-`#`, `%2F` for `/`, `%3A` for `:`, `%25` for `%`. The sender is `VEILLE_ALERT_FROM`, or else the SMTP user if it is an
-email address, or else the recipient.
+`#`, `%2F` for `/`, `%3A` for `:`, `%3F` for `?`, `%25` for `%`. In a Compose file, also write `$$` for `$`. The sender
+is `VEILLE_ALERT_FROM`, or else the SMTP user if it is an email address, or else the recipient.
 
 [Restart Veille](configuration.md#apply-a-change), then send a test message. If it cannot be sent, the command prints
 the reason:
@@ -25,7 +26,7 @@ the reason:
 ```bash
 docker exec veille veille test-alerts                                 # with Docker
 php artisan veille:test-alerts                                        # with php artisan veille
-veille test-alerts                                                    # the program alone, with the same environment
+veille test-alerts                                                    # the program alone, with the same settings
 kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kubernetes
 ```
 
@@ -40,8 +41,8 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kuber
 When Veille monitors several applications, each has its own alerts, and the message begins with its name, such as
 `[Shop]`. Only the alert about the disk is for all of them.
 
-Slow routes and N+1 queries send no alert. They become issues the fifth time in 24 hours. For a route, more than 5% of
-its requests must also take over a second.
+Slow routes and N+1 queries send no alert. They become issues when they happen five times in 24 hours. For a route, more
+than 5% of its requests must also take over a second.
 
 When an issue is fixed, click "Resolve". If it happens again, it comes back to the list, with an alert if it is an error
 or a missed task. "Ignore" stops its alerts for good.

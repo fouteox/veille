@@ -4,22 +4,22 @@ Every setting is an optional environment variable. The [packages](#packages) rea
 application. Set those of [Veille](#veille):
 
 - with `php artisan veille`, in the `.env` file of the application;
-- with [the program alone](installation.md#the-program-alone), in its environment, such as `Environment=` in its systemd
-  unit;
+- with [the program alone](installation.md#the-program-alone), in its environment, or in `/etc/veille.env` with systemd;
 - with Docker, in `--env` or `environment`;
 - with Helm, in [`settings` or `envFrom`](kubernetes.md#values).
 
 ## Apply a change
 
-Settings are read at startup. For those of a package, restart the application. For those of Veille:
+Settings are read at startup. In a PHP application whose configuration is cached, first run `php artisan config:cache`.
+For the settings of a package, restart the application. For those of Veille:
 
-- **With `php artisan veille`**, run `php artisan config:cache` first if the configuration is cached. Then run
-  `php artisan reload` if a process manager runs Veille, or else restart `php artisan veille` yourself.
+- **With `php artisan veille`**, run `php artisan reload` if a process manager runs Veille. Otherwise, restart
+  `php artisan veille` or `php artisan dev` yourself.
 - **With the program alone**, restart it.
 - **With Compose**, `docker compose up --detach`. With `docker run`, `docker stop veille && docker rm veille`, then the
   first command with the new settings. The data is in the volume.
-- **With Kubernetes**, `helm upgrade`. When only a secret changes,
-  `kubectl rollout restart --namespace veille deployment/veille`.
+- **With Kubernetes**, [`helm upgrade`](kubernetes.md#values) with `--reset-then-reuse-values`, which keeps your other
+  values. When only a secret changes, `kubectl rollout restart --namespace veille deployment/veille`.
 
 ## Veille
 
@@ -33,7 +33,7 @@ Settings are read at startup. For those of a package, restart the application. F
 | `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](network.md#an-application-on-another-machine). In the image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | random | Key of the relays, 64 hexadecimal characters |
 | `VEILLE_CA_KEY` | random | Private key of the certificate authority that the relays trust, in PEM or [on one line](kubernetes.md#keys-chosen-in-advance) |
-| `VEILLE_ASSISTANT_KEY` | none | Token of the [coding assistants](assistants.md), 64 hexadecimal characters. Without it, they stay out until `veille mcp` creates one |
+| `VEILLE_ASSISTANT_KEY` | none | Token of the [coding assistants](assistants.md), 64 hexadecimal characters. Without it, they have no access until `veille mcp` creates one |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
 | `VEILLE_PUBLIC_URL` | none | Address where you open the dashboard, such as `https://veille.example.com`. [Alerts](alerts.md) then link to it |
 | `VEILLE_REPOSITORY` | none | Address of the code on GitHub. See [Links to GitHub](#links-to-github) |
@@ -42,7 +42,7 @@ Settings are read at startup. For those of a package, restart the application. F
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
 
 Two thresholds are fixed: a request is slow after one second, and an N+1 query is one that runs at least five times in
-the same request or job.
+the same request, job, command or scheduled task.
 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
@@ -57,7 +57,7 @@ token.
 VEILLE_REPOSITORY=https://github.com/acme/shop
 # The application is in a folder of the repository: add it, without the branch.
 VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
-# Several applications, by the name that Veille shows.
+# Several applications, by the name that Veille shows. In a .env file, a name with a space needs quotes around the value.
 VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog
 ```
 
@@ -67,9 +67,10 @@ Enterprise server works too.
 - The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that GitHub
   knows. Without a version, they open the default branch, where the line may have moved. In Rust, set `VEILLE_RELEASE`
   when you deploy.
-- The form holds the error, its stack or its SQL query, masked like everything in Veille, and the address of the issue.
-  It leaves out the servers and the latest occurrences. GitHub receives this text when you open the form, and publishes
-  it when you submit it: in a public repository, read it again first.
+- The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
+  times it happened, how many users it affects, and the address of the issue. It leaves out the servers and the latest
+  occurrences. GitHub receives this text when you open the form, and publishes it when you submit it: in a public
+  repository, read it again first.
 
 ## Relay
 
@@ -85,11 +86,11 @@ When a delivery fails, the log of the relay names the server, and `VEILLE_KEY` i
 
 ## Packages
 
-The packages of every framework read these settings, from the environment of the application:
+The packages of every framework read these settings from the environment of the application or from its `.env` file:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel first tries the one from `php artisan veille` |
+| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel for PHP first tries the one from `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
 | `VEILLE_MASK_MESSAGES` | `false` | Masks the whole message of errors. By default, only quoted values, emails, tokens, passwords, IP addresses, long numbers and what follows the host in a URL are masked: a name without quotes stays visible |
 | `VEILLE_APP_NAME` | `APP_NAME` | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |

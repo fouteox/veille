@@ -4,6 +4,8 @@ The package needs Laravel 13.17 and PHP 8.4, or later.
 
 ## Install
 
+On a server, first read [On a server](#on-a-server): the user who runs these commands matters.
+
 In the application (skip the second command if Veille runs in [Docker](docker.md) or [Kubernetes](kubernetes.md)):
 
 ```bash
@@ -15,7 +17,7 @@ The second command downloads Veille, starts it and prints the address of the das
 its route appears within seconds. `php artisan veille:url` prints the address again.
 
 `php artisan dev` now starts Veille too, and so does `composer dev` if it runs this command. To leave Veille out, call
-`DevCommands::except('veille')` in a service provider.
+`\Illuminate\Foundation\DevCommands::except('veille')` in the `boot()` method of a service provider.
 
 If you move from `php artisan veille` to Docker, stop it and delete `storage/veille` with the data it holds. Otherwise,
 the package keeps sending there.
@@ -43,7 +45,8 @@ WantedBy=multi-user.target
   another user started it first, stop it and run `sudo chown -R www-data storage/veille`.
 - After installing, run `php artisan reload` and reload PHP-FPM, for example with `sudo systemctl reload php8.4-fpm`, so
   that running processes load the package.
-- End each deployment with `php artisan reload`, as the same user. It restarts Veille at the version of the package.
+- End each deployment with `php artisan reload`, as the same user. It restarts Veille at the version of the package. It
+  says "DONE" even if Veille did not restart: `php artisan veille:restart` then gives the reason.
 - The program and its data are in `storage/veille`, which Git ignores. If each deployment creates a new folder, share
   `storage` between deployments, as Forge and Deployer do.
 - PHP on the command line needs the `pcntl` and `posix` extensions. PHP-FPM does not.
@@ -59,6 +62,9 @@ of PHP-FPM:
 sudo -u www-data php artisan veille:check
 ```
 
+In a container: `docker compose exec --user www-data app php artisan veille:check`, with the service and the user of
+your application.
+
 If the `.env` file configures a [relay](network.md#an-application-on-another-machine), the command only checks the
 connection to the relay. The log of the relay says whether it reaches Veille.
 
@@ -67,7 +73,7 @@ connection to the relay. The log of the relay says whether it reaches Veille.
 Set them in the `.env` file of the application, or publish `config/veille.php` with
 `php artisan vendor:publish --tag=veille-config`. The [settings common to all packages](configuration.md#packages)
 apply. An empty `VEILLE_SOCKET` turns the package off, and `VEILLE_RELEASE` defaults to the commit seen by the last
-`composer install`: set it empty to show none. Laravel has two more settings:
+`composer install`: set it empty to show none. Laravel for PHP has two more settings:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -88,20 +94,19 @@ are not recorded.
 
 ## What is not recorded
 
-- A command that never ends, such as `queue:work`, and a deployment command that succeeds, such as `migrate`.
+Besides [what no package records](limits.md#what-no-package-records):
+
+- A command that never ends, such as `queue:work`, one that waits for you, such as `tinker`, and a deployment command
+  that succeeds, such as `migrate`.
 - A job attempt or a command killed by the system.
-- What runs after the response, except its errors.
 - With Octane on Swoole, a request stopped by `max_execution_time` or out of memory, and what `Octane::concurrently()`
   runs, except its errors.
 - How long a job waited, if it belongs to a batch or was dispatched inside a transaction.
 - The user of a guard that is not the default one, on a route without `auth:<guard>` middleware.
 - What a queue worker reports between two jobs, and the visits that receive the page of `php artisan down`.
 - An exception with its own `report()` method, or a `->stop()` on its reporting, unless it makes a request or job fail.
-- In a request or job with more than ten different exceptions, those between the tenth and the last. Exceptions with the
-  same class and stack trace count once.
-- Errors logged by a request or job after the first one, or in addition to an exception.
 - The line of an error in a Blade view. The issue only names the view.
 
 The closures of `Concurrency::run()` appear as commands of their own, and their errors appear twice. A command that
-calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an entry larger than 8 KiB is lost.
+calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event larger than 8 KiB is lost.
 Homebrew and Herd include it.

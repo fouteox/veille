@@ -48,6 +48,9 @@ docker exec veille veille url
 
 The package then finds Veille in `/run/veille`, without any setting.
 
+If Veille does not start, `docker logs veille` says why. If port 8345 is already used, run `docker rm veille`, then
+publish another one, such as `127.0.0.1:8346:8345`. `veille url` still prints port 8345: open 8346 instead.
+
 ## In production
 
 Pin the image to the version of your package, `ghcr.io/fouteox/veille:<version>`, and update both together. Without a

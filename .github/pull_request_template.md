@@ -1,4 +1,4 @@
-<!-- The title becomes the commit: https://www.conventionalcommits.org, for example "fix(agent): keep the first error". -->
+<!-- The title becomes the commit: https://www.conventionalcommits.org, for example "fix(dashboard): keep the first error". -->
 
 ## Why
 

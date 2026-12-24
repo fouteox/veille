@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob b12f32503d6c419c9bcc2ee0887eb42f37d51574 -->
+<!-- Translated from docs/laravel-rust.md, git blob fee1e2389776d9384645e4ed1a475c10cdf6db4a -->
 
 # Laravel for Rust
 
@@ -25,9 +25,17 @@ Application::configure().with_providers(|providers| {
 Le serveur web, les workers et le planificateur sont ainsi couverts. S'ils tournent dans des conteneurs, montez
 `/run/veille` dans chacun d'eux, comme indiqué pour [Docker](docker.md#avec-compose) et [Kubernetes](kubernetes.md).
 
-Redémarrez l'application et ouvrez une de ses pages : sa route apparaît dans le tableau de bord en quelques secondes.
-Sinon, vérifiez que Veille tourne et que l'application trouve `/run/veille/events.sock`, ou la socket que vous avez
-donnée dans `VEILLE_SOCKET`, dans son conteneur si elle en a un. Le crate lui-même n'écrit aucun journal.
+Recompilez l'application, et son image si elle en a une. Redémarrez-la et ouvrez une de ses pages : sa route apparaît
+dans le tableau de bord en quelques secondes.
+
+Les traces que vous exportez avec les variables `OTEL_*` arrivent toujours à votre exportateur. Le crate ajoute sa
+propre tâche planifiée, `veille:announce-schedule`, qui dit à Veille quand les autres doivent s'exécuter.
+
+## Vérifier la liaison
+
+Quand il ne peut pas joindre Veille, le crate n'écrit aucun journal. Si aucune route n'apparaît, vérifiez que Veille
+tourne et que l'application trouve `/run/veille/events.sock`, ou la socket que vous avez donnée dans `VEILLE_SOCKET`,
+dans son conteneur si elle en a un.
 
 ## Compter les utilisateurs touchés
 
@@ -52,16 +60,15 @@ debug = "line-tables-only"
 debug = false
 ```
 
-Le processus charge ces informations à la première erreur et les garde. Dans une petite application, la mémoire passe
-alors de 28 à 44 Mo. Avec aussi les lignes des dépendances, elle passe de 26 à 196 Mo, et le programme de 48 à 185 Mo.
-Les deux augmentent avec l'application : tenez-en compte si vous fixez une limite de mémoire.
+À sa première erreur, le processus charge de quoi nommer les fonctions, et le garde. Une nouvelle application passe
+alors d'environ 50 à 120 Mo de mémoire, et à 130 Mo avec ce profil. Les lignes des dépendances ajouteraient plus de 100
+Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
 
 ## Réglages
 
-Le crate lit les [réglages communs à tous les paquets](configuration.md#paquets) dans l'environnement, à deux différences
-près :
+Le crate lit les [réglages communs à tous les paquets](configuration.md#paquets), à deux différences près :
 
-- Pour désactiver le crate, réglez `VEILLE_SOCKET=none`.
+- Pour désactiver le crate, réglez `VEILLE_SOCKET=none`. Une variable vide compte comme une variable absente.
 - `VEILLE_RELEASE` n'a pas de valeur par défaut, car Cargo n'inscrit pas le commit dans le programme.
 
 Vous pouvez aussi les donner dans le code, dans la section `veille::laravel::Veille` de la configuration :
@@ -75,10 +82,12 @@ Application::configure()
 
 ## Ce qui n'est pas enregistré
 
+En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregistre) :
+
 - Quoi que ce soit sous Windows : l'application s'y compile, mais le crate n'enregistre rien.
 - L'attente d'un job. Laravel for Rust ne la donne pas.
-- Ce qui s'exécute dans une tâche `tokio::spawn` sans le span de sa requête. Ajoutez `.instrument(Span::current())` à la
-  tâche.
+- Ce qui s'exécute dans une tâche `tokio::spawn`. Utilisez `laravel::task::spawn`, qui garde le lien avec la requête.
+- Le travail d'une commande déclarée `long_running`, erreurs comprises.
 - Un appel sortant qui ne passe pas par le client HTTP de Laravel.
 - L'erreur d'un job dont le contenu est illisible, et une requête SQL en échec dont l'application ne signale pas
   l'erreur.
@@ -86,5 +95,5 @@ Application::configure()
 - Une commande de déploiement qui réussit, comme `migrate`.
 
 Sous Linux, une commande planifiée fait partie de la trace de sa tâche, et son échec ne fait qu'un problème. Il faut la
-déclarer avec `schedule.command()` : lancée par `shell()` ou `exec()`, elle a sa propre trace et compte à part de sa
+déclarer avec `schedule.command()` : lancée par `shell()` ou `exec()`, elle a sa propre trace et compte à part de sa
 tâche. Il en va de même de toute commande planifiée sous macOS.

@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob ba9a00e83eb8396f5db8ea3f244a5351f63aeb54 -->
+<!-- Translated from docs/architecture.md, git blob fc753a8f731ab3fe1bea2beb179f9f8ca887d692 -->
 
 # Architecture
 
@@ -69,14 +69,15 @@ processus s'arrête, le thread a cinq secondes pour envoyer ce qui reste.
 
 ## Veille
 
-Veille stocke les événements dans SQLite, avec un fichier par jour et une écriture par seconde au plus. Supprimer un
-ancien jour revient à supprimer son fichier, et un fichier abîmé ne touche que son propre jour.
+Veille stocke les événements dans SQLite, avec un fichier par jour. Elle regroupe les événements de chaque seconde en
+une écriture, ou écrit plus tôt quand il y en a plus de 3 000. Supprimer un ancien jour revient à supprimer son fichier,
+et un fichier abîmé ne touche que son propre jour.
 
-Chaque application a son propre dossier, avec les mêmes fichiers : aucun écran ni aucun calcul n'a donc à les séparer. La
-première est directement dans le dossier des données. Il contient aussi ce qui n'appartient à aucune application : les
-pertes, et le dernier lot de chaque relais. Veille suit au plus 50 applications : n'importe quel compte de la machine
-peut envoyer un nouveau nom, et chacune prend environ 1 Mo de mémoire et 11 fichiers ouverts. Une application disparaît
-au premier démarrage de Veille qui suit la suppression de son dernier total par heure.
+Chaque application a son propre dossier, avec les mêmes fichiers : aucun écran ni aucun calcul n'a donc à les séparer.
+La première est directement dans le dossier des données. Il contient aussi ce qui n'appartient à aucune application :
+les pertes, et le dernier lot de chaque relais. Veille suit au plus 50 applications : n'importe quel compte de la
+machine peut envoyer un nouveau nom, et chacune prend environ 1 Mo de mémoire et 11 fichiers ouverts. Une application
+autre que la première disparaît au premier démarrage de Veille qui suit la suppression de son dernier total par heure.
 
 Les centiles viennent de structures [DDSketch](https://arxiv.org/abs/1908.10693), précises à 1 %, calculées par minute
 puis par heure. Les totaux par heure sont gardés 90 jours, quelle que soit la durée de conservation des événements.

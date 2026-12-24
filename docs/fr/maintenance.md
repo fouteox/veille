@@ -1,10 +1,12 @@
-<!-- Translated from docs/maintenance.md, git blob 228c253d22b7c45c18770a4a3f49a2ca0eac59aa -->
+<!-- Translated from docs/maintenance.md, git blob 9b401ba158fbcfb12594ac5f0d3217d1bf3a97db -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
 ## Mettre à jour
 
 Le paquet et Veille portent le même numéro de version : mettez les deux à jour. Les données et les clés sont conservées.
+Avant une nouvelle version mineure, comme la 0.4, lisez ses [notes de
+version](https://github.com/fouteox/veille/releases).
 
 - **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`. Le nouveau programme est
   téléchargé avant l'arrêt de l'ancien. Si le téléchargement échoue, l'ancien continue de tourner, et
@@ -44,17 +46,29 @@ redémarrez Veille. L'application continue de tourner, mais les événements qu'
 
 ```bash
 docker stop veille
-docker cp veille:/var/lib/veille "veille-$(date +%F)"
+docker cp veille:/var/lib/veille "veille-$(date +%F-%H%M)"
 docker start veille
 ```
 
-Avec Compose, les trois mêmes commandes commencent par `docker compose`. Dans Kubernetes, lancez
-`kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un instantané du volume, puis remettez une
-réplique.
+Avec Compose, les trois mêmes commandes commencent par `docker compose`. Sans Docker, copiez le dossier avec
+l'utilisateur qui fait tourner Veille, ou en root avec `cp -a`, qui garde le propriétaire des fichiers.
+
+Dans Kubernetes, lancez `kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un instantané du
+volume, puis remettez une réplique. Pendant ce temps, les relais gardent les événements, cinq minutes au plus. Le volume
+par défaut de k3s ne permet pas d'instantané. C'est un dossier du nœud, à copier en root avec `cp -a`. Cette commande
+l'affiche :
+
+```bash
+kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \
+  "$(kubectl get persistentvolumeclaim veille --namespace veille --output jsonpath='{.spec.volumeName}')"
+```
 
 Pour restaurer une sauvegarde, créez le conteneur avec un nouveau volume et arrêtez-le. Copiez le dossier avec
-`docker cp veille-2026-12-22/. veille:/var/lib/veille`, puis démarrez-le. Sans Docker, recopiez-le avec l'utilisateur qui
-fait tourner Veille.
+`docker cp veille-2026-12-22-1030/. veille:/var/lib/veille`, puis démarrez-le. Sans Docker, arrêtez Veille, videz son
+dossier de données, copiez-y la sauvegarde de la même façon, puis démarrez Veille.
+
+Dans Kubernetes, faites de même après une nouvelle installation, puis redémarrez les relais, qui ont la clé de cette
+installation : `kubectl rollout restart --namespace veille daemonset/veille-relay`.
 
 ## Désinstaller
 
@@ -63,12 +77,14 @@ Retirez d'abord le paquet de l'application :
 - **Laravel for PHP** : supprimez la ligne de [Guzzle](laravel.md#les-paquets-qui-utilisent-guzzle) si vous l'avez
   ajoutée, sinon l'application ne démarrera plus. Lancez ensuite `composer remove fouteox/veille`, et supprimez
   `config/veille.php` s'il existe.
-- **Laravel for Go** : retirez `veille.Monitor` de `main.go`, puis lancez `go mod tidy`.
+- **Laravel for Go** : retirez `veille.Monitor` et son import de `main.go`, puis lancez `go mod tidy`.
 - **Laravel for Rust** : retirez `VeilleServiceProvider`, puis lancez `cargo remove veille`.
 
-Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres applications, arrêtez-vous là : celle que vous
-retirez quitte le tableau de bord quand ses données ont expiré, après 90 jours. Supprimez ensuite Veille **et ses
-données** :
+Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres applications, arrêtez-vous là. Les données de
+celle que vous retirez expirent après 90 jours, et elle quitte le tableau de bord au démarrage suivant de Veille. Seule
+la première application que Veille a surveillée reste dans la liste, vide.
+
+Sinon, supprimez Veille **et ses données** :
 
 - **Avec `php artisan veille`** : arrêtez-la et retirez son service, puis supprimez `storage/veille`.
 - **Avec le programme seul** : arrêtez-le et retirez son service, puis supprimez le programme et son dossier de données.

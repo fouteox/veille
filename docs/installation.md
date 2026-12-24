@@ -6,6 +6,10 @@ Veille has two parts:
   outgoing requests and errors;
 - **Veille itself**, a program that receives them, stores them and serves the dashboard.
 
+The package sends **events** to Veille through a **socket**, a file that both can open. The events of a request and of
+the jobs that it starts form a **trace**. Errors, slow routes, queries repeated in a loop (N+1) and scheduled tasks that
+did not run are grouped into **issues**.
+
 First, find the package for your framework:
 
 | Framework | Requires |
@@ -24,7 +28,8 @@ Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple
 | [The program alone](#the-program-alone) | You use Go or Rust and want no container |
 
 One installation can monitor [several applications](#several-applications). If they run on several machines, install
-Veille on one of them and [a relay](network.md#an-application-on-another-machine) on each of the others.
+Veille on one of them, and on each of the others [a relay](network.md#an-application-on-another-machine), which sends it
+their events.
 
 The dashboard has one user, `veille`. Its password is random, and Veille prints both in the address of the dashboard.
 
@@ -39,8 +44,9 @@ issues, requests and alerts, whatever its framework.
 
 - With [Docker](docker.md#several-applications) or [Kubernetes](kubernetes.md#several-applications), mount the folder of
   the socket in each application.
-- With `php artisan veille` or [the program alone](#the-program-alone), give the others the full path of its socket, such
-  as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`.
+- With `php artisan veille` or [the program alone](#the-program-alone), give the others the full path of its socket,
+  such as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Commands such as `php artisan veille:url` only work
+  in the application that runs Veille.
 
 Veille tells them apart by their `APP_NAME`. Two applications with the same name are shown as one, even on two machines:
 to separate them, or production from staging, set `VEILLE_APP_NAME` in one of them. An application that changes its name
@@ -64,6 +70,35 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 It prints the address of the dashboard. Set the same `VEILLE_SOCKET` in the environment of the application, as a full
 path.
 
-On a Linux server, move the program to `/usr/local/bin` and let systemd start it as root, without any setting. It opens
-`/run/veille` and `/var/lib/veille`, then switches to an unprivileged user. The application needs no setting either.
-`sudo veille url` prints the address of the dashboard.
+On a Linux server, move the program to `/usr/local/bin` and let systemd start it as root:
+
+```ini
+# /etc/systemd/system/veille.service, then: systemctl enable --now veille
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/veille
+EnvironmentFile=-/etc/veille.env
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+It opens `/run/veille` and `/var/lib/veille`, then switches to an unprivileged user. Neither Veille nor the application
+needs a setting. `sudo veille url` prints the address of the dashboard.
+
+To change a [setting](configuration.md#veille), create a file that only root can read, then write the setting in it,
+with its value between single quotes:
+
+```bash
+sudo touch /etc/veille.env && sudo chmod 600 /etc/veille.env
+```
+
+Restart the service. Give the same file to the commands of Veille, which do not know the settings of the service:
+
+```bash
+sudo sh -c 'set -a; . /etc/veille.env; veille url'
+```

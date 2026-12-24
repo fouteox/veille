@@ -1,6 +1,9 @@
-<!-- Translated from docs/kubernetes.md, git blob ec403d7b659f7871f560200659621399ee9073aa -->
+<!-- Translated from docs/kubernetes.md, git blob 7bdb9cf2cf0f6e33e7da530d180c3543c1b68002 -->
 
 # Kubernetes
+
+Il vous faut [Helm](https://helm.sh) et `kubectl`, reliés à votre cluster. Sur un serveur k3s, lancez d'abord
+`export KUBECONFIG=/etc/rancher/k3s/k3s.yaml` en root.
 
 ```bash
 helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --create-namespace --wait
@@ -31,8 +34,14 @@ spec:
           hostPath: {path: /run/veille, type: DirectoryOrCreate}
 ```
 
-Ouvrez une page de l'application : sa route apparaît dans le tableau de bord en quelques secondes. Sinon, lisez le
-journal du relais de son nœud.
+Dans un `CronJob`, ce `template` se trouve sous `spec.jobTemplate.spec`.
+
+Ouvrez une page de l'application : sa route apparaît dans le tableau de bord en quelques secondes. Sinon, vérifiez que
+son pod monte `/run/veille`, puis lisez les journaux des relais, qui nomment les envois en échec :
+
+```bash
+kubectl logs --namespace veille --selector app.kubernetes.io/component=relay --prefix
+```
 
 ## Clusters restreints
 
@@ -51,8 +60,8 @@ avec `helm upgrade --install` à la place de `helm install`.
 
 | Valeur | Ce qu'elle règle |
 |---|---|
-| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets : `VEILLE_RETENTION_DAYS: "30"` |
-| `envFrom` | Secrets qui contiennent ces réglages, comme le mot de passe ou le webhook |
+| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets, `VEILLE_RETENTION_DAYS: "30"`, ou utilisez `--set-string` |
+| `envFrom` | Secrets qui contiennent ces réglages, comme le mot de passe ou le webhook. `VEILLE_KEY`, `VEILLE_CA_KEY` et `VEILLE_ASSISTANT_KEY` ne sont acceptés qu'ici |
 | `persistence` | Taille et classe du volume, 10 Gio par défaut. Un disque local ou un volume en mode bloc, pas de NFS |
 | `ingress` | Nom de domaine du tableau de bord. Remplissez aussi `ingress.tls`, sinon le mot de passe circule en clair |
 | `resources`, `nodeSelector`, `tolerations`, `affinity` | Pour Veille, et sous `relay` pour les relais. Un nœud marqué d'un taint n'a pas de relais, sauf si vous réglez `relay.tolerations` |
@@ -69,6 +78,10 @@ helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --res
   --set settings.VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
+`--set` remplace toute la liste. Si `envFrom` nomme déjà un secret, comme celui de [vos
+clés](#des-clés-choisies-davance), nommez les deux :
+`--set 'envFrom[0].secretRef.name=veille-keys' --set 'envFrom[1].secretRef.name=veille-settings'`.
+
 ## Plusieurs applications
 
 Elles peuvent [partager une installation de Veille](installation.md#plusieurs-applications) : montez le dossier du
@@ -80,11 +93,13 @@ application.
 
 ## Veille sur une autre machine
 
-Avec `--set relay.server=10.0.0.5`, le chart n'installe que les relais. Mettez [leurs
+Avec `relay.server`, le chart n'installe que les relais. Mettez d'abord [leurs
 réglages](network.md#une-application-sur-une-autre-machine) dans un secret :
 
 ```bash
+kubectl create namespace veille
 kubectl create secret generic veille-relay --namespace veille --from-env-file=relay.env
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --wait --set relay.server=10.0.0.5
 ```
 
 ## Un relais dans chaque pod
@@ -149,9 +164,16 @@ EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
 ```
 
-Créez un secret à partir de `veille.env`, et nommez-le dans `envFrom`. Ajoutez-y `VEILLE_PASSWORD` si vous le choisissez
-aussi, et `VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)` si des [assistants de code](assistants.md) peuvent lire Veille.
-`relay.env` ne sert qu'aux [relais dans les pods](#un-relais-dans-chaque-pod).
+Ajoutez `VEILLE_PASSWORD` à `veille.env` si vous le choisissez aussi, et `VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)`
+si des [assistants de code](assistants.md) peuvent lire Veille. `relay.env` ne sert qu'aux [relais dans les
+pods](#un-relais-dans-chaque-pod). Créez un secret à partir de `veille.env` avant d'installer Veille :
+
+```bash
+kubectl create namespace veille
+kubectl create secret generic veille-keys --namespace veille --from-env-file=veille.env
+helm install veille oci://ghcr.io/fouteox/charts/veille --namespace veille --wait \
+  --set 'envFrom[0].secretRef.name=veille-keys'
+```
 
 Un relais lit sa clé au démarrage. Après un changement de ces clés, redémarrez Veille, puis les relais des nœuds :
 
@@ -161,4 +183,5 @@ kubectl rollout status --namespace veille deployment/veille
 kubectl rollout restart --namespace veille daemonset/veille-relay
 ```
 
-Les relais placés dans les pods demandent un nouveau `relay.env`.
+Les relais placés dans les pods demandent un nouveau `relay.env` : supprimez leur secret, recréez-le, puis redémarrez
+l'application.

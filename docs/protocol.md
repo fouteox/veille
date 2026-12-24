@@ -10,8 +10,8 @@ back to version 0.2.0, but not the reverse: update Veille first, then its relays
 ## Package to Veille
 
 The package connects to a Unix stream socket, opened by Veille or by a relay. It may keep the connection open: Veille
-closes it after 60 seconds of silence. Each frame is a MessagePack array preceded by its length, from 1 to 16,384, as
-two bytes in network order. Nothing is acknowledged.
+closes it after 60 seconds of silence, or after 5 seconds if nothing was ever sent. Each frame is a MessagePack array
+preceded by its length, from 1 to 16,384, as two bytes in network order. Nothing is acknowledged.
 
 | Type | Frame | Contents |
 |---|---|---|
@@ -35,7 +35,7 @@ installation, as do those of the packages up to version 0.2.0, which have no nam
 | `repeat_max`, `repeat_key`, `repeat_location` | The most repeated query: how many times, its key and, from five times, the line of the application that repeats it |
 | `http_count`, `http_us` | Number and total duration of all outgoing requests of the entry |
 | `status` | HTTP status. Other entries use 200 for success and 500 for failure. 599 means an outgoing request got no response. 100 means an error sent on its own, while another entry gives the result |
-| `attempt`, `waited_us` | For a job, the attempt number from 1, and how long the job was available before a worker took it. 0 if unknown |
+| `attempt`, `waited_us` | For a job, the attempt number from 1, and how long the job was available before a worker took it, 0 if unknown. Both are 0 for any other entry |
 | `user` | Fingerprint of the signed-in user, 0 if unknown |
 | `queue`, `server`, `release` | Queue of the job, name of the machine, version of the application |
 | `label` | Route, job, command, scheduled task, masked SQL or host. Within an entry, details with the same key send the text only once. The labels that Veille defines itself are under `labels` in the schema |
@@ -51,13 +51,25 @@ installation, as do those of the packages up to version 0.2.0, which have no nam
 | 64 | Scheduled task running in the background. Only its end is recorded |
 | 128 | Another entry of the trace already counts this execution |
 
+### Rules of a frame
+
+Veille refuses a frame that breaks one of these rules, and counts it as lost:
+
+- `trace_id`, `entry_id` and `key` are never 0, and the label of an entry is never empty.
+- A text holds no control character, except the line breaks of the stack trace.
+- The class, message and stack trace are empty without flag 4.
+- `sample_percent` is 100 for an entry with a status of 500 or more, or with flag 4. At 100, flag 1 is set. At 0, it is
+  not.
+- Only a job has an attempt, a waiting time, a queue or flag 32, and only a scheduled task has flag 64.
+- `repeat_max` is at most `query_count`. When it is 0, `repeat_key` is 0 and `repeat_location` is empty.
+
 ### Stack trace
 
 One line per call, most recent first, in the form `file:line function`. The function is the one called from that line.
 The first line contains only the location of the error, and a line `caused by: class file:line` may follow for each
-cause. Paths are relative to the application. Those of dependencies start with `vendor/`, and those of the language are
-written `[internal]`. The name of a closure ends with `{closure}`. Veille groups errors by the first line that belongs
-to the application.
+cause. Paths are relative to the application. Those of dependencies start with `vendor/`, those of any other file
+outside the application with `[external]/`, and those of the language are written `[internal]`. The name of a closure
+ends with `{closure}`. Veille groups errors by the first line that belongs to the application.
 
 ### Privacy
 
@@ -84,7 +96,7 @@ masked. Laravel never writes its values this way.
 | Message | 1,024 bytes | Truncated, flag 16 |
 | Stack trace | 8,192 bytes | The calls of the dependencies are removed first, and `[12 frames omitted]` takes their place. Flag 16 means that a line of the application is missing |
 | Tasks of a schedule | 16,384 bytes in all | Not watched |
-| Queue, server, release, scheduled task | 255 bytes | Truncated |
+| Application, queue, server, release, scheduled task, `repeat_location` | 255 bytes | Truncated |
 | Label of a detail | 12,288 bytes | Truncated, flag 16 |
 | Details of an entry | 1,000 details, and 128 KiB for the whole write | The rest is dropped, flag 8. `query_count` stays exact |
 | Batch | 1,024 events, and 256 KiB before compression | A new batch starts |

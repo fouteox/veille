@@ -5,11 +5,12 @@ please open an issue first.
 
 ## Requirements
 
-- Rust, whose version is in `rust-toolchain.toml`: rustup installs it by itself.
+- Rust, whose version is in `rust-toolchain.toml`: rustup installs it by itself. Some libraries also need a C compiler.
 - Node.js 26.
-- PHP 8.4 or later with `mbstring`, `pcntl`, `pdo_sqlite` and `posix`, and Composer 2.
+- PHP 8.4 or later with `dom`, `mbstring`, `pcntl`, `pdo_sqlite`, `posix`, `simplexml`, `xml` and `xmlwriter`, and
+  Composer 2.
 - For the Go package, Go 1.27 and [golangci-lint](https://golangci-lint.run) 2.
-- For the integration tests, `redis-server` and PHP-FPM. For the image, Docker.
+- For the integration tests, `redis-server` and PHP-FPM. For the image, Docker. For the chart, [Helm](https://helm.sh).
 
 ## Run Veille from its sources
 
@@ -50,34 +51,50 @@ request, and someone else does it before the merge.
 
 ## Checks
 
+Install what they use once, from the root:
+
+```bash
+composer install
+npm ci --prefix dashboard && npm ci --prefix site
+npm exec --prefix dashboard -- playwright install --with-deps chromium
+npm exec --prefix site -- playwright install --with-deps chromium
+cargo build
+```
+
 | Where | Fast checks | Everything |
 |---|---|---|
 | The package, at the root | `composer check` | `VEILLE_BINARY=$PWD/target/debug/veille composer test:integration` |
 | The Go package, in `go/` | `golangci-lint run`, `go test ./...` | `VEILLE_BINARY=/path/to/veille/target/debug/veille go test -race ./...` |
-| The program and the crate, at the root | `cargo fmt --check`, `cargo clippy --workspace --all-targets` | `cargo test --workspace` |
+| The program and the crate, at the root | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` | `cargo test --workspace` |
 | The dashboard, in `dashboard/` | `npm run format -- --check`, `npm run lint`, `npm run check`, `npm test` | `npm run test:e2e`, then `npm run size` |
 | The site, in `site/` | `npm run format -- --check`, `npm run lint`, `npm run check` | `npm test` |
+| The chart, at the root | `helm lint --strict charts/veille` | |
 
 `composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 
 When a coding agent runs them, [Laravel PAO](https://github.com/laravel/pao) shortens the output of Pest and PHPStan.
 `PAO_DISABLE=1` gives the whole output back, with the seed that replays the random order of the tests.
 
-The end-to-end tests send some traffic to a **new** Veille, then read it back:
+The end-to-end tests send some traffic to a **new** Veille, then read it back. The first command deletes the data of the
+previous one. The last one also stops it, because some tests of the package fail while a Veille listens in
+`/run/veille`:
 
 ```bash
+docker compose down --volumes
 docker compose up --build --detach --wait
 export VEILLE_SOCKET=/run/veille/events.sock VEILLE_URL="$(docker compose exec veille veille url)"
 composer test:e2e
 npm run test:e2e --prefix dashboard -- --project server
+docker compose down --volumes
 ```
 
 The CI runs all of this, on each version of PHP and each machine that Veille supports, then in a Kubernetes cluster.
 
 ## Pull requests
 
-- The title follows [Conventional Commits](https://www.conventionalcommits.org): a pull request becomes one commit, which
-  takes its title. `feat` and `fix` appear in the changelog.
+- The title follows [Conventional Commits](https://www.conventionalcommits.org): a pull request becomes one commit,
+  which takes its title. `feat`, `fix`, `perf` and `revert` appear in the changelog, and `!` marks a breaking change, as
+  in `feat!: …`.
 - A new behavior comes with a test that fails without it.
 - A change of the [protocol](docs/protocol.md) is made at once: schema and vectors, package, program.
 - A new dependency needs a permissive license, and a gain that is worth it.
@@ -101,9 +118,9 @@ Everywhere:
 
 [Release Please](https://github.com/googleapis/release-please) keeps a pull request open with the next version and its
 changelog, from the titles of the merged pull requests. Merging it builds the binaries and the image, then waits for the
-approval of the `release` environment. Once approved, it publishes the image, the chart, the crates, the binaries, then
-the tags that Go and Packagist read. If one of these steps fails, run the failed jobs again: until then, no new version
-is proposed.
+approval of the `release` environment. Once approved, it publishes the image, the chart, the tag that Go reads, the
+crates, then the binaries with the tag that Packagist reads. If one of these steps fails, run the failed jobs again,
+never all of them: until then, no new version is proposed.
 
 The image of the site has no version. `.github/workflows/site.yml` publishes it after each change of `site/` and after each
 release. Its web server has a fixed version, which Dependabot updates in a pull request. It takes the documentation of

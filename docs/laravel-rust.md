@@ -23,9 +23,16 @@ Application::configure().with_providers(|providers| {
 This covers the web server, the queue workers and the scheduler. If they run in containers, mount `/run/veille` in each
 of them, as shown for [Docker](docker.md#with-compose) and [Kubernetes](kubernetes.md).
 
-Restart the application and open one of its pages: its route appears in the dashboard within seconds. If not, check that
-Veille runs and that the application finds `/run/veille/events.sock`, or the socket that you set in `VEILLE_SOCKET`, in
-its container if it has one. The crate itself logs nothing.
+Build the application again, with its image if it has one. Restart it and open one of its pages: its route appears in
+the dashboard within seconds.
+
+Traces that you export with the `OTEL_*` variables still reach your exporter. The crate adds a scheduled task of its
+own, `veille:announce-schedule`, which tells Veille when the others must run.
+
+## Check the connection
+
+The crate logs nothing when it cannot reach Veille. If no route appears, check that Veille runs and that the application
+finds `/run/veille/events.sock`, or the socket that you set in `VEILLE_SOCKET`, in its container if it has one.
 
 ## Count affected users
 
@@ -50,16 +57,15 @@ debug = "line-tables-only"
 debug = false
 ```
 
-The process loads this information at the first error and keeps it. In a small application, memory then goes from 28 to
-44 MB. With the lines of the dependencies too, it goes from 26 to 196 MB, and the program from 48 to 185 MB. Both grow
-with the application: allow for them if you set a memory limit.
+At its first error, the process loads what it needs to name the functions, and keeps it. A new application then goes
+from about 50 to 120 MB of memory, and to 130 MB with this profile. The lines of the dependencies would add over 100 MB.
+Memory grows with the application: allow for it if you set a limit.
 
 ## Settings
 
-The crate reads the [settings common to all packages](configuration.md#packages) from the environment, with two
-differences:
+The crate reads the [settings common to all packages](configuration.md#packages), with two differences:
 
-- To turn the crate off, set `VEILLE_SOCKET=none`.
+- To turn the crate off, set `VEILLE_SOCKET=none`. An empty variable counts as a missing one.
 - `VEILLE_RELEASE` has no default, because Cargo does not write the commit in the program.
 
 You can also set them in code, in the section `veille::laravel::Veille` of the configuration:
@@ -73,9 +79,12 @@ Application::configure()
 
 ## What is not recorded
 
+Besides [what no package records](limits.md#what-no-package-records):
+
 - Anything on Windows, where the application compiles but the crate records nothing.
 - How long a job waited. Laravel for Rust does not tell.
-- What runs in a `tokio::spawn` task without the span of its request. Add `.instrument(Span::current())` to the task.
+- What runs in a `tokio::spawn` task. Use `laravel::task::spawn`, which keeps the link with the request.
+- The work of a command declared `long_running`, errors included.
 - An outgoing request that does not use the HTTP client of Laravel.
 - The error of a job whose payload cannot be read, and a failed query whose error the application does not report.
 - The duration of a query that fails.

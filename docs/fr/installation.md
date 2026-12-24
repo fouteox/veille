@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob 8e8617dc9b6cae9415353b12f461654ebfc69d24 -->
+<!-- Translated from docs/installation.md, git blob a227d16278a7ef5323e3737095d7143cba577587 -->
 
 # Installation
 
@@ -12,7 +12,7 @@ Commencez par le paquet de votre framework :
 
 | Framework | Prérequis |
 |---|---|
-| [Laravel](laravel.md) | Laravel 13.17 et PHP 8.4, ou plus récents |
+| [Laravel for PHP](laravel.md) | Laravel 13.17 et PHP 8.4, ou plus récents |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 ou plus récent |
 | [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
 
@@ -20,7 +20,7 @@ Choisissez ensuite où tourne Veille, sous Linux (x86-64 ou ARM64) ou sur un Mac
 
 | Où | Quand |
 |---|---|
-| [Dans une application Laravel](laravel.md#installer) | Vous utilisez PHP et ne voulez pas de conteneur |
+| [Dans une application PHP](laravel.md#installer) | Vous utilisez PHP et ne voulez pas de conteneur |
 | [Dans Docker](docker.md) | Vous utilisez déjà Docker, Compose, Sail, Coolify ou Dokploy |
 | [Dans Kubernetes](kubernetes.md) | Vous utilisez k3s ou tout autre cluster |
 | [Le programme seul](#le-programme-seul) | Vous utilisez Go ou Rust et ne voulez pas de conteneur |

@@ -1,10 +1,10 @@
 ---
-import {Code} from '@astrojs/starlight/components'
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import type {GetStaticPaths} from 'astro'
 import {getCollection} from 'astro:content'
 import {getRelativeLocaleUrl} from 'astro:i18n'
 import Screenshot from '../../components/Screenshot.astro'
+import {packages} from '../../packages.ts'
 import {screens} from '../../screens.ts'
 import {textsIn} from '../../texts.ts'
 
@@ -17,27 +17,6 @@ export const getStaticPaths = (async () => {
 const language = Astro.params.locale ?? 'en'
 const texts = textsIn(language)
 const {issues, trace} = screens(language)
-const guide = (page: string) => getRelativeLocaleUrl(language, `docs/${page}/`)
-const packages = [
-  {
-    name: 'Laravel',
-    code: 'composer require fouteox/veille',
-    href: guide('laravel'),
-    needs: texts.frameworks.needs.laravel
-  },
-  {
-    name: 'Laravel for Go',
-    code: 'go get github.com/fouteox/veille/go',
-    href: guide('laravel-go'),
-    needs: texts.frameworks.needs.go
-  },
-  {
-    name: 'Laravel for Rust',
-    code: 'cargo add veille',
-    href: guide('laravel-rust'),
-    needs: texts.frameworks.needs.rust
-  }
-]
 ---
 
 <StarlightPage
@@ -77,13 +56,12 @@ const packages = [
     <section>
       <h2>{texts.frameworks.title}</h2>
       <ul class="packages">
-        {packages.map(({name, code, href, needs}) => (
+        {packages.map(({name, guide, needs}) => (
           <li>
             <h3>
-              <a {href}>{name}</a>
+              <a href={getRelativeLocaleUrl(language, guide)}>{name}</a>
             </h3>
-            <Code lang="bash" {code} />
-            <p>{needs}</p>
+            <p>{texts.frameworks.needs[needs]}</p>
           </li>
         ))}
       </ul>
@@ -140,13 +118,11 @@ const packages = [
     list-style: none;
   }
   h3 {
-    margin-bottom: 0.75rem;
     font-size: var(--sl-text-lg);
     font-weight: 600;
   }
   li p {
-    margin-top: 0.75rem;
-    font-size: var(--sl-text-sm);
+    margin-top: 0.25rem;
     color: var(--muted);
   }
 </style>

@@ -1,7 +1,7 @@
 # Known limits
 
-The pages of [Laravel](laravel.md#what-is-not-recorded), [Laravel for Go](laravel-go.md#what-is-not-recorded) and
-[Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each package does not record.
+The pages of [Laravel for PHP](laravel.md#what-is-not-recorded), [Laravel for Go](laravel-go.md#what-is-not-recorded)
+and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each package does not record.
 
 One Veille monitors at most 50 applications, with at most 256 active relays. Its data needs a local disk or a block
 volume. The lost events are counted for all the applications together.

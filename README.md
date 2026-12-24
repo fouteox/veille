@@ -22,9 +22,9 @@ Self-hosted monitoring for Laravel, in PHP, Go and Rust
 </div>
 
 Veille shows the requests, jobs, commands and scheduled tasks of your applications, with their SQL queries and errors.
-It supports [Laravel](https://laravel.com), [Laravel for Go](https://github.com/laravel/go-framework) and [Laravel for
-Rust](https://crates.io/crates/laravel-rust). You add a package to each application and run one program, which keeps its
-data in SQLite.
+It supports three frameworks: [Laravel for PHP](https://laravel.com), [Laravel for
+Go](https://github.com/laravel/go-framework) and [Laravel for Rust](https://crates.io/crates/laravel-rust). You add a
+package to each application and run one program, which keeps its data in SQLite.
 
 ## What it does
 
@@ -53,9 +53,9 @@ ignore. The trace of a request shows its queries, its outgoing requests and the 
 
 ## Installation
 
-### 1. Add the package to your application
+### 1. Add the package for your framework
 
-**Laravel** 13.17 with PHP 8.4, or later:
+**Laravel for PHP** 13.17 or later, with PHP 8.4 or later:
 
 ```bash
 composer require fouteox/veille
@@ -115,8 +115,9 @@ Compose](https://veille.fadogen.app/docs/docker/) or [Kubernetes](https://veille
 The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/docs/installation/), in English and
 [French](https://veille.fadogen.app/fr/docs/installation/):
 
-- [Laravel](https://veille.fadogen.app/docs/laravel/), [Laravel for Go](https://veille.fadogen.app/docs/laravel-go/) and
-  [Laravel for Rust](https://veille.fadogen.app/docs/laravel-rust/): settings, and what is not recorded
+- [Laravel for PHP](https://veille.fadogen.app/docs/laravel/), [Laravel for
+  Go](https://veille.fadogen.app/docs/laravel-go/) and [Laravel for
+  Rust](https://veille.fadogen.app/docs/laravel-rust/): settings, and what is not recorded
 - [Configuration](https://veille.fadogen.app/docs/configuration/), [alerts](https://veille.fadogen.app/docs/alerts/) and
   [coding assistants](https://veille.fadogen.app/docs/assistants/)
 - [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, a domain name, an application on

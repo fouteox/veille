@@ -55,8 +55,8 @@ Veille.
 
 First remove the package from the application:
 
-- **Laravel**: remove the line of [Guzzle](laravel.md#packages-that-use-guzzle) if you added it, or the application will
-  not start. Then run `composer remove fouteox/veille`, and delete `config/veille.php` if it exists.
+- **Laravel for PHP**: remove the line of [Guzzle](laravel.md#packages-that-use-guzzle) if you added it, or the
+  application will not start. Then run `composer remove fouteox/veille`, and delete `config/veille.php` if it exists.
 - **Laravel for Go**: remove `veille.Monitor` from `main.go`, then run `go mod tidy`.
 - **Laravel for Rust**: remove `VeilleServiceProvider`, then run `cargo remove veille`.
 

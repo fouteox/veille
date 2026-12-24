@@ -2,12 +2,10 @@
 const en = {
   title: 'Self-hosted monitoring for Laravel',
   description:
-    'Errors, slow routes, N+1 queries, jobs and scheduled tasks of your Laravel application, in one program that you host.',
+    'Errors, slow routes, N+1 queries, jobs and scheduled tasks of your Laravel applications in PHP, Go and Rust, in one program that you host.',
   hero: {
     intro:
-      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries and errors. You add a package to the application and run one program, which keeps its data in SQLite.',
-    others:
-      'Also available for <a href="/docs/laravel-go/">Laravel for Go</a> and <a href="/docs/laravel-rust/">Laravel for Rust</a>.',
+      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite.',
     guide: 'Read the installation guide'
   },
   lamp: {
@@ -71,12 +69,10 @@ const en = {
 const fr: typeof en = {
   title: 'Le monitoring auto-hébergé pour Laravel',
   description:
-    'Les erreurs, les routes lentes, les N+1, les jobs et les tâches planifiées de votre application Laravel, dans un seul programme que vous hébergez.',
+    'Les erreurs, les routes lentes, les N+1, les jobs et les tâches planifiées de vos applications Laravel en PHP, Go et Rust, dans un seul programme que vous hébergez.',
   hero: {
     intro:
-      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de votre application Laravel, avec leurs requêtes SQL et leurs erreurs. Vous ajoutez un paquet à l’application et lancez un seul programme, qui garde ses données dans SQLite.',
-    others:
-      'Existe aussi pour <a href="/fr/docs/laravel-go/">Laravel for Go</a> et <a href="/fr/docs/laravel-rust/">Laravel for Rust</a>.',
+      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite.',
     guide: 'Lire le guide d’installation'
   },
   lamp: {

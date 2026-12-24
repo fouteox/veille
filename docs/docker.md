@@ -31,7 +31,7 @@ On a server, [open the dashboard through an SSH tunnel or a domain
 name](network.md#open-the-dashboard-from-another-computer). With Coolify or Dokploy, remove `ports` and give the
 `veille` service a domain on port 8345.
 
-Then add the package for your framework: [Laravel](laravel.md), [Laravel for Go](laravel-go.md) or [Laravel for
+Then add the package for your framework: [Laravel for PHP](laravel.md), [Laravel for Go](laravel-go.md) or [Laravel for
 Rust](laravel-rust.md).
 
 Elsewhere in this documentation, replace `docker exec veille` with `docker compose exec veille`.

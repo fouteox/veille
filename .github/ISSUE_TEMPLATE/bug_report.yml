@@ -1,5 +1,5 @@
 name: Bug report
-description: Something does not work as the documentation says
+description: Something does not work, or the documentation does not explain it
 labels: [bug]
 body:
   - type: markdown
@@ -30,7 +30,7 @@ body:
     attributes:
       label: Versions
       description: Veille, Laravel and its language, and Octane or Horizon if you use them.
-      placeholder: Veille 0.1.0, PHP 8.5, Laravel 13.17
+      placeholder: Veille 0.4.0, Laravel 13.17, PHP 8.5
     validations:
       required: true
   - type: textarea

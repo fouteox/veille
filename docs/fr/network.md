@@ -1,4 +1,4 @@
-<!-- Translated from docs/network.md, git blob 6d320018f6e7d6cf2cac0ecf90dc317d3ec6f03b -->
+<!-- Translated from docs/network.md, git blob 4959164448dd5eda0d6f4a42719862265b6ee9b1 -->
 
 # Accès à distance et relais
 
@@ -10,6 +10,9 @@ Par défaut, le tableau de bord n'écoute que sur sa propre machine. Un tunnel S
 ssh -N -L 8345:localhost:8345 user@server
 ```
 
+La commande n'affiche rien. Laissez-la tourner, et ouvrez l'adresse que Veille a affichée sur le serveur. Si votre
+ordinateur utilise déjà le port 8345, écrivez `-L 8346:localhost:8345` et ouvrez le port 8346.
+
 Pour un nom de domaine, placez un proxy inverse en HTTPS devant le tableau de bord. Avec Caddy :
 
 ```
@@ -18,8 +21,15 @@ veille.example.com {
 }
 ```
 
-Avec nginx, ajoutez `proxy_buffering off;` pour l'écran « Activité en direct » et `proxy_set_header Host $http_host;`,
-sinon Veille peut refuser des actions comme « Résoudre ».
+Avec nginx, dans le bloc `server` de votre domaine :
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8345;
+    proxy_set_header Host $http_host; # Sinon, Veille peut refuser des actions comme « Résoudre ».
+    proxy_buffering off; # Pour l'écran « Activité en direct ».
+}
+```
 
 Le navigateur demande un utilisateur, `veille`, et un mot de passe. Les deux sont dans l'adresse que Veille affiche :
 `http://veille:<mot de passe>@localhost:8345/`. Pour choisir le mot de passe, réglez
@@ -58,6 +68,6 @@ docker run --detach --name veille --restart unless-stopped --env-file relay.env 
 `docker logs veille` montre les envois qui échouent, et pourquoi. Un seul relais sert [toutes les
 applications](installation.md#plusieurs-applications) de sa machine.
 
-Sans Docker, donnez ces réglages au [programme seul](installation.md#le-programme-seul) ou, pour une application Laravel,
-copiez-les dans son fichier `.env` et lancez `php artisan veille`. Faites de même sur une plateforme qui efface son
-disque, comme Laravel Cloud, avec Veille sur un serveur que la plateforme peut joindre.
+Sans Docker, donnez ces réglages au [programme seul](installation.md#le-programme-seul) ou, pour une application Laravel
+for PHP, copiez-les dans son fichier `.env` et lancez `php artisan veille`. Faites de même sur une plateforme qui efface
+son disque, comme Laravel Cloud, avec Veille sur un serveur que la plateforme peut joindre.

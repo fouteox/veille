@@ -34,7 +34,7 @@ ignore. The trace of a request shows its queries, its outgoing requests and the 
 - One installation monitors [several applications](https://veille.fadogen.app/docs/installation/#several-applications),
   whatever their framework.
 - Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
-  scheduler stops or requests dry up.
+  scheduler stops or requests stop arriving.
 - SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP addresses
   and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
   message](https://veille.fadogen.app/docs/configuration/#packages).
@@ -138,7 +138,8 @@ Inc.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Each
+For a question, a bug or an idea, [open an issue](https://github.com/fouteox/veille/issues/new/choose). To change the
+code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Each
 [release](https://github.com/fouteox/veille/releases) lists its changes.
 
 ## License

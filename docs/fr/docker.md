@@ -1,4 +1,4 @@
-<!-- Translated from docs/docker.md, git blob 0db18d10cd4f220050f2c782af5b9a86578c9844 -->
+<!-- Translated from docs/docker.md, git blob 5cc14d9eeb16b2230e5d030500da30d3a90c0805 -->
 
 # Docker
 
@@ -50,6 +50,9 @@ docker exec veille veille url
 
 Le paquet trouve alors Veille dans `/run/veille`, sans aucun réglage.
 
+Si Veille ne démarre pas, `docker logs veille` dit pourquoi. Si le port 8345 est déjà pris, lancez `docker rm veille`,
+puis publiez-en un autre, par exemple `127.0.0.1:8346:8345`. `veille url` affiche toujours le port 8345 : ouvrez 8346.
+
 ## En production
 
 Fixez l'image à la version de votre paquet, `ghcr.io/fouteox/veille:<version>`, et mettez les deux à jour ensemble. Sans
@@ -60,9 +63,9 @@ n'a pas besoin.
 
 ## Plusieurs applications
 
-Elles peuvent [partager une installation de Veille](installation.md#plusieurs-applications). Avec `docker run`, il n'y
-a rien à changer. Avec Compose, montez `veille-socket` dans chaque application. Si elles sont dans plusieurs projets Compose, déclarez ce volume
-avec `external: true` dans les autres, sous le nom que donne `docker volume ls`.
+Elles peuvent [partager une installation de Veille](installation.md#plusieurs-applications). Avec `docker run`, il n'y a
+rien à changer. Avec Compose, montez `veille-socket` dans chaque application. Si elles sont dans plusieurs projets
+Compose, déclarez ce volume avec `external: true` dans les autres, sous le nom que donne `docker volume ls`.
 
 Pour les séparer complètement, lancez Veille une fois pour chacune, avec un nom, un port, un volume et un dossier
 différents :

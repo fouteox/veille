@@ -1,10 +1,12 @@
-<!-- Translated from docs/laravel.md, git blob 65a3780556832e3a6f1a9f95115b658cabce3011 -->
+<!-- Translated from docs/laravel.md, git blob 72c8b4d2c073dafd0136c6d5a55fd06c5c269dc1 -->
 
 # Laravel for PHP
 
 Le paquet demande Laravel 13.17 et PHP 8.4, ou plus récents.
 
 ## Installer
+
+Sur un serveur, lisez d'abord [Sur un serveur](#sur-un-serveur) : l'utilisateur qui lance ces commandes compte.
 
 Dans l'application (sans la seconde commande si Veille tourne dans [Docker](docker.md) ou
 [Kubernetes](kubernetes.md)) :
@@ -18,7 +20,8 @@ La seconde commande télécharge Veille, la démarre et affiche l'adresse du tab
 application : sa route apparaît en quelques secondes. `php artisan veille:url` affiche à nouveau l'adresse.
 
 `php artisan dev` démarre désormais Veille aussi, de même que `composer dev` s'il lance cette commande. Pour l'en
-exclure, appelez `DevCommands::except('veille')` dans un fournisseur de services.
+exclure, appelez `\Illuminate\Foundation\DevCommands::except('veille')` dans la méthode `boot()` d'un fournisseur de
+services.
 
 Si vous passez de `php artisan veille` à Docker, arrêtez Veille et supprimez `storage/veille`, avec les données qu'il
 contient. Sinon, le paquet continue d'envoyer à cet endroit.
@@ -48,7 +51,8 @@ WantedBy=multi-user.target
 - Après l'installation, lancez `php artisan reload` et rechargez PHP-FPM, par exemple avec
   `sudo systemctl reload php8.4-fpm`, pour que les processus en cours chargent le paquet.
 - Terminez chaque déploiement par `php artisan reload`, avec le même utilisateur. Veille redémarre alors à la version du
-  paquet.
+  paquet. La commande affiche « DONE » même si Veille n'a pas redémarré : `php artisan veille:restart` donne alors la
+  raison.
 - Le programme et ses données sont dans `storage/veille`, que Git ignore. Si chaque déploiement crée un nouveau dossier,
   partagez `storage` entre les déploiements, comme le font Forge et Deployer.
 - En ligne de commande, PHP a besoin des extensions `pcntl` et `posix`. PHP-FPM s'en passe.
@@ -65,6 +69,9 @@ lancez cette commande avec l'utilisateur de PHP-FPM :
 sudo -u www-data php artisan veille:check
 ```
 
+Dans un conteneur : `docker compose exec --user www-data app php artisan veille:check`, avec le service et l'utilisateur
+de votre application.
+
 Si le fichier `.env` configure un [relais](network.md#une-application-sur-une-autre-machine), la commande ne vérifie que
 la liaison avec le relais. Le journal du relais dit s'il joint Veille.
 
@@ -73,7 +80,7 @@ la liaison avec le relais. Le journal du relais dit s'il joint Veille.
 Placez-les dans le fichier `.env` de l'application, ou publiez `config/veille.php` avec
 `php artisan vendor:publish --tag=veille-config`. Les [réglages communs à tous les paquets](configuration.md#paquets)
 s'appliquent. Un `VEILLE_SOCKET` vide désactive le paquet, et `VEILLE_RELEASE` vaut par défaut le commit vu par le
-dernier `composer install` : laissez-le vide pour n'en afficher aucun. Laravel a deux réglages de plus :
+dernier `composer install` : laissez-le vide pour n'en afficher aucun. Laravel for PHP a deux réglages de plus :
 
 | Réglage | Par défaut | Effet |
 |---|---|---|
@@ -82,7 +89,7 @@ dernier `composer install` : laissez-le vide pour n'en afficher aucun. Laravel 
 
 ## Les paquets qui utilisent Guzzle
 
-Les appels du client `Http` de Laravel sont enregistrés sans rien faire. Pour enregistrer aussi ceux que des paquets
+Les appels du client `Http` de Laravel sont enregistrés automatiquement. Pour enregistrer aussi ceux que des paquets
 envoient directement avec Guzzle, ajoutez cette ligne à `boot()` dans `app/Providers/AppServiceProvider.php` :
 
 ```php
@@ -94,10 +101,11 @@ passent directement par cURL, ne sont pas enregistrés.
 
 ## Ce qui n'est pas enregistré
 
-- Une commande qui ne se termine jamais, comme `queue:work`, et une commande de déploiement qui réussit, comme
-  `migrate`.
+En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregistre) :
+
+- Une commande qui ne se termine jamais, comme `queue:work`, une commande qui attend vos saisies, comme `tinker`, et une
+  commande de déploiement qui réussit, comme `migrate`.
 - Un essai de job ou une commande que le système a tués.
-- Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Avec Octane sur Swoole, une requête arrêtée par `max_execution_time` ou à court de mémoire, et ce que lance
   `Octane::concurrently()`, sauf ses erreurs.
 - L'attente d'un job qui fait partie d'un lot, ou envoyé pendant une transaction.
@@ -105,11 +113,8 @@ passent directement par cURL, ne sont pas enregistrés.
 - Ce que signale un worker entre deux jobs, et les visites qui reçoivent la page de `php artisan down`.
 - Une exception qui a sa propre méthode `report()`, ou dont le signalement passe par `->stop()`, sauf si elle fait
   échouer une requête ou un job.
-- Dans une requête ou un job qui signale plus de dix exceptions différentes, celles entre la dixième et la dernière. Les
-  exceptions de même classe et de même pile comptent pour une.
-- Les erreurs journalisées par une requête ou un job après la première, ou en plus d'une exception.
 - La ligne d'une erreur dans une vue Blade. Le problème ne nomme que la vue.
 
 Les fonctions passées à `Concurrency::run()` apparaissent comme des commandes à part, et leurs erreurs apparaissent deux
 fois. Une commande qui appelle `exit()` compte comme un échec. Sous macOS, PHP a besoin de l'extension `sockets`, sinon
-une entrée de plus de 8 Kio est perdue. Homebrew et Herd l'incluent.
+un événement de plus de 8 Kio est perdu. Homebrew et Herd l'incluent.

@@ -2,7 +2,8 @@
 
 ## Update
 
-The package and Veille share the same version number, so update both. The data and the keys are kept.
+The package and Veille share the same version number, so update both. The data and the keys are kept. Before a new minor
+version, such as 0.4, read its [release notes](https://github.com/fouteox/veille/releases).
 
 - **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`. The new program is
   downloaded before the old one stops. If the download fails, the old one keeps running, and
@@ -40,16 +41,28 @@ application keeps running, but the events it sends in the meantime are lost.
 
 ```bash
 docker stop veille
-docker cp veille:/var/lib/veille "veille-$(date +%F)"
+docker cp veille:/var/lib/veille "veille-$(date +%F-%H%M)"
 docker start veille
 ```
 
-With Compose, the same three commands start with `docker compose`. In Kubernetes, run
-`kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of the volume, then scale back to 1.
+With Compose, the same three commands start with `docker compose`. Without Docker, copy the folder as the user who runs
+Veille, or as root with `cp -a`, which keeps the owner of the files.
+
+In Kubernetes, run `kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of the volume,
+then scale back to 1. The relays keep the events in the meantime, for five minutes. The default volume of k3s has no
+snapshots. It is a folder of the node, which you copy as root with `cp -a`. This command prints it:
+
+```bash
+kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \
+  "$(kubectl get persistentvolumeclaim veille --namespace veille --output jsonpath='{.spec.volumeName}')"
+```
 
 To restore a backup, create the container with a new volume and stop it. Copy the folder with
-`docker cp veille-2026-12-22/. veille:/var/lib/veille`, then start it. Without Docker, copy it back as the user who runs
-Veille.
+`docker cp veille-2026-12-22-1030/. veille:/var/lib/veille`, then start it. Without Docker, stop Veille, empty its data
+folder, copy the backup into it in the same way, then start Veille.
+
+In Kubernetes, do the same after a new installation, then restart the relays, which have the key of this installation:
+`kubectl rollout restart --namespace veille daemonset/veille-relay`.
 
 ## Uninstall
 
@@ -57,11 +70,14 @@ First remove the package from the application:
 
 - **Laravel for PHP**: remove the line of [Guzzle](laravel.md#packages-that-use-guzzle) if you added it, or the
   application will not start. Then run `composer remove fouteox/veille`, and delete `config/veille.php` if it exists.
-- **Laravel for Go**: remove `veille.Monitor` from `main.go`, then run `go mod tidy`.
+- **Laravel for Go**: remove `veille.Monitor` and its import from `main.go`, then run `go mod tidy`.
 - **Laravel for Rust**: remove `VeilleServiceProvider`, then run `cargo remove veille`.
 
-Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here: the removed one leaves
-the dashboard once its data has expired, after 90 days. Then remove Veille **and its data**:
+Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here. The data expires after
+90 days, and the removed application leaves the dashboard at the next start of Veille. Only the first application that
+Veille monitored stays in the list, empty.
+
+Otherwise, remove Veille **and its data**:
 
 - **With `php artisan veille`**: stop it and remove its service, then delete `storage/veille`.
 - **With the program alone**: stop it and remove its service, then delete the program and its data folder.

@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob 5b4070de6108c0fa16a1f4f692ba6e57015addd7 -->
+<!-- Translated from docs/assistants.md, git blob 0ea10956c7441f26bfb23e0cdc2a28215e38fbbd -->
 
 # Assistants de code
 
@@ -14,7 +14,7 @@ Cet accès est fermé tant que vous ne le demandez pas :
 docker exec veille veille mcp                                 # avec Docker
 php artisan veille:mcp                                        # avec php artisan veille
 sudo veille mcp                                               # le programme seul, avec systemd
-./veille mcp                                                  # le programme seul, avec le même environnement
+./veille mcp                                                  # le programme seul, avec les mêmes réglages
 kubectl exec --namespace veille deploy/veille -- veille mcp   # dans Kubernetes
 ```
 
@@ -60,10 +60,10 @@ Demandez ensuite, par exemple : « Quels problèmes montre Veille ? Trouve la
 | `list_issues` | Les problèmes à traiter, ou ceux qui sont résolus ou ignorés |
 | `get_issue` | Un problème, avec sa pile ou sa requête SQL, et ses dernières occurrences |
 | `get_trace` | Ce qu'a fait une requête, un job, une commande ou une tâche planifiée : ses requêtes SQL, ses appels sortants, ses jobs et ses erreurs |
-| `slow_routes` | Les routes au 95e centile le plus élevé, sur 24 heures par défaut |
+| `slow_routes` | Les routes au p95 le plus élevé (95 % de leurs requêtes sont plus rapides), sur 24 heures par défaut |
 | `slow_queries` | Les requêtes SQL qui ont pris le plus de temps, sur 24 heures par défaut |
 
-Une liste s'arrête à 30 lignes, ou plus tôt quand elles sont longues, et dit qu'elle a été coupée. Quand Veille surveille
+Une liste s'arrête à 30 lignes, ou plus tôt quand elles sont longues, et dit qu'elle a été coupée. Quand Veille surveille
 [plusieurs applications](installation.md#plusieurs-applications), l'assistant donne le nom de celle qu'il lit.
 
 ## Garder la main

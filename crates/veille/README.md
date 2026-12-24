@@ -20,9 +20,8 @@ Application::configure().with_providers(|providers| {
 The crate sends from its own thread, and no request waits for it. SQL values are masked before they leave the process. A
 name without quotes in an error message is not: `VEILLE_MASK_MESSAGES=true` masks the whole message.
 
-You also need a running Veille: see the [installation
-guide](https://github.com/fouteox/veille/blob/main/docs/laravel-rust.md). The
-[settings](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) are all optional.
+You also need a running Veille: see the [installation guide](https://veille.fadogen.app/docs/laravel-rust/). The
+[settings](https://veille.fadogen.app/docs/configuration/#packages) are all optional.
 
 Veille is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel
 Holdings, Inc.

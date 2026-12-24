@@ -18,10 +18,10 @@ want it.
 - **The relays.** They use HTTPS with a certificate authority of their own, and a key that can write but not read.
 - **The coding assistants.** Closed until someone asks for them. Their token reads but cannot change anything, and a
   command revokes it.
-- **The machine.** Started as root, the program becomes an account without any right before it receives anything.
+- **The machine.** Started as root, the program switches to an unprivileged user before it receives anything.
 
-Any account of the machine can write to the socket of Veille, as to `/dev/log`. It may send false measures, or so
-many that Veille loses those of the others, but it can read nothing: this is a choice, not a vulnerability.
+Any account of the machine can write to the socket of Veille, as to `/dev/log`. It can send false events, or so many
+that Veille loses those of the applications, but it can read nothing: this is a choice, not a vulnerability.
 
 ## Check what you install
 
@@ -31,5 +31,6 @@ The binaries, the image and the chart are built by GitHub Actions, with a proven
 ```bash
 gh attestation verify oci://ghcr.io/fouteox/veille:latest --repo fouteox/veille
 gh attestation verify oci://ghcr.io/fouteox/charts/veille:<version> --repo fouteox/veille
-gh attestation verify storage/veille/veille-<version> --repo fouteox/veille
+gh attestation verify storage/veille/veille-<version> --repo fouteox/veille   # with php artisan veille
+gh attestation verify veille --repo fouteox/veille                            # the program alone
 ```

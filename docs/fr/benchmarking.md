@@ -1,4 +1,4 @@
-<!-- Translated from docs/benchmarking.md, git blob 32f3186ccce9b4e76cb29cddd83b6e45913e8f68 -->
+<!-- Translated from docs/benchmarking.md, git blob 78a2060c36ae66f3d55898279eaaf03ed033847d -->
 
 # Mesurer le coût
 
@@ -6,12 +6,12 @@ L'objectif est d'ajouter moins de 50 µs à une requête au 99e centile, envoi 
 sur une machine partagée ne sont pas fiables : comptez plutôt les instructions, ou prenez deux machines dédiées. Cet
 objectif n'a pas encore été vérifié sur des machines dédiées.
 
-Les deux mesures du paquet Laravel utilisent [PHPBench](https://phpbench.readthedocs.io). Elles portent sur le seul code
-du paquet, sans le coût des événements de Laravel qui annoncent chaque requête SQL.
+Les deux mesures du paquet PHP utilisent [PHPBench](https://phpbench.readthedocs.io). Elles portent sur le seul code du
+paquet, sans le coût des événements de Laravel qui annoncent chaque requête SQL.
 
 ## Comparer deux versions
 
-Cette commande mesure le coût moyen d'une entrée :
+Cette commande mesure le coût habituel d'une entrée, dans la colonne `mode` :
 
 ```bash
 composer bench -- --tag=before
@@ -27,7 +27,7 @@ décide si l'objectif est tenu.
 1. Sur la première machine, démarrez Veille et ouvrez le port des relais, comme pour [une application sur une autre
    machine](network.md#une-application-sur-une-autre-machine).
 2. Sur la seconde, démarrez un relais, puis clonez ce dépôt et lancez `composer install`.
-3. Lancez la mesure. Pour chaque cas du tableau ci-dessous, elle simule 1 000 requêtes de cinq requêtes SQL chacune, une
+3. Lancez la mesure. Pour chaque cas du tableau ci-dessous, elle simule 1 000 requêtes de cinq requêtes SQL chacune, une
    toutes les 10 ms. Il faut moins d'une minute :
 
    ```bash
@@ -50,7 +50,7 @@ décide si l'objectif est tenu.
 Avant de vous fier à un résultat, vérifiez que :
 
 - aucun événement n'a été perdu. Sur l'écran « Activité en direct », « Écrits » doit avoir augmenté de 12 000 (deux cas
-  qui envoient, 1 000 requêtes chacun, une entrée et cinq requêtes SQL par requête), et « Perdus » ne doit pas avoir
+  qui envoient, 1 000 requêtes chacun, une entrée et cinq requêtes SQL par requête), et « Perdus » ne doit pas avoir
   bougé ;
 - aucune autre machine virtuelle n'a pris de temps processeur. La colonne `st` de `vmstat 1` doit rester à zéro ;
 - le résultat est stable. Lancez la mesure dix fois et gardez la médiane de chaque centile.
@@ -63,6 +63,10 @@ la machine. Lancez PHP-FPM sous Callgrind avec et sans le paquet, et comparez le
 ```bash
 valgrind --tool=callgrind --dump-after=php_request_shutdown php-fpm8.4 --nodaemonize --force-stderr
 ```
+
+Lancez-la en root, dans un dossier où le compte de PHP-FPM peut écrire. Callgrind écrit un fichier par requête,
+`callgrind.out.<processus>.<numéro>`, dont la ligne `totals` donne le compte. Ignorez le numéro 1 de chaque processus,
+qui comprend la compilation du code.
 
 ## Laravel for Go
 
@@ -82,11 +86,13 @@ de chaque processus, divisé par le nombre de requêtes qu'affiche `wrk`. `VEILL
 Linux :
 
 ```bash
-VEILLE_SOCKET=none target/release/app serve --port 8001 & target/release/app serve --port 8002 &
+VEILLE_SOCKET=none target/release/example-app serve --port 8001 & target/release/example-app serve --port 8002 &
+sleep 2
 for port in 8001 8002; do
   wrk --duration 5s --latency "http://localhost:$port/"
   awk '{total += $1} END {print total}' /proc/$(pgrep --full "port $port")/task/*/schedstat
 done
+kill %1 %2
 ```
 
 Le total est en nanosecondes, pour tous les threads du processus. Celui qui se nomme `veille` envoie les événements en

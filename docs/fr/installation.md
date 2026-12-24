@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob a227d16278a7ef5323e3737095d7143cba577587 -->
+<!-- Translated from docs/installation.md, git blob 75b18f4c72b528206f5ba9738064228c6d4c56f2 -->
 
 # Installation
 
@@ -7,6 +7,10 @@ Veille se compose de deux parties :
 - **un paquet**, à ajouter à votre application. Il enregistre les requêtes, les jobs, les commandes, les tâches
   planifiées, les requêtes SQL, les appels sortants et les erreurs ;
 - **Veille elle-même**, un programme qui les reçoit, les stocke et affiche le tableau de bord.
+
+Le paquet envoie des **événements** à Veille par une **socket**, un fichier que les deux peuvent ouvrir. Les événements
+d'une requête et des jobs qu'elle lance forment une **trace**. Les erreurs, les routes lentes, les requêtes SQL répétées
+en boucle (N+1) et les tâches planifiées non lancées sont regroupées en **problèmes**.
 
 Commencez par le paquet de votre framework :
 
@@ -26,8 +30,8 @@ Choisissez ensuite où tourne Veille, sous Linux (x86-64 ou ARM64) ou sur un Mac
 | [Le programme seul](#le-programme-seul) | Vous utilisez Go ou Rust et ne voulez pas de conteneur |
 
 Une installation peut surveiller [plusieurs applications](#plusieurs-applications). Si elles tournent sur plusieurs
-machines, installez Veille sur l'une d'elles et [un relais](network.md#une-application-sur-une-autre-machine) sur chacune
-des autres.
+machines, installez Veille sur l'une d'elles, et sur chacune des autres [un
+relais](network.md#une-application-sur-une-autre-machine), qui lui envoie leurs événements.
 
 Le tableau de bord a un seul utilisateur, `veille`. Son mot de passe est aléatoire, et Veille affiche les deux dans
 l'adresse du tableau de bord.
@@ -43,8 +47,9 @@ de l'une à l'autre. Chacune a ses propres problèmes, requêtes et alertes, que
 
 - Avec [Docker](docker.md#plusieurs-applications) ou [Kubernetes](kubernetes.md#plusieurs-applications), montez le
   dossier de la socket dans chaque application.
-- Avec `php artisan veille` ou [le programme seul](#le-programme-seul), donnez aux autres le chemin complet de sa socket,
-  par exemple `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`.
+- Avec `php artisan veille` ou [le programme seul](#le-programme-seul), donnez aux autres le chemin complet de sa
+  socket, par exemple `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Les commandes comme
+  `php artisan veille:url` ne fonctionnent que dans l'application qui fait tourner Veille.
 
 Veille les distingue par leur `APP_NAME`. Deux applications du même nom n'en font qu'une à l'écran, même sur deux
 machines : pour les séparer, ou pour séparer la production de la préproduction, réglez `VEILLE_APP_NAME` dans l'une
@@ -68,6 +73,35 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 Il affiche l'adresse du tableau de bord. Donnez le même `VEILLE_SOCKET` à l'application, dans son environnement, sous
 forme de chemin complet.
 
-Sur un serveur Linux, placez le programme dans `/usr/local/bin` et laissez systemd le démarrer en root, sans aucun
-réglage. Il ouvre `/run/veille` et `/var/lib/veille`, puis passe sous un utilisateur sans privilèges. L'application n'a
-besoin d'aucun réglage non plus. `sudo veille url` affiche l'adresse du tableau de bord.
+Sur un serveur Linux, placez le programme dans `/usr/local/bin` et laissez systemd le démarrer en root :
+
+```ini
+# /etc/systemd/system/veille.service, puis : systemctl enable --now veille
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/veille
+EnvironmentFile=-/etc/veille.env
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Il ouvre `/run/veille` et `/var/lib/veille`, puis passe sous un utilisateur sans privilèges. Ni Veille ni l'application
+n'ont besoin de réglage. `sudo veille url` affiche l'adresse du tableau de bord.
+
+Pour changer un [réglage](configuration.md#veille), créez un fichier que seul root peut lire, puis écrivez-y le réglage,
+avec sa valeur entre guillemets simples :
+
+```bash
+sudo touch /etc/veille.env && sudo chmod 600 /etc/veille.env
+```
+
+Redémarrez le service. Donnez ce même fichier aux commandes de Veille, qui ne connaissent pas les réglages du service :
+
+```bash
+sudo sh -c 'set -a; . /etc/veille.env; veille url'
+```

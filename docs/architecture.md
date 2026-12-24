@@ -15,7 +15,7 @@ flowchart LR
 
 | Folder | What it holds |
 |---|---|
-| `src/`, `config/` | The Laravel package, at the root because Packagist only reads there |
+| `src/`, `config/` | The package of Laravel for PHP, at the root because Packagist only reads there |
 | `go/` | The package of Laravel for Go, a Go module of its own |
 | `crates/veille/` | The crate of Laravel for Rust |
 | `crates/veille-server/` | Veille itself, in Rust: server, dashboard and relay |
@@ -65,14 +65,15 @@ thread has five seconds to send what remains.
 
 ## Veille
 
-Veille stores events in SQLite, with one file per day and at most one write per second. Removing an old day means
-deleting its file, and a damaged file affects only its own day.
+Veille stores events in SQLite, with one file per day. It groups the events of each second into one write, or sooner
+when there are more than 3,000. Removing an old day means deleting its file, and a damaged file affects only its own
+day.
 
 Each application has a folder of its own, with the same files, so no screen or calculation has to separate them. The
 first one is in the data folder itself. It also holds what belongs to no application: the losses, and the last batch of
 each relay. Veille follows at most 50 applications: any account of the machine can send a new name, and each one takes
-about 1 MB of memory and 11 open files. An application disappears at the first start of Veille after its last hourly
-total is deleted.
+about 1 MB of memory and 11 open files. An application other than the first one disappears at the first start of Veille
+after its last hourly total is deleted.
 
 Percentiles come from [DDSketch](https://arxiv.org/abs/1908.10693) sketches, accurate to 1%, computed per minute and
 then per hour. Hourly totals are kept for 90 days, whatever the retention of the events.

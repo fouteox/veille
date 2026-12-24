@@ -17,9 +17,11 @@ func main() {
 }
 ```
 
-You also need a running Veille: see the [installation
-guide](https://github.com/fouteox/veille/blob/main/docs/laravel-go.md). The
-[settings](https://github.com/fouteox/veille/blob/main/docs/configuration.md#packages) are all optional.
+The package sends from a goroutine of its own, and no request waits for it. SQL values are masked before they leave the
+process. A name without quotes in an error message is not: `VEILLE_MASK_MESSAGES=true` masks the whole message.
+
+You also need a running Veille: see the [installation guide](https://veille.fadogen.app/docs/laravel-go/). The
+[settings](https://veille.fadogen.app/docs/configuration/#packages) are all optional.
 
 Veille is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel
 Holdings, Inc.

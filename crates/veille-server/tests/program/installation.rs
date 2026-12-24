@@ -12,10 +12,12 @@ use rustls::crypto::aws_lc_rs;
 use serde_json::Value;
 use std::{
     fs::{self, File, Permissions},
+    iter,
     net::TcpListener,
     os::unix::{fs::PermissionsExt, process::CommandExt},
     path::PathBuf,
     process::{Child, Command, ExitStatus, Output, Stdio},
+    sync::atomic::{AtomicU16, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -23,10 +25,13 @@ use tempfile::TempDir;
 
 pub const PASSWORD: &str = "a password for the tests";
 
-/// A free port. Another program could take it before the test uses it, which has not been seen.
+/// A free port, that no other test gets, nor the connections of this machine: they take theirs above 32,767.
 pub fn free_address() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().to_string()
+    static NEXT: AtomicU16 = AtomicU16::new(20_000);
+    let mut addresses =
+        iter::repeat_with(|| format!("127.0.0.1:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let is_free = |address: &String| TcpListener::bind(address).is_ok();
+    addresses.find(is_free).unwrap()
 }
 
 /// Asks again until it is true.
@@ -157,8 +162,10 @@ impl Installation {
         self.wait_until_ready(self.spawn(command))
     }
 
-    fn wait_until_ready(&self, running: Running) -> Running {
-        wait("Veille is not ready", 30, || {
+    fn wait_until_ready(&self, mut running: Running) -> Running {
+        wait("Veille is not ready", 15, || {
+            let ended = running.0.try_wait().unwrap();
+            assert_eq!(ended, None, "{}", self.read("log"));
             self.run(&["health"]).status.success()
         });
         running

@@ -8,6 +8,7 @@ mod auth;
 mod listener;
 mod live;
 mod relays;
+mod repositories;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +29,7 @@ use axum::{
     routing::get,
 };
 use problem_details::ProblemDetails;
+use repositories::Repositories;
 use secrecy::SecretString;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -50,6 +52,7 @@ pub async fn serve(
     let password = credentials::password(settings.password.as_ref())?;
     let dashboard = dashboard(
         applications,
+        Repositories::new(settings)?,
         intake.counters.subscribe(),
         &password,
         settings.assistant_key.clone(),
@@ -70,6 +73,7 @@ pub async fn serve(
 /// What a browser sees, and what a coding assistant reads next to it.
 fn dashboard(
     applications: Arc<Applications>,
+    repositories: Repositories,
     counters: watch::Receiver<Counters>,
     password: &SecretString,
     assistant_key: Option<SecretString>,
@@ -77,7 +81,7 @@ fn dashboard(
     let live = Router::new()
         .route("/live", get(live::feed))
         .with_state(live::Live::new(counters));
-    let api = api::router(applications.clone())
+    let api = api::router(applications.clone(), repositories)
         .merge(live)
         .fallback(async || StatusCode::NOT_FOUND)
         // Axum would say "no-cache" for the live totals, which allows to keep a copy.

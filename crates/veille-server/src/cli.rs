@@ -93,6 +93,16 @@ pub struct Settings {
     )]
     pub public_url: Option<SecretString>,
 
+    /// Address of the code on GitHub, such as `https://github.com/acme/shop`, for the links of an issue. With several
+    /// applications, `Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog`
+    #[arg(
+        long,
+        env = "VEILLE_REPOSITORY",
+        value_name = "URL",
+        hide_env_values = true
+    )]
+    pub repository: Option<SecretString>,
+
     /// Webhook of Slack, or a compatible one, that receives the alerts
     #[arg(
         long,
@@ -228,6 +238,7 @@ mod tests {
         let secrets = [
             "--password",
             "--public-url",
+            "--repository",
             "--alert-webhook",
             "--alert-smtp",
             "--heartbeat-url",
@@ -242,6 +253,7 @@ mod tests {
             let secrets = [
                 "password",
                 "public_url",
+                "repository",
                 "alert_webhook",
                 "alert_smtp",
                 "heartbeat_url",

@@ -4,13 +4,27 @@ const NOTE = /^(caused by:|\[\d+ frames? omitted\])/
 // protocol/stacks.json compares both.
 const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|src\/main\.rs:)/
 
+// A file and its line, which a Blade template does not have, then the function. Those of the system start with `./`.
+const PLACE = /^((?!\.\/)[^[].*?\.\w+)(?::(\d+))?(?: |$)/
+
 export const isOwn = (line: string): boolean => !FOREIGN.test(line)
+
+/** The first call made by the application, or else the closest to it. */
+export function firstCall(stack: string): string {
+  const calls = stack.split('\n').filter(line => !NOTE.test(line))
+  return calls.find(isOwn) ?? calls.find(line => line.startsWith('[external]')) ?? calls[0] ?? ''
+}
+
+/** Where a line of a stack is in the code of the application. Null when that code does not hold it. */
+export function placeOf(line: string): {path: string; line: string} | null {
+  const [, path = '', number = ''] = (isOwn(line) && !NOTE.test(line) ? PLACE.exec(line) : null) ?? []
+  return path === '' ? null : {path, line: number}
+}
 
 /** A folded stack: the notes of the agent and the first call made by the application. */
 export function digest(stack: string): string[] {
   const lines = stack.split('\n')
-  const calls = lines.filter(line => !NOTE.test(line))
-  const first = calls.find(isOwn) ?? calls.find(line => line.startsWith('[external]')) ?? calls[0]
+  const first = firstCall(stack)
   const at = lines.findIndex(line => line === first)
   return lines.filter((line, index) => index === at || NOTE.test(line))
 }

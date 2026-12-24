@@ -115,3 +115,27 @@ test('the other issues say what they are about', async ({page, api}) => {
   await expect(panel(page)).toContainText('select 9')
   await expect(rows(page).first()).toContainText('12 times')
 })
+
+test('with a repository, an issue leads to its code and to a form on GitHub', async ({page, api}) => {
+  const link = panel(page).getByRole('link', {name: 'Create a GitHub issue'})
+  await page.goto('/issues/3?period=7d')
+  await settled(page)
+  await expect(link).toHaveCount(0)
+  await expect(panel(page).locator('.stack a')).toHaveCount(0)
+
+  api.answers['applications'] = [
+    {id: 1, name: 'Shop', todo: 5, received: true, repository: 'https://github.com/acme/shop'}
+  ]
+  await page.goto('/issues/3?period=7d')
+  await expect(panel(page).locator('.stack a')).toHaveAttribute(
+    'href',
+    'https://github.com/acme/shop/blob/v2/app/A.php#L1'
+  )
+  await panel(page).getByRole('button', {name: 'stack'}).click()
+  // The code of a dependency is not in the repository.
+  await expect(panel(page).locator('.stack a')).toHaveText(['app/A.php:1'])
+  const form = new URL((await link.getAttribute('href')) ?? '')
+  expect(form.origin + form.pathname).toBe('https://github.com/acme/shop/issues/new')
+  expect(form.searchParams.get('title')).toBe('Refusal: balance')
+  expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:\/\/127\.0\.0\.1:4173\/issues\/3\?period=7d$/)
+})

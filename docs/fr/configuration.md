@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 1e62d9adee1561ea51b32dcccac22b80d25489da -->
+<!-- Translated from docs/configuration.md, git blob 7622c8e0c7dde04884349bb16f43fc003698e416 -->
 
 # Configuration
 
@@ -39,6 +39,7 @@ Les réglages sont lus au démarrage. Pour ceux d'un paquet, redémarrez l'appli
 | `VEILLE_ASSISTANT_KEY` | aucun | Jeton des [assistants de code](assistants.md), 64 caractères hexadécimaux. Sans lui, ils n'ont pas accès à Veille tant que `veille mcp` n'en a pas créé un |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | aucun | Voir [Alertes](alerts.md) |
 | `VEILLE_PUBLIC_URL` | aucune | Adresse où vous ouvrez le tableau de bord, par exemple `https://veille.example.com`. Les [alertes](alerts.md) y mènent alors par un lien |
+| `VEILLE_REPOSITORY` | aucune | Adresse du code sur GitHub. Voir [Des liens vers GitHub](#des-liens-vers-github) |
 | `VEILLE_HEARTBEAT_URL` | aucune | Adresse d'un service de surveillance, appelée chaque minute tant que Veille fonctionne. Voir [Quand Veille elle-même s'arrête](alerts.md#quand-veille-elle-même-sarrête) |
 | `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
@@ -48,6 +49,30 @@ fois dans la même requête ou le même job.
 
 `php artisan veille` choisit lui-même le dossier des données et la socket, dans `storage/veille`. Le chart Helm fixe un
 réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais trouvent leur clé.
+
+## Des liens vers GitHub
+
+Indiquez à Veille où se trouve le code de l'application. Sur la page d'un problème, chaque ligne de votre code mène alors
+à GitHub, et le bouton « Créer une issue » ouvre un formulaire déjà rempli. Veille n'a besoin ni d'un accès à GitHub, ni
+d'un jeton.
+
+```bash
+VEILLE_REPOSITORY=https://github.com/acme/shop
+# L'application est dans un dossier du dépôt.
+VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
+# Plusieurs applications, par le nom que Veille affiche.
+VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog
+```
+
+Une adresse sans nom est celle de la première application seulement, celle que le tableau de bord ouvre par défaut. Un
+serveur GitHub Enterprise convient aussi.
+
+- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une branche
+  que GitHub connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
+  `VEILLE_RELEASE` au déploiement.
+- Le formulaire contient l'erreur, sa pile ou sa requête SQL, masquées comme tout dans Veille, et l'adresse du problème.
+  Il laisse de côté les serveurs et les dernières occurrences. GitHub reçoit ce texte quand vous ouvrez le formulaire, et
+  le publie quand vous l'envoyez : dans un dépôt public, relisez-le avant.
 
 ## Relais
 

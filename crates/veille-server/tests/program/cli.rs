@@ -356,6 +356,7 @@ fn a_wrong_setting_is_named_without_its_secret() {
         ("VEILLE_PUBLIC_URL", "veille:hidden-value@shop.test"),
         ("VEILLE_ALERT_WEBHOOK", "hidden-value"),
         ("VEILLE_HEARTBEAT_URL", "hidden-value"),
+        ("VEILLE_REPOSITORY", "https://veille:hidden-value@shop.test"),
         ("VEILLE_ALERT_SMTP", "smtp://me:hidden-value"),
         ("VEILLE_LISTEN", "nowhere"),
         ("VEILLE_RELAY_LISTEN", "nowhere"),

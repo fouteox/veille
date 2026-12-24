@@ -112,8 +112,9 @@ mark {
   white-space: nowrap;
 }
 
-/* Buttons and fields */
-button {
+/* Buttons, those that lead to another site included, and fields */
+button,
+a.button {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -126,17 +127,20 @@ button {
   border-radius: 6px;
   cursor: pointer;
 }
-button:hover {
+button:hover,
+a.button:hover {
   background: var(--soft);
 }
 /* A quiet button, next to a text or other controls. */
-button.plain {
+button.plain,
+a.plain {
   padding: 0 8px;
   background: none;
   border-color: transparent;
   font-weight: 600;
 }
-button.plain:hover {
+button.plain:hover,
+a.plain:hover {
   background: var(--soft);
 }
 button.link {

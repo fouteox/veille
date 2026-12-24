@@ -26,7 +26,7 @@ use tokio::{sync::Semaphore, task::spawn_blocking};
 use tracing::error;
 
 const FOLDER: &str = "applications";
-pub(super) const FIRST: u32 = 1;
+pub const FIRST: u32 = 1;
 /// Any account of the machine can send a new name, and each one takes some memory and some files.
 const MAX_APPLICATIONS: usize = 50;
 /// Reads at the same time, all applications together. A read that its client gave up keeps its place until its end.

@@ -24,11 +24,18 @@ test('robots.txt gives the list of the pages', async ({request}) => {
   expect((await request.get(sitemap?.[1] ?? '/missing')).status()).toBe(200)
 })
 
-test('a missing page says so, with the look of the site', async ({page}) => {
-  const answer = await page.goto('/missing')
-  expect(answer?.status()).toBe(404)
-  await expect(page.getByRole('link', {name: 'Documentation'})).toBeVisible()
-})
+for (const [address, text] of [
+  ['/missing', 'Page not found'],
+  ['/fr/missing', 'Page non trouvée']
+] as const) {
+  test(`${address} says that this page is missing, with the look of the site`, async ({page}) => {
+    const answer = await page.goto(address)
+    expect(answer?.status()).toBe(404)
+    expect(answer?.headers()['cache-control']).toBe('no-store, no-transform')
+    await expect(page.getByRole('main')).toContainText(text)
+    await expect(page.getByRole('link', {name: 'Documentation'})).toBeVisible()
+  })
+}
 
 test('a redirection stays on the address of the visitor, behind any proxy', async ({request}) => {
   const answer = await request.get('/docs/installation', {maxRedirects: 0})

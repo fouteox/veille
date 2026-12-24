@@ -7,6 +7,7 @@ const english = {
   docs: '/docs/',
   menu: 'Main',
   search: 'Search',
+  found: / results? for /,
   headings: {installation: 'Installation', configuration: 'Configuration'},
   levels: {busy: 'Busy', exceptional: 'Exceptional'}
 }
@@ -15,17 +16,21 @@ const french: typeof english = {
   docs: '/fr/docs/',
   menu: 'principale',
   search: 'Rechercher',
+  found: / résultats? pour /,
   headings: {installation: 'Installation', configuration: 'Configuration'},
   levels: {busy: 'Fort', exceptional: 'Exceptionnel'}
 }
-// The documentation can be that of a release without any French page.
-const languages = {en: english, ...(existsSync('../docs/fr') && {fr: french})}
+const languages = {en: english, fr: french}
 
 const guides = readdirSync('../docs')
   .filter(file => file.endsWith('.md'))
   .map(file => `${file.replace('.md', '')}/`)
 const documentation = (docs: string): string[] => guides.map(guide => docs + guide)
-const pages = ['/404.html', ...Object.values(languages).flatMap(({home, docs}) => [home, ...documentation(docs)])]
+const pages = [
+  '/404.html',
+  '/fr/404/',
+  ...Object.values(languages).flatMap(({home, docs}) => [home, ...documentation(docs)])
+]
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`${colorScheme} theme`, () => {
     test.use({colorScheme})
@@ -53,7 +58,7 @@ for (const page of pages) {
   })
 }
 
-for (const [language, {home, docs, menu, search, headings, levels}] of Object.entries(languages)) {
+for (const [language, {home, docs, menu, search, found, headings, levels}] of Object.entries(languages)) {
   test.describe(`in ${language}`, () => {
     test('each page of the documentation is in the menu, under its own title', async ({page}) => {
       await page.goto(`${docs}installation/`)
@@ -68,8 +73,9 @@ for (const [language, {home, docs, menu, search, headings, levels}] of Object.en
       await page.goto(home)
       await page.getByRole('button', {name: search}).click()
       await page.getByRole('textbox', {name: search}).fill('VEILLE_RETENTION_DAYS')
-      const found = page.getByRole('link', {name: headings.configuration}).first()
-      await expect(found).toHaveAttribute('href', new RegExp(`^${docs}configuration/`))
+      await expect(page.getByText(found)).toBeVisible()
+      const setting = page.getByRole('link', {name: headings.configuration}).first()
+      await expect(setting).toHaveAttribute('href', new RegExp(`^${docs}configuration/`))
     })
 
     test('the home page gives the command of each framework, next to its guide', async ({page}) => {
@@ -79,6 +85,12 @@ for (const [language, {home, docs, menu, search, headings, levels}] of Object.en
       const guide = frameworks.getByRole('link')
       const targets = await guide.evaluateAll(links => links.map(link => link.getAttribute('href')))
       expect(targets).toEqual(['laravel/', 'laravel-go/', 'laravel-rust/'].map(name => docs + name))
+      // The guide says the same one.
+      const commands = await frameworks.locator('code').allInnerTexts()
+      for (const [index, target] of targets.entries()) {
+        await page.goto(target ?? '')
+        await expect(page.getByText(commands[index]?.trim() ?? '', {exact: true}).first()).toBeVisible()
+      }
     })
 
     test('a visitor lights the lamp with the keyboard', async ({page}) => {
@@ -88,6 +100,31 @@ for (const [language, {home, docs, menu, search, headings, levels}] of Object.en
       await busy.focus()
       await page.keyboard.press('ArrowRight')
       await expect(page.getByRole('radio', {name: levels.exceptional})).toBeChecked()
+    })
+
+    test('the screens follow the colors of the system', async ({page}) => {
+      await page.goto(home)
+      const screen = page.locator('.home').getByRole('img').first()
+      await screen.scrollIntoViewIfNeeded()
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({colorScheme})
+        await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+        const shown = () => screen.evaluate((image: HTMLImageElement) => image.currentSrc)
+        await expect.poll(shown).toContain(`issues-${colorScheme}`)
+      }
+    })
+
+    test('a page of the documentation keeps its diagram, its links and its source', async ({page}) => {
+      // The address without a page leads to the first one.
+      await page.goto(docs.slice(0, -1))
+      await expect(page).toHaveURL(`${docs}installation/`)
+      await page.goto(`${docs}architecture/`)
+      await expect(page.locator('.diagram').getByText('SQLite').first()).toBeVisible()
+      await page.goto(`${docs}alerts/`)
+      // The build only checks the titles that the links still name.
+      await expect(page.getByRole('main').locator(`a[href^="${docs}configuration/#"]`).first()).toBeVisible()
+      const source = await page.locator('footer a[href*="/edit/main/"]').getAttribute('href')
+      expect(existsSync(`..${source?.split('/edit/main')[1]}`), source ?? '').toBe(true)
     })
 
     // The build checks the links of the documentation only.
@@ -108,18 +145,19 @@ for (const [language, {home, docs, menu, search, headings, levels}] of Object.en
   })
 }
 
-if ('fr' in languages) {
-  test('a phone can change the language from the home page', async ({page}) => {
-    await page.setViewportSize({width: 360, height: 740})
-    await page.goto('/')
-    await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
-    await expect(page).toHaveURL('/fr/')
-  })
+test('a phone can change the language from the home page', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 740})
+  await page.goto('/')
+  const screen = page.locator('.home').getByRole('img').first()
+  const before = await screen.getAttribute('src')
+  await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
+  await expect(page).toHaveURL('/fr/')
+  await expect(screen).not.toHaveAttribute('src', before ?? '')
+})
 
-  test('a visitor changes the language and stays on the same page', async ({page}) => {
-    await page.goto('/docs/alerts/')
-    await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
-    await expect(page).toHaveURL('/fr/docs/alerts/')
-    await expect(page.getByRole('heading', {level: 1})).toHaveText('Alertes')
-  })
-}
+test('a visitor changes the language and stays on the same page', async ({page}) => {
+  await page.goto('/docs/alerts/')
+  await page.getByRole('combobox', {name: 'Select language'}).selectOption('Français')
+  await expect(page).toHaveURL('/fr/docs/alerts/')
+  await expect(page.getByRole('heading', {level: 1})).toHaveText('Alertes')
+})

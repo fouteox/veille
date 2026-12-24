@@ -1,39 +1,44 @@
 ---
 import {Code} from '@astrojs/starlight/components'
+import Default from '@astrojs/starlight/components/Hero.astro'
 import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
 import {getRelativeLocaleUrl} from 'astro:i18n'
 import {packages} from '../packages.ts'
 import {textsIn} from '../texts.ts'
 import Lamp from './Lamp.astro'
 
-const {lang} = Astro.locals.starlightRoute
+const {entry, lang} = Astro.locals.starlightRoute
 const {title, hero} = textsIn(lang)
 ---
 
-<div class="hero">
-  <div>
-    {/* The header of a phone has no room for it, and this page has no menu. */}
-    <div class="language md:sl-hidden">
-      <LanguageSelect />
+{entry.id.endsWith('404') ? (
+  <Default />
+) : (
+  <div class="hero">
+    <div>
+      {/* The header of a phone has no room for it, and this page has no menu. */}
+      <div class="language md:sl-hidden">
+        <LanguageSelect />
+      </div>
+      <h1 id="_top" data-page-title>
+        {title}
+      </h1>
+      <p>{hero.intro}</p>
+      <ul>
+        {packages.map(({name, command, guide}) => (
+          <li>
+            <a href={getRelativeLocaleUrl(lang, guide)}>{name}</a>
+            <Code lang="bash" code={command} />
+          </li>
+        ))}
+      </ul>
+      <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
+        {hero.guide}
+      </a>
     </div>
-    <h1 id="_top" data-page-title>
-      {title}
-    </h1>
-    <p>{hero.intro}</p>
-    <ul>
-      {packages.map(({name, command, guide}) => (
-        <li>
-          <a href={getRelativeLocaleUrl(lang, guide)}>{name}</a>
-          <Code lang="bash" code={command} />
-        </li>
-      ))}
-    </ul>
-    <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
-      {hero.guide}
-    </a>
+    <Lamp />
   </div>
-  <Lamp />
-</div>
+)}
 
 <style>
   .hero {

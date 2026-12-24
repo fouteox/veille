@@ -1,4 +1,5 @@
-import {docsSchema} from '@astrojs/starlight/schema'
+import {i18nLoader} from '@astrojs/starlight/loaders'
+import {docsSchema, i18nSchema} from '@astrojs/starlight/schema'
 import {glob, type Loader} from 'astro/loaders'
 import {defineCollection} from 'astro:content'
 import {readFile, realpath} from 'node:fs/promises'
@@ -23,4 +24,7 @@ const documentation: Loader = {
     })
 }
 
-export const collections = {docs: defineCollection({loader: documentation, schema: docsSchema()})}
+export const collections = {
+  docs: defineCollection({loader: documentation, schema: docsSchema()}),
+  i18n: defineCollection({loader: i18nLoader(), schema: i18nSchema()})
+}

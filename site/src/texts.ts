@@ -35,11 +35,11 @@ const en = {
       },
       {
         name: 'Alerts',
-        text: 'Veille <a href="/docs/alerts/">alerts you by webhook or email</a> when a new error appears, the scheduler stops or requests dry up. There is no threshold to set.'
+        text: 'Veille <a href="/docs/alerts/">alerts you by webhook or email</a> when a new error appears, the scheduler stops or requests stop arriving. There is no threshold to set.'
       },
       {
         name: 'Settings',
-        text: 'Every setting is optional. Environment variables change the retention, the sampling rate, the masking and <a href="/docs/configuration/">more</a>.'
+        text: 'Every setting is optional. <a href="/docs/configuration/">Environment variables</a> change the retention, the sampling rate, the masking and more.'
       },
       {
         name: 'Size and backup',
@@ -60,7 +60,7 @@ const en = {
   },
   footer: {
     license:
-      'Veille is coded by an AI agent, supervised by a human, and open source under the <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">MIT license</a>.',
+      'Veille is coded by an AI agent, supervised by a human, and <a href="https://github.com/fouteox/veille">open source</a> under the <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">MIT license</a>.',
     trademark:
       'It is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel Holdings, Inc.'
   }
@@ -102,11 +102,11 @@ const fr: typeof en = {
       },
       {
         name: 'Alertes',
-        text: 'Veille <a href="/fr/docs/alerts/">vous alerte par webhook ou par e-mail</a> quand une nouvelle erreur apparaît, que le planificateur s’arrête ou que les requêtes se tarissent. Il n’y a aucun seuil à régler.'
+        text: 'Veille <a href="/fr/docs/alerts/">vous alerte par webhook ou par e-mail</a> quand une nouvelle erreur apparaît, que le planificateur s’arrête ou que les requêtes n’arrivent plus. Il n’y a aucun seuil à régler.'
       },
       {
         name: 'Réglages',
-        text: 'Tous les réglages sont facultatifs. Des variables d’environnement changent la durée de conservation, le taux d’échantillonnage, le masquage et <a href="/fr/docs/configuration/">d’autres choses encore</a>.'
+        text: 'Tous les réglages sont facultatifs. <a href="/fr/docs/configuration/">Des variables d’environnement</a> changent la durée de conservation, le taux d’échantillonnage, le masquage et d’autres choses encore.'
       },
       {
         name: 'Taille et sauvegarde',
@@ -127,7 +127,7 @@ const fr: typeof en = {
   },
   footer: {
     license:
-      'Veille est codée par un agent IA, supervisé par un humain, et open source sous <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">licence MIT</a>.',
+      'Veille est codée par un agent IA, supervisé par un humain, et <a href="https://github.com/fouteox/veille">open source</a> sous <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">licence MIT</a>.',
     trademark:
       'C’est un projet indépendant, ni affilié à Laravel ni approuvé par Laravel. Laravel est une marque de Laravel Holdings, Inc.'
   }

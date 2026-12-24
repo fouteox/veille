@@ -1,31 +1,22 @@
 /* The colors of the dashboard, with the same names: gray everywhere, and the yellow of the lamp. */
 :root {
   color-scheme: dark;
-  --page: #111111;
-  --menu: #161616;
-  --soft: #1f1f1f;
-  --selected: #2a2a2a;
-  --text: #ededed;
-  --muted: #b4b4b4;
-  --line: #2e2e2e;
-  --field: #757575;
+  --page: light-dark(#ffffff, #111111);
+  --menu: light-dark(#fafafa, #161616);
+  --soft: light-dark(#f4f4f4, #1f1f1f);
+  --selected: light-dark(#ebebeb, #2a2a2a);
+  --text: light-dark(#171717, #ededed);
+  --muted: light-dark(#525252, #b4b4b4);
+  --line: light-dark(#e5e5e5, #2e2e2e);
+  --field: light-dark(#858585, #757575);
   --lamp: #ffc930;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --page: #ffffff;
-  --menu: #fafafa;
-  --soft: #f4f4f4;
-  --selected: #ebebeb;
-  --text: #171717;
-  --muted: #525252;
-  --line: #e5e5e5;
-  --field: #858585;
 }
 
 /* What Starlight calls them. */
-:root,
-:root[data-theme='light'] {
+:root {
   --sl-color-white: var(--text);
   --sl-color-gray-1: var(--text);
   --sl-color-gray-2: var(--text);
@@ -60,7 +51,7 @@
 }
 /* The name of this button does not say its shortcut, which its aria-keyshortcuts attribute gives. */
 button[data-open-modal] > kbd {
-  display: none !important;
+  display: none;
 }
 /* As wide as the longest name of a language. */
 starlight-lang-select select {

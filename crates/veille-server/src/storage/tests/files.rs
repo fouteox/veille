@@ -52,7 +52,11 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
 #[test]
 fn a_write_tried_again_after_midnight_is_not_doubled() {
     let mut store = Store::new();
-    let batches = [queued(1, 1)];
+    let losses = vec![(Loss::Agent, 5)];
+    let batches = [Arc::new(QueuedBatch::new(Envelope {
+        losses,
+        ..queued(1, 1).envelope.clone()
+    }))];
     store.write(NOW, &batches).unwrap();
     store.now += DAY;
     // By the same process, then after a restart.
@@ -61,6 +65,7 @@ fn a_write_tried_again_after_midnight_is_not_doubled() {
         store.writer = Writer::open(&store.files, store.now).unwrap();
     }
     assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 1);
+    assert_eq!(store.list_of(List::Losses, Period::Week)[0]["events"], 5);
     store.write(store.now, &[queued(2, 1)]).unwrap();
     assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 2);
 }

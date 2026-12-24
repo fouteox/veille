@@ -115,6 +115,11 @@ fn save(
     let mut minutes = Minutes::default();
     let tx = db.transaction()?;
     for batch in batches.iter().map(|batch| &batch.envelope) {
+        // A write whose confirmation got lost is tried again: its batches are known.
+        let (sender, sequence) = (batch.sender.cast_signed(), batch.sequence.cast_signed());
+        if before.get(&sender).is_some_and(|last| sequence <= *last) {
+            continue;
+        }
         let of = |names: &[Arc<str>]| {
             let shares = batch.shares.iter();
             shares
@@ -128,11 +133,6 @@ fn save(
             save_losses(&tx, batch, refused as u64, now)?;
         }
         if shares.is_empty() && !(part.is_first && batch.event_count() > 0) {
-            continue;
-        }
-        // A write whose confirmation got lost is tried again: its batches are known.
-        let (sender, sequence) = (batch.sender.cast_signed(), batch.sequence.cast_signed());
-        if before.get(&sender).is_some_and(|last| sequence <= *last) {
             continue;
         }
         let fresh = tx

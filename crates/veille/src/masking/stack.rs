@@ -1,6 +1,6 @@
 //! The calls that led to an error, in the form that every agent gives them, see `docs/protocol.md`.
 use super::Text;
-use std::{collections::BTreeSet, panic::Location};
+use std::panic::Location;
 use veille_protocol::MAX_STACK;
 
 const MAX_LINE: usize = 1024;
@@ -89,33 +89,24 @@ pub(crate) fn stack(origin: String, calls: &[Call]) -> Text {
 /// a line of the application is missing.
 fn join(lines: &[String]) -> Text {
     let mut size = lines.iter().map(|line| line.len() + 1).sum::<usize>();
-    let mut omitted = BTreeSet::new();
+    let mut calls = lines.iter().map(|line| (line, false)).collect::<Vec<_>>();
+    let mut is_next_omitted = false;
     // The first line is always kept.
-    for (index, line) in lines.iter().enumerate().skip(1).rev() {
-        if size > MAX_STACK && !is_application(line) {
+    for (line, is_omitted) in calls.iter_mut().skip(1).rev() {
+        *is_omitted = size > MAX_STACK && !is_application(line);
+        if *is_omitted {
             size -= line.len() + 1;
-            size += if omitted.contains(&(index + 1)) {
-                0
-            } else {
-                OMISSION
-            };
-            omitted.insert(index);
+            size += if is_next_omitted { 0 } else { OMISSION };
         }
+        is_next_omitted = *is_omitted;
     }
     let mut stack = String::new();
-    let mut run = 0;
-    for (index, line) in lines.iter().enumerate() {
-        let omission;
-        let mut line = line;
-        if omitted.contains(&index) {
-            run += 1;
-            if omitted.contains(&(index + 1)) {
-                continue;
-            }
-            omission = format!("[{run} frame{} omitted]", if run == 1 { "" } else { "s" });
-            line = &omission;
-            run = 0;
-        }
+    for run in calls.chunk_by(|(_, first), (_, next)| *first && *next) {
+        let line = match run {
+            [(line, false)] => line.as_str(),
+            [_] => "[1 frame omitted]",
+            _ => &format!("[{} frames omitted]", run.len()),
+        };
         if stack.len() + line.len() + 1 > MAX_STACK {
             return Text {
                 value: stack,
@@ -229,6 +220,36 @@ mod tests {
             "src/c.rs:7 poll::<Request>",
         ];
         assert_eq!(outline, expected);
+    }
+
+    #[test]
+    fn a_stack_keeps_all_that_fits() {
+        let first = |size| "a".repeat(size);
+        // With its end, each of these lines takes 100 bytes, among 8,192.
+        let dependency = format!("vendor/{}", "d".repeat(92));
+        let application = "b".repeat(99);
+        for (size, dependencies, kept, omitted) in [
+            (91, 80, 80, ""),
+            (92, 80, 79, "[1 frame omitted]\n"),
+            (91, 81, 79, "[2 frames omitted]\n"),
+        ] {
+            let mut lines = vec![dependency.clone(); dependencies];
+            lines.insert(0, first(size));
+            lines.push(application.clone());
+            let kept = format!("{dependency}\n").repeat(kept);
+            let expected = format!("{}\n{kept}{omitted}{application}", first(size));
+            let stack = join(&lines);
+            assert_eq!((stack.value, stack.is_cut), (expected, false));
+        }
+        for (size, is_cut) in [(92, false), (93, true)] {
+            let mut lines = vec![application.clone(); 81];
+            lines.insert(0, first(size));
+            let stack = join(&lines);
+            assert_eq!(
+                (stack.value.len(), stack.is_cut),
+                (8192 - usize::from(is_cut) * 99, is_cut)
+            );
+        }
     }
 
     #[test]

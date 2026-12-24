@@ -7,8 +7,8 @@ import (
 
 const (
 	maskedSQL = "[masked SQL]"
-	// maxSQL is how many bytes of SQL are read. The rest is cut.
-	maxSQL = 16_384
+	// MaxSQL is how many bytes of SQL are read. The rest is cut.
+	MaxSQL = 16_384
 )
 
 // token finds what Laravel leaves in the SQL that it gives to a span, where "?" already replaces the strings and the
@@ -41,9 +41,9 @@ const list = `\((?:\s*[+-]?\?\s*,?)+\)`
 // SQL finishes the work of Laravel on the text of a query: it removes the comments, the parameters and the length of
 // the lists. It also says whether the query was cut. One that it cannot read, or an empty one, is masked as a whole.
 func SQL(text, dialect string) (string, bool) {
-	cut := len(text) > maxSQL
+	cut := len(text) > MaxSQL
 	if cut {
-		text = text[:maxSQL]
+		text = text[:MaxSQL]
 	}
 	tokens := token
 	mysql := dialect == "mysql" || dialect == "mariadb"

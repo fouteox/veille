@@ -1,7 +1,7 @@
 //! Everything that is slow happens on one thread: masking, encoding, and writing to Veille. The threads of the
 //! application only leave their entries in its queue.
 use crate::{
-    entry::{Encoder, Finished, Frames, Origin},
+    entry::{Finished, Frames, Origin},
     transport::Transport,
 };
 use std::{
@@ -68,7 +68,7 @@ pub(crate) fn start(transport: Transport, origin: Origin) -> Queue {
     let work = {
         let pressure = pressure.clone();
         move || {
-            work(&received, &pressure, &Encoder::new(origin), transport);
+            work(&received, &pressure, &origin, transport);
         }
     };
     let started = thread::Builder::new().name("veille".to_owned()).spawn(work);
@@ -124,7 +124,9 @@ impl Drop for LastEntries {
         // Ends its pause.
         thread.iter().for_each(Thread::unpark);
         if asked && sent.recv_timeout(self.limit).is_err() {
-            Transport::new(self.socket.clone(), "").lose(pressure.waiting.load(Relaxed));
+            let refused = pressure.lost.swap(0, Relaxed);
+            let missing = pressure.waiting.load(Relaxed).saturating_add(refused);
+            Transport::new(self.socket.clone(), "").lose(missing);
         }
     }
 }
@@ -132,23 +134,26 @@ impl Drop for LastEntries {
 fn work(
     messages: &mpsc::Receiver<Message>,
     pressure: &Pressure,
-    encoder: &Encoder,
+    origin: &Origin,
     mut transport: Transport,
 ) {
     while let Ok(first) = messages.recv() {
-        thread::park_timeout(PAUSE);
+        // The application stops, and waits. The wake-up that ends the pause may be lost with that of this message.
+        if !matches!(first, Message::Flush(_)) {
+            thread::park_timeout(PAUSE);
+        }
         for message in iter::once(first).chain(messages.try_iter()) {
-            handle(message, pressure, encoder, &mut transport);
+            handle(message, pressure, origin, &mut transport);
         }
     }
 }
 
-fn handle(message: Message, pressure: &Pressure, encoder: &Encoder, transport: &mut Transport) {
+fn handle(message: Message, pressure: &Pressure, origin: &Origin, transport: &mut Transport) {
     match message {
         Message::Entry(finished) => {
             let (weight, events) = (finished.weight(), finished.event_count());
             // Whatever happens to one entry, the next ones are sent.
-            let encode = AssertUnwindSafe(|| encoder.encode(*finished));
+            let encode = AssertUnwindSafe(|| origin.encode(*finished));
             match catch_unwind(encode) {
                 Ok(sends) => sends.iter().for_each(|frames| transport.send(frames)),
                 Err(_) => transport.lose(events),
@@ -211,11 +216,13 @@ mod tests {
         };
         queue.send(finished("GET /"));
         queue.send(finished("GET /"));
+        // Refused, because the queue is full.
+        queue.pressure.lost.store(3, Relaxed);
         let mut last_entries = queue.last_entries(socket.clone());
         last_entries.limit = Duration::ZERO;
         drop(last_entries);
         let lost = std::fs::read(socket.with_added_extension("lost")).unwrap();
-        assert_eq!(lost, 2_u32.to_be_bytes());
+        assert_eq!(lost, 5_u32.to_be_bytes());
     }
 
     #[test]

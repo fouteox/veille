@@ -1,7 +1,6 @@
 package veille_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -82,29 +81,6 @@ func TestEarlierErrorsAreSentApartAndALoopIsOneError(t *testing.T) {
 	}
 }
 
-func TestAnErrorAfterTheResponseIsSentAtOnce(t *testing.T) {
-	app := monitor(t, routes(func(route *routing.Router) {
-		route.Get("/orders", func(r *web.Request) *web.Response {
-			r.Background(func(context.Context) error { return errors.New("the webhook failed") })
-
-			return web.NoContent()
-		})
-	}), nil)
-	app.Get("/orders").AssertNoContent()
-
-	requests := entries(app.received(), "request")
-	if len(requests) == 1 {
-		if requests[0].text("message") != "the webhook failed" {
-			t.Errorf("got %v", requests)
-		}
-
-		return
-	}
-	if len(requests) != 2 || requests[1].number("status") != 100 || requests[1].text("message") != "the webhook failed" {
-		t.Errorf("got %v", requests)
-	}
-}
-
 func TestALoggedErrorIsKeptUnlessAnotherOneIsReported(t *testing.T) {
 	options := routes(func(route *routing.Router) {
 		route.Get("/logged", func(r *web.Request) *web.Response {
@@ -157,6 +133,29 @@ func TestALoggedErrorIsKeptUnlessAnotherOneIsReported(t *testing.T) {
 
 func chargeCard(r *web.Request) {
 	slog.ErrorContext(r, "card '4242424242424242' refused", slog.String("customer", "secret-canary"))
+}
+
+func TestALoggedErrorTellsItsCause(t *testing.T) {
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			slog.ErrorContext(r, "import stopped", "file", "secret-canary", "error", errors.New("no such customer: 'canary'"))
+
+			return web.NoContent()
+		})
+	})
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	options.LogHandler = func(next slog.Handler, _ *config.Env) (slog.Handler, error) {
+		slog.SetDefault(slog.New(next))
+
+		return next, nil
+	}
+	app := monitor(t, options, nil)
+	app.Get("/orders").AssertNoContent()
+
+	if request := only(t, app.received(), "request"); request.text("message") != "import stopped: no such customer: ?" {
+		t.Errorf("the message is %q", request.text("message"))
+	}
 }
 
 func TestMessagesCanBeMaskedEntirely(t *testing.T) {

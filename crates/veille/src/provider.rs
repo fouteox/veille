@@ -82,6 +82,7 @@ impl ServiceProvider for VeilleServiceProvider {
         events
             .listen_at_dispatch(recorder::job_processed)
             .listen_at_dispatch(schedule::starting)
+            .listen_at_dispatch(schedule::finished)
             .listen_at_dispatch(schedule::failed);
         for listen in &self.users {
             listen(events);

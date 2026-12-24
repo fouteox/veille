@@ -3,6 +3,7 @@ package veille
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"slices"
 	"sync"
 
@@ -37,12 +38,18 @@ func (p *tracerProvider) Tracer(name string, options ...trace.TracerOption) trac
 
 // Shutdown sends what still waits.
 func (p *tracerProvider) Shutdown(ctx context.Context) error {
-	err := p.recorder.shutdown(ctx)
-	if next, ok := p.next.(interface{ Shutdown(context.Context) error }); ok {
-		return next.Shutdown(ctx)
+	next, ok := p.next.(interface{ Shutdown(context.Context) error })
+	if !ok {
+		return p.recorder.shutdown(ctx)
 	}
+	// Together: Laravel gives the same few seconds to both, and a slow Veille would take them all.
+	var err error
+	var veille sync.WaitGroup
+	veille.Go(func() { err = p.recorder.shutdown(ctx) })
+	nextErr := next.Shutdown(ctx)
+	veille.Wait()
 
-	return err
+	return errors.Join(err, nextErr)
 }
 
 type tracer struct {
@@ -79,7 +86,7 @@ func (t *tracer) Start(ctx context.Context, name string, options ...trace.SpanSt
 	}
 	switch {
 	case s.entry != parent:
-		if t.next == nil {
+		if !s.Span.SpanContext().IsValid() {
 			s.Span = trace.SpanFromContext(trace.ContextWithSpanContext(context.Background(), newSpanContext()))
 		}
 		opened := &entrySpan{span: s}

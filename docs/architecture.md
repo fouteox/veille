@@ -48,8 +48,8 @@ configured before.
 Laravel for Go masks the SQL first, with the grammar of each database. The package then removes what would split one
 query into several: comments, list lengths and parameter names.
 
-A background goroutine masks, encodes and writes the entries. Up to 1,024 of them can wait in its queue. The next ones
-are counted as lost.
+A background goroutine masks, encodes and writes the entries. Up to 1,024 of them, or 8 MB, can wait in its queue.
+The next ones are counted as lost.
 
 ### Laravel for Rust
 

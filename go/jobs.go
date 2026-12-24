@@ -1,14 +1,16 @@
 package veille
 
 import (
+	"cmp"
 	"context"
+	"encoding/binary"
 	"maps"
 	"reflect"
 	"slices"
 	"sync"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"go.laravel.com/queue"
 	"go.opentelemetry.io/otel/attribute"
 
@@ -28,12 +30,15 @@ type job struct {
 	attempt uint16
 	// waited is the time spent in the queue, 0 when it is not known.
 	waited time.Duration
+	// expiry ends the wait for the result.
+	expiry *time.Timer
 }
 
-// pendingJobs are the attempts that are over, but whose result is not known yet.
+// pendingJobs are the attempts that are over, but whose result is not known yet, by the identifier of their job. There may
+// be two: Laravel releases a job before the end of its attempt, and another worker may already have run it again.
 type pendingJobs struct {
 	jobsMu sync.Mutex
-	jobs   map[string]*entry
+	jobs   map[string][]*entry
 }
 
 // A handlers map gives the Handle method of each job of the application, by the name of the job: the only line known when
@@ -83,26 +88,53 @@ func (r *recorder) beginJob(name string, trace traceContext, attributes []attrib
 func (r *recorder) waitForResult(e *entry) {
 	r.jobsMu.Lock()
 	defer r.jobsMu.Unlock()
-	r.jobs[e.job.id] = e
-	time.AfterFunc(maxResultDelay, func() { r.giveUp(e) })
+	r.jobs[e.job.id] = append(r.jobs[e.job.id], e)
+	e.job.expiry = time.AfterFunc(maxResultDelay, func() { r.giveUp(e) })
+}
+
+// takeResult returns the attempt of a job that started the closest to a time, which does not wait any more, or nil.
+func (r *recorder) takeResult(id string, startedAt time.Time) *entry {
+	r.jobsMu.Lock()
+	defer r.jobsMu.Unlock()
+	if len(r.jobs[id]) == 0 {
+		return nil
+	}
+	e := slices.MinFunc(r.jobs[id], func(a, b *entry) int {
+		return cmp.Compare(a.startedAt.Sub(startedAt).Abs(), b.startedAt.Sub(startedAt).Abs())
+	})
+	r.stopWaiting(e)
+
+	return e
 }
 
 // giveUp sends an attempt without its result, if it still waits for it.
 func (r *recorder) giveUp(e *entry) {
 	r.jobsMu.Lock()
-	waits := r.jobs[e.job.id] == e
-	if waits {
-		delete(r.jobs, e.job.id)
-	}
+	waited := r.stopWaiting(e)
 	r.jobsMu.Unlock()
-	if waits {
+	if waited {
 		e.finish()
 	}
 }
 
+// stopWaiting says whether the entry was waiting. It is called with the lock.
+func (r *recorder) stopWaiting(e *entry) bool {
+	waiting := r.jobs[e.job.id]
+	i := slices.Index(waiting, e)
+	if i < 0 {
+		return false
+	}
+	e.job.expiry.Stop()
+	if r.jobs[e.job.id] = slices.Delete(waiting, i, i+1); len(waiting) == 1 {
+		delete(r.jobs, e.job.id)
+	}
+
+	return true
+}
+
 func (r *recorder) finishPendingJobs() {
 	r.jobsMu.Lock()
-	pending := slices.Collect(maps.Values(r.jobs))
+	pending := slices.Concat(slices.Collect(maps.Values(r.jobs))...)
 	r.jobsMu.Unlock()
 	for _, e := range pending {
 		r.giveUp(e)
@@ -112,19 +144,18 @@ func (r *recorder) finishPendingJobs() {
 // jobProcessed gives an attempt its number and its result, which its span does not have.
 func (r *recorder) jobProcessed(_ context.Context, event queue.JobProcessed) error {
 	id := string(event.Job.ID)
-	r.jobsMu.Lock()
-	e := r.jobs[id]
-	delete(r.jobs, id)
-	r.jobsMu.Unlock()
+	// Two attempts that end together may give their results in any order: their start tells them apart.
+	e := r.takeResult(id, time.Now().Add(-event.Duration))
 	if e == nil {
 		return nil
 	}
 	e.mu.Lock()
 	e.job.attempt = uint16(min(max(event.Job.Attempt, 1), 1<<16-1))
 	if dispatched, err := uuid.Parse(id); err == nil && event.Job.Attempt == 1 {
-		// The identifier starts with the date of the dispatch. Two machines never have exactly the same time.
-		seconds, nanoseconds := dispatched.Time().UnixTime()
-		e.job.waited = max(e.startedAt.Sub(time.Unix(seconds, nanoseconds)), time.Microsecond)
+		// The identifier starts with the date of the dispatch, in milliseconds on 48 bits. Two machines never have exactly
+		// the same time.
+		milliseconds := binary.BigEndian.Uint64(dispatched[:]) >> 16
+		e.job.waited = max(e.startedAt.Sub(time.UnixMilli(int64(milliseconds))), time.Microsecond)
 	}
 	if event.Outcome == queue.Released || event.Outcome == queue.Retrying {
 		e.flags |= protocol.Requeued

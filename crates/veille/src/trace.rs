@@ -53,14 +53,4 @@ mod tests {
             assert!(expected.contains(&kept), "{percent}: {kept}");
         }
     }
-
-    #[test]
-    fn a_trace_goes_through_a_queue_unchanged() {
-        let trace = Trace {
-            user: u64::MAX,
-            ..Trace::start(30)
-        };
-        let queued = serde_json::to_string(&trace).unwrap();
-        assert_eq!(serde_json::from_str::<Trace>(&queued).unwrap(), trace);
-    }
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,8 +68,26 @@ func TestAnErrorKnownByItsLineOnly(t *testing.T) {
 			t.Errorf("%s gives\n%s", location, got)
 		}
 	}
+	if frames := (stack.Calls{}).Frames(); len(frames) != 0 {
+		t.Errorf("no call gives %v", frames)
+	}
 	if got, _ := formatter.Format(nil); got != "[internal]" {
 		t.Errorf("no frame gives %q", got)
+	}
+}
+
+func TestAnApplicationNamedAfterADomain(t *testing.T) {
+	formatter := stack.New("/srv/app", "example.com/shop")
+	for function, want := range map[string]string{
+		"example.com/shop/orders.Show": "[external]/show.go:4",
+		"example.com/shop.Show":        "[external]/show.go:4",
+		"example.com/shopping.Show":    "vendor/example.com/shopping/show.go:4",
+		"main.main":                    "[external]/show.go:4",
+	} {
+		got, _ := formatter.Format([]stack.Frame{{Function: function, File: "/build/show.go", Line: 4}})
+		if location, _, _ := strings.Cut(got, "\n"); location != want {
+			t.Errorf("%s is at %q", function, location)
+		}
 	}
 }
 
@@ -98,21 +117,22 @@ func TestTheCallsOfThisProgram(t *testing.T) {
 }
 
 func TestALongStackLosesTheCallsOfTheDependenciesFirst(t *testing.T) {
-	var frames []stack.Frame
-	for i := range 400 {
-		frames = append(frames,
-			stack.Frame{Function: "example.com/dependency.Call", File: "/root/go/pkg/mod/example.com/dependency@v1.0.0/call.go", Line: i},
-		)
-	}
-	frames = append(frames, stack.Frame{Function: "app/jobs.Run", File: "/srv/app/jobs/run.go", Line: 7})
-
-	got, cut := stack.New("/srv/app", "app").Format(frames)
-
-	if cut || len(got) > 8192 || !strings.Contains(got, "\njobs/run.go:7 dependency.Call") || !strings.Contains(got, " frames omitted]\n") {
-		t.Errorf("cut %v, %d bytes:\n%s", cut, len(got), got)
-	}
-	if !strings.HasPrefix(got, "vendor/example.com/dependency/call.go:0\nvendor/example.com/dependency/call.go:1 ") {
-		t.Error("the nearest calls are gone")
+	module := strings.Repeat("d", 69)
+	dependency := stack.Frame{Function: "example.com/d.F", File: "/root/go/pkg/mod/example.com/" + module + "@v1.0.0/f.go", Line: 1}
+	application := stack.Frame{Function: "app/jobs.Run", File: "/srv/app/jobs/run.go", Line: 7}
+	nearest := "vendor/example.com/" + module + "/f.go:1"
+	// With its end, each of these lines takes 100 bytes, among 8,192.
+	next := "\n" + nearest + " d.F"
+	for calls, want := range map[int]string{
+		81: nearest + strings.Repeat(next, 80) + "\njobs/run.go:7 d.F\n[internal] jobs.Run",
+		82: nearest + strings.Repeat(next, 80) + "\n[1 frame omitted]\njobs/run.go:7 d.F\n[1 frame omitted]",
+		90: nearest + strings.Repeat(next, 80) + "\n[9 frames omitted]\njobs/run.go:7 d.F\n[1 frame omitted]",
+	} {
+		frames := append(slices.Repeat([]stack.Frame{dependency}, calls), application)
+		got, cut := stack.New("/srv/app", "app").Format(frames)
+		if diff := cmp.Diff(want, got); diff != "" || cut {
+			t.Errorf("%d calls: cut %v, -want +got:\n%s", calls, cut, diff)
+		}
 	}
 }
 

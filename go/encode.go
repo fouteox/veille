@@ -14,10 +14,10 @@ const maxCachedQueries = 1024
 
 // encode masks a finished entry and writes its frames, then those of its queries and outgoing requests. It runs in the
 // goroutine that sends.
-func (e *entry) encode(errors []*report) []byte {
+func (e *entry) encode() []byte {
 	details, sent := e.encodeCalls()
 	frame := protocol.Entry{
-		Header:     e.header(e.kind, protocol.NewLabel(e.label, protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
+		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, "[unknown]"), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
 		QueryCount: e.queryCount, QueryUS: microseconds(e.queryTime),
 		HTTPCount: e.httpCount, HTTPUS: microseconds(e.httpTime),
 		Attempt: e.job.attempt, WaitedUS: microseconds(e.job.waited), User: e.trace.user,
@@ -29,7 +29,7 @@ func (e *entry) encode(errors []*report) []byte {
 	if e.trace.kept && sent < e.queryCount+e.httpCount {
 		frame.Flags |= protocol.MissingDetails
 	}
-	for _, r := range errors {
+	for _, r := range e.errors {
 		var cut bool
 		if frame.Class, frame.Message, frame.Stack, cut = e.recorder.maskReport(r); cut {
 			frame.Flags |= protocol.CutText
@@ -47,6 +47,10 @@ func (e *entry) encodeCalls() (frames []byte, sent uint64) {
 	}
 	known := map[uint64]bool{}
 	for _, c := range e.calls {
+		if c.status == 0 {
+			// It has not ended yet.
+			continue
+		}
 		kind, label := protocol.HTTP, protocol.NewLabel(mask.Host(c.host), protocol.MaxShortText)
 		if c.query != nil {
 			kind, label = protocol.Query, e.recorder.queryLabel(c.query.queryText)

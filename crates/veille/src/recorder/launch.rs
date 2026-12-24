@@ -34,14 +34,11 @@ pub(super) fn trace_of_this_process(sample_percent: u8) -> Option<Trace> {
     }
     let command = arguments.next()?;
     let parent = Process::read(&Process::read("self")?.parent)?;
-    let is_scheduler = fs::read(format!("/proc/{}/cmdline", parent.id))
-        .ok()?
-        .split(|byte| *byte == 0)
-        .any(|argument| argument == SCHEDULER);
+    let started_with = fs::read(format!("/proc/{}/cmdline", parent.id)).ok()?;
+    let mut started_with = started_with.split(|byte| *byte == 0);
+    started_with.find(|argument| *argument == SCHEDULER)?;
     let arguments: Vec<_> = arguments.collect();
-    is_scheduler
-        .then(|| draw(&parent, &command, &arguments, sample_percent))
-        .flatten()
+    draw(&parent, &command, &arguments, sample_percent)
 }
 
 struct Process {
@@ -120,7 +117,7 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
-    fn a_system_is_told_from_the_others() {
+    fn a_system_is_its_boot_and_its_container() {
         let system = system();
         let (boot, namespace) = system.split_once(' ').unwrap();
         assert_eq!(boot.len(), 36, "{system}");

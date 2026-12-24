@@ -1,5 +1,5 @@
 use super::{launch, running::Running, schedule};
-use crate::{entry::Entry, masking, trace::Trace, worker::Queue};
+use crate::{entry::Entry, trace::Trace, worker::Queue};
 use std::{
     fmt::{Debug, Write},
     time::Instant,
@@ -9,7 +9,12 @@ use tracing::{
     field::{Field, Visit},
     span::{Attributes, Id, Record},
 };
-use tracing_subscriber::{Layer, filter::filter_fn, layer::Context, registry::LookupSpan};
+use tracing_subscriber::{
+    Layer,
+    filter::filter_fn,
+    layer::Context,
+    registry::{LookupSpan, SpanRef},
+};
 use veille_protocol::{Kind, NO_ANSWER, UNMATCHED_ROUTE, flag};
 
 /// Status of a request whose client left before its answer.
@@ -62,7 +67,6 @@ struct Method(String);
 struct OutgoingRequest {
     host: String,
     sent_at: Instant,
-    status: u16,
 }
 
 pub(crate) fn layer<S>(queue: Queue, sample_percent: u8) -> impl Layer<S>
@@ -73,7 +77,8 @@ where
         queue,
         sample_percent: sample_percent.min(100),
     };
-    recorder.with_filter(filter_fn(is_watched))
+    // Without this hint, `tracing` and the application would treat every level as enabled.
+    recorder.with_filter(filter_fn(is_watched).with_max_level_hint(Level::INFO))
 }
 
 /// Any span may stand between that of an entry and what happens in it, on another thread for example. Without a
@@ -130,7 +135,7 @@ impl Recorder {
                 let mut entry = Entry::new(Kind::Job, field("job"), trace);
                 entry.attempt = field("attempt").parse().unwrap_or(u16::MAX);
                 if field("messaging.system") != "sync" {
-                    entry.queue = masking::queue(&field("queue"));
+                    entry.queue = field("queue");
                 }
                 Some(entry)
             }
@@ -161,6 +166,17 @@ impl Recorder {
     }
 }
 
+fn outgoing_ends<S: for<'a> LookupSpan<'a>>(
+    span: &SpanRef<S>,
+    OutgoingRequest { host, sent_at }: OutgoingRequest,
+    status: u16,
+) {
+    let parent = span.parent();
+    if let Some(running) = parent.and_then(|span| Running::closest(span.scope())) {
+        running.update(|entry| entry.http(host, status, sent_at.elapsed()));
+    }
+}
+
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
     fn on_new_span(&self, attributes: &Attributes, id: &Id, context: Context<S>) {
         let Some(span) = context.span(id) else {
@@ -172,7 +188,6 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
             span.extensions_mut().insert(OutgoingRequest {
                 host,
                 sent_at: Instant::now(),
-                status: NO_ANSWER,
             });
             return;
         }
@@ -202,9 +217,15 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         let field = |name| read(name, |reader| values.record(reader));
         let mut extensions = span.extensions_mut();
         if let Some(status) = field("http.response.status_code") {
-            let status = status.parse().unwrap_or(NO_ANSWER);
-            if let Some(outgoing) = extensions.get_mut::<OutgoingRequest>() {
-                outgoing.status = status;
+            // A server may answer more than Veille accepts.
+            let status =
+                status.parse().map_or(
+                    NO_ANSWER,
+                    |status| if status > NO_ANSWER { 500 } else { status },
+                );
+            if let Some(outgoing) = extensions.remove() {
+                // The one that reads its body may outlive the entry.
+                outgoing_ends(&span, outgoing, status);
             } else if let Some(request) = extensions.get_mut::<Running>() {
                 request.finish(status);
             }
@@ -216,6 +237,10 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
                 // The jobs that the request dispatches take it with them.
                 request.share_trace();
             }
+        } else if let Some(code) = field("process.exit.code") {
+            if let Some(command) = extensions.get_mut::<Running>() {
+                command.finish(if code == "0" { 200 } else { 500 });
+            }
         } else if field("otel.status_code").is_some() {
             extensions.replace(Failed);
         }
@@ -226,17 +251,21 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         let Some(running) = context.event_scope(event).and_then(Running::closest) else {
             return;
         };
+        if running.has_failed() {
+            return;
+        }
+        // Written before the entry is locked: what the application formats may log too.
+        let field = |name| read(name, |reader| event.record(reader));
+        let mut message = field("message").unwrap_or_default();
+        if let Some(error) = field("error") {
+            let _ = write!(message, ": {error}");
+        }
+        // The crate `log` gives its place in fields.
         let metadata = event.metadata();
-        let message = || {
-            let field = |name| read(name, |reader| event.record(reader));
-            let mut message = field("message").unwrap_or_default();
-            if let Some(error) = field("error") {
-                let _ = write!(message, ": {error}");
-            }
-            message
-        };
-        let (file, line) = (metadata.file().unwrap_or(""), metadata.line().unwrap_or(0));
-        running.update(|entry| entry.log(message, file, line));
+        let file = metadata.file().map(str::to_owned);
+        let file = file.or_else(|| field("log.file")).unwrap_or_default();
+        let line = metadata.line().or_else(|| field("log.line")?.parse().ok());
+        running.update(|entry| entry.log(message, file, line.unwrap_or(0)));
     }
 
     fn on_close(&self, id: Id, context: Context<S>) {
@@ -244,18 +273,8 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
             return;
         };
         let mut extensions = span.extensions_mut();
-        if let Some(outgoing) = extensions.remove::<OutgoingRequest>() {
-            if let Some(running) = span
-                .parent()
-                .and_then(|span| Running::closest(span.scope()))
-            {
-                let OutgoingRequest {
-                    host,
-                    sent_at,
-                    status,
-                } = outgoing;
-                running.update(|entry| entry.http(host, status, sent_at.elapsed()));
-            }
+        if let Some(outgoing) = extensions.remove() {
+            outgoing_ends(&span, outgoing, NO_ANSWER);
             return;
         }
         let has_failed = extensions.get_mut::<Failed>().is_some();

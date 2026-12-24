@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"net"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +14,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/fouteox/veille/go/internal/testsocket"
 )
 
 // running serves one request that runs these queries, and returns the frames that Veille gets.
@@ -37,24 +42,39 @@ func TestTheDetailsOfALargeEntryAreLimited(t *testing.T) {
 	for i := range manyNames {
 		manyNames[i] = fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i)
 	}
-	long := "select 1 as " + strings.Repeat("a", 600_000)
+	longComments := make([]string, 70)
+	for i := range longComments {
+		longComments[i] = fmt.Sprintf("select 1 as a%d /* %s */", i, strings.Repeat("a", 20_000))
+	}
 	for name, test := range map[string]struct {
 		queries   []string
-		sent      func(int) bool
+		sent      int
 		isMissing bool
 	}{
-		"in number":           {slicesOf("select 1", 1001), func(n int) bool { return n == 1000 }, true},
-		"at the limit":        {slicesOf("select 1", 1000), func(n int) bool { return n == 1000 }, false},
-		"in bytes":            {manyNames, func(n int) bool { return n > 5 && n < 15 }, true},
-		"in bytes of queries": {[]string{long, long + "b"}, func(n int) bool { return n == 1 }, true},
+		"in number":           {slicesOf("select 1", 1001), 1000, true},
+		"at the limit":        {slicesOf("select 1", 1000), 1000, false},
+		"in bytes":            {manyNames, 11, true},
+		"in bytes of queries": {longComments, 63, true},
+		"after a huge query":  {[]string{"select 1 as " + strings.Repeat("a", 1_100_000), "select 1"}, 2, false},
 	} {
 		frames := running(t, test.queries)
 		request := only(t, frames, "request")
 		if got := request.number("query_count"); got != uint64(len(test.queries)) {
 			t.Errorf("%s: %d queries counted, want %d", name, got, len(test.queries))
 		}
-		if sent := len(entries(frames, "query")); !test.sent(sent) || request.has("missing_details") != test.isMissing {
+		if sent := len(entries(frames, "query")); sent != test.sent || !request.has("kept") || request.has("missing_details") != test.isMissing {
 			t.Errorf("%s: %d queries sent, missing_details is %v", name, sent, request.has("missing_details"))
+		}
+	}
+}
+
+func TestAQueryTooLongToBeReadSaysSo(t *testing.T) {
+	for length, isCut := range map[int]bool{16_384: false, 16_385: true} {
+		text := "select 1 /* */"
+		text = strings.Replace(text, " */", strings.Repeat("a", length-len(text))+" */", 1)
+		query := only(t, running(t, []string{text}), "query")
+		if query.text("label") != "select ?" || query.has("cut_text") != isCut {
+			t.Errorf("%d bytes give %v", length, query)
 		}
 	}
 }
@@ -154,7 +174,50 @@ func TestACutMessageSaysSo(t *testing.T) {
 	app.Get("/long").AssertStatus(500)
 
 	requests := entries(app.received(), "request")
-	if len(requests) != 2 || requests[0].has("cut_text") || !requests[1].has("cut_text") {
+	if len(requests) != 2 || requests[0].has("cut_text") || !requests[1].has("cut_text") || !requests[1].has("kept") {
 		t.Errorf("got %v", requests)
 	}
+}
+
+func TestAnErrorThatFindsNoRoomIsForgotten(t *testing.T) {
+	const requests, size = 32, 1 << 20
+	socket := testsocket.New(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It never reads.
+	defer func() { _ = listener.Close() }()
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			laravel.Report(r, largeError(size))
+			laravel.Report(r, errors.New("no stock"))
+
+			return web.NoContent()
+		})
+	})
+	// The log of a test is kept until its end.
+	options.Logger = slog.New(slog.DiscardHandler)
+	app := monitor(t, options, map[string]string{"VEILLE_SOCKET": socket})
+
+	before := usedMemory()
+	for range requests {
+		app.Get("/orders").AssertNoContent()
+	}
+	if used := usedMemory() - before; used > requests*size/2 {
+		t.Errorf("%d bytes wait", used)
+	}
+}
+
+// largeError makes its text each time: what keeps the error does not keep the text.
+type largeError int
+
+func (size largeError) Error() string { return strings.Repeat("a", int(size)) }
+
+func usedMemory() int64 {
+	runtime.GC()
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+
+	return int64(stats.HeapAlloc)
 }

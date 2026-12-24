@@ -11,9 +11,9 @@ import (
 const Masked = "[masked]"
 
 const (
-	// maxMessageRead is how many bytes of a message are read, far more than what is sent.
-	maxMessageRead = 8192
-	maxMessageSent = 1024
+	// MaxMessage is the size of a message that is sent, in bytes, and maxMessageRead what is read of it.
+	MaxMessage     = 1024
+	maxMessageRead = 8 * MaxMessage
 )
 
 // secrets are the key words that announce a secret, in English and in French.
@@ -90,7 +90,7 @@ func Message(raw, root string) (string, bool) {
 	if root = strings.TrimRight(root, "/"); root != "" {
 		text = strings.ReplaceAll(text, root+"/", "")
 	}
-	line, cut := Line(Free(text), maxMessageSent)
+	line, cut := Line(Free(text), MaxMessage)
 
 	return strings.TrimSpace(line), cut || len(raw) > maxMessageRead
 }

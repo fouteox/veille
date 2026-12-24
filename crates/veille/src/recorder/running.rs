@@ -74,6 +74,10 @@ impl Running {
         self.state().entry.kind
     }
 
+    pub fn has_failed(&self) -> bool {
+        self.state().entry.has_failed()
+    }
+
     /// Outside the application, there is nothing to share it with.
     pub fn share_trace(&self) {
         if Context::current().is_some() {
@@ -112,7 +116,8 @@ impl Running {
     }
 
     pub fn report(&self, error: &laravel::Error) {
-        self.update(|entry| entry.report(error.clone()));
+        let message = format!("{error:#}");
+        self.update(|entry| entry.report(error.clone(), message));
     }
 
     /// Only the first end counts: the span may last longer.

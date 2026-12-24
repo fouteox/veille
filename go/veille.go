@@ -11,7 +11,7 @@
 //   - VEILLE_SOCKET is where Veille listens, /run/veille/events.sock by default. With "none", nothing is recorded. In
 //     the testing environment, nothing is recorded without this setting.
 //   - VEILLE_SAMPLE_PERCENT is the share of the traces that keep their queries and outgoing requests, 100 by default.
-//     Every entry is counted, and errors and requests of more than one second are always kept.
+//     Every entry is counted, and those that fail or take more than one second always keep theirs.
 //   - VEILLE_MASK_MESSAGES masks the whole message of the errors.
 //   - VEILLE_APP_NAME is the name of the application in Veille, that of Laravel by default: APP_NAME.
 //   - VEILLE_SERVER_NAME is the name shown for this server, its host name by default.
@@ -50,7 +50,7 @@ const (
 // Laravel gives its spans to one tracer provider only. Monitor takes this place, and still passes the spans to
 // [laravel.Options.TracerProvider], or to the OTLP exporter that the OTEL_* variables configure.
 func Monitor(options laravel.Options) laravel.Options {
-	r := &recorder{stacks: newFormatter(), handlers: newHandlers(options.Jobs), jobs: map[string]*entry{}}
+	r := &recorder{stacks: newFormatter(), handlers: newHandlers(options.Jobs), jobs: map[string][]*entry{}}
 	provider := &tracerProvider{recorder: r, next: options.TracerProvider}
 	options.TracerProvider = provider
 	options.Packages = append(slices.Clip(options.Packages), &installation{r, provider})
@@ -141,7 +141,6 @@ func (r *recorder) shutdown(ctx context.Context) error {
 		return nil
 	}
 	r.finishPendingJobs()
-	r.waitForAnnouncements(ctx)
 
 	return r.transport.Shutdown(ctx)
 }

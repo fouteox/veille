@@ -6,7 +6,7 @@ use laravel::{
     process,
     schedule::{
         TaskInfo,
-        events::{ScheduledTaskFailed, ScheduledTaskStarting},
+        events::{ScheduledTaskFailed, ScheduledTaskFinished, ScheduledTaskStarting},
     },
     time::Timestamp,
 };
@@ -45,6 +45,15 @@ pub(crate) async fn starting(event: Event<ScheduledTaskStarting>) {
     }
 }
 
+/// What the task leaves in the background keeps its span open. The error of a task comes later.
+pub(crate) async fn finished(event: Event<ScheduledTaskFinished>) {
+    if let Some(running) = Running::current()
+        && event.result.error.is_none()
+    {
+        running.finish(200);
+    }
+}
+
 /// Without a start when what decides whether the task runs has failed.
 pub(crate) async fn failed(event: Event<ScheduledTaskFailed>) {
     rename(&event.result.task);
@@ -53,14 +62,14 @@ pub(crate) async fn failed(event: Event<ScheduledTaskFailed>) {
 /// Here only, Laravel tells the name of a task from its command.
 fn rename(task: &TaskInfo) {
     if let Some(running) = Running::current() {
-        running.update(|entry| entry.label = name_of(task));
+        running.update(|entry| entry.label = name_of(&task.name, task.command.as_deref()));
     }
 }
 
-fn name_of(task: &TaskInfo) -> String {
-    match &task.command {
-        Some(command) if is_command(&task.name, command) => command_name(command),
-        _ => masking::message(&task.name, "").value,
+fn name_of(name: &str, command: Option<&str>) -> String {
+    match command {
+        Some(command) if is_command(name, command) => command_name(command),
+        _ => masking::message(name, "").value,
     }
 }
 
@@ -83,8 +92,16 @@ fn command_name(command: &str) -> String {
     name.to_owned()
 }
 
-/// Lets Veille notice the task that does not come. Laravel only lists its tasks through this command.
-pub(crate) async fn announce(queue: Queue) -> laravel::Result<()> {
+/// Lets Veille notice the task that does not come. A failure must not become one of the scheduler.
+pub(crate) async fn announce(queue: Queue) {
+    let start_us = crate::entry::now_us();
+    if let Ok(tasks) = list().await {
+        queue.announce(Schedule { start_us, tasks });
+    }
+}
+
+/// Laravel only lists its tasks through this command.
+async fn list() -> laravel::Result<Vec<(String, u32)>> {
     let program = std::env::current_exe()?;
     let list = process::Process::new([
         program.as_os_str(),
@@ -96,12 +113,7 @@ pub(crate) async fn announce(queue: Queue) -> laravel::Result<()> {
         .run()
         .await?
         .ensure_successful()?;
-    let environment = laravel::config().app.env.to_string();
-    queue.announce(Schedule {
-        start_us: crate::entry::now_us(),
-        tasks: next_runs(&result.output(), &environment)?,
-    });
-    Ok(())
+    next_runs(&result.output(), &laravel::config().app.env.to_string())
 }
 
 /// The masked name and the next date of the tasks of this environment, as many as a frame can hold.
@@ -168,11 +180,14 @@ mod tests {
 
     #[test]
     fn a_name_given_by_the_application_is_not_a_command() {
-        let command = "reports:send";
-        assert!(is_command("reports:send", command));
-        assert!(is_command("reports:send --key=secret", command));
-        assert!(!is_command("reports:sender", command));
-        assert!(!is_command("Report of the night", command));
+        for (name, expected) in [
+            ("reports:send", "reports:send"),
+            ("reports:send --key=secret", "reports:send"),
+            ("reports:sender", "reports:sender"),
+            ("Report of the night", "Report of the night"),
+        ] {
+            assert_eq!(name_of(name, Some("reports:send")), expected);
+        }
     }
 
     #[test]

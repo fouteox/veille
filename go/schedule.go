@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -18,15 +17,15 @@ import (
 	"github.com/fouteox/veille/go/internal/transport"
 )
 
-// maxListing is how long the application may take to list its tasks.
-const maxListing = 5 * time.Second
+// maxListing is how long the application may take to list its tasks. The entries wait in the meantime, also when the
+// application stops: Laravel leaves five seconds to send them.
+const maxListing = 2 * time.Second
 
 // announcements tell Veille when each task must run next, so that it notices the one that does not come.
 type announcements struct {
 	schedule *schedule.Schedule
 	// announced is the last minute announced, in Unix minutes.
 	announced atomic.Int64
-	running   sync.WaitGroup
 }
 
 func (r *recorder) keepSchedule(_ context.Context, s *schedule.Schedule) {
@@ -72,38 +71,29 @@ func (r *recorder) announce(ctx context.Context) {
 	}
 	// Out of the entry of the task: these cache operations are not its own.
 	ctx = trace.ContextWithSpanContext(context.WithoutCancel(ctx), trace.SpanContext{})
-	r.running.Go(func() {
-		ctx, cancel := context.WithTimeout(ctx, maxListing)
-		defer cancel()
-		listed, err := r.schedule.List(ctx, now)
-		if err != nil {
-			return
-		}
-		var tasks []protocol.ScheduledTask
-		for _, task := range listed {
-			// Laravel will not run the others: nobody must wait for them.
-			if len(task.Environments) > 0 && !slices.Contains(task.Environments, r.environment) || task.Next.IsZero() {
-				continue
-			}
-			name, _ := mask.Line(taskName(task.TaskInfo), protocol.MaxShortText)
-			tasks = append(tasks, protocol.ScheduledTask{Name: name, Next: uint32(task.Next.Unix())})
-		}
-		r.transport.Send(transport.Message{Events: 1, Encode: func() []byte {
-			return protocol.AppendSchedule(nil, uint64(now.UnixMicro()), tasks)
-		}})
-	})
+	r.transport.Send(transport.Message{Events: 1, Encode: func() []byte { return r.nextDates(ctx, now) }})
 }
 
-func (r *recorder) waitForAnnouncements(ctx context.Context) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.running.Wait()
-	}()
-	select {
-	case <-done:
-	case <-ctx.Done():
+// nextDates returns the frame of the announcement, or nothing when the application cannot list its tasks. It runs in the
+// goroutine that sends: the command may end before.
+func (r *recorder) nextDates(ctx context.Context, now time.Time) []byte {
+	ctx, cancel := context.WithTimeout(ctx, maxListing)
+	defer cancel()
+	listed, err := r.schedule.List(ctx, now)
+	if err != nil {
+		return nil
 	}
+	var tasks []protocol.ScheduledTask
+	for _, task := range listed {
+		// Laravel will not run the others: nobody must wait for them.
+		if len(task.Environments) > 0 && !slices.Contains(task.Environments, r.environment) || task.Next.IsZero() {
+			continue
+		}
+		name, _ := mask.Line(taskName(task.TaskInfo), protocol.MaxShortText)
+		tasks = append(tasks, protocol.ScheduledTask{Name: name, Next: uint32(task.Next.Unix())})
+	}
+
+	return protocol.AppendSchedule(nil, uint64(now.UnixMicro()), tasks)
 }
 
 // commandName is the first word of a command line.

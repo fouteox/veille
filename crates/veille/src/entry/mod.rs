@@ -7,7 +7,7 @@ mod label;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use encoder::{Encoder, Frames, Origin};
+pub(crate) use encoder::{Frames, Origin};
 pub(crate) use failure::Failure;
 
 use crate::{
@@ -177,28 +177,24 @@ impl Entry {
     }
 
     /// The last error belongs to this entry, and the others are sent on their own.
-    pub fn report(&mut self, error: laravel::Error) {
+    pub fn report(&mut self, error: laravel::Error, message: String) {
         let at = self.now_us();
         self.failures
-            .retain(|(failure, _)| matches!(failure, Failure::Error(_)));
+            .retain(|(failure, _)| matches!(failure, Failure::Error(..)));
         self.failures.truncate(MAX_FOLLOW_UPS);
-        self.failures.push((Failure::Error(error), at));
+        self.failures.push((Failure::Error(error, message), at));
     }
 
     /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error
     /// replaces it: it is often the same one, with its real origin.
-    pub fn log(&mut self, message: impl FnOnce() -> String, file: &'static str, line: u32) {
+    pub fn log(&mut self, message: String, file: String, line: u32) {
         if self.failures.is_empty() {
-            let at = self.now_us();
-            let message = message();
-            self.failures.push((
-                Failure::Log {
-                    message,
-                    file,
-                    line,
-                },
-                at,
-            ));
+            let failure = Failure::Log {
+                message,
+                file,
+                line,
+            };
+            self.failures.push((failure, self.now_us()));
         }
     }
 

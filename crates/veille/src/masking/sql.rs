@@ -107,17 +107,18 @@ impl Dialect {
 }
 
 fn lexer(driver: Driver, is_cut: bool) -> String {
-    const LETTER: &str = r"[\w$\x{80}-\x{10FFFF}]";
+    const LETTER: &str = r"(?-i:[\w$\x{80}-\x{10FFFF}])";
     // Beyond these characters or this length, it is no longer a name, and it is masked as a value.
-    const NAME: &str = r"[\w$ .:\x{80}-\x{10FFFF}-]{1,128}+";
+    const NAME: &str = r"(?-i:[\w$ .:\x{80}-\x{10FFFF}-]){1,128}+";
 
     let is_mysql = driver == Driver::MySql;
     let is_postgres = driver == Driver::Postgres;
     let plain = |quote: char| format!("{quote}(?:[^{quote}]++|{quote}{quote})*+{quote}");
     let escaped = |quote: char| format!(r"{quote}(?:[^{quote}\\]++|{quote}{quote}|\\.)*+{quote}");
     let string = if is_mysql { escaped('\'') } else { plain('\'') };
-    let dollar_tag =
-        format!(r"(?<!{LETTER})\$(?:[a-z_\x{{80}}-\x{{10FFFF}}][\w\x{{80}}-\x{{10FFFF}}]*+)?\$");
+    let dollar_tag = format!(
+        r"(?<!{LETTER})\$(?-i:[A-Za-z_\x{{80}}-\x{{10FFFF}}][\w\x{{80}}-\x{{10FFFF}}]*+)?\$"
+    );
 
     let mut values = Vec::new();
     if is_postgres {

@@ -20,9 +20,20 @@ use laravel::{
     routing::Params,
     testing::{MakesConsoleRequests, MakesHttpRequests},
 };
-use std::{os::unix::net::UnixListener, sync::LazyLock, time::Duration};
+use std::{
+    fmt,
+    io::{Read, Write},
+    net::TcpListener,
+    os::unix::net::UnixListener,
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
+    time::Duration,
+};
 use support::Received;
 use tokio::runtime::Runtime;
+use tracing::{Instrument, Span, level_filters::LevelFilter};
 use veille::laravel::VeilleServiceProvider;
 use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag};
 
@@ -38,14 +49,26 @@ impl Received {
         })
     }
 
-    /// What Veille receives comes in order: once this command is there, what precedes it is too.
     async fn has_none(&self, app: &Application, labels: &[&str]) {
-        app.command("reports:list").await.assert_successful();
-        assert_eq!(self.entry(Kind::Command, "reports:list").status, 200);
+        self.has_no(app, |event| labels.contains(&&*event.label))
+            .await;
+    }
+
+    async fn has_no_message(&self, app: &Application, message: &str) {
+        self.has_no(app, |event| event.message == message).await;
+    }
+
+    /// What Veille receives comes in order: once this error is there, what precedes it is too. The other tests, which
+    /// run at the same time, have their own.
+    async fn has_no(&self, app: &Application, is_unexpected: impl Fn(&Event) -> bool) {
+        static CHECKS: AtomicUsize = AtomicUsize::new(0);
+        let check = CHECKS.fetch_add(1, Relaxed);
+        app.get(format!("/check/{check}")).await.assert_ok();
+        self.event(|event| event.message == format!("check {check}"));
         let frames = self.0.0.lock().unwrap();
         let unexpected = frames
             .iter()
-            .find(|frame| matches!(frame, Frame::Event(event) if labels.contains(&&*event.label)));
+            .find(|frame| matches!(frame, Frame::Event(event) if is_unexpected(event)));
         assert!(unexpected.is_none(), "{unexpected:?}");
     }
 }
@@ -131,8 +154,28 @@ async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
     Err(std::io::Error::other("no reader").into())
 }
 
-#[laravel::console::command("reports:list")]
-async fn list_reports() {}
+#[laravel::console::command("cache:warm")]
+async fn warm_cache() {
+    leave_in_the_background();
+}
+
+/// It keeps the span of what started it open.
+fn leave_in_the_background() {
+    tokio::spawn(tokio::time::sleep(Duration::from_secs(60)).instrument(Span::current()));
+}
+
+/// An error whose text needs the application, and logs.
+#[derive(Debug)]
+struct OutOfStock;
+
+impl fmt::Display for OutOfStock {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        tracing::error!("the text is being written");
+        write!(f, "no stock at {}", laravel::config().app.name)
+    }
+}
+
+impl std::error::Error for OutOfStock {}
 
 mod tables {
     laravel::queue::tables!();
@@ -143,6 +186,7 @@ struct Harness {
     received: Received,
     runtime: Runtime,
     _logs: laravel::foundation::LogGuard,
+    _services: client::HttpFake,
     _folder: tempfile::TempDir,
 }
 
@@ -185,13 +229,16 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
             auth.session::<Users>();
         })
         .with_commands(|commands, _| {
-            commands.add::<send_reports>().add::<list_reports>();
+            commands.add::<send_reports>().add::<warm_cache>();
         })
         .with_schedule(|schedule, _| {
             schedule.command("reports:send --key=secret");
             schedule
                 .call(async || Err::<(), laravel::Error>(std::io::Error::other("no disk").into()))
                 .name("Backup of 'Ada'");
+            schedule
+                .call(async || leave_in_the_background())
+                .name("Warm the cache");
         })
         .with_routing(|routing, _| {
             routing.web(routes);
@@ -199,8 +246,16 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
         .create();
     let migrate = app.scope(async || db::transaction(async |tx| tables::migrate(tx).await).await);
     runtime.block_on(migrate).unwrap();
+    // One for all the tests, which run at the same time: only the last fake answers.
+    let services = app.scope(async || {
+        client::fake()
+            .with("api.test/*", 503)
+            .with("beyond.test/*", 999)
+            .with("unreachable.test/*", client::failed_connection())
+    });
     Harness {
         _logs: app.init_logging().unwrap(),
+        _services: runtime.block_on(services),
         app,
         received,
         runtime,
@@ -214,13 +269,15 @@ fn routes(route: &mut laravel::routing::Router) {
             db::query!("select 1 where 'secret' = 'x'").select().await?;
         }
         db::transaction(async |_| Ok(())).await?;
-        let _http = client::fake().with("api.test/*", 503);
         client::get("https://user:password@api.test/customers/42").await?;
         Ok::<_, laravel::Error>("shown")
     });
+    route.get("/check/{number}", async |Params(number): Params<usize>| {
+        laravel::report(std::io::Error::other(format!("check {number}")));
+        "shown"
+    });
     route.get("/unreachable", async || {
-        let _http = client::fake().with("api.test/*", client::failed_connection());
-        client::get("https://api.test").await?;
+        client::get("https://unreachable.test").await?;
         Ok::<_, laravel::Error>("found")
     });
     route.get("/reported", async || {
@@ -236,10 +293,33 @@ fn routes(route: &mut laravel::routing::Router) {
         tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
         "shown"
     });
+    route.get("/logged-by-the-crate-log", async || {
+        log::error!("The printer stopped");
+        "shown"
+    });
+    route.get("/out-of-stock", async || {
+        tracing::error!(error = %OutOfStock, "The order stopped");
+        "shown"
+    });
+    route.get("/sold-out", async || {
+        Err::<&str, laravel::Error>(OutOfStock.into())
+    });
+    route.get("/beyond-the-standard", async || {
+        client::get("https://beyond.test").await?;
+        Ok::<_, laravel::Error>("shown")
+    });
+    route.get("/download", async || {
+        static DOWNLOAD: Mutex<Option<client::StreamedResponse>> = Mutex::new(None);
+        let started = client::get(half_an_answer()).stream().await?;
+        *DOWNLOAD.lock().unwrap() = Some(started);
+        Ok::<_, laravel::Error>("started")
+    });
     route.get("/late", async || {
         laravel::task::background(async {
             tokio::time::sleep(Duration::from_millis(50)).await;
-            laravel::report(std::io::Error::other("too late"));
+            for index in 0..20 {
+                laravel::report(std::io::Error::other(format!("too late {index}")));
+            }
             Ok(())
         })?;
         Ok::<_, laravel::Error>("shown")
@@ -268,6 +348,21 @@ fn routes(route: &mut laravel::routing::Router) {
         Resize.dispatch().on_connection("sync").await?;
         Ok::<_, laravel::Error>("resized")
     });
+}
+
+/// The address of a server that never ends its answer.
+fn half_an_answer() -> String {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut client, _) = server.accept().unwrap();
+        let _ = client.read(&mut [0; 1024]).unwrap();
+        client
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhalf")
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(60));
+    });
+    address
 }
 
 fn run<T>(test: impl AsyncFnOnce(&Application, &Received) -> T) -> T {
@@ -305,6 +400,11 @@ fn a_request_is_recorded_with_its_queries_and_its_outgoing_requests() {
 }
 
 #[test]
+fn what_nobody_logs_stays_disabled() {
+    run(async |_, _| assert_eq!(LevelFilter::current(), LevelFilter::INFO));
+}
+
+#[test]
 fn a_page_that_does_not_exist_does_not_name_its_address() {
     run(async |app, received| {
         app.get("/secret").await.assert_not_found();
@@ -319,6 +419,24 @@ fn an_outgoing_request_without_an_answer_is_a_failure() {
         app.get("/unreachable").await.assert_status(500);
         let request = received.entry(Kind::Request, "GET /unreachable");
         assert_eq!(received.detail(&request, Kind::Http).status, NO_ANSWER);
+    });
+}
+
+#[test]
+fn an_answer_is_recorded_before_the_end_of_its_body() {
+    run(async |app, received| {
+        app.get("/download").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /download");
+        assert_eq!(received.detail(&request, Kind::Http).status, 200);
+    });
+}
+
+#[test]
+fn a_status_beyond_the_standard_is_a_failure() {
+    run(async |app, received| {
+        app.get("/beyond-the-standard").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /beyond-the-standard");
+        assert_eq!(received.detail(&request, Kind::Http).status, 500);
     });
 }
 
@@ -358,10 +476,12 @@ fn each_reported_error_is_recorded() {
 fn an_error_after_the_response_follows_its_request() {
     run(async |app, received| {
         app.get("/late").await.assert_ok();
-        let late = received.event(|event| event.message == "too late");
+        let late = received.event(|event| event.message == "too late 9");
         let request = received.event(|event| event.label == "GET /late" && event.status == 200);
         assert_eq!((late.status, late.trace_id), (ERROR_ONLY, request.trace_id));
         assert!(late.has(flag::COUNTED));
+        // A loop must not send thousands of them.
+        received.has_no_message(app, "too late 10").await;
     });
 }
 
@@ -378,6 +498,29 @@ fn a_logged_error_is_recorded_with_its_line() {
         );
         assert!(!request.message.contains("10.0.0.1"));
         assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+    });
+}
+
+#[test]
+fn an_error_of_the_crate_log_is_recorded_with_its_line() {
+    run(async |app, received| {
+        app.get("/logged-by-the-crate-log").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /logged-by-the-crate-log");
+        assert_eq!(request.message, "The printer stopped");
+        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+    });
+}
+
+#[test]
+fn an_error_may_need_the_application_and_log_to_write_its_text() {
+    run(async |app, received| {
+        app.get("/out-of-stock").await.assert_ok();
+        let logged = received.entry(Kind::Request, "GET /out-of-stock");
+        // The first error is the one that writing the text logged.
+        assert_eq!(logged.message, "the text is being written");
+        app.get("/sold-out").await.assert_status(500);
+        let reported = received.entry(Kind::Request, "GET /sold-out");
+        assert_eq!(reported.message, "no stock at Shop");
     });
 }
 
@@ -412,6 +555,12 @@ fn a_job_belongs_to_the_trace_and_the_user_of_the_request_that_dispatched_it() {
         assert_eq!((retried.status, retried.has(flag::REQUEUED)), (200, false));
         assert_eq!(received.detail(&retried, Kind::Query).label, "select ?");
         received.has_none(app, &["queue:work"]).await;
+        let frames = received.0.0.lock().unwrap();
+        let is_first = |frame: &&Frame| {
+            matches!(frame, Frame::Event(event)
+                if event.attempt == 1 && event.trace_id == request.trace_id && !event.is_detail())
+        };
+        assert_eq!(frames.iter().filter(is_first).count(), 1);
     });
 }
 
@@ -454,6 +603,9 @@ fn a_command_is_recorded_with_its_error() {
         assert_eq!((command.status, &*command.message), (500, "no reader"));
         // Its own, then that of the job.
         assert_eq!((command.query_count, command.flags & flag::COUNTED), (2, 0));
+        app.command("cache:warm").await.assert_successful();
+        // What it leaves in the background does not delay it.
+        assert_eq!(received.entry(Kind::Command, "cache:warm").status, 200);
         app.command("list").await.assert_successful();
         received.has_none(app, &["list"]).await;
     });
@@ -479,6 +631,7 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
             (command.has(flag::COUNTED), &*command.message),
             (true, "no reader")
         );
+        assert_eq!(received.entry(Kind::Task, "Warm the cache").status, 200);
         let tasks = received.find(|frame| match frame {
             Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
             Frame::Application(_) | Frame::Event(_) => None,
@@ -487,5 +640,14 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
         received
             .has_none(app, &["schedule:run", "veille:announce-schedule"])
             .await;
+        // In the same test, because the whole application shares its fake processes.
+        let run = app
+            .scope(async || {
+                let _processes = process::fake().with("*schedule:list*", "Loading\n[]");
+                app.command("schedule:run").await
+            })
+            .await;
+        run.assert_error_output_contains("Backup")
+            .assert_error_output_missing("veille:announce-schedule failed");
     });
 }

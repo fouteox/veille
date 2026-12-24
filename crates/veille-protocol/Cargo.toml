@@ -3,9 +3,10 @@ name = "veille-protocol"
 description = "What a monitored application sends to Veille: its events, their limits and their encoding"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.99"
 license.workspace = true
 repository.workspace = true
+homepage = "https://veille.fadogen.app"
 keywords = ["monitoring", "observability", "protocol"]
 categories = ["encoding"]
 

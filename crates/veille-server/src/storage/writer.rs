@@ -62,8 +62,7 @@ impl Writer {
         let day = now / DAY;
         files.repair_today(day)?;
         files.ensure_room(now)?;
-        // Removed or set aside, an open file would still accept writes that nobody could read. Closed first: on its
-        // way out, SQLite deletes the journal that has this name, even that of a new file.
+        // Removed or set aside, an open file would still accept writes that nobody could read.
         let open = self.today.take();
         let today = match open.filter(|(known, ..)| *known == day && files.has(day)) {
             Some(today) => today,

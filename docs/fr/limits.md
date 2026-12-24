@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob f40c5c472567057efb924cf5af871481d68e921c -->
+<!-- Translated from docs/limits.md, git blob 3b4a727eb954d917130ce5b6e6d12d589c047470 -->
 
 # Limites connues
 
@@ -34,6 +34,7 @@ local ou un volume en mode bloc. Les événements perdus sont comptés pour tout
 
 ## Tableau de bord
 
+- Il demande un navigateur de mai 2024 ou plus récent.
 - Avec un taux d'échantillonnage inférieur à 100 %, le p95 des requêtes SQL et des appels sortants (95 % sont plus
   rapides) est trop élevé, car les traces lentes sont toujours gardées. Les totaux, les erreurs et les moyennes sont
   corrigés.

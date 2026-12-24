@@ -1,8 +1,9 @@
-<!-- Translated from docs/laravel-rust.md, git blob fee1e2389776d9384645e4ed1a475c10cdf6db4a -->
+<!-- Translated from docs/laravel-rust.md, git blob fa044e22bb5304533fbc11b3f6b9fcb0d360062b -->
 
 # Laravel for Rust
 
-Le crate demande Laravel for Rust 0.5.
+Le crate demande Laravel for Rust 0.5, avec un pilote de base de données parmi ses options, comme `database-sqlite`. Sans
+pilote, le framework ne se compile plus.
 
 ## Installer
 

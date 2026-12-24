@@ -180,9 +180,7 @@ impl Files {
     /// contains it.
     pub fn set_aside(&self, day: u64) -> Result<()> {
         self.each_file(day, |path| {
-            let mut aside = path.as_os_str().to_owned();
-            aside.push(".damaged");
-            fs::rename(path, aside)
+            fs::rename(path, path.with_added_extension("damaged"))
         })?;
         error!("damaged database file set aside: {DAYS}/{day}.db.damaged");
         Ok(())

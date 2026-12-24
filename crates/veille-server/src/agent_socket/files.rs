@@ -7,7 +7,7 @@ use std::{
         fs::{FileTypeExt, OpenOptionsExt, PermissionsExt},
         net::{UnixListener, UnixStream},
     },
-    path::{Path, PathBuf},
+    path::Path,
     process,
 };
 
@@ -26,12 +26,6 @@ pub struct AgentSocket {
 /// The socket answers, so Veille runs.
 pub fn check(path: &Path) -> io::Result<()> {
     UnixStream::connect(path).map(drop)
-}
-
-fn sibling(socket: &Path, suffix: &str) -> PathBuf {
-    let mut path = socket.as_os_str().to_owned();
-    path.push(suffix);
-    path.into()
 }
 
 /// One program at a time, as long as the file stays open: the kernel releases this lock with the process, even
@@ -57,7 +51,7 @@ pub fn lock(path: &Path) -> io::Result<File> {
 /// The file where an agent counts the events it could not send. It stays open, because Veille changes its
 /// account after that when it starts as root.
 fn open_losses(socket: &Path) -> io::Result<File> {
-    let path = sibling(socket, ".lost");
+    let path = socket.with_added_extension("lost");
     create_losses(&path).or_else(|error| {
         if error.kind() != io::ErrorKind::PermissionDenied {
             return Err(error);
@@ -96,7 +90,7 @@ pub(super) fn take_losses(mut file: &File) -> io::Result<u64> {
 
 /// Listens in a folder where only the account of this program can write.
 pub fn listen(path: &Path) -> io::Result<AgentSocket> {
-    let mut pid = lock(&sibling(path, ".pid"))?;
+    let mut pid = lock(&path.with_added_extension("pid"))?;
     pid.set_len(0)?;
     write!(pid, "{}", process::id())?;
     let (listener, losses) = (bind(path)?, open_losses(path)?);
@@ -136,7 +130,7 @@ mod tests {
             // The socket stays on the disk when nobody listens any more.
             drop(ours);
             // The number of a previous process may be longer.
-            fs::write(sibling(&socket, ".pid"), "12345678901").unwrap();
+            fs::write(socket.with_added_extension("pid"), "12345678901").unwrap();
             assert!(socket.exists());
         }
         // The application writes from another account, and cannot read.
@@ -145,7 +139,7 @@ mod tests {
             assert_eq!(meta.permissions().mode() & 0o777, 0o622, "{name}");
         }
         // Whoever can open the lock can also hold it.
-        let lock = fs::metadata(sibling(&socket, ".pid")).unwrap();
+        let lock = fs::metadata(socket.with_added_extension("pid")).unwrap();
         assert_eq!(lock.permissions().mode() & 0o777, 0o600);
         fs::remove_file(&socket).unwrap();
         fs::write(&socket, "a file").unwrap();

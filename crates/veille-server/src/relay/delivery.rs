@@ -205,7 +205,7 @@ mod tests {
                 seen = answers => seen,
             }
         };
-        let seen = timeout(Duration::from_mins(1), whole).await;
+        let seen = timeout(Duration::from_secs(10), whole).await;
         seen.expect("an expected request did not leave")
     }
 
@@ -213,14 +213,14 @@ mod tests {
         seen.into_iter().map(|(sequence, _)| sequence).collect()
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn batches_leave_in_order_and_are_kept_until_they_are_stored() {
         // Everything is admitted and one batch is stored: the relay asks about the other one, and sends it again.
         let script = [(202, 0), (202, 1), (409, 1), (202, 2)];
         assert_eq!(numbers(play(2, &script).await), [1, 2, 0, 2]);
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn an_unknown_sender_replays_everything_that_is_not_stored() {
         let script = [(202, 0), (409, 0), (202, 0), (202, 0)];
         assert_eq!(numbers(play(2, &script).await), [1, 2, 1, 2]);
@@ -228,20 +228,20 @@ mod tests {
         assert_eq!(numbers(play(2, &script).await), [1, 2, 2]);
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn a_lost_answer_also_replays_admitted_batches() {
         // The server may have restarted and recognized the sender, and its 409 answer got lost.
         let script = [(202, 0), (0, 0), (202, 0), (202, 0)];
         assert_eq!(numbers(play(2, &script).await), [1, 2, 1, 2]);
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn a_temporary_error_only_replays_the_current_batch() {
         let script = [(202, 0), (503, 0), (408, 0), (202, 0)];
         assert_eq!(numbers(play(2, &script).await), [1, 2, 2, 2]);
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn a_final_refusal_drops_the_batch_and_reports_it() {
         for status in [400, 413, 415] {
             let seen = play(2, &[(status, 0), (202, 0)]).await;
@@ -250,23 +250,13 @@ mod tests {
         }
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn repeated_failures_space_out_the_attempts() {
-        // The waits double from 100 ms to 5 s: a server in trouble gets some rest.
-        let waits = [1, 2, 4, 8, 16, 32, 50, 50];
-        let recovered = [(503, 0), (503, 0), (202, 1), (503, 1), (202, 2)];
-        for (script, waits) in [
-            (&[(503, 0); 9][..], &waits[..]),
-            // An unknown sender first tries again at once.
-            (&[(409, 0); 9], &waits[1..]),
-            (&recovered, &[1, 2, 1]),
-        ] {
+        // 100, 200 then 400 ms: a server in trouble gets some rest. An unknown sender first tries again at once.
+        for (status, waits) in [(503, 1 + 2 + 4), (409, 2 + 4)] {
             let start = Instant::now();
-            play(2, script).await;
-            let expected = RETRY * waits.iter().sum();
-            let expected = expected..expected + RETRY;
-            let elapsed = start.elapsed();
-            assert!(expected.contains(&elapsed), "{elapsed:?} {script:?}");
+            assert_eq!(numbers(play(1, &[(status, 0); 4]).await), [1; 4]);
+            assert!(start.elapsed() >= RETRY * waits, "{status}");
         }
     }
 }

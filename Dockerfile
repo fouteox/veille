@@ -28,6 +28,7 @@ COPY crates crates
 COPY --from=dashboard /src/dashboard/build dashboard/build
 # Linked with everything it needs, the program is alone in the image.
 ENV RUSTFLAGS="-C target-feature=+crt-static"
+# Without "target" at the end: the CI would send it to its cache, for nothing.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     target="$(rustc --print host-tuple)" \
     && cargo build --release --locked --target "$target" \
@@ -36,7 +37,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -Dm644 dashboard/build/licenses.md /image/usr/share/licenses/veille/dashboard.md \
     && install -Dm644 /usr/share/doc/libc6-dev/copyright /image/usr/share/licenses/veille/glibc \
     && cargo about generate --manifest-path crates/veille-server/Cargo.toml --locked --fail about.hbs --output-file /image/usr/share/licenses/veille/libraries.md \
-    && mkdir -p /image/run/veille /image/var/lib/veille
+    && mkdir -p /image/run/veille /image/var/lib/veille \
+    && rm -r target
 
 FROM scratch
 COPY --from=build /image /

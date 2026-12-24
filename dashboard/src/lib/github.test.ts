@@ -8,6 +8,7 @@ test('a line leads to the code of its version', () => {
   expect(lineOf('app/Orders.php:12 App\\Orders->refuse')).toBe(`${root}/app/Orders.php#L12`)
   expect(lineOf('main.go:7')).toBe(`${root}/main.go#L7`)
   expect(lineOf('src/http/orders.rs:42 <app::Refund as app::Payment>::send')).toBe(`${root}/src/http/orders.rs#L42`)
+  expect(lineOf('src/main.rs:12')).toBe(`${root}/src/main.rs#L12`)
   // The line of a template is not known.
   expect(lineOf('resources/views/my page.blade.php')).toBe(`${root}/resources/views/my%20page.blade.php`)
 })

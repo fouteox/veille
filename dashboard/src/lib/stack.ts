@@ -4,8 +4,9 @@ const NOTE = /^(caused by:|\[\d+ frames? omitted\])/
 // protocol/stacks.json compares both.
 const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|src\/main\.rs:)/
 
-// A file and its line, which a Blade template does not have, then the function. Those of the system start with `./`.
-const PLACE = /^((?!\.\/)[^[].*?\.\w+)(?::(\d+))?(?: |$)/
+// A file of the application and its line, which a Blade template does not have, then the function. Those of the system
+// start with `./`. Unlike above, `src/main.rs` counts: it groups nothing, but its code can be read.
+const PLACE = /^((?!vendor\/|\.\/|caused by:)[^[].*?\.\w+)(?::(\d+))?(?: |$)/
 
 export const isOwn = (line: string): boolean => !FOREIGN.test(line)
 
@@ -17,7 +18,7 @@ export function firstCall(stack: string): string {
 
 /** Where a line of a stack is in the code of the application. Null when that code does not hold it. */
 export function placeOf(line: string): {path: string; line: string} | null {
-  const [, path = '', number = ''] = (isOwn(line) && !NOTE.test(line) ? PLACE.exec(line) : null) ?? []
+  const [, path = '', number = ''] = PLACE.exec(line) ?? []
   return path === '' ? null : {path, line: number}
 }
 

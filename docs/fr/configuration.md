@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 7622c8e0c7dde04884349bb16f43fc003698e416 -->
+<!-- Translated from docs/configuration.md, git blob 954fc030835c6a51ccb38e432b13c27a2802e41d -->
 
 # Configuration
 
@@ -58,7 +58,7 @@ d'un jeton.
 
 ```bash
 VEILLE_REPOSITORY=https://github.com/acme/shop
-# L'application est dans un dossier du dépôt.
+# L'application est dans un dossier du dépôt : ajoutez-le, sans la branche.
 VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
 # Plusieurs applications, par le nom que Veille affiche.
 VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog

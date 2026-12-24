@@ -55,7 +55,7 @@ token.
 
 ```bash
 VEILLE_REPOSITORY=https://github.com/acme/shop
-# The application is in a folder of the repository.
+# The application is in a folder of the repository: add it, without the branch.
 VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
 # Several applications, by the name that Veille shows.
 VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog

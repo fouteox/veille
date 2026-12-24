@@ -25,7 +25,8 @@ impl Repositories {
         };
         // An address copied from Git may hold a token: the error does not show it.
         parse(list.expose_secret()).map(Self).context(
-            "VEILLE_REPOSITORY: expected an address such as https://github.com/acme/shop, or a list such as \
+            "VEILLE_REPOSITORY: expected an address such as https://github.com/acme/shop, with the \
+             folder of the application but no branch, or a list such as \
              Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog",
         )
     }
@@ -70,11 +71,10 @@ fn normalize(path: &str) -> Option<String> {
     let [owner, name, folder @ ..] = &*segments else {
         return None;
     };
-    // The address that a browser shows in a folder also names a branch.
-    let folder = match folder {
-        ["tree", _branch, folder @ ..] => folder,
-        folder => folder,
-    };
+    // A browser shows a branch before a folder. It can hold a `/`, so nothing tells where the folder starts.
+    if let ["tree" | "blob", ..] = folder {
+        return None;
+    }
     let name = name.strip_suffix(".git").unwrap_or(name);
     // Without the user and the password.
     let origin = address.origin().ascii_serialization();
@@ -145,14 +145,6 @@ mod tests {
                 "https://github.com/acme/shop/apps/api",
                 "https://github.com/acme/shop/apps/api",
             ),
-            (
-                "https://github.com/acme/shop/tree/main/apps/api",
-                "https://github.com/acme/shop/apps/api",
-            ),
-            (
-                "https://github.com/acme/shop/tree/main",
-                "https://github.com/acme/shop",
-            ),
         ] {
             assert_eq!(
                 told(copied).unwrap().of(&application(1, "")),
@@ -173,6 +165,7 @@ mod tests {
             "=https://github.com/acme/hidden",
             "Shop https://github.com/acme/hidden",
             "https://github.com/acme/shop,hidden",
+            "https://github.com/acme/hidden/tree/release/1.4/apps/api",
         ] {
             let error = told(wrong).err().expect(wrong);
             let error = format!("{error:#}");

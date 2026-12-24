@@ -1,6 +1,7 @@
 /target/
 /vendor/
 /requests.tsv
+/go/requests.txt
 /.phpbench/
 
 # Local settings and secrets

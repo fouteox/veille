@@ -30,7 +30,6 @@ const (
 	MaxLabel     = 4096
 	MaxQuery     = 12_288
 	MaxShortText = 255
-	MaxMessage   = 1024
 	MaxStack     = 8192
 )
 

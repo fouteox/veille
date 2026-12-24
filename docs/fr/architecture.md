@@ -52,8 +52,8 @@ Laravel for Go masque d'abord le SQL, avec la grammaire de chaque base de donné
 ferait d'une même requête SQL plusieurs requêtes différentes : les commentaires, la longueur des listes et les noms des
 paramètres.
 
-Une goroutine d'arrière-plan masque, encode et écrit les entrées. Sa file en garde jusqu'à 1 024. Les suivantes sont
-comptées comme perdues.
+Une goroutine d'arrière-plan masque, encode et écrit les entrées. Sa file en garde jusqu'à 1 024, ou
+8 Mo. Les suivantes sont comptées comme perdues.
 
 ### Laravel for Rust
 

@@ -12,9 +12,8 @@ const scheduler = "schedule:run"
 
 // deployment lists the commands that prepare or repair the application. A success would only hide the others.
 var deployment = []string{
-	"cache:clear", "cache:prune", "db:seed", "key:generate", "lang:publish", "migrate", "migrate:fresh", "migrate:refresh",
-	"migrate:reset", "migrate:rollback", "migrate:status", "queue:restart", "schedule:interrupt", "storage:link",
-	"storage:unlink", "vendor:publish",
+	"cache:clear", "cache:prune", "db:seed", "key:generate", "lang:publish", "migrate", "migrate:fresh", "migrate:status",
+	"queue:restart", "schedule:interrupt", "vendor:publish",
 }
 
 // beginCommand opens the entry of a console command, or of any other work that belongs to nothing: a tick of the

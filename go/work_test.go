@@ -8,12 +8,16 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/cache"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
+	"go.laravel.com/event"
 	"go.laravel.com/queue"
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type sendInvoice struct{ Failures int }
@@ -90,6 +94,38 @@ func TestEveryAttemptOfAJobHasItsNumberAndItsError(t *testing.T) {
 	}
 }
 
+type panicking struct{}
+
+func (panicking) JobName() string              { return "invoices:send" }
+func (panicking) JobOptions() queue.Options    { return queue.Options{Queue: "mail", Tries: 1} }
+func (panicking) Handle(context.Context) error { panic("no paper") }
+
+type refusing struct{}
+
+func (*refusing) JobName() string              { return "invoices:refuse" }
+func (*refusing) JobOptions() queue.Options    { return queue.Options{Queue: "mail", Tries: 1} }
+func (*refusing) Handle(context.Context) error { return errors.New("refused") }
+
+func TestAJobThatNamesItselfFailsWhereItsHandleMethodIs(t *testing.T) {
+	for want, job := range map[string]any{"invoices:send": panicking{}, "invoices:refuse": &refusing{}} {
+		t.Run(want, func(t *testing.T) {
+			options := dispatching(job)
+			options.Jobs = []any{job}
+			app := monitor(t, options, nil)
+			app.Get("/orders").AssertNoContent()
+			app.Command("queue:work --stop-when-empty --queue=mail").AssertSuccessful()
+
+			failed := only(t, app.received(), "job")
+			if failed.text("label") != want || failed.number("status") != 500 {
+				t.Errorf("got %v", failed)
+			}
+			if stack := failed.text("stack"); !strings.Contains(stack, "work_test.go:") || !strings.Contains(stack, "Handle") {
+				t.Errorf("the stack is %q", stack)
+			}
+		})
+	}
+}
+
 type releasedOnce struct{}
 
 func (releasedOnce) JobOptions() queue.Options { return queue.Options{Queue: "mail", Tries: 2} }
@@ -120,6 +156,43 @@ func TestAReleasedJobIsASuccessThatComesBack(t *testing.T) {
 	}
 }
 
+func TestTwoAttemptsOfAJobThatEndTogetherAreBothSent(t *testing.T) {
+	var app *monitored
+	// What two workers do, when the second one takes at once the job that the first one released.
+	retry := commandFunc(func(ctx context.Context) error {
+		for range 2 {
+			_, attempt := app.provider.Tracer("test").Start(ctx, "invoices:send", trace.WithSpanKind(trace.SpanKindConsumer),
+				trace.WithAttributes(attribute.String("messaging.system", "database"), attribute.String("messaging.message.id", "1")))
+			attempt.End()
+		}
+		for i, outcome := range []queue.Outcome{queue.Released, queue.Succeeded} {
+			if err := event.Dispatch(ctx, queue.JobProcessed{Job: queue.JobInfo{ID: "1", Attempt: i + 1}, Outcome: outcome}); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+	app = monitor(t, laravel.Options{Commands: []laravel.Command{retry}}, nil)
+	app.Command("test:run").AssertSuccessful()
+
+	jobs := entries(app.received(), "job")
+	if len(jobs) != 2 {
+		t.Fatalf("got %v, want 2 attempts", jobs)
+	}
+	for i, job := range jobs {
+		if job.number("attempt") != uint64(i+1) || job.has("requeued") != (i == 0) {
+			t.Errorf("got %v", job)
+		}
+	}
+}
+
+type commandFunc func(ctx context.Context) error
+
+func (commandFunc) Name() string                                          { return "test:run" }
+func (commandFunc) Description() string                                   { return "Run a function" }
+func (run commandFunc) Run(ctx context.Context, _ *console.Console) error { return run(ctx) }
+
 func TestASyncJobHasNoQueue(t *testing.T) {
 	app := monitor(t, dispatching(sendInvoice{}), map[string]string{"QUEUE_CONNECTION": "sync"})
 	app.Get("/orders").AssertNoContent()
@@ -143,6 +216,25 @@ func TestACommandIsAnEntry(t *testing.T) {
 	command := only(t, app.received(), "command")
 	if command.text("label") != "orders:import" || command.number("status") != 500 || command.text("message") != "no file" || command.has("counted") {
 		t.Errorf("got %v", command)
+	}
+}
+
+// brokenCache is a cache whose locks panic when Veille lists the tasks.
+type brokenCache struct{ cache.Store }
+
+func (brokenCache) LockOwner(context.Context, string) (string, error) { panic("the cache is broken") }
+
+func TestAScheduleThatCannotBeListedStopsNothing(t *testing.T) {
+	app := monitor(t, laravel.Options{
+		Cache: brokenCache{cache.NewMemoryStore()},
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Call("cleanup", func(context.Context) error { return nil }).EveryMinute().WithoutOverlapping()
+		},
+	}, nil)
+	app.Command("schedule:run").AssertSuccessful()
+
+	if task := only(t, app.received(), "task"); task.text("label") != "cleanup" || task.number("status") != 200 {
+		t.Errorf("got %v", task)
 	}
 }
 

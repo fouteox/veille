@@ -16,8 +16,10 @@ import (
 )
 
 const (
-	// maxWaiting is how many messages wait to be written. The next ones are lost.
-	maxWaiting = 1024
+	// maxWaiting is how many messages wait to be written, and maxWaitingBytes about the memory that they hold. The next
+	// ones are lost.
+	maxWaiting      = 1024
+	maxWaitingBytes = 8 << 20
 	// maxWrite is how long Veille may take to read a message.
 	maxWrite = time.Second
 	// retryAfter is the time left to Veille after it refused a connection, or did not read.
@@ -32,6 +34,8 @@ const (
 type Message struct {
 	// Events is how many frames Encode may return, to count them if they are lost before.
 	Events int
+	// Bytes is about the memory that Encode holds until then.
+	Bytes int
 	// Encode returns the frames. It runs in the background.
 	Encode func() []byte
 }
@@ -44,10 +48,14 @@ type Transport struct {
 	waiting  chan Message
 	// dropped counts the events that did not find room, until the background reports them.
 	dropped atomic.Int64
+	// unsent and held count the events and the bytes that wait, or are being sent.
+	unsent, held atomic.Int64
 
 	start, stop sync.Once
 	stopping    chan struct{}
 	stopped     chan struct{}
+	// abandoned says that Shutdown did not wait for the end, and has counted what was left.
+	abandoned atomic.Bool
 
 	// The background goroutine alone uses the rest.
 	conn    net.Conn
@@ -69,14 +77,25 @@ func New(path string, greeting []byte) *Transport {
 // Send hands a message to the background, and returns at once.
 func (t *Transport) Send(message Message) {
 	t.start.Do(func() { go t.run() })
-	select {
-	case t.waiting <- message:
-	default:
-		t.dropped.Add(int64(message.Events))
+	t.unsent.Add(int64(message.Events))
+	if t.held.Add(int64(message.Bytes)) <= maxWaitingBytes {
+		select {
+		case t.waiting <- message:
+			return
+		default:
+		}
 	}
+	t.release(message)
+	t.dropped.Add(int64(message.Events))
 }
 
-// Shutdown sends what still waits, until the end of ctx.
+// release forgets a message that no longer waits.
+func (t *Transport) release(message Message) {
+	t.unsent.Add(-int64(message.Events))
+	t.held.Add(-int64(message.Bytes))
+}
+
+// Shutdown sends what still waits, until the end of ctx. The rest is lost: the process ends.
 func (t *Transport) Shutdown(ctx context.Context) error {
 	t.start.Do(func() { close(t.stopped) })
 	t.stop.Do(func() { close(t.stopping) })
@@ -84,6 +103,10 @@ func (t *Transport) Shutdown(ctx context.Context) error {
 	case <-t.stopped:
 		return nil
 	case <-ctx.Done():
+		if !t.abandoned.Swap(true) {
+			t.report(t.unsent.Load() + t.dropped.Swap(0))
+		}
+
 		return context.Cause(ctx)
 	}
 }
@@ -92,12 +115,12 @@ func (t *Transport) run() {
 	defer close(t.stopped)
 	defer t.close()
 	defer func() { t.report(t.dropped.Swap(0)) }()
-	for {
+	for !t.abandoned.Load() {
 		select {
 		case message := <-t.waiting:
 			t.deliver(message)
 		case <-t.stopping:
-			for len(t.waiting) > 0 {
+			for len(t.waiting) > 0 && !t.abandoned.Load() {
 				t.deliver(<-t.waiting)
 			}
 
@@ -107,14 +130,16 @@ func (t *Transport) run() {
 }
 
 func (t *Transport) deliver(message Message) {
-	lost := t.dropped.Swap(0)
+	defer t.release(message)
 	frames, ok := encode(message)
-	if !ok {
-		lost += int64(message.Events)
-	}
 	sent := t.write(frames)
-	lost += int64(completeFrames(frames) - completeFrames(frames[:sent]))
-	t.report(lost)
+	lost := completeFrames(frames) - completeFrames(frames[:sent])
+	if !ok {
+		lost = message.Events
+	}
+	if !t.abandoned.Load() {
+		t.report(int64(lost) + t.dropped.Swap(0))
+	}
 }
 
 // encode never lets a panic stop the application.
@@ -153,7 +178,7 @@ func (t *Transport) write(frames []byte) int {
 	}
 	reused := t.conn != nil
 	sent := t.writeOnce(frames)
-	if sent == 0 && reused && t.conn == nil {
+	if sent == 0 && reused {
 		// Veille restarted since the last message. The kernel took nothing: trying once more cannot send twice.
 		sent = t.writeOnce(frames)
 	}
@@ -229,7 +254,7 @@ func (t *Transport) report(lost int64) {
 	lock := flock.New(path, flock.SetFlag(os.O_CREATE|os.O_WRONLY))
 	ctx, cancel := context.WithTimeout(context.Background(), maxWrite)
 	defer cancel()
-	if locked, err := lock.TryRLockContext(ctx, time.Millisecond); err != nil || !locked {
+	if _, err := lock.TryRLockContext(ctx, time.Millisecond); err != nil {
 		return
 	}
 	defer func() { _ = lock.Close() }()

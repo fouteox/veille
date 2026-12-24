@@ -3,8 +3,11 @@ package veille_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +18,8 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/routing"
@@ -25,6 +30,9 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/fouteox/veille/go/internal/testsocket"
 )
 
 type customer struct{ id string }
@@ -164,16 +172,21 @@ func callThenQuery(url string) web.Handler {
 	}
 }
 
+// outgoing describes the span of an outgoing request, as Laravel does.
+var outgoing = []trace.SpanStartOption{
+	trace.WithSpanKind(trace.SpanKindClient),
+	trace.WithAttributes(attribute.String("http.request.method", "GET"), attribute.String("url.full", "https://example.com")),
+}
+
 func TestASpanChangesNothingOnceItHasEnded(t *testing.T) {
 	var app *monitored
 	var request trace.Span
 	app = monitor(t, routes(func(route *routing.Router) {
 		route.Get("/orders", func(r *web.Request) *web.Response {
 			request = trace.SpanFromContext(r)
-			_, call := app.provider.Tracer("test").Start(r, "GET", trace.WithSpanKind(trace.SpanKindClient),
-				trace.WithAttributes(attribute.String("http.request.method", "GET"), attribute.String("url.full", "https://example.com")))
+			_, call := app.provider.Tracer("test").Start(r, "GET", outgoing...)
 			call.End()
-			time.Sleep(200 * time.Millisecond)
+			time.Sleep(20 * time.Millisecond)
 			call.End()
 
 			return web.NoContent()
@@ -186,11 +199,111 @@ func TestASpanChangesNothingOnceItHasEnded(t *testing.T) {
 	request.End()
 
 	got := only(t, app.received(), "request")
-	if got.number("http_count") != 1 || got.number("http_us") >= 200_000 {
+	if got.number("http_count") != 1 || got.number("http_us") >= 20_000 {
 		t.Errorf("the outgoing request was counted twice: %v", got)
 	}
 	if got.text("label") != "GET /orders" || got.number("status") != 204 {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestAnOutgoingRequestThatOutlivesItsEntryIsNotAFailure(t *testing.T) {
+	var app *monitored
+	app = monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			_, call := app.provider.Tracer("test").Start(r, "GET", outgoing...)
+			t.Cleanup(func() { call.End() })
+			if _, err := db.Table("orders").Count(r); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+
+	frames := app.received()
+	if request := only(t, frames, "request"); request.number("http_count") != 1 || !request.has("missing_details") {
+		t.Errorf("got %v", request)
+	}
+	if calls := entries(frames, "http"); len(calls) != 0 {
+		t.Errorf("got %v before its end", calls)
+	}
+}
+
+// slowlyStopped is a provider that tells whether it had time left to send its own spans.
+type slowlyStopped struct {
+	trace.TracerProvider
+	left error
+}
+
+func (p *slowlyStopped) Shutdown(ctx context.Context) error {
+	p.left = ctx.Err()
+
+	return errors.New("the collector is away")
+}
+
+func TestAStuckVeilleLeavesItsTimeToTheProviderOfTheApplication(t *testing.T) {
+	socket := testsocket.New(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	provider := &slowlyStopped{TracerProvider: sdktrace.NewTracerProvider()}
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			for i := range 20 {
+				_, _ = db.Exec(r, fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i))
+			}
+
+			return web.NoContent()
+		})
+	})
+	options.TracerProvider = provider
+	app := monitor(t, options, map[string]string{"VEILLE_SOCKET": socket})
+	// More than the kernel keeps for a reader.
+	for range 5 {
+		app.Get("/orders").AssertNoContent()
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	err = app.shutdown(ctx)
+	if provider.left != nil {
+		t.Errorf("no time left: %v", provider.left)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "the collector is away") {
+		t.Errorf("got %v, want both errors", err)
+	}
+}
+
+func TestAProviderThatDropsTheSpansHidesNothing(t *testing.T) {
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			if _, err := db.Table("orders").Count(r); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.NoContent()
+		})
+	})
+	options.TracerProvider = noop.NewTracerProvider()
+	app := monitor(t, options, nil)
+	app.Get("/orders").AssertNoContent()
+
+	if request := only(t, app.received(), "request"); request.number("query_count") != 1 {
+		t.Errorf("got %v", request)
+	}
+}
+
+func TestWorkWithoutANameIsSentAsUnknown(t *testing.T) {
+	app := monitor(t, laravel.Options{}, nil)
+	_, work := app.provider.Tracer("test").Start(t.Context(), "")
+	work.End()
+
+	if command := only(t, app.received(), "command"); command.text("label") != "[unknown]" {
+		t.Errorf("got %v", command)
 	}
 }
 
@@ -268,5 +381,46 @@ func TestQueriesOfSeveralGoroutinesBelongToTheirRequest(t *testing.T) {
 	}
 	if queries := entries(frames, "query"); len(queries) != 200 {
 		t.Errorf("got %d queries, want 200", len(queries))
+	}
+}
+
+func TestASlowRequestKeepsItsDetails(t *testing.T) {
+	app := monitor(t, laravel.Options{Routes: laravel.Routes{API: func(route *routing.Router, _ *config.Config) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			if _, err := db.Table("orders").Count(r); err != nil {
+				return web.Fail(err)
+			}
+			time.Sleep(1010 * time.Millisecond)
+
+			return web.NoContent()
+		})
+	}}}, map[string]string{"VEILLE_SAMPLE_PERCENT": "0"})
+	app.ActingAs(&customer{"7"}).Get("/api/orders").AssertNoContent()
+
+	frames := app.received()
+	if request := only(t, frames, "request"); !request.has("kept") || request.number("sample_percent") != 100 || request.number("user") == 0 {
+		t.Errorf("got %v", request)
+	}
+	if queries := entries(frames, "query"); len(queries) != 1 {
+		t.Errorf("got %v", queries)
+	}
+}
+
+func TestTheUserWhoLogsInIsKnown(t *testing.T) {
+	options := routes(func(route *routing.Router) {
+		route.Get("/login", func(r *web.Request) *web.Response {
+			if err := auth.Login(r, &customer{"7"}, false); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.NoContent()
+		})
+	})
+	options.Middleware = func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(auth.Session[customer]{}) }
+	app := monitor(t, options, nil)
+	app.Get("/login").AssertNoContent()
+
+	if request := only(t, app.received(), "request"); request.number("user") == 0 {
+		t.Errorf("got %v", request)
 	}
 }

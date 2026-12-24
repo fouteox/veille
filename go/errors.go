@@ -226,7 +226,7 @@ func (e *entry) handle(record slog.Record) {
 	if source := record.Source(); source != nil {
 		function = source.Function
 	}
-	reported, location := false, ""
+	reported, location, message := false, "", record.Message
 	record.Attrs(func(a slog.Attr) bool {
 		switch a.Key {
 		case "type":
@@ -234,19 +234,22 @@ func (e *entry) handle(record slog.Record) {
 		case "location":
 			location = a.Value.String()
 		}
+		if cause, ok := a.Value.Any().(error); ok {
+			message += ": " + cause.Error()
+		}
 
 		return true
 	})
 	switch {
 	case !fromFramework(function):
-		e.log(record.Message, func() []stack.Frame { return since(function, stack.Callers().Frames()) })
+		e.log(message, func() []stack.Frame { return since(function, stack.Callers().Frames()) })
 	case reported:
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.locations = map[string]string{record.Message: location}
 	case stack.Package(function) != framework+"/schedule":
 		// The scheduler logs the command that failed, which its task already tells.
-		e.log(record.Message, func() []stack.Frame { return nil })
+		e.log(message, func() []stack.Frame { return nil })
 	}
 }
 

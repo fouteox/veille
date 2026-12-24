@@ -17,7 +17,7 @@ const maxCachedQueries = 1024
 func (e *entry) encode(errors []*report) []byte {
 	details, sent := e.encodeCalls()
 	frame := protocol.Entry{
-		Header:     e.header(e.kind, protocol.NewLabel(e.label, protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
+		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, "[unknown]"), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
 		QueryCount: e.queryCount, QueryUS: microseconds(e.queryTime),
 		HTTPCount: e.httpCount, HTTPUS: microseconds(e.httpTime),
 		Attempt: e.job.attempt, WaitedUS: microseconds(e.job.waited), User: e.trace.user,
@@ -47,6 +47,10 @@ func (e *entry) encodeCalls() (frames []byte, sent uint64) {
 	}
 	known := map[uint64]bool{}
 	for _, c := range e.calls {
+		if c.status == 0 {
+			// It has not ended yet.
+			continue
+		}
 		kind, label := protocol.HTTP, protocol.NewLabel(mask.Host(c.host), protocol.MaxShortText)
 		if c.query != nil {
 			kind, label = protocol.Query, e.recorder.queryLabel(c.query.queryText)

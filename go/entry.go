@@ -1,6 +1,7 @@
 package veille
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/fouteox/veille/go/internal/mask"
 	"github.com/fouteox/veille/go/internal/protocol"
 	"github.com/fouteox/veille/go/internal/stack"
 	"github.com/fouteox/veille/go/internal/transport"
@@ -22,6 +24,10 @@ const (
 	maxLocated = 16
 	// maxFollowUps is how many errors are sent on their own for one entry. A loop must not send thousands.
 	maxFollowUps = 10
+	// entryBytes, callBytes and reportBytes are about the memory of an entry alone, of a call and of an error.
+	entryBytes  = 1024
+	callBytes   = 128
+	reportBytes = 8 << 10
 )
 
 // An entry is a request, job, command or scheduled task in progress, with its queries and outgoing requests. Several
@@ -77,7 +83,8 @@ type call struct {
 	host      string
 	startedAt time.Time
 	duration  time.Duration
-	status    uint16
+	// status is 0 for an outgoing request still in progress.
+	status uint16
 }
 
 func (r *recorder) begin(kind protocol.Kind, label string, trace traceContext) *entry {
@@ -184,11 +191,16 @@ func (e *entry) startQuery(text queryText, startedAt time.Time) *call {
 		return nil
 	}
 	e.queryCount++
+	if len(text.sql) > mask.MaxSQL {
+		// One byte more says that it is cut. The copy lets the rest of the text go.
+		text.sql = strings.Clone(text.sql[:mask.MaxSQL+1])
+	}
 	q := e.queries[text]
 	if q == nil {
-		if e.sqlBytes += len(text.sql); e.sqlBytes > maxSQLBytes {
+		if e.sqlBytes+len(text.sql) > maxSQLBytes {
 			return &call{query: &query{}, startedAt: startedAt}
 		}
+		e.sqlBytes += len(text.sql)
 		if e.queries == nil {
 			e.queries = map[queryText]*query{}
 		}
@@ -212,7 +224,7 @@ func (e *entry) startRequest(host string, startedAt time.Time) *call {
 	}
 	e.httpCount++
 
-	return e.addCall(&call{host: host, startedAt: startedAt, status: protocol.NoAnswer})
+	return e.addCall(&call{host: host, startedAt: startedAt})
 }
 
 func (e *entry) addCall(c *call) *call {
@@ -244,6 +256,7 @@ func (e *entry) endCall(c *call) {
 		if c.query != nil {
 			e.queryTime += c.duration
 		} else {
+			c.status = cmp.Or(c.status, protocol.NoAnswer)
 			e.httpTime += c.duration
 		}
 	})
@@ -307,5 +320,11 @@ func (r *recorder) send(e *entry, errors []*report) {
 	if e.trace.kept {
 		events += len(e.calls)
 	}
-	r.transport.Send(transport.Message{Events: events, Encode: func() []byte { return e.encode(errors) }})
+	size := entryBytes + e.sqlBytes + cap(e.calls)*callBytes
+	for _, r := range errors {
+		// It may hold the whole response of another service.
+		r.err = nil
+		size += reportBytes + len(r.message)
+	}
+	r.transport.Send(transport.Message{Events: events, Bytes: size, Encode: func() []byte { return e.encode(errors) }})
 }

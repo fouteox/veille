@@ -12,11 +12,11 @@ import (
 	"strings"
 
 	"github.com/fouteox/veille/go/internal/mask"
+	"github.com/fouteox/veille/go/internal/protocol"
 )
 
 const (
-	maxBytes = 8192
-	maxLine  = 1024
+	maxLine = 1024
 	// maxDepth is how many calls are read.
 	maxDepth = 128
 	// omissionBytes is the room taken by the line that announces omitted calls.
@@ -217,7 +217,7 @@ func join(lines []string) (string, bool) {
 		size += len(line)
 	}
 	omitted := make([]bool, len(lines)+1)
-	for i := len(lines) - 1; i > 0 && size > maxBytes; i-- {
+	for i := len(lines) - 1; i > 0 && size > protocol.MaxStack; i-- {
 		if inApplication(lines[i]) {
 			continue
 		}
@@ -242,7 +242,7 @@ func join(lines []string) (string, bool) {
 			}
 			run = 0
 		}
-		if stack.Len()+len(line)+1 > maxBytes {
+		if stack.Len()+len(line)+1 > protocol.MaxStack {
 			return stack.String(), true
 		}
 		if i > 0 {

@@ -68,7 +68,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 		}
 	}
 	for field, limit := range map[string]int{
-		"label": protocol.MaxLabel, "exception_class": protocol.MaxShortText, "message": protocol.MaxMessage,
+		"label": protocol.MaxLabel, "exception_class": protocol.MaxShortText, "message": mask.MaxMessage,
 		"stack": protocol.MaxStack, "queue": protocol.MaxShortText, "repeat_location": protocol.MaxShortText,
 	} {
 		var bounds []any

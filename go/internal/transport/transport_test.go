@@ -172,6 +172,21 @@ func TestLossesAreCountedBeforeVeilleHasEverStarted(t *testing.T) {
 	}
 }
 
+func TestTheFileOfTheLossesStopsGrowing(t *testing.T) {
+	socket := newSocket(t)
+	const full = 1 << 20
+	if err := os.Truncate(socket+".lost", full); err != nil {
+		t.Fatal(err)
+	}
+	sender := transport.New(socket, nil)
+	sender.Send(message(frame(1)))
+	shutdown(t, sender)
+
+	if info, err := os.Stat(socket + ".lost"); err != nil || info.Size() != full {
+		t.Errorf("%v bytes, %v", info.Size(), err)
+	}
+}
+
 func TestOnlyWhatIsEncodedCanBeLost(t *testing.T) {
 	socket := newSocket(t)
 	sender := transport.New(socket, nil)
@@ -206,13 +221,39 @@ func TestNobodyWaitsWhenVeilleIsStuck(t *testing.T) {
 	if err := sender.Shutdown(ctx); err == nil {
 		t.Error("the end did not say that events are missing")
 	}
-	// Veille stops: a socket still open would take a new connection, and nobody would read that one either.
-	_ = listener.Close()
-	_ = conn.Close()
-	shutdown(t, sender)
 
 	if lost := losses(t, socket); lost < messages-100 || lost > messages {
 		t.Errorf("%d events counted out of %d", lost, messages)
+	}
+}
+
+func TestTheMemoryOfWhatWaitsIsLimited(t *testing.T) {
+	socket := newSocket(t)
+	listener := listen(t, socket)
+	sender := transport.New(socket, nil)
+	encode := make(chan struct{})
+	large := transport.Message{Events: 1, Bytes: 1 << 20, Encode: func() []byte {
+		<-encode
+
+		return frame(1)
+	}}
+	const messages, accepted = 20, 8
+
+	for range messages {
+		sender.Send(large)
+	}
+	close(encode)
+	conn := accept(t, listener)
+	receive(t, conn, bytes.Repeat(frame(1), accepted))
+	for range messages {
+		// What is sent leaves its room.
+		sender.Send(large)
+		receive(t, conn, frame(1))
+	}
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != messages-accepted {
+		t.Errorf("%d events counted, want %d", lost, messages-accepted)
 	}
 }
 

@@ -295,10 +295,13 @@ func (e *entry) finish() {
 	if len(e.errors) > 0 || e.status >= 500 || e.duration > protocol.SlowUS*time.Microsecond {
 		e.trace.samplePercent, e.trace.kept = 100, true
 	}
-	last := len(e.errors) - 1
-	e.recorder.send(e, slices.Clone(e.errors[max(last, 0):]))
-	for _, earlier := range e.errors[:max(last, 0)] {
-		e.sendAlone(earlier)
+	last := max(len(e.errors)-1, 0)
+	others := e.errors[:last]
+	// What waits holds only what it counts: its own error, whose text the locations repeat.
+	e.errors, e.locations = slices.Clone(e.errors[last:]), nil
+	e.recorder.send(e)
+	for _, other := range others {
+		e.sendAlone(other)
 	}
 }
 
@@ -311,20 +314,20 @@ func (e *entry) sendAlone(r *report) {
 	trace.samplePercent, trace.kept = 100, true
 	e.recorder.send(&entry{
 		recorder: e.recorder, id: newID(), startedAt: r.at, trace: trace, kind: e.kind, label: e.label, job: e.job,
-		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, finished: true,
-	}, []*report{r})
+		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, errors: []*report{r}, finished: true,
+	})
 }
 
-func (r *recorder) send(e *entry, errors []*report) {
+func (r *recorder) send(e *entry) {
 	events := 1
 	if e.trace.kept {
 		events += len(e.calls)
 	}
 	size := entryBytes + e.sqlBytes + cap(e.calls)*callBytes
-	for _, r := range errors {
+	for _, r := range e.errors {
 		// It may hold the whole response of another service.
 		r.err = nil
 		size += reportBytes + len(r.message)
 	}
-	r.transport.Send(transport.Message{Events: events, Bytes: size, Encode: func() []byte { return e.encode(errors) }})
+	r.transport.Send(transport.Message{Events: events, Bytes: size, Encode: e.encode})
 }

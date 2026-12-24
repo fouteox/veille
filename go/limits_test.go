@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"net"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -11,6 +14,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
+
+	"github.com/fouteox/veille/go/internal/testsocket"
 )
 
 // running serves one request that runs these queries, and returns the frames that Veille gets.
@@ -172,4 +177,47 @@ func TestACutMessageSaysSo(t *testing.T) {
 	if len(requests) != 2 || requests[0].has("cut_text") || !requests[1].has("cut_text") || !requests[1].has("kept") {
 		t.Errorf("got %v", requests)
 	}
+}
+
+func TestAnErrorThatFindsNoRoomIsForgotten(t *testing.T) {
+	const requests, size = 32, 1 << 20
+	socket := testsocket.New(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It never reads.
+	defer func() { _ = listener.Close() }()
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			laravel.Report(r, largeError(size))
+			laravel.Report(r, errors.New("no stock"))
+
+			return web.NoContent()
+		})
+	})
+	// The log of a test is kept until its end.
+	options.Logger = slog.New(slog.DiscardHandler)
+	app := monitor(t, options, map[string]string{"VEILLE_SOCKET": socket})
+
+	before := usedMemory()
+	for range requests {
+		app.Get("/orders").AssertNoContent()
+	}
+	if used := usedMemory() - before; used > requests*size/2 {
+		t.Errorf("%d bytes wait", used)
+	}
+}
+
+// largeError makes its text each time: what keeps the error does not keep the text.
+type largeError int
+
+func (size largeError) Error() string { return strings.Repeat("a", int(size)) }
+
+func usedMemory() int64 {
+	runtime.GC()
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+
+	return int64(stats.HeapAlloc)
 }

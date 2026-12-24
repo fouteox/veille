@@ -14,7 +14,7 @@ const maxCachedQueries = 1024
 
 // encode masks a finished entry and writes its frames, then those of its queries and outgoing requests. It runs in the
 // goroutine that sends.
-func (e *entry) encode(errors []*report) []byte {
+func (e *entry) encode() []byte {
 	details, sent := e.encodeCalls()
 	frame := protocol.Entry{
 		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, "[unknown]"), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
@@ -29,7 +29,7 @@ func (e *entry) encode(errors []*report) []byte {
 	if e.trace.kept && sent < e.queryCount+e.httpCount {
 		frame.Flags |= protocol.MissingDetails
 	}
-	for _, r := range errors {
+	for _, r := range e.errors {
 		var cut bool
 		if frame.Class, frame.Message, frame.Stack, cut = e.recorder.maskReport(r); cut {
 			frame.Flags |= protocol.CutText

@@ -62,6 +62,17 @@ fn neither_an_incomplete_first_hour_nor_a_silence_is_a_usual_peak() {
         assert_eq!(store.traffic()["peak"], Value::Null);
         store.now += HOUR;
     }
+    // The hour that ended just before the last minutes is one.
+    let mut store = Store::new();
+    store.days(0..=0, 300);
+    assert_eq!(store.traffic()["peak"], 300);
+    // Not the one that still holds minutes to judge.
+    let mut store = Store::new();
+    store.now = THIS_HOUR + 65 * MINUTE;
+    store.insert(vec![entry(THIS_HOUR - 3 * HOUR, 7)]);
+    store.insert(vec![entry(THIS_HOUR - 5 * MINUTE, 7); 120]);
+    store.refresh();
+    assert_eq!(store.traffic()["peak"], Value::Null);
 }
 
 #[test]

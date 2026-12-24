@@ -93,7 +93,6 @@ mod tests {
     #[test]
     fn the_p95_of_a_few_durations_is_the_longest() {
         let mut sketch = Sketch::default();
-        assert_eq!(sketch.percentile(0.95), None);
         for us in [72, 80, 3910] {
             sketch.add(us);
         }

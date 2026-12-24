@@ -1,19 +1,17 @@
 //! Veille itself: receives the events, stores them and serves the dashboard.
 use crate::{
-    agent_socket::{self, AgentSocket},
+    agent_socket::AgentSocket,
     alerts::{self, Channels, Heartbeat},
     certificate,
     cli::Settings,
-    credentials,
-    http::{self, address},
+    credentials, http,
     ingest::{Counters, Intake, LocalAgents},
     kubernetes,
-    network::direct_client,
     secret_file::random_id,
     shutdown::{DRAIN, Requests},
     storage::Applications,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use std::{pin::pin, sync::Arc, time::Duration};
 use tokio::{
     sync::{Notify, watch},
@@ -24,21 +22,6 @@ use tracing::{error, warn};
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 /// How late an issue is on the screen, against one more read and one more write each time.
 const TRACK_INTERVAL: Duration = Duration::from_secs(10);
-
-/// Veille runs, and its dashboard answers. Its socket first: it alone can open it, while its port,
-/// once free, may have been taken by another program.
-pub async fn check(settings: &Settings) -> Result<()> {
-    let socket = &settings.socket;
-    agent_socket::check(socket).with_context(|| socket.display().to_string())?;
-    let address = address::current(settings).context("the address of the dashboard is unknown")?;
-    // Without the password, "401" is the expected answer: it proves that the program runs its tasks.
-    let request = direct_client()
-        .tls_certs_only([])
-        .build()?
-        .head(format!("http://{address}/"));
-    request.send().await?;
-    Ok(())
-}
 
 pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) -> Result<()> {
     credentials::prepare()?;

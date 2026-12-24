@@ -116,14 +116,10 @@ async fn describe_error(response: Response) -> Response {
     if !status.is_client_error() && !status.is_server_error() {
         return response;
     }
-    let (parts, _) = response.into_parts();
-    let mut problem = ProblemDetails::from_status_code(status).into_response();
-    for (name, value) in &parts.headers {
-        if name != header::CONTENT_TYPE && name != header::CONTENT_LENGTH {
-            problem.headers_mut().append(name, value.clone());
-        }
-    }
-    problem
+    let (mut parts, _) = response.into_parts();
+    parts.headers.remove(header::CONTENT_TYPE);
+    parts.headers.remove(header::CONTENT_LENGTH);
+    (parts, ProblemDetails::from_status_code(status)).into_response()
 }
 
 /// Refuses at once what exceeds this number of requests together.

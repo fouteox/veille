@@ -237,6 +237,9 @@ mod tests {
         intake.recognize(3).await.unwrap();
         let began = Instant::now();
         intake.admit(numbered(41, vec![(Loss::Agent, 7)])).unwrap();
+        // Told from the first attempt.
+        wait(&intake, |totals| totals.is_failing).await;
+        assert_eq!(*store.attempts.lock().unwrap(), 1);
         wait(&intake, |totals| totals.failed == 2).await;
         let waited = began.elapsed().as_secs();
         assert!((230..=240).contains(&waited), "{waited}");

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "encoding": "MessagePack",
-  "stream": {"length_prefix": "uint16be", "max_event_bytes": 16384},
+  "stream": {"length_prefix": "uint16be", "max_event_bytes": 16384, "default_socket": "/run/veille/events.sock"},
   "batch": {"max_events": 1024, "max_plain_bytes": 262144, "max_losses": 16},
   "trace": {"max_details": 1000, "max_detail_label_bytes": 12288, "max_bytes": 131072},
   "key": {"hash": "XXH3-64", "seed": 0, "order": "big-endian", "zero_becomes": 1, "input": "kind-independent, text before truncation"},

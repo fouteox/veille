@@ -1,6 +1,6 @@
-//! Where the dashboard is.
+//! Where the dashboard is, and whether it answers.
 use super::{assistants, auth::ACCOUNT};
-use crate::{cli::Settings, credentials, secret_file, server};
+use crate::{agent_socket, cli::Settings, credentials, network::direct_client, secret_file};
 use anyhow::{Context, Result, bail};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use secrecy::ExposeSecret;
@@ -26,7 +26,7 @@ const PORTS: RangeInclusive<u16> = 8345..=8444;
 const FOUND: &str = "address";
 const READY: Duration = Duration::from_secs(10);
 
-pub fn current(settings: &Settings) -> io::Result<String> {
+fn current(settings: &Settings) -> io::Result<String> {
     match &settings.listen {
         Some(address) => Ok(address.clone()),
         None => fs::read_to_string(FOUND),
@@ -63,10 +63,25 @@ pub(super) async fn bind(address: &str) -> io::Result<TcpListener> {
     Ok(listener)
 }
 
+/// Veille runs, and its dashboard answers. Its socket first: it alone can open it, while its port,
+/// once free, may have been taken by another program.
+pub async fn check(settings: &Settings) -> Result<()> {
+    let socket = &settings.socket;
+    agent_socket::check(socket).with_context(|| socket.display().to_string())?;
+    let address = current(settings).context("the address of the dashboard is unknown")?;
+    // Without the password, "401" is the expected answer: it proves that the program runs its tasks.
+    let request = direct_client()
+        .tls_certs_only([])
+        .build()?
+        .head(format!("http://{address}/"));
+    request.send().await?;
+    Ok(())
+}
+
 /// Asked right after the first start, it waits until Veille is ready.
 async fn ready(settings: &Settings) -> Result<()> {
     let start = Instant::now();
-    while let Err(error) = server::check(settings).await {
+    while let Err(error) = check(settings).await {
         if start.elapsed() > READY {
             return Err(error.context("Veille does not answer"));
         }

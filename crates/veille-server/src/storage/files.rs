@@ -76,11 +76,11 @@ impl Files {
         }
     }
 
-    /// The name of the application, empty before it gives one.
-    pub fn name(&self) -> Result<String> {
+    /// The name of the application, once it has given one.
+    pub fn name(&self) -> Result<Option<String>> {
         let db = self.read_durable()?;
         let name = db.query_row("SELECT name FROM application", [], |row| row.get(0));
-        Ok(name.optional()?.unwrap_or_default())
+        Ok(name.optional()?)
     }
 
     pub fn rename(&self, name: &str) -> Result<()> {
@@ -137,7 +137,6 @@ impl Files {
     }
 
     /// The durable file and those of the requested days that exist, named `main` and `d<day>`.
-    /// SQLite opens 31 of them together at most, according to `.cargo/config.toml`.
     pub fn read(&self, days: &[u64]) -> Result<(Connection, Vec<String>)> {
         let db = self.read_durable()?;
         let mut names = vec!["main".to_owned()];
@@ -180,9 +179,7 @@ impl Files {
     /// contains it.
     pub fn set_aside(&self, day: u64) -> Result<()> {
         self.each_file(day, |path| {
-            let mut aside = path.as_os_str().to_owned();
-            aside.push(".damaged");
-            fs::rename(path, aside)
+            fs::rename(path, path.with_added_extension("damaged"))
         })?;
         error!("damaged database file set aside: {DAYS}/{day}.db.damaged");
         Ok(())

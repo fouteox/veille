@@ -5,6 +5,7 @@ use crate::{
 };
 use nix::sys::signal::Signal;
 use rcgen::KeyPair;
+use rusqlite::Connection;
 use std::{
     fs,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
@@ -139,6 +140,30 @@ fn an_update_loses_nothing_that_it_has_taken() {
     });
 }
 
+/// A copy or a backup holds the file of the day, for example.
+#[test]
+fn a_storage_that_refuses_writes_does_not_hold_the_stop() {
+    let veille = Installation::new();
+    let server = veille.start();
+    let files = fs::read_dir(veille.path("data/days")).unwrap();
+    let mut files = files.map(|file| file.unwrap().path());
+    let day = files.find(|file| file.extension().is_some_and(|end| end == "db"));
+    let blocked = Connection::open(day.unwrap()).unwrap();
+    blocked.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(veille.agent().send("GET /held"));
+    wait("nothing is refused", 15, || {
+        veille.read("log").contains("events not written")
+    });
+    // Each write waits five seconds for the file: one of them begins just before the limit of the stop.
+    thread::sleep(Duration::from_millis(4500));
+    let (status, elapsed) = server.stop();
+    // Docker kills after ten seconds.
+    assert!(
+        status.success() && elapsed < Duration::from_secs(10),
+        "{elapsed:?}"
+    );
+}
+
 #[test]
 fn a_stopped_relay_sends_what_it_has() {
     let veille = Installation::new();
@@ -180,6 +205,25 @@ fn a_refused_relay_says_which_setting_to_check() {
         );
     }
     assert!(!log.contains("0123456789abcdef"), "{log}");
+}
+
+#[test]
+fn a_relay_sends_nothing_to_the_server_of_another_installation() {
+    let (veille, other) = (Installation::new(), Installation::new());
+    let _servers = (veille.start(), other.start());
+    let relay = other.relay();
+    // The right address and the right key, with another authority.
+    let relay = ["VEILLE_SERVER", "VEILLE_KEY"]
+        .into_iter()
+        .fold(relay, |relay, name| {
+            relay.with(name, veille.relay().setting(name))
+        });
+    let _relay = relay.start();
+    assert!(relay.agent().send("GET /kept"));
+    wait("the authority is not named", 15, || {
+        relay.read("log").contains("VEILLE_CA")
+    });
+    assert_eq!(veille.hits("GET /kept"), 0);
 }
 
 #[test]

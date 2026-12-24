@@ -118,7 +118,7 @@ impl Agent {
         UnixStream::connect(&self.socket)?.write_all(bytes)
     }
 
-    fn lose(&self, events: u32) -> io::Result<()> {
+    pub fn lose(&self, events: u32) -> io::Result<()> {
         let mut path = self.socket.clone();
         path.as_mut_os_string().push(".lost");
         let mut file = File::options().append(true).open(path)?;

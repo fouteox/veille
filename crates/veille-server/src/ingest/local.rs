@@ -113,6 +113,7 @@ mod tests {
                 assert_eq!(batch.push(&unnamed, &event.encode().unwrap()), Push::Added);
             }
             assert_eq!(batch.push(&unnamed, &event.encode().unwrap()), Push::Full);
+            assert!(!batch.is_empty());
             assert!(batch.envelope.events().eq(&vec![event.clone(); limit]));
         }
     }
@@ -140,7 +141,10 @@ mod tests {
         agents.lose(Loss::Agent, 0);
         assert!(waiting.try_recv().is_err());
         // The numbers start again after a restart: the same identity would make them known batches.
-        LocalAgents::new(&intake).unwrap().offer(batch(1));
-        assert_ne!(waiting.try_recv().unwrap().envelope.sender, report.sender);
+        let mut started = || {
+            LocalAgents::new(&intake).unwrap().offer(batch(1));
+            waiting.try_recv().unwrap().envelope.sender
+        };
+        assert_ne!(started(), started());
     }
 }

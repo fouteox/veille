@@ -172,19 +172,13 @@ pub struct Envelope {
 impl Envelope {
     pub fn push(&mut self, application: &Arc<str>, frame: Frame) {
         // There are few of them, and the last one is often the right one.
-        let known = self
-            .shares
-            .iter()
-            .rposition(|share| share.application == *application);
-        let last = self.shares.len();
-        if known.is_none() {
-            self.shares.push(Share {
+        let mut known = self.shares.iter_mut();
+        let share = match known.rfind(|share| share.application == *application) {
+            Some(share) => share,
+            None => self.shares.push_mut(Share {
                 application: application.clone(),
                 ..Share::default()
-            });
-        }
-        let Some(share) = self.shares.get_mut(known.unwrap_or(last)) else {
-            return;
+            }),
         };
         match frame {
             Frame::Event(event) => share.events.push(*event),
@@ -264,3 +258,17 @@ fn read_losses(input: &mut &[u8]) -> Option<Losses> {
 
 #[cfg(test)]
 pub(super) const LARGEST_ENVELOPE: usize = ENVELOPE;
+
+#[cfg(test)]
+impl Batch {
+    /// So many events of this duration, without a name.
+    pub fn of(events: usize, duration_us: u32) -> Self {
+        let event = super::testing::sample_event(200, duration_us);
+        let event = event.encode().unwrap();
+        let mut batch = Self::default();
+        for _ in 0..events {
+            assert_eq!(batch.push(&Arc::default(), &event), Push::Added);
+        }
+        batch
+    }
+}

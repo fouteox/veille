@@ -14,8 +14,11 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     let minute = NOW;
     let later = minute + DAY;
     // One run a minute: each task is launched on time.
-    store.receive_schedule(&[(minute, &[("night", minute + 60)])]);
-    store.receive_schedule(&[(minute + 61, &[("night", minute + 120)])]);
+    let due = [("night", minute + 60), ("day", minute + 60)];
+    let next = [("night", minute + 120), ("day", minute + 60 + DAY)];
+    store.receive_schedule(&[(minute, &due)]);
+    store.now = minute + 61;
+    store.receive_schedule(&[(minute + 61, &next)]);
     assert!(store.todo().is_empty());
     // Three minutes down.
     store.now = minute + 400;
@@ -61,12 +64,13 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     // Resolved, then missed again. But not while Veille was stopped.
     store.choose(State::Resolved);
     store.now = later + DAY;
-    store.schedule(&[(later + 600, &[("night", later + DAY)])]);
+    let twice = [("night", later + DAY), ("night", later + DAY + 60)];
+    store.schedule(&[(later + 600, &twice)]);
     store.track_since(later + 1);
     assert!(store.todo().is_empty());
     store.now += DAY;
     store.receive_schedule(&[(later + DAY + 600, &[("night", later + 2 * DAY)])]);
-    assert_eq!(store.todo(), [json!(["missed_task", "night", 2, true])]);
+    assert_eq!(store.todo(), [json!(["missed_task", "night", 3, true])]);
 }
 
 #[test]
@@ -87,10 +91,6 @@ fn a_run_dated_in_the_future_does_not_hide_the_next_ones() {
 
 #[test]
 fn a_long_stop_does_not_make_an_issue_of_every_hourly_task() {
-    let mut store = Store::new();
-    // Five hours and five minutes down.
-    let back = THIS_HOUR + 5 * HOUR + 5 * MINUTE;
-    store.now = back + 60;
     let before = [
         ("every hour", THIS_HOUR + HOUR),
         ("three times a day", THIS_HOUR + HOUR),
@@ -99,10 +99,16 @@ fn a_long_stop_does_not_make_an_issue_of_every_hourly_task() {
         ("every hour", THIS_HOUR + 6 * HOUR),
         ("three times a day", THIS_HOUR + 9 * HOUR),
     ];
-    store.receive_schedule(&[(THIS_HOUR, &before)]);
-    store.receive_schedule(&[(back, &after)]);
-    assert_eq!(
-        store.todo(),
-        [json!(["missed_task", "three times a day", 1, false])]
-    );
+    // Back on the hour, or a little later.
+    for minutes in [0, 5] {
+        let mut store = Store::new();
+        let back = THIS_HOUR + 5 * HOUR + minutes * MINUTE;
+        store.now = back + 60;
+        store.receive_schedule(&[(THIS_HOUR, &before)]);
+        store.receive_schedule(&[(back, &after)]);
+        assert_eq!(
+            store.todo(),
+            [json!(["missed_task", "three times a day", 1, false])]
+        );
+    }
 }

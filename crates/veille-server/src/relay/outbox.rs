@@ -59,7 +59,6 @@ impl Sink<Batch> for Outbox {
     /// Without enough room, the new batch is counted as lost. The oldest ones stay.
     fn offer(&self, batch: Batch) {
         let start = Instant::now();
-        self.expire(start);
         if self.bytes() + batch.bytes() > self.max_bytes {
             self.lose(Loss::Relay, batch.event_count().into());
             return;
@@ -152,6 +151,7 @@ impl Outbox {
         }
     }
 
+    /// Only between two requests: the server may still admit the batch that travels.
     fn expire(&self, now: Instant) {
         let mut lost = 0;
         let mut returned = Losses::new();
@@ -222,12 +222,8 @@ impl Outbox {
 
     /// The server holds the batch. It will confirm it with `stored`.
     pub fn admitted(&self, sequence: u64) {
-        for batch in self
-            .sealed
-            .borrow_mut()
-            .iter_mut()
-            .filter(|batch| batch.sequence == sequence)
-        {
+        let mut sealed = self.sealed.borrow_mut();
+        if let Some(batch) = sealed.iter_mut().find(|batch| batch.sequence == sequence) {
             batch.admitted = true;
             batch.since = Instant::now();
         }
@@ -263,17 +259,7 @@ impl Outbox {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::{Envelope, MAX_EVENTS, Push, decode_wire, testing::sample_event};
-    use std::sync::Arc;
-
-    fn batch(n: usize, duration: u32) -> Batch {
-        let mut batch = Batch::default();
-        for _ in 0..n {
-            let event = sample_event(200, duration).encode().unwrap();
-            assert_eq!(batch.push(&Arc::default(), &event), Push::Added);
-        }
-        batch
-    }
+    use crate::protocol::{Envelope, MAX_EVENTS, decode_wire};
 
     /// The next batch, or nothing after a second.
     async fn sent(queue: &Outbox) -> Option<Envelope> {
@@ -307,7 +293,7 @@ mod tests {
         assert!(!emptied().await);
         queue.stored(1);
         assert!(emptied().await);
-        queue.offer(batch(1, 1));
+        queue.offer(Batch::of(1, 1));
         assert!(!emptied().await);
     }
 
@@ -316,14 +302,14 @@ mod tests {
         let queue = Outbox::new(9);
         queue.lose(Loss::Agent, 4);
         queue.lose(Loss::Agent, 1);
-        queue.offer(batch(2, 1));
+        queue.offer(Batch::of(2, 1));
         let first = sent(&queue).await.unwrap();
         assert_eq!(
             (first.sequence, &first.losses),
             (1, &vec![(Loss::Agent, 5)])
         );
         queue.lose(Loss::Invalid, 1);
-        queue.offer(batch(1, 2));
+        queue.offer(Batch::of(1, 2));
         // Without a usable answer, the same batch leaves again before the next one.
         assert_eq!(sent(&queue).await.unwrap(), first);
         queue.admitted(1);
@@ -348,7 +334,7 @@ mod tests {
     async fn waiting_batches_merge_without_reordering() {
         let queue = Outbox::new(9);
         for i in 0..7 {
-            queue.offer(batch(320, i));
+            queue.offer(Batch::of(320, i));
         }
         for expected in [[0, 1, 2], [3, 4, 5]] {
             let envelope = sent(&queue).await.unwrap();
@@ -357,7 +343,7 @@ mod tests {
             queue.admitted(envelope.sequence);
         }
         tokio::time::advance(Duration::from_millis(1001)).await;
-        queue.offer(batch(1, 7));
+        queue.offer(Batch::of(1, 7));
         for expected in [320, 1] {
             let envelope = sent(&queue).await.unwrap();
             assert_eq!(envelope.event_count(), expected);
@@ -368,7 +354,8 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_single_event_or_loss_wakes_the_sender() {
         let queue = Outbox::new(9);
-        let (envelope, ()) = tokio::join!(biased; sent(&queue), async { queue.offer(batch(1, 7)) });
+        let (envelope, ()) =
+            tokio::join!(biased; sent(&queue), async { queue.offer(Batch::of(1, 7)) });
         assert_eq!(durations(&envelope.unwrap()), [7]);
         queue.admitted(1);
         let (envelope, ()) =
@@ -378,10 +365,10 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn memory_is_bounded_and_the_overflow_is_reported() {
-        let size = batch(MAX_EVENTS, 1).bytes();
+        let size = Batch::of(MAX_EVENTS, 1).bytes();
         let queue = Outbox::bounded(9, 2 * size);
         for n in 0..5 {
-            queue.offer(batch(MAX_EVENTS, n));
+            queue.offer(Batch::of(MAX_EVENTS, n));
         }
         assert!(queue.bytes() <= 2 * size);
         let first = sent(&queue).await.unwrap();
@@ -395,10 +382,10 @@ mod tests {
     async fn an_outage_beyond_the_limit_is_reported_once() {
         let queue = Outbox::new(9);
         queue.lose(Loss::Agent, 5);
-        queue.offer(batch(3, 1));
+        queue.offer(Batch::of(3, 1));
         let first = sent(&queue).await.unwrap();
         tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(10))).await;
-        queue.offer(batch(4, 2));
+        queue.offer(Batch::of(4, 2));
         assert_eq!(sent(&queue).await.unwrap(), first);
         tokio::time::advance(Duration::from_secs(10)).await;
         // The expired batch also gives back the losses it carried.
@@ -413,11 +400,25 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_batch_is_not_lost_while_it_travels() {
+        let queue = Outbox::new(9);
+        queue.offer(Batch::of(3, 1));
+        tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(1))).await;
+        sent(&queue).await.unwrap();
+        // It passes its limit during the request, and the server admits it.
+        tokio::time::advance(Duration::from_secs(1)).await;
+        queue.offer(Batch::of(1, 2));
+        queue.admitted(1);
+        let next = sent(&queue).await.unwrap();
+        assert_eq!((durations(&next), next.losses), (vec![2], vec![]));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn batches_that_never_left_are_all_counted_when_they_expire() {
         let queue = Outbox::new(9);
-        queue.offer(batch(2, 1));
+        queue.offer(Batch::of(2, 1));
         tokio::time::advance(MAX_MERGE_AGE + Duration::from_millis(1)).await;
-        queue.offer(batch(3, 2));
+        queue.offer(Batch::of(3, 2));
         assert_eq!(queue.pending.borrow().len(), 2);
         tokio::time::advance(REPLAY).await;
         let report = sent(&queue).await.unwrap();
@@ -429,7 +430,7 @@ mod tests {
     async fn a_refused_batch_leaves_the_queue_and_is_reported() {
         let queue = Outbox::new(9);
         queue.lose(Loss::Agent, 5);
-        queue.offer(batch(3, 1));
+        queue.offer(Batch::of(3, 1));
         assert_eq!(sent(&queue).await.unwrap().sequence, 1);
         queue.refused(1);
         let report = sent(&queue).await.unwrap();

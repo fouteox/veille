@@ -20,54 +20,54 @@ mod server;
 mod shutdown;
 mod storage;
 
-use anyhow::{Result, bail};
+use anyhow::{Result, ensure};
 use cli::{Cli, Command, Settings};
-use std::io::Write;
+use std::{io::Write, time::Duration};
 
 /// A single thread serves the connections. SQLite has its own.
 fn block_on(work: impl Future<Output = Result<()>>) -> Result<()> {
-    tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?
-        .block_on(work)
+        .build()?;
+    let done = runtime.block_on(work);
+    // Dropped, it would wait without any limit for what SQLite is doing. Docker kills two seconds after the drain.
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    done
 }
 
 fn main() -> Result<()> {
     logging::start();
     let Cli { command, settings } = cli::read();
+    let Some(command) = command else {
+        return block_on(serve(settings));
+    };
     // The address of another Veille makes this program its relay, without any dashboard, alert or data.
-    let relay = settings.server.is_some();
+    if settings.server.is_some() {
+        ensure!(
+            command == Command::Health,
+            "this program is a relay: ask the Veille of VEILLE_SERVER"
+        );
+        return Ok(agent_socket::check(&settings.socket)?);
+    }
+    // The channels are in the settings: their test needs no installation.
+    if command != Command::TestAlerts {
+        privileges::enter_data_folder(&settings.data)?;
+    }
     match command {
-        None => block_on(serve(settings)),
-        Some(Command::Health) if relay => Ok(agent_socket::check(&settings.socket)?),
-        Some(_) if relay => bail!("this program is a relay: ask the Veille of VEILLE_SERVER"),
-        Some(Command::Health) => {
-            privileges::enter_data_folder(&settings.data)?;
-            block_on(server::check(&settings))
-        }
-        Some(Command::Url) => {
-            privileges::enter_data_folder(&settings.data)?;
-            block_on(async { print(&http::address::ready_url(&settings).await?) })
-        }
-        Some(Command::RelayEnv { host }) => {
-            privileges::enter_data_folder(&settings.data)?;
-            print(&credentials::relay_env(&settings, &host)?)
-        }
-        Some(Command::Mcp { revoke: true }) => {
-            privileges::enter_data_folder(&settings.data)?;
-            print(
-                if credentials::revoke_assistants(settings.assistant_key.as_ref())? {
-                    "The assistants no longer have access."
-                } else {
-                    "No assistant had access."
-                },
-            )
-        }
-        Some(Command::Mcp { revoke: false }) => {
-            privileges::enter_data_folder(&settings.data)?;
+        Command::Health => block_on(http::address::check(&settings)),
+        Command::Url => block_on(async { print(&http::address::ready_url(&settings).await?) }),
+        Command::RelayEnv { host } => print(&credentials::relay_env(&settings, &host)?),
+        Command::Mcp { revoke: true } => print(
+            if credentials::revoke_assistants(settings.assistant_key.as_ref())? {
+                "The assistants no longer have access."
+            } else {
+                "No assistant had access."
+            },
+        ),
+        Command::Mcp { revoke: false } => {
             block_on(async { print(&http::address::assistant_settings(&settings).await?) })
         }
-        Some(Command::TestAlerts) => {
+        Command::TestAlerts => {
             let channels = alerts::channels(&settings)?;
             let dashboard = alerts::dashboard(&settings)?;
             block_on(async { print(&alerts::test(&channels, dashboard).await?) })

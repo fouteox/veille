@@ -49,6 +49,27 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
     assert_eq!(store.list(List::Losses)[0]["events"], i64::MAX);
 }
 
+#[test]
+fn a_write_tried_again_after_midnight_is_not_doubled() {
+    let mut store = Store::new();
+    let losses = vec![(Loss::Agent, 5)];
+    let batches = [Arc::new(QueuedBatch::new(Envelope {
+        losses,
+        ..queued(1, 1).envelope.clone()
+    }))];
+    store.write(NOW, &batches).unwrap();
+    store.now += DAY;
+    // By the same process, then after a restart.
+    for _ in 0..2 {
+        store.write(store.now, &batches).unwrap();
+        store.writer = Writer::open(&store.files, store.now).unwrap();
+    }
+    assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 1);
+    assert_eq!(store.list_of(List::Losses, Period::Week)[0]["events"], 5);
+    store.write(store.now, &[queued(2, 1)]).unwrap();
+    assert_eq!(store.list_of(List::Routes, Period::Week)[0]["hits"], 2);
+}
+
 fn queued(sequence: u64, events: usize) -> Arc<QueuedBatch> {
     Arc::new(QueuedBatch::new(Envelope {
         sender: 3,
@@ -175,6 +196,17 @@ fn a_label_leaves_with_its_last_hour() {
     }
 }
 
+#[test]
+fn a_stuck_clock_does_not_stop_the_hours() {
+    let mut store = Store::new();
+    for day in 0..40 {
+        store.now = NOW + day * DAY;
+        store.insert(vec![entry(NOW - HOUR, 7)]);
+    }
+    store.closed = hours::close_hours(&store.files, store.now).unwrap();
+    assert_eq!(store.hours(7), 1);
+}
+
 /// What a failing disk leaves: noise, or an empty file.
 const DAMAGES: [&[u8]; 2] = [&[0x55; 8192], &[]];
 
@@ -290,6 +322,19 @@ fn a_day_that_cannot_be_created_does_not_condemn_the_one_before() {
     fs::remove_dir(obstacle).unwrap();
     store.write(NOW + DAY, &batches).unwrap();
     assert_eq!(store.files.days().unwrap().len(), 2);
+}
+
+#[test]
+fn a_damaged_durable_file_does_not_stop_the_events_of_the_next_day() {
+    for damage in DAMAGES {
+        let mut store = Store::new();
+        store.insert(vec![entry(NOW, 7)]);
+        fs::write(store.folder.path().join("veille.db"), damage).unwrap();
+        store.write(NOW + DAY, &[queued(2, 1)]).unwrap();
+        let db = store.files.read_day(NOW / DAY + 1).unwrap();
+        let count = db.query_row("SELECT count(*) FROM entry", [], |row| row.get(0));
+        assert_eq!(count, Ok(1));
+    }
 }
 
 #[test]

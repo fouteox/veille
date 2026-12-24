@@ -72,10 +72,8 @@ pub fn parse_key(text: &str) -> Result<String> {
 }
 
 pub fn random_key() -> Result<String> {
-    let mut parts = [[0; 16]; 2];
-    getrandom::fill(parts.as_flattened_mut())?;
-    let [first, second] = parts.map(u128::from_ne_bytes);
-    Ok(format!("{first:032x}{second:032x}"))
+    let parts = (0..4).map(|_| Ok(format!("{:016x}", getrandom::u64()?)));
+    parts.collect()
 }
 
 /// Random identity of a process, never zero.
@@ -86,6 +84,7 @@ pub fn random_id() -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nix::{sys::stat::Mode, unistd::mkfifo};
     use std::os::unix::fs::symlink;
 
     #[test]
@@ -119,7 +118,9 @@ mod tests {
         let mode = fs::metadata(&opened).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
         symlink(path("key"), path("link")).unwrap();
-        for name in ["link", ".", "absent"] {
+        // Opened as a file, it would wait for a writer.
+        mkfifo(&path("pipe"), Mode::S_IRUSR).unwrap();
+        for name in ["link", "pipe", ".", "absent"] {
             assert!(read_key(&path(name)).is_err(), "{name}");
         }
         assert_eq!(read(&path("key"), 64).unwrap(), key.as_bytes());

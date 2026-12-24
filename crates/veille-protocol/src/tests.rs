@@ -211,6 +211,7 @@ fn flags_kinds_and_names_are_those_of_the_schema() {
 fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
     let schema = vectors();
     assert_eq!(schema["stream"]["max_event_bytes"], MAX_EVENT);
+    assert_eq!(schema["stream"]["default_socket"], DEFAULT_SOCKET);
     let trace = [
         ("max_details", MAX_DETAILS),
         ("max_detail_label_bytes", MAX_DETAIL_LABEL),
@@ -262,6 +263,40 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
         // The version and the type come before the fields.
         for (name, value) in names.unwrap().iter().zip(values).skip(2) {
             assert_eq!(read[name.as_str().unwrap()], value, "{name}");
+        }
+    }
+}
+
+/// A vector of any type, with this value in this field, is still a frame.
+fn accepts(schema: &Value, field: &str, value: u64) -> bool {
+    let vectors = schema["stream_vectors"].as_object().unwrap();
+    vectors.values().any(|vector| {
+        let mut frame: Vec<Value> = rmp_serde::from_slice(&unhex(vector)[PREFIX..]).unwrap();
+        let names = schema["arrays"][frame[1].to_string()].as_array().unwrap();
+        let place = names.iter().position(|name| name == field);
+        place.is_some_and(|place| {
+            frame[place] = value.into();
+            is_valid(&rmp_serde::to_vec(&frame).unwrap())
+        })
+    })
+}
+
+#[test]
+fn the_numbers_have_the_bounds_of_the_schema() {
+    let schema = vectors();
+    for (name, field) in schema["fields"].as_object().unwrap() {
+        let bounds = (field[0] == "utf8", field[1].as_u64(), field[2].as_u64());
+        let (false, Some(min), Some(max)) = bounds else {
+            continue;
+        };
+        assert!(accepts(&schema, name, min), "{name}: {min}");
+        // Other fields also bound these two: no frame has every flag, nor more repetitions than queries.
+        if !["flags", "repeat_max"].contains(&name.as_str()) {
+            assert!(accepts(&schema, name, max), "{name}: {max}");
+        }
+        let outside = [min.checked_sub(1), max.checked_add(1)];
+        for outside in outside.into_iter().flatten() {
+            assert!(!accepts(&schema, name, outside), "{name}: {outside}");
         }
     }
 }

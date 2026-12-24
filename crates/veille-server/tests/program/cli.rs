@@ -1,6 +1,9 @@
 //! The command line, the log and the files.
 use crate::installation::{Installation, PASSWORD, Running, client, free_address, wait};
-use nix::{sys::signal::Signal, unistd::getuid};
+use nix::{
+    sys::{signal::Signal, stat::Mode},
+    unistd::{getuid, mkfifo},
+};
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 use std::{
@@ -157,6 +160,8 @@ fn started_as_root_it_becomes_an_account_without_rights() {
     fs::write(&file, "").unwrap();
     symlink(&elsewhere, folder.join("days/folder")).unwrap();
     symlink(&file, folder.join("days/link")).unwrap();
+    // Opened as a folder, it would wait for a writer.
+    mkfifo(&folder.join("days/pipe"), Mode::S_IRUSR).unwrap();
     let us = getuid().as_raw();
     // Its owner could replace the socket.
     let run = veille.path("run");
@@ -228,6 +233,11 @@ fn a_relay_says_that_it_is_one() {
         assert!(!output.status.success());
         assert!(error.contains("this program is a relay"), "{error}");
     }
+    // Except its health: this one does not run.
+    let output = relay.run(&["health"]);
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(!output.status.success());
+    assert!(error.contains("No such file"), "{error}");
 }
 
 #[test]
@@ -279,7 +289,7 @@ fn a_shared_folder_is_never_taken_for_the_socket() {
     let link = veille.path("link");
     symlink(&elsewhere, &link).unwrap();
     let veille = veille.with("VEILLE_SOCKET", link.join("events.sock").to_str().unwrap());
-    assert!(!veille.run(&[]).status.success());
+    refusal(&veille);
     assert_eq!(mode(&elsewhere), 0o700);
 
     refused(folder(0o775, &["other"]));
@@ -377,9 +387,7 @@ fn a_wrong_setting_is_named_without_its_secret() {
         if name == "VEILLE_ALERT_SMTP" {
             veille = veille.with("VEILLE_ALERT_EMAIL", "a@b.test");
         }
-        let output = veille.run(&[]);
-        let error = String::from_utf8(output.stderr).unwrap();
-        assert!(!output.status.success(), "{name}");
+        let error = refusal(&veille);
         assert!(error.contains(name), "{name}: {error}");
         assert!(!error.contains("hidden-value"), "{error}");
     }
@@ -438,7 +446,7 @@ fn a_relay_is_configured_by_one_command() {
 }
 
 /// The address of a webhook, then the only request that it receives.
-fn webhook() -> (String, JoinHandle<String>) {
+pub fn webhook() -> (String, JoinHandle<String>) {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/hidden-value", server.local_addr().unwrap());
     let request = thread::spawn(move || {
@@ -472,10 +480,12 @@ fn an_error_becomes_an_issue_and_an_alert() {
             "https://veille:hidden-value@veille.test/",
         );
     let _running = veille.start();
-    veille.agent().fail_job("ImportOrders");
+    veille.agent().fail_job_from("Shop", "ImportOrders");
     wait("no alert is sent", 30, || request.is_finished());
     let request = request.join().unwrap();
     assert!(request.contains("ImportOrders"), "{request}");
+    // The only application needs no name.
+    assert!(!request.contains("[Shop]"), "{request}");
     assert!(
         request.contains(r#"\nhttps://veille.test/issues/1"}"#),
         "{request}"

@@ -4,9 +4,10 @@ use super::{
     requests::Requests,
 };
 use crate::protocol::STORED_HEADER;
-use anyhow::Result;
+use anyhow::{Chain, Result};
 use reqwest::{Client, Response, StatusCode};
-use std::time::Duration;
+use rustls::CertificateError;
+use std::{io, iter::successors, time::Duration};
 use tokio::time::{Instant, sleep};
 use tracing::warn;
 
@@ -30,11 +31,27 @@ enum Reply {
     NoAnswer(&'static str),
 }
 
+/// All the installations give the same name to their authority: only the signature tells them apart.
+fn is_other_authority(error: &reqwest::Error) -> bool {
+    use CertificateError::{BadSignature, UnknownIssuer};
+    let outer = Chain::new(error).find_map(|cause| cause.downcast_ref::<io::Error>());
+    // Each layer of the connection wraps the error of the one below, and its `source` skips it.
+    let origin = successors(outer, |error| error.get_ref()?.downcast_ref()).last();
+    let refusal = origin.and_then(|error| error.get_ref()?.downcast_ref());
+    matches!(
+        refusal,
+        Some(rustls::Error::InvalidCertificate(
+            BadSignature | UnknownIssuer
+        ))
+    )
+}
+
 // Never show the raw error, the URL, the headers or the text of the answer.
 fn read_reply(response: reqwest::Result<Response>) -> Reply {
     let response = match response {
         Ok(response) => response,
         Err(error) if error.is_timeout() => return Reply::NoAnswer("timeout"),
+        Err(error) if is_other_authority(&error) => return Reply::NoAnswer("wrong VEILLE_CA"),
         Err(error) if error.is_connect() => return Reply::NoAnswer("connection"),
         Err(_) => return Reply::NoAnswer("transport"),
     };
@@ -122,11 +139,8 @@ mod tests {
     use crate::{
         agent_socket::Sink,
         network::direct_client,
-        protocol::{
-            BATCHES_PATH, Batch, Loss, Losses, MAX_EVENTS, Push, decode_wire, testing::sample_event,
-        },
+        protocol::{BATCHES_PATH, Batch, Loss, Losses, MAX_EVENTS, decode_wire},
     };
-    use std::sync::Arc;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
@@ -168,10 +182,7 @@ mod tests {
         let outbox = Outbox::new(9);
         // Full batches: two small ones would merge.
         for _ in 0..batches {
-            let mut batch = Batch::default();
-            let event = sample_event(200, 1).encode().unwrap();
-            while batch.push(&Arc::default(), &event) == Push::Added {}
-            outbox.offer(batch);
+            outbox.offer(Batch::of(MAX_EVENTS, 1));
         }
         let answers = async {
             let mut seen = Vec::new();

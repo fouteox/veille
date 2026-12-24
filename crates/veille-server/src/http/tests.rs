@@ -2,9 +2,7 @@
 use super::*;
 use crate::{
     ingest::testing,
-    protocol::{
-        BATCHES_PATH, Batch, CONTENT_TYPE, MAX_PLAIN, STORED_HEADER, testing::sample_event,
-    },
+    protocol::{BATCHES_PATH, Batch, CONTENT_TYPE, MAX_PLAIN, STORED_HEADER},
 };
 use axum::{
     body::{Body, Bytes},
@@ -105,9 +103,7 @@ async fn an_interrupted_body_is_not_a_size_error() {
 async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
     let (intake, router) = single_slot().await;
     let valid = || {
-        let mut batch = Batch::default();
-        batch.push(&Arc::default(), &sample_event(200, 1).encode().unwrap());
-        let wire = batch.into_wire(3, 41, &[]).unwrap();
+        let wire = Batch::of(1, 1).into_wire(3, 41, &[]).unwrap();
         request(Body::from(wire.body), None)
     };
     let pending = Body::from_stream(stream::pending::<Result<Bytes, Infallible>>());
@@ -125,6 +121,18 @@ async fn a_slow_body_gives_its_slot_back_and_a_batch_is_counted_once() {
         assert_eq!(send(&router, valid()).await, admitted);
     }
     assert_eq!(intake.counters.borrow().accepted, 1);
+}
+
+#[tokio::test]
+async fn a_batch_that_cannot_wait_for_the_storage_stays_with_its_relay() {
+    let store = testing::FragileStore::new(0);
+    // Without its writer, the queue accepts nothing.
+    let (intake, _) = Intake::with_writer(store, testing::INSTANCE);
+    intake.recognize(3).await.unwrap();
+    let router = relays::routes(Arc::new(intake), 1);
+    let wire = Batch::of(1, 1).into_wire(3, 41, &[]).unwrap();
+    let answer = send(&router, request(Body::from(wire.body), None)).await;
+    assert_eq!(answer, (StatusCode::SERVICE_UNAVAILABLE, None));
 }
 
 #[tokio::test(start_paused = true)]

@@ -2,7 +2,8 @@
 use super::RawFrame;
 use crate::protocol::{MAX_EVENT, parse_application};
 use axum::serve::Listener;
-use std::{io, net::Shutdown, os::fd::AsFd, os::unix::net, pin::pin, sync::Arc, time::Duration};
+use socket2::SockRef;
+use std::{io, net::Shutdown, os::fd::AsFd, pin::pin, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader},
     net::{UnixListener, UnixStream},
@@ -27,10 +28,8 @@ const KEEPS_DELIVERED: bool = cfg!(target_os = "linux");
 
 /// Makes any later write or connection fail: the agent then counts it as lost. What the kernel already
 /// holds can still be read.
-fn refuse_more(socket: impl AsFd) {
-    if let Ok(copy) = socket.as_fd().try_clone_to_owned() {
-        let _ = net::UnixStream::from(copy).shutdown(Shutdown::Read);
-    }
+fn refuse_more(socket: &impl AsFd) {
+    let _ = SockRef::from(socket).shutdown(Shutdown::Read);
 }
 
 pub(super) async fn accept(
@@ -143,7 +142,7 @@ async fn read_frame(client: &mut (impl AsyncRead + Unpin)) -> io::Result<Vec<u8>
 mod tests {
     use super::*;
     use crate::protocol::encode_application;
-    use std::io::Write;
+    use std::{io::Write, os::unix::net};
     use tokio::{io::AsyncWriteExt, time::Instant};
 
     fn framed(data: &[u8]) -> Vec<u8> {

@@ -1,4 +1,5 @@
-# SQLite attaches ten files at most by default, and thirty days of events need 31.
+# SQLite attaches ten files at most by default. A machine whose clock is stuck sends events of the same hour on each of
+# the 90 days that Veille can keep: 125 is the highest limit.
 # Percentiles are an option of its compilation.
 [env]
-LIBSQLITE3_FLAGS = "-DSQLITE_MAX_ATTACHED=31 -DSQLITE_ENABLE_PERCENTILE"
+LIBSQLITE3_FLAGS = "-DSQLITE_MAX_ATTACHED=125 -DSQLITE_ENABLE_PERCENTILE"

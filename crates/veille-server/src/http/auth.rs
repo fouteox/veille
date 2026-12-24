@@ -3,7 +3,8 @@ use crate::credentials;
 use axum::{
     Router,
     body::Body,
-    http::{HeaderValue, Request, Response, StatusCode, header},
+    http::{Request, StatusCode, header},
+    response::IntoResponse,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use secrecy::{ExposeSecret, SecretString};
@@ -62,13 +63,8 @@ fn require(
         if first.is_some_and(|value| admits(value.as_bytes())) {
             return Ok(());
         }
-        let mut refusal = Response::new(Body::empty());
-        *refusal.status_mut() = StatusCode::UNAUTHORIZED;
-        let challenge = HeaderValue::from_static(challenge);
-        refusal
-            .headers_mut()
-            .insert(header::WWW_AUTHENTICATE, challenge);
-        Err(refusal)
+        let challenge = [(header::WWW_AUTHENTICATE, challenge)];
+        Err((StatusCode::UNAUTHORIZED, challenge).into_response())
     };
     router.layer(ValidateRequestHeaderLayer::custom(check))
 }

@@ -16,7 +16,7 @@ pub struct Cli {
     pub settings: Settings,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Subcommand)]
+#[derive(Debug, Eq, PartialEq, Subcommand)]
 pub enum Command {
     /// Print the address of the dashboard, with its password
     Url,
@@ -39,7 +39,7 @@ pub enum Command {
 
 #[derive(Args, Debug)]
 pub struct Settings {
-    /// Unix socket where the agents of this machine send their events
+    /// Unix socket where the applications of this machine send their events
     #[arg(
         long,
         env = "VEILLE_SOCKET",
@@ -116,7 +116,7 @@ pub struct Settings {
     #[arg(long, env = "VEILLE_ALERT_EMAIL", value_name = "EMAIL")]
     pub alert_email: Option<String>,
 
-    /// Sender of the alerts [default: the user of the SMTP server]
+    /// Sender of the alerts [default: the user of the SMTP server, or else the address that receives them]
     #[arg(long, env = "VEILLE_ALERT_FROM", value_name = "EMAIL")]
     pub alert_from: Option<String>,
 
@@ -209,6 +209,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Arg;
 
     #[test]
     fn the_program_says_its_name_not_that_of_its_crate() {
@@ -219,9 +220,20 @@ mod tests {
     #[test]
     fn the_command_line_is_consistent() {
         Cli::command().debug_assert();
-        let cli = Cli::parse_from(["veille", "relay-env", "10.0.0.5"]);
-        let host = "10.0.0.5".into();
-        assert_eq!(cli.command, Some(Command::RelayEnv { host }));
+    }
+
+    #[test]
+    fn every_setting_is_documented_and_given_by_artisan() {
+        let guide = include_str!("../../../docs/configuration.md");
+        let artisan = include_str!("../../../config/veille.php");
+        // Artisan chooses the first two itself, and the last one is for Kubernetes.
+        let others = ["VEILLE_SOCKET", "VEILLE_DATA", "VEILLE_RELAY_SECRET"];
+        for name in Cli::command().get_arguments().filter_map(Arg::get_env) {
+            let name = name.to_str().unwrap();
+            assert!(guide.contains(&format!("`{name}`")), "{name}");
+            let given = artisan.contains(&format!("'{name}' => env('{name}')"));
+            assert_eq!(given, !others.contains(&name), "{name}");
+        }
     }
 
     #[test]
@@ -236,34 +248,24 @@ mod tests {
     #[test]
     fn no_secret_appears_in_the_settings_or_their_help() {
         let secrets = [
-            "--password",
-            "--public-url",
-            "--repository",
-            "--alert-webhook",
-            "--alert-smtp",
-            "--heartbeat-url",
-            "--key",
-            "--ca-key",
-            "--assistant-key",
+            "password",
+            "public-url",
+            "repository",
+            "alert-webhook",
+            "alert-smtp",
+            "heartbeat-url",
+            "key",
+            "ca-key",
+            "assistant-key",
         ];
-        let args = secrets.map(|name| [name, "hidden-value"]).concat();
-        assert!(!format!("{:?}", Settings::from_args(&args)).contains("hidden-value"));
+        let args = secrets.map(|name| format!("--{name}=hidden-value"));
+        let settings = Settings::from_args(&args.each_ref().map(String::as_str));
+        assert!(!format!("{settings:?}").contains("hidden-value"));
         for argument in Cli::command().get_arguments() {
-            let name = argument.get_id().as_str();
-            let secrets = [
-                "password",
-                "public_url",
-                "repository",
-                "alert_webhook",
-                "alert_smtp",
-                "heartbeat_url",
-                "key",
-                "ca",
-                "ca_key",
-                "assistant_key",
-            ];
-            let secret = secrets.contains(&name);
-            assert_eq!(argument.is_hide_env_values_set(), secret, "{name}");
+            let name = argument.get_long().unwrap();
+            // This certificate is no secret, but it would fill the help.
+            let hidden = name == "ca" || secrets.contains(&name);
+            assert_eq!(argument.is_hide_env_values_set(), hidden, "{name}");
         }
     }
 }

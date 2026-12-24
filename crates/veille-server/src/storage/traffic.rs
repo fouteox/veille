@@ -148,8 +148,8 @@ fn hourly(counts: &[u64]) -> u64 {
 fn held(counts: &[u64], window: usize) -> u64 {
     let window = window.min(counts.len().saturating_sub(1)).max(1);
     let rates = counts.windows(window).map(hourly).collect::<Vec<_>>();
-    let held = rates.windows(2).filter_map(|pair| pair.iter().min());
-    held.max().copied().unwrap_or(0)
+    let held = rates.array_windows().map(|[one, next]| *one.min(next));
+    held.max().unwrap_or(0)
 }
 
 /// On the first day, each level asks for more: twice as much at the first minute, then less and less.

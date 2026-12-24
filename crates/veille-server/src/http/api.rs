@@ -79,11 +79,10 @@ pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Ro
         .with_state(applications)
 }
 
-/// The storage failed, and not the server: the browser can try again.
 pub(super) fn stored<T>(result: Result<T>) -> Result<T, StatusCode> {
     result.map_err(|error| {
         error!("the storage did not answer: {error:#}");
-        StatusCode::BAD_GATEWAY
+        StatusCode::INTERNAL_SERVER_ERROR
     })
 }
 
@@ -134,13 +133,13 @@ struct Followed {
 
 async fn list_applications(
     State((applications, repositories)): State<(Arc<Applications>, Arc<Repositories>)>,
-) -> Answer<Vec<Followed>> {
-    let list = stored(applications.list().await)?.into_iter();
+) -> Json<Vec<Followed>> {
+    let list = applications.list().await.into_iter();
     let list = list.map(|application| Followed {
         repository: repositories.of(&application).to_owned(),
         application,
     });
-    Ok(Json(list.collect()))
+    Json(list.collect())
 }
 
 async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {

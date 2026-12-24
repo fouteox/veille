@@ -59,7 +59,6 @@ impl Sink<Batch> for Outbox {
     /// Without enough room, the new batch is counted as lost. The oldest ones stay.
     fn offer(&self, batch: Batch) {
         let start = Instant::now();
-        self.expire(start);
         if self.bytes() + batch.bytes() > self.max_bytes {
             self.lose(Loss::Relay, batch.event_count().into());
             return;
@@ -152,6 +151,7 @@ impl Outbox {
         }
     }
 
+    /// Only between two requests: the server may still admit the batch that travels.
     fn expire(&self, now: Instant) {
         let mut lost = 0;
         let mut returned = Losses::new();
@@ -406,6 +406,20 @@ mod tests {
         // The admission moved the deadline. The write is still to be confirmed.
         tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(5))).await;
         assert!(matches!(queue.next().await.unwrap(), Job::Probe));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_batch_is_not_lost_while_it_travels() {
+        let queue = Outbox::new(9);
+        queue.offer(batch(3, 1));
+        tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(1))).await;
+        sent(&queue).await.unwrap();
+        // It passes its limit during the request, and the server admits it.
+        tokio::time::advance(Duration::from_secs(1)).await;
+        queue.offer(batch(1, 2));
+        queue.admitted(1);
+        let next = sent(&queue).await.unwrap();
+        assert_eq!((durations(&next), next.losses), (vec![2], vec![]));
     }
 
     #[tokio::test(start_paused = true)]

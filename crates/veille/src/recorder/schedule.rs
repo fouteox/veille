@@ -62,14 +62,14 @@ pub(crate) async fn failed(event: Event<ScheduledTaskFailed>) {
 /// Here only, Laravel tells the name of a task from its command.
 fn rename(task: &TaskInfo) {
     if let Some(running) = Running::current() {
-        running.update(|entry| entry.label = name_of(task));
+        running.update(|entry| entry.label = name_of(&task.name, task.command.as_deref()));
     }
 }
 
-fn name_of(task: &TaskInfo) -> String {
-    match &task.command {
-        Some(command) if is_command(&task.name, command) => command_name(command),
-        _ => masking::message(&task.name, "").value,
+fn name_of(name: &str, command: Option<&str>) -> String {
+    match command {
+        Some(command) if is_command(name, command) => command_name(command),
+        _ => masking::message(name, "").value,
     }
 }
 
@@ -180,11 +180,14 @@ mod tests {
 
     #[test]
     fn a_name_given_by_the_application_is_not_a_command() {
-        let command = "reports:send";
-        assert!(is_command("reports:send", command));
-        assert!(is_command("reports:send --key=secret", command));
-        assert!(!is_command("reports:sender", command));
-        assert!(!is_command("Report of the night", command));
+        for (name, expected) in [
+            ("reports:send", "reports:send"),
+            ("reports:send --key=secret", "reports:send"),
+            ("reports:sender", "reports:sender"),
+            ("Report of the night", "Report of the night"),
+        ] {
+            assert_eq!(name_of(name, Some("reports:send")), expected);
+        }
     }
 
     #[test]

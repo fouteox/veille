@@ -25,7 +25,10 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     os::unix::net::UnixListener,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     time::Duration,
 };
 use support::Received;
@@ -46,14 +49,26 @@ impl Received {
         })
     }
 
-    /// What Veille receives comes in order: once this command is there, what precedes it is too.
     async fn has_none(&self, app: &Application, labels: &[&str]) {
-        app.command("reports:list").await.assert_successful();
-        assert_eq!(self.entry(Kind::Command, "reports:list").status, 200);
+        self.has_no(app, |event| labels.contains(&&*event.label))
+            .await;
+    }
+
+    async fn has_no_message(&self, app: &Application, message: &str) {
+        self.has_no(app, |event| event.message == message).await;
+    }
+
+    /// What Veille receives comes in order: once this error is there, what precedes it is too. The other tests, which
+    /// run at the same time, have their own.
+    async fn has_no(&self, app: &Application, is_unexpected: impl Fn(&Event) -> bool) {
+        static CHECKS: AtomicUsize = AtomicUsize::new(0);
+        let check = CHECKS.fetch_add(1, Relaxed);
+        app.get(format!("/check/{check}")).await.assert_ok();
+        self.event(|event| event.message == format!("check {check}"));
         let frames = self.0.0.lock().unwrap();
         let unexpected = frames
             .iter()
-            .find(|frame| matches!(frame, Frame::Event(event) if labels.contains(&&*event.label)));
+            .find(|frame| matches!(frame, Frame::Event(event) if is_unexpected(event)));
         assert!(unexpected.is_none(), "{unexpected:?}");
     }
 }
@@ -138,9 +153,6 @@ async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
     SendInvoice.dispatch().await?;
     Err(std::io::Error::other("no reader").into())
 }
-
-#[laravel::console::command("reports:list")]
-async fn list_reports() {}
 
 #[laravel::console::command("cache:warm")]
 async fn warm_cache() {
@@ -263,6 +275,10 @@ fn routes(route: &mut laravel::routing::Router) {
         client::get("https://user:password@api.test/customers/42").await?;
         Ok::<_, laravel::Error>("shown")
     });
+    route.get("/check/{number}", async |Params(number): Params<usize>| {
+        laravel::report(std::io::Error::other(format!("check {number}")));
+        "shown"
+    });
     route.get("/unreachable", async || {
         client::get("https://unreachable.test").await?;
         Ok::<_, laravel::Error>("found")
@@ -304,7 +320,9 @@ fn routes(route: &mut laravel::routing::Router) {
     route.get("/late", async || {
         laravel::task::background(async {
             tokio::time::sleep(Duration::from_millis(50)).await;
-            laravel::report(std::io::Error::other("too late"));
+            for index in 0..20 {
+                laravel::report(std::io::Error::other(format!("too late {index}")));
+            }
             Ok(())
         })?;
         Ok::<_, laravel::Error>("shown")
@@ -461,10 +479,12 @@ fn each_reported_error_is_recorded() {
 fn an_error_after_the_response_follows_its_request() {
     run(async |app, received| {
         app.get("/late").await.assert_ok();
-        let late = received.event(|event| event.message == "too late");
+        let late = received.event(|event| event.message == "too late 9");
         let request = received.event(|event| event.label == "GET /late" && event.status == 200);
         assert_eq!((late.status, late.trace_id), (ERROR_ONLY, request.trace_id));
         assert!(late.has(flag::COUNTED));
+        // A loop must not send thousands of them.
+        received.has_no_message(app, "too late 10").await;
     });
 }
 

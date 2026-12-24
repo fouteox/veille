@@ -402,12 +402,12 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_batch_is_not_lost_while_it_travels() {
         let queue = Outbox::new(9);
-        queue.offer(batch(3, 1));
+        queue.offer(Batch::of(3, 1));
         tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(1))).await;
         sent(&queue).await.unwrap();
         // It passes its limit during the request, and the server admits it.
         tokio::time::advance(Duration::from_secs(1)).await;
-        queue.offer(batch(1, 2));
+        queue.offer(Batch::of(1, 2));
         queue.admitted(1);
         let next = sent(&queue).await.unwrap();
         assert_eq!((durations(&next), next.losses), (vec![2], vec![]));

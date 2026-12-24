@@ -6,7 +6,7 @@ use super::{
     },
     *,
 };
-use crate::alerts::Message;
+use crate::alerts::{LONGEST_ADDRESS, Message};
 use std::{iter, mem};
 
 const WEEK: u64 = 7 * DAY;
@@ -230,11 +230,11 @@ fn a_message_of_long_issues_stays_short_enough_for_discord() {
         among_others: true,
         dashboard,
     };
-    let host = "a".repeat(60);
+    let longest = format!("{:a<LONGEST_ADDRESS$}", "https://");
     for (dashboard, shown) in [
         (None, 84),
-        (Some(format!("https://{host}.test")), 54),
-        (Some("https://veille.test".into()), 72),
+        (Some(longest), 16),
+        (Some("https://veille.test".into()), 69),
     ] {
         for _ in 0..9 {
             store.choose(State::Resolved);

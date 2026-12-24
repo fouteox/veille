@@ -195,8 +195,11 @@ fn issues(tx: &Transaction, now: u64, about: &Subject) -> Result<Option<Text>> {
 
 fn describe(tx: &Transaction, row: &Row, about: &Subject) -> Result<String> {
     let link = about.link(&format!("{ISSUES}/{}", row.get::<_, u32>("id")?));
-    // The link takes its room from the three texts above it.
-    let shown = TEXT_SHOWN.saturating_sub(link.as_ref().map_or(0, String::len).div_ceil(3));
+    // A message holds five links and that of the list: they take their room from its fifteen texts.
+    let taken = link
+        .as_ref()
+        .map_or(0, |link| (link.len() * 6).div_ceil(15));
+    let shown = TEXT_SHOWN.saturating_sub(taken);
     let text = |column| anyhow::Ok(shorten(row.get(column)?, shown));
     let (mut class, mut message) = (text("class")?, text("message")?);
     if VAGUE_ERRORS.contains(&&*class) && !["", MASKED_MESSAGE].contains(&&*message) {

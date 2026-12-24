@@ -70,15 +70,19 @@ pub fn channels(settings: &Settings) -> Result<Channels> {
     Ok(channels)
 }
 
+/// A message with several links must stay short enough for Discord.
+pub const LONGEST_ADDRESS: usize = 150;
+
 /// Where the readers of the alerts open the dashboard, without the password that this address may hold.
 pub fn dashboard(settings: &Settings) -> Result<Option<String>> {
     let Some(address) = &settings.public_url else {
         return Ok(None);
     };
-    let origin = web_address(address)
-        .context("VEILLE_PUBLIC_URL: expected an address such as https://veille.example.com")?
-        .origin();
-    Ok(Some(origin.ascii_serialization()))
+    let origin = web_address(address).map(|address| address.origin().ascii_serialization());
+    let origin = origin.filter(|origin| origin.len() <= LONGEST_ADDRESS);
+    Ok(Some(origin.context(
+        "VEILLE_PUBLIC_URL: expected an address such as https://veille.example.com, of 150 characters at most",
+    )?))
 }
 
 fn web_address(address: &SecretString) -> Option<Url> {

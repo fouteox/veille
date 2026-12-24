@@ -225,6 +225,22 @@ async fn a_password_never_leaves_without_encryption() {
     assert!(!authenticates, "{lines:?}");
 }
 
+#[test]
+fn the_address_of_the_dashboard_is_kept_without_its_password() {
+    let read = |address: &str| dashboard(&Settings::from_args(&["--public-url", address]));
+    let kept = read("https://veille:hidden-value@veille.test:8443/issues?app=2").unwrap();
+    assert_eq!(kept.unwrap(), "https://veille.test:8443");
+    let host = "a".repeat(LONGEST_ADDRESS - "https://".len());
+    assert!(read(&format!("https://{host}/")).is_ok());
+    for wrong in [
+        &format!("https://{host}a/"),
+        "veille.test",
+        "ftp://veille.test",
+    ] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+}
+
 #[tokio::test]
 async fn a_test_message_tells_how_each_channel_went() {
     assert!(test(&[], None).await.is_err());

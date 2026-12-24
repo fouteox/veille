@@ -1,6 +1,7 @@
 # Laravel for Rust
 
-The crate needs Laravel for Rust 0.5.
+The crate needs Laravel for Rust 0.5, with a database driver among its features, such as `database-sqlite`. Without one,
+the framework no longer compiles.
 
 ## Install
 

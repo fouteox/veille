@@ -30,6 +30,7 @@ volume. The lost events are counted for all the applications together.
 
 ## Dashboard
 
+- It needs a browser from May 2024 or later.
 - With a sampling rate below 100%, the p95 of queries and outgoing requests (95% are faster) is too high, because slow
   traces are always kept. The totals, the errors and the means are corrected.
 - The wait of a queue covers all servers together.

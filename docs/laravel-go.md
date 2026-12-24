@@ -49,7 +49,8 @@ Besides [what no package records](limits.md#what-no-package-records):
 - The line that returned an error, because an error in Go has no stack trace. The issue shows the line that Laravel
   reports, or where the job is declared. A panic, a query and an outgoing request do have their line.
 - What uses `net/http` or `database/sql` directly.
-- The work of a command that never ends, except in spans that it opens with `tracing.Start`.
+- The work of a command that never ends. If it declares `LongRunning`, the spans that it opens with `tracing.Start` are
+  recorded.
 - How long a job waited after its first attempt. The first wait includes the delay that the application chose, and the
   jobs before it in a chain. After `queue:retry`, it is counted from the first dispatch.
 - A deployment command that succeeds, such as `migrate`.

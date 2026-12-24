@@ -25,15 +25,19 @@ the package keeps sending there.
 ## On a server
 
 Run `php artisan veille` with the process manager that already runs your queue workers, such as Supervisor, systemd, or
-a background process in Forge or Ploi. For example, with systemd:
+a background process in Forge or a daemon in Ploi. For example, with systemd:
 
 ```ini
 # /etc/systemd/system/veille.service, then: systemctl enable --now veille
+[Unit]
+StartLimitIntervalSec=0
+
 [Service]
 User=www-data
 WorkingDirectory=/var/www/application
 ExecStart=/usr/bin/php artisan veille
 Restart=always
+RestartSec=1
 
 [Install]
 WantedBy=multi-user.target
@@ -46,9 +50,10 @@ WantedBy=multi-user.target
 - After installing, run `php artisan reload` and reload PHP-FPM, for example with `sudo systemctl reload php8.4-fpm`, so
   that running processes load the package.
 - End each deployment with `php artisan reload`, as the same user. It restarts Veille at the version of the package. It
-  says "DONE" even if Veille did not restart: `php artisan veille:restart` then gives the reason.
+  says "DONE" even if Veille did not restart: `php artisan veille:restart` then gives the reason, or says that Veille is
+  not running. In that case, read the log of the service, for example with `journalctl -u veille`.
 - The program and its data are in `storage/veille`, which Git ignores. If each deployment creates a new folder, share
-  `storage` between deployments, as Forge and Deployer do.
+  `storage` between deployments. Deployer does it by itself. In Forge, check that `storage` is among the shared paths.
 - PHP on the command line needs the `pcntl` and `posix` extensions. PHP-FPM does not.
 - Several applications on the same machine can [share one Veille](installation.md#several-applications). Otherwise, each
   one runs its own, on ports 8345, 8346 and so on. `VEILLE_LISTEN` sets another address.
@@ -65,8 +70,8 @@ sudo -u www-data php artisan veille:check
 In a container: `docker compose exec --user www-data app php artisan veille:check`, with the service and the user of
 your application.
 
-If the `.env` file configures a [relay](network.md#an-application-on-another-machine), the command only checks the
-connection to the relay. The log of the relay says whether it reaches Veille.
+In Kubernetes, or with a [relay](network.md#an-application-on-another-machine), the command only checks the connection
+to the relay. The log of the relay says whether it reaches Veille.
 
 ## Settings
 
@@ -96,17 +101,23 @@ are not recorded.
 
 Besides [what no package records](limits.md#what-no-package-records):
 
-- A command that never ends, such as `queue:work`, one that waits for you, such as `tinker`, and a deployment command
-  that succeeds, such as `migrate`.
+- A command that never ends, such as `queue:work` or `mcp:start`, one that waits for you, such as `tinker`, and a
+  deployment command that succeeds, such as `migrate`.
 - A job attempt or a command killed by the system.
-- With Octane on Swoole, a request stopped by `max_execution_time` or out of memory, and what `Octane::concurrently()`
-  runs, except its errors.
-- How long a job waited, if it belongs to a batch or was dispatched inside a transaction.
+- With Octane on Swoole, a request stopped by `max_execution_time`, and what `Octane::concurrently()` runs, except its
+  errors.
+- How long a job waited after its first attempt, or if it belongs to a batch or was dispatched inside a transaction.
 - The user of a guard that is not the default one, on a route without `auth:<guard>` middleware.
 - What a queue worker reports between two jobs, and the visits that receive the page of `php artisan down`.
-- An exception with its own `report()` method, or a `->stop()` on its reporting, unless it makes a request or job fail.
+- An exception with its own `report()` method, or a `->stop()` on its reporting, unless it makes a request, job or
+  scheduled task fail.
+- A failed query whose error the application does not report, the duration of a query that fails, and what uses PDO
+  directly.
+- What happens before the package starts: an error in the configuration or in the `register()` method of a provider, and
+  a command when the application cannot start.
 - The line of an error in a Blade view. The issue only names the view.
+- Which page of Laravel Folio was visited: all of them share one route.
 
-The closures of `Concurrency::run()` appear as commands of their own, and their errors appear twice. A command that
-calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event larger than 8 KiB is lost.
-Homebrew and Herd include it.
+The closures of `Concurrency::run()` appear as commands in the trace, but not in the list of commands, and their errors
+appear twice. A command that calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event
+larger than 8 KiB is lost. Homebrew and Herd include it.

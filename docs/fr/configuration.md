@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 5b624a4f5a940a5bab076c5eb6a090bc8f3ea5a7 -->
+<!-- Translated from docs/configuration.md, git blob 472d0d6918be1d9683a0387c505d66a7681bd7ca -->
 
 # Configuration
 
@@ -9,7 +9,8 @@ l'environnement de l'application. Ceux de [Veille](#veille) se placent :
 - avec [le programme seul](installation.md#le-programme-seul), dans son environnement, ou dans `/etc/veille.env` avec
   systemd ;
 - avec Docker, dans `--env` ou `environment` ;
-- avec Helm, dans [`settings` ou `envFrom`](kubernetes.md#valeurs).
+- avec Helm, dans [`settings` ou `envFrom`](kubernetes.md#valeurs). Ceux dont le nom finit par `_KEY` ne vont que dans
+  `envFrom`.
 
 ## Appliquer un changement
 
@@ -31,7 +32,7 @@ Les réglages sont lus au démarrage. Dans une application PHP dont la configura
 | Réglage | Par défaut | Effet |
 |---|---|---|
 | `VEILLE_PASSWORD` | aléatoire | Mot de passe de l'utilisateur `veille` du tableau de bord, 16 caractères ou plus |
-| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder, de 1 à 90 |
+| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder, de 1 à 90. Les totaux par heure restent 90 jours, et un problème 90 jours après sa dernière occurrence, avec son dernier message et sa pile |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Adresse du tableau de bord. Par défaut, le premier port libre à partir de 8345. Dans l'image, `0.0.0.0:8345` : changez plutôt le port publié |
 | `VEILLE_RELAY_LISTEN` | aucune | Adresse qui reçoit les [relais](network.md#une-application-sur-une-autre-machine). Dans l'image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | aléatoire | Clé des relais, 64 caractères hexadécimaux |
@@ -41,11 +42,12 @@ Les réglages sont lus au démarrage. Dans une application PHP dont la configura
 | `VEILLE_PUBLIC_URL` | aucune | Adresse où vous ouvrez le tableau de bord, par exemple `https://veille.example.com`. Les [alertes](alerts.md) y mènent alors par un lien |
 | `VEILLE_REPOSITORY` | aucune | Adresse du code sur GitHub. Voir [Des liens vers GitHub](#des-liens-vers-github) |
 | `VEILLE_HEARTBEAT_URL` | aucune | Adresse d'un service de surveillance, appelée chaque minute tant que Veille fonctionne. Voir [Quand Veille elle-même s'arrête](alerts.md#quand-veille-elle-même-sarrête) |
-| `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre |
+| `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre. Laissez Veille le créer : elle garde le mot de passe et les clés qu'elle y trouve |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
 
 Deux seuils sont fixes : une requête est lente au-delà d'une seconde, et un N+1 est une requête SQL exécutée au moins
-cinq fois dans la même requête, le même job, la même commande ou la même tâche planifiée.
+cinq fois dans la même requête, le même job, la même commande ou la même tâche planifiée. La page [Alertes](alerts.md)
+dit quand ils deviennent des problèmes.
 
 `php artisan veille` choisit lui-même le dossier des données et la socket, dans `storage/veille`. Le chart Helm fixe un
 réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais trouvent leur clé.
@@ -72,9 +74,9 @@ serveur GitHub Enterprise convient aussi.
   que GitHub connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
   `VEILLE_RELEASE` au déploiement.
 - Le formulaire contient l'erreur, sa route ou son job, sa pile ou sa requête SQL, masqués comme tout dans Veille, le
-  nombre d'occurrences et d'utilisateurs touchés, et l'adresse du problème. Il laisse de côté les serveurs et les
-  dernières occurrences. GitHub reçoit ce texte quand vous ouvrez le formulaire, et le publie quand vous l'envoyez :
-  dans un dépôt public, relisez-le avant.
+  nombre d'occurrences et d'utilisateurs touchés, sa première et sa dernière date avec leur version, et l'adresse du
+  problème. Il laisse de côté les serveurs et les dernières occurrences. GitHub reçoit ce texte quand vous ouvrez le
+  formulaire, et le publie quand vous l'envoyez : dans un dépôt public, relisez-le avant.
 
 ## Relais
 
@@ -86,7 +88,7 @@ serveur GitHub Enterprise convient aussi.
 | `VEILLE_KEY` | Clé des relais |
 | `VEILLE_CA` | Autorité de certification de Veille, en PEM ou sur une ligne |
 
-Quand un envoi échoue, le journal du relais nomme le serveur, et `VEILLE_KEY` si le serveur refuse la clé.
+Quand un envoi échoue, le journal du relais nomme le serveur, et `VEILLE_KEY` ou `VEILLE_CA` si ce réglage est faux.
 
 ## Paquets
 
@@ -96,7 +98,7 @@ Les paquets de tous les frameworks lisent ces réglages dans l'environnement de 
 |---|---|---|
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket de Veille. Laravel for PHP essaie d'abord celle de `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Pourcentage des traces qui gardent leurs requêtes SQL et leurs appels sortants. Les autres sont tout de même comptées, et une requête, un job, une commande ou une tâche qui échoue ou dépasse une seconde garde toujours les siens |
-| `VEILLE_MASK_MESSAGES` | `false` | Masque tout le message des erreurs. Par défaut, seuls sont masqués les valeurs entre guillemets, les e-mails, les jetons, les mots de passe, les adresses IP, les longs nombres et ce qui suit l'hôte dans une URL : un nom sans guillemets reste visible |
+| `VEILLE_MASK_MESSAGES` | `false` | `true` masque tout le message des erreurs. Voir [Le masquage des messages](#le-masquage-des-messages) |
 | `VEILLE_APP_NAME` | `APP_NAME` | Nom de l'application dans Veille, quand [plusieurs applications](installation.md#plusieurs-applications) la partagent |
 | `VEILLE_RELEASE` | commit Git, aucune en Rust | Version de l'application, affichée avec chaque requête, job et problème |
 | `VEILLE_SERVER_NAME` | nom d'hôte | Nom affiché pour ce serveur |
@@ -105,3 +107,15 @@ Avec `APP_ENV=testing`, rien n'est enregistré, sauf si `VEILLE_SOCKET` est rég
 
 Quelques réglages changent d'un framework à l'autre : voir [Laravel for PHP](laravel.md#réglages), [Laravel for
 Go](laravel-go.md#réglages) et [Laravel for Rust](laravel-rust.md#réglages).
+
+### Le masquage des messages
+
+Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet masque par défaut :
+
+- les valeurs entre guillemets, les e-mails, les adresses IP, les longs nombres et la plupart des jetons de 16 caractères
+  ou plus ;
+- le mot qui suit `=`, ou `password:`, `token:` et d'autres mots semblables ;
+- les mots de passe dans une adresse, et ce qui suit l'hôte dans une URL.
+
+Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`. Avec `VEILLE_MASK_MESSAGES=true`,
+rien du message n'est envoyé. Écrivez `true` ou `false`, pas `on` ni `off`.

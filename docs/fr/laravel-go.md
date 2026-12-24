@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-go.md, git blob e39cc67ff0c54029ac74aafeec4213a02ef2f906 -->
+<!-- Translated from docs/laravel-go.md, git blob 797452f0f1d91ff6bbca896e32526e04f57c7c30 -->
 
 # Laravel for Go
 
@@ -52,7 +52,8 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - La ligne qui a renvoyé une erreur, car en Go une erreur n'a pas de pile. Le problème montre la ligne que Laravel
   signale, ou l'endroit où le job est déclaré. Une panique, une requête SQL et un appel sortant ont bien leur ligne.
 - Ce qui passe directement par `net/http` ou `database/sql`.
-- Le travail d'une commande qui ne se termine jamais, sauf dans les spans qu'elle ouvre avec `tracing.Start`.
+- Le travail d'une commande qui ne se termine jamais. Si elle déclare `LongRunning`, les spans qu'elle ouvre avec
+  `tracing.Start` sont enregistrés.
 - L'attente d'un job après son premier essai. La première attente comprend le délai choisi par l'application et les jobs
   qui le précèdent dans une chaîne. Après `queue:retry`, elle part du premier envoi.
 - Une commande de déploiement qui réussit, comme `migrate`.

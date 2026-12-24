@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 3b4a727eb954d917130ce5b6e6d12d589c047470 -->
+<!-- Translated from docs/limits.md, git blob 40a6a268f9aa36b43d0e64fb0c3f5a3ba5006183 -->
 
 # Limites connues
 
@@ -11,26 +11,32 @@ ce que chaque paquet n'enregistre pas.
 - Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Une erreur journalisée après la première, ou en plus d'une erreur signalée.
 - Dans une requête, un job, une commande ou une tâche planifiée à plus de dix erreurs, celles entre la dixième et la
-  dernière. Laravel for PHP ne compte qu'une fois celles qui ont la même classe et la même pile.
+  dernière. Celles qui ont la même classe et la même pile ne comptent qu'une fois.
 
 ## Capacité
 
-Une installation de Veille suit au plus 50 applications, avec au plus 256 relais actifs. Ses données demandent un disque
-local ou un volume en mode bloc. Les événements perdus sont comptés pour toutes les applications ensemble.
+Une installation de Veille suit au plus 50 applications : [retirez-en une](maintenance.md#désinstaller) pour faire de la
+place. Elle accepte au plus 256 relais actifs. Ses données demandent un disque local ou un volume en mode bloc, avec
+environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Les événements perdus sont
+comptés pour toutes les applications ensemble.
 
 ## Événements perdus
 
 - Si Veille est tuée, la dernière seconde d'événements est perdue, ou jusqu'à quatre minutes si son disque refusait les
   écritures. Un relais tué perd ce qu'il garde en mémoire.
-- Certaines pertes ne sont pas comptées : avant le premier démarrage de Veille, après 262 144 échecs d'affilée et, sous
-  macOS, au moment où Veille s'arrête.
+- Certaines pertes ne sont pas comptées : quand Veille est tuée, avant son premier démarrage, après 262 144 échecs
+  d'affilée et, sous macOS, au moment où Veille s'arrête.
 - Veille cesse d'écrire les événements quand il reste moins de 5 % d'espace libre sur son volume, ou moins de 1 Gio sur
-  un grand volume. Le tableau de bord répond toujours. Si le disque est complètement plein, Veille ne démarre pas.
+  un grand volume. Le tableau de bord répond toujours. Si ce sont ses données qui prennent la place, baissez
+  `VEILLE_RETENTION_DAYS` et redémarrez-la. Si le disque est complètement plein, Veille ne démarre pas : libérez d'abord
+  un peu d'espace.
 - Si l'horloge de la machine est en avance, Veille supprime les jours qui semblent trop vieux, un toutes les 30 secondes.
   Au-delà de 90 jours, elle supprime aussi les totaux par heure et les problèmes.
 - Si le fichier d'un jour est abîmé, les traces et les erreurs de ce jour disparaissent du tableau de bord. Ses totaux
   par heure et ses problèmes restent. Le fichier reste dans le dossier des données, et son nom se termine par
-  `.damaged`.
+  `.damaged` : supprimez-le vous-même.
+- Si un fichier `veille.db` est abîmé, Veille ne démarre pas. [Restaurez une sauvegarde](maintenance.md#sauvegarder), ou
+  déplacez ailleurs le dossier de cette application, `applications/<numéro>` : elle repart alors sans son historique.
 
 ## Tableau de bord
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/docker.md, git blob 5cc14d9eeb16b2230e5d030500da30d3a90c0805 -->
+<!-- Translated from docs/docker.md, git blob 392569e6df66e7344c778492e336a86c88432bcb -->
 
 # Docker
 
@@ -26,8 +26,7 @@ docker compose up --detach
 docker compose exec veille veille url
 ```
 
-La seconde commande affiche l'adresse du tableau de bord. Cette adresse contient l'utilisateur, `veille`, et le mot de
-passe : le navigateur les demande si vous passez par un nom de domaine.
+La seconde commande affiche l'adresse du tableau de bord.
 
 Sur un serveur, [ouvrez le tableau de bord par un tunnel SSH ou un nom de
 domaine](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur). Avec Coolify ou Dokploy, retirez `ports` et

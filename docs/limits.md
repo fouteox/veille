@@ -7,26 +7,30 @@ and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each packa
 
 - What runs after the response, except its errors.
 - An error logged after the first one, or in addition to a reported error.
-- In a request, job, command or scheduled task with more than ten errors, those between the tenth and the last. Laravel
-  for PHP counts errors with the same class and stack trace once.
+- In a request, job, command or scheduled task with more than ten errors, those between the tenth and the last. Errors
+  with the same class and stack trace count once.
 
 ## Capacity
 
-One Veille monitors at most 50 applications, with at most 256 active relays. Its data needs a local disk or a block
-volume. The lost events are counted for all the applications together.
+One Veille monitors at most 50 applications: [remove one](maintenance.md#uninstall) to make room. It accepts at most 256
+active relays. Its data needs a local disk or a block volume, with about 100 MB for each million events. A request with
+ten queries makes eleven events. The lost events are counted for all the applications together.
 
 ## Lost events
 
 - If Veille is killed, the last second of events is lost, or up to four minutes if its disk was refusing writes. A relay
   that is killed loses what it holds in memory.
-- Some losses are not counted: before the first start of Veille, after 262,144 failures in a row and, on macOS, at the
-  moment when Veille stops.
+- Some losses are not counted: when Veille is killed, before its first start, after 262,144 failures in a row and, on
+  macOS, at the moment when Veille stops.
 - Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
-  still answers. If the disk is completely full, Veille does not start.
+  still answers. If its own data takes the room, lower `VEILLE_RETENTION_DAYS` and restart Veille. If the disk is
+  completely full, Veille does not start: free some space first.
 - If the clock of the machine is ahead, Veille deletes the days that look too old, one every 30 seconds. Beyond 90 days,
   it also deletes the hourly totals and the issues.
 - If the file of a day is damaged, the traces and errors of this day disappear from the dashboard. Its hourly totals and
-  its issues remain. The file stays in the data folder, and its name ends in `.damaged`.
+  its issues remain. The file stays in the data folder, and its name ends in `.damaged`: delete it yourself.
+- If a `veille.db` file is damaged, Veille does not start. [Restore a backup](maintenance.md#back-up), or move the
+  folder of this application, `applications/<number>`, elsewhere: it then starts again without its history.
 
 ## Dashboard
 

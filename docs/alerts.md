@@ -20,15 +20,13 @@ With port 587, write `smtp://`. Encode the special characters of the user and th
 `#`, `%2F` for `/`, `%3A` for `:`, `%3F` for `?`, `%25` for `%`. In a Compose file, also write `$$` for `$`. The sender
 is `VEILLE_ALERT_FROM`, or else the SMTP user if it is an email address, or else the recipient.
 
-[Restart Veille](configuration.md#apply-a-change), then send a test message. If it cannot be sent, the command prints
-the reason:
+[Restart Veille](configuration.md#apply-a-change), then send a test message with one of these commands. If it cannot be
+sent, the command prints the reason:
 
-```bash
-docker exec veille veille test-alerts                                 # with Docker
-php artisan veille:test-alerts                                        # with php artisan veille
-veille test-alerts                                                    # the program alone, with the same settings
-kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kubernetes
-```
+- with Docker, `docker exec veille veille test-alerts`;
+- with `php artisan veille`, `php artisan veille:test-alerts`;
+- with the program alone, `veille test-alerts`, with the same settings;
+- in Kubernetes, `kubectl exec --namespace veille deploy/veille -- veille test-alerts`.
 
 | Alert | When it is sent | When it ends |
 |---|---|---|
@@ -36,10 +34,13 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # in Kuber
 | Too many errors | At least 10 errors in 5 minutes, and at least 10% of requests failing. Jobs and scheduled tasks each have their own alert | Fewer than 5% fail |
 | Scheduler stopped | A scheduled task is five minutes late, and `schedule:run` has not run since | `schedule:run` runs again |
 | No more requests, or no more jobs | Nothing for at least 15 minutes, when at least 20 were expected from the same time in previous weeks. Needs a week of history | A new request or job arrives |
-| Disk almost full | Veille has stopped writing events. The two alerts above are paused in the meantime | There has been enough free space for five minutes |
+| Disk almost full | Veille has stopped writing events. The alerts about the scheduler and the lack of requests or jobs are paused in the meantime | There has been enough free space for five minutes |
 
-When Veille monitors several applications, each has its own alerts, and the message begins with its name, such as
-`[Shop]`. Only the alert about the disk is for all of them.
+Those about too many errors, the scheduler and the lack of requests or jobs start at most once every 5 minutes each.
+Their end is always announced at once.
+
+When Veille monitors several applications, each has its own alerts, and the message begins with `Veille:` and its name,
+such as `Veille: [Shop]`. Only the alert about the disk is for all of them.
 
 Slow routes and N+1 queries send no alert. They become issues when they happen five times in 24 hours. For a route, more
 than 5% of its requests must also take over a second.
@@ -52,7 +53,8 @@ A message that could not be sent is tried again for 24 hours.
 ## When Veille itself stops
 
 Create a "heartbeat" check in a monitoring service, such as Healthchecks.io, Better Stack or Uptime Kuma (a "Push"
-monitor), on another machine than Veille. Give Veille the address of this check:
+monitor), on another machine than Veille. Give Veille the address of this check. With HTTPS, its certificate must also
+come from a public authority:
 
 ```bash
 VEILLE_HEARTBEAT_URL=https://hc-ping.com/...
@@ -66,4 +68,3 @@ In the service, choose a period of one minute and a tolerance of five minutes, w
 
 - A task that Laravel skips because of a condition, an overlap or another server. It is not a missed task.
 - The error rate of jobs that last more than five minutes. Their errors are still issues.
-- Veille itself, when it stops. [A service on another machine](#when-veille-itself-stops) can tell you.

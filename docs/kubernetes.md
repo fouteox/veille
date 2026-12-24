@@ -111,7 +111,7 @@ application and stops after it.
    Veille, then its namespace:
 
    ```bash
-   kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
+   (umask 077 && kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env)
    kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
    ```
 
@@ -154,11 +154,14 @@ Veille creates its keys at its first start and keeps them in its volume. If you 
 encrypted in Git, generate the keys yourself:
 
 ```bash
+(
+umask 077
 cat > veille.env <<EOF
 VEILLE_KEY=$(openssl rand -hex 32)
 VEILLE_CA_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl base64 -A)
 EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
+)
 ```
 
 Add `VEILLE_PASSWORD` to `veille.env` if you choose it too, and `VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)` if

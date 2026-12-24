@@ -1,9 +1,9 @@
-<!-- Translated from docs/laravel-rust.md, git blob fa044e22bb5304533fbc11b3f6b9fcb0d360062b -->
+<!-- Translated from docs/laravel-rust.md, git blob c4c61e80ce9d960b1233a66902799dba962a7fdf -->
 
 # Laravel for Rust
 
-Le crate demande Laravel for Rust 0.5, avec un pilote de base de données parmi ses options, comme `database-sqlite`. Sans
-pilote, le framework ne se compile plus.
+Le crate demande Laravel for Rust 0.5, avec un pilote de base de données parmi ses features, comme `database-sqlite`.
+Sans pilote, le framework ne se compile plus.
 
 ## Installer
 
@@ -62,8 +62,8 @@ debug = false
 ```
 
 À sa première erreur, le processus charge de quoi nommer les fonctions, et le garde. Une nouvelle application passe
-alors d'environ 50 à 120 Mo de mémoire, et à 130 Mo avec ce profil. Les lignes des dépendances ajouteraient plus de 100
-Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
+alors d'environ 60 à 70 Mo de mémoire, et à 80 Mo avec ce profil. Les lignes des dépendances ajouteraient plus de
+250 Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
 
 ## Réglages
 

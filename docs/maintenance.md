@@ -7,7 +7,7 @@ version, such as 0.4, read its [release notes](https://github.com/fouteox/veille
 
 - **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`. The new program is
   downloaded before the old one stops. If the download fails, the old one keeps running, and
-  `php artisan veille:restart` says why.
+  `php artisan veille:restart` says why. Without a process manager, start `php artisan veille` again yourself.
 - **With [the program alone](installation.md#the-program-alone)**: update the package, stop Veille, download the program
   again, then start it.
 - **With Compose**: update the package and the version of the image if you pinned one, then
@@ -21,8 +21,8 @@ version, such as 0.4, read its [release notes](https://github.com/fouteox/veille
 
 Update the [relays](network.md#an-application-on-another-machine) of other machines the same way.
 
-If you cannot update everything at once, start with Veille, then its relays, then the packages. An older package or relay
-works with a newer Veille, but an older Veille refuses what a newer relay sends.
+If you cannot update everything at once, start with Veille, then its relays, then the packages. An older package or
+relay works with a newer Veille, but an older Veille may refuse what a newer relay sends.
 
 For a new minor version, use `composer require`: `composer update` skips it. After the restart, the dashboard may report
 lost events: the application sent them while Veille was stopped.
@@ -77,7 +77,20 @@ Delete the `VEILLE_` settings if there are any. If Veille monitors other applica
 90 days, and the removed application leaves the dashboard at the next start of Veille. Only the first application that
 Veille monitored stays in the list, empty.
 
-Otherwise, remove Veille **and its data**:
+To remove it at once, with its history, stop Veille, delete the folder `applications/<number>` in its data folder, then
+start Veille. The number is the value of `app` in the address of the dashboard when it shows this application. The first
+application has no number there, and cannot be removed this way.
+
+With Docker, delete this folder with another image, because that of Veille has no command for it. Here for the number 2.
+With Compose, `docker compose ps` gives the name of the container:
+
+```bash
+docker stop veille
+docker run --rm --volumes-from veille busybox rm -r /var/lib/veille/applications/2
+docker start veille
+```
+
+If Veille monitors nothing else, remove it **and its data**:
 
 - **With `php artisan veille`**: stop it and remove its service, then delete `storage/veille`.
 - **With the program alone**: stop it and remove its service, then delete the program and its data folder.

@@ -1,9 +1,11 @@
-<!-- Translated from docs/architecture.md, git blob d99b7d1aeb143feed32f21e89c2bcb2310810d17 -->
+<!-- Translated from docs/architecture.md, git blob 5cedf1bc3dfb7fd44ffb297901b04ebc00f32e80 -->
 
 # Architecture
 
 ```mermaid
 flowchart LR
+  accTitle: Le chemin des événements
+  accDescr: Le paquet envoie les événements de l'application à Veille par une socket Unix. Sur une autre machine, un relais les reçoit et les envoie à Veille en HTTPS. Veille les garde sur son disque et répond au navigateur.
   subgraph machine [Machine de l'application]
     app[Laravel + paquet] -- Socket Unix --> veille[Veille]
   end
@@ -17,7 +19,7 @@ flowchart LR
 
 | Dossier | Contenu |
 |---|---|
-| `src/`, `config/` | Le paquet Laravel, à la racine car Packagist ne lit qu'à cet endroit |
+| `src/`, `config/` | Le paquet de Laravel for PHP, à la racine car Packagist ne lit qu'à cet endroit |
 | `go/` | Le paquet de Laravel for Go, un module Go à part |
 | `crates/veille/` | Le crate de Laravel for Rust |
 | `crates/veille-server/` | Veille elle-même, en Rust : serveur, tableau de bord et relais |
@@ -76,8 +78,9 @@ et un fichier abîmé ne touche que son propre jour.
 Chaque application a son propre dossier, avec les mêmes fichiers : aucun écran ni aucun calcul n'a donc à les séparer.
 La première est directement dans le dossier des données. Il contient aussi ce qui n'appartient à aucune application :
 les pertes, et le dernier lot de chaque relais. Veille suit au plus 50 applications : n'importe quel compte de la
-machine peut envoyer un nouveau nom, et chacune prend environ 1 Mo de mémoire et 11 fichiers ouverts. Une application
-autre que la première disparaît au premier démarrage de Veille qui suit la suppression de son dernier total par heure.
+machine peut envoyer un nouveau nom, et chacune prend environ 1 Mo de mémoire, ou 4 Mo quand elle est très active, et
+11 fichiers ouverts. Une application autre que la première disparaît au premier démarrage de Veille qui suit la
+suppression de son dernier total par heure.
 
 Les centiles viennent de structures [DDSketch](https://arxiv.org/abs/1908.10693), précises à 1 %, calculées par minute
 puis par heure. Les totaux par heure sont gardés 90 jours, quelle que soit la durée de conservation des événements.

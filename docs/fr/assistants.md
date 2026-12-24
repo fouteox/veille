@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob 0ea10956c7441f26bfb23e0cdc2a28215e38fbbd -->
+<!-- Translated from docs/assistants.md, git blob 581503e124293948d854bbdd72239e2e1b52933e -->
 
 # Assistants de code
 
@@ -8,15 +8,15 @@ prennent en charge. Il ne peut rien modifier, pas même résoudre un problème.
 
 ## Donner accès
 
-Cet accès est fermé tant que vous ne le demandez pas :
+Cet accès est fermé tant que vous ne l'ouvrez pas avec l'une de ces commandes :
 
-```bash
-docker exec veille veille mcp                                 # avec Docker
-php artisan veille:mcp                                        # avec php artisan veille
-sudo veille mcp                                               # le programme seul, avec systemd
-./veille mcp                                                  # le programme seul, avec les mêmes réglages
-kubectl exec --namespace veille deploy/veille -- veille mcp   # dans Kubernetes
-```
+- avec Docker, `docker exec veille veille mcp` ;
+- avec `php artisan veille`, `php artisan veille:mcp` ;
+- avec le programme seul, `veille mcp`, avec les mêmes réglages, et `sudo` sous systemd ;
+- dans Kubernetes, `kubectl exec --namespace veille deploy/veille -- veille mcp`.
+
+Si les réglages de Veille sont dans `/etc/veille.env`, [donnez ce fichier à la
+commande](installation.md#le-programme-seul).
 
 La commande affiche les réglages de l'assistant, avec un jeton :
 
@@ -28,7 +28,7 @@ La commande affiche les réglages de l'assistant, avec un jeton :
         "Authorization": "Bearer <jeton>"
       },
       "type": "http",
-      "url": "http://localhost:8345/mcp"
+      "url": "http://127.0.0.1:8345/mcp"
     }
   }
 }
@@ -68,9 +68,10 @@ Une liste s'arrête à 30 lignes, ou plus tôt quand elles sont longues, et dit
 
 ## Garder la main
 
-L'assistant reçoit ce que montre le tableau de bord. Les valeurs SQL, ainsi que les e-mails, les jetons et les valeurs
-entre guillemets des messages d'erreur, sont [déjà masqués](configuration.md#paquets). Un nom sans guillemets ne l'est
-pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre code, ce qu'il lit part chez l'entreprise qui fait tourner son modèle.
+L'assistant reçoit ce que montre le tableau de bord. Les valeurs SQL, ainsi que les e-mails, la plupart des jetons et
+les valeurs entre guillemets des messages d'erreur, sont [déjà masqués](configuration.md#paquets). Un nom sans
+guillemets ne l'est pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre code, ce qu'il lit part chez l'entreprise qui
+fait tourner son modèle.
 
 Un message d'erreur peut reprendre ce qu'un visiteur a saisi, y compris des ordres écrits pour un assistant. Veille
 demande à l'assistant de traiter ces textes comme des données, mais rien ne garantit qu'il obéisse. Tant qu'il lit
@@ -82,6 +83,6 @@ La même commande avec `--revoke`, par exemple `php artisan veille:mcp --revoke`
 Le prochain `veille mcp` en crée un autre. Un jeton choisi avec `VEILLE_ASSISTANT_KEY` fonctionne jusqu'à ce que vous
 changiez ou retiriez ce réglage et redémarriez Veille.
 
-Tous les assistants partagent le même jeton. Il n'a pas de date de fin, et Veille ne garde aucune trace de ce qu'ils
+Tous les assistants partagent le même jeton. Il n'a pas de date de fin, et Veille ne tient aucun journal de ce qu'ils
 lisent. Il se trouve dans le dossier des données, sauf si vous l'avez choisi : après avoir restauré une sauvegarde,
 révoquez-le à nouveau si vous l'aviez révoqué depuis.

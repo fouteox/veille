@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob 75b18f4c72b528206f5ba9738064228c6d4c56f2 -->
+<!-- Translated from docs/installation.md, git blob fb9a9a9d7fee711898d9199bb4644cfcfe720711 -->
 
 # Installation
 
@@ -58,10 +58,15 @@ d'elles. Une application qui change de nom repart sans son historique, sauf si `
 Quiconque a le mot de passe voit toutes les applications, tout comme un [assistant de code](assistants.md) qui a un
 jeton. Pour les séparer complètement, installez Veille une fois pour chacune.
 
+Si des conteneurs qui tournent en root partagent le dossier de la socket, montez-le en lecture seule dans chaque
+application, avec `:ro` dans Docker ou `readOnly: true` dans Kubernetes. Sinon, l'un d'eux pourrait recevoir les
+événements des autres. Les événements perdus pendant l'arrêt de Veille ne sont alors plus comptés.
+
 ## Le programme seul
 
 Téléchargez le programme de la [dernière version](https://github.com/fouteox/veille/releases/latest), ici pour un Mac.
-Sous Linux, prenez `veille-linux-x86_64` ou `veille-linux-arm64`.
+Sous Linux, prenez `veille-linux-x86_64` ou `veille-linux-arm64`. Pour l'essayer, lancez ces commandes avec votre propre
+compte, pas en root :
 
 ```bash
 curl -Lo veille https://github.com/fouteox/veille/releases/latest/download/veille-macos-arm64
@@ -73,18 +78,21 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 Il affiche l'adresse du tableau de bord. Donnez le même `VEILLE_SOCKET` à l'application, dans son environnement, sous
 forme de chemin complet.
 
-Sur un serveur Linux, placez le programme dans `/usr/local/bin` et laissez systemd le démarrer en root :
+Vous pouvez [vérifier qui l'a construit](../../SECURITY.md#check-what-you-install). Sur un serveur Linux, placez le
+programme dans `/usr/local/bin` et laissez systemd le démarrer en root :
 
 ```ini
 # /etc/systemd/system/veille.service, puis : systemctl enable --now veille
 [Unit]
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/local/bin/veille
 EnvironmentFile=-/etc/veille.env
 Restart=always
+RestartSec=1
 
 [Install]
 WantedBy=multi-user.target
@@ -100,7 +108,8 @@ avec sa valeur entre guillemets simples :
 sudo touch /etc/veille.env && sudo chmod 600 /etc/veille.env
 ```
 
-Redémarrez le service. Donnez ce même fichier aux commandes de Veille, qui ne connaissent pas les réglages du service :
+Redémarrez le service. Donnez ce même fichier aux commandes de Veille, qui ne connaissent pas les réglages du service.
+Sans lui, `veille url` peut afficher un mot de passe que le tableau de bord refuse :
 
 ```bash
 sudo sh -c 'set -a; . /etc/veille.env; veille url'

@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 264103252d3a73bcac692451ce86f6383560a7a8 -->
+<!-- Translated from docs/alerts.md, git blob 3a4f51b718a14ff8c6cebfb8ae349992e4cf3a32 -->
 
 # Alertes
 
@@ -23,15 +23,13 @@ Avec le port 587, écrivez `smtp://`. Encodez les caractères spéciaux de l'uti
 aussi `$$` pour `$`. L'expéditeur est `VEILLE_ALERT_FROM`, à défaut l'utilisateur SMTP s'il s'agit d'une adresse e-mail,
 à défaut le destinataire.
 
-[Redémarrez Veille](configuration.md#appliquer-un-changement), puis envoyez un message d'essai. S'il ne peut pas partir,
-la commande affiche la raison :
+[Redémarrez Veille](configuration.md#appliquer-un-changement), puis envoyez un message d'essai avec l'une de ces
+commandes. S'il ne peut pas partir, la commande affiche la raison :
 
-```bash
-docker exec veille veille test-alerts                                 # avec Docker
-php artisan veille:test-alerts                                        # avec php artisan veille
-veille test-alerts                                                    # le programme seul, avec les mêmes réglages
-kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kubernetes
-```
+- avec Docker, `docker exec veille veille test-alerts` ;
+- avec `php artisan veille`, `php artisan veille:test-alerts` ;
+- avec le programme seul, `veille test-alerts`, avec les mêmes réglages ;
+- dans Kubernetes, `kubectl exec --namespace veille deploy/veille -- veille test-alerts`.
 
 | Alerte | Quand elle part | Quand elle prend fin |
 |---|---|---|
@@ -39,10 +37,13 @@ kubectl exec --namespace veille deploy/veille -- veille test-alerts   # dans Kub
 | Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
 | Planificateur arrêté | Une tâche planifiée a cinq minutes de retard, et `schedule:run` n'a pas tourné depuis | `schedule:run` tourne à nouveau |
 | Plus aucune requête, ou plus aucun job | Rien depuis au moins 15 minutes, alors qu'au moins 20 étaient attendus d'après la même heure des semaines précédentes. Demande une semaine d'historique | Une nouvelle requête ou un nouveau job arrive |
-| Disque presque plein | Veille a cessé d'écrire les événements. Les deux alertes ci-dessus sont suspendues en attendant | Il y a assez d'espace libre depuis cinq minutes |
+| Disque presque plein | Veille a cessé d'écrire les événements. Les alertes sur le planificateur et sur l'absence de requêtes ou de jobs sont suspendues en attendant | Il y a assez d'espace libre depuis cinq minutes |
 
-Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par son nom, par
-exemple `[Shop]`. Seule l'alerte sur le disque vaut pour toutes.
+Celles sur les erreurs trop nombreuses, le planificateur et l'absence de requêtes ou de jobs partent chacune au plus une
+fois toutes les 5 minutes. Leur fin est toujours annoncée aussitôt.
+
+Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par `Veille:` et
+son nom, par exemple `Veille: [Shop]`. Seule l'alerte sur le disque vaut pour toutes.
 
 Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problèmes quand ils se produisent cinq fois en
 24 heures. Pour une route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
@@ -55,7 +56,8 @@ Un message qui n'a pas pu partir est retenté pendant 24 heures.
 ## Quand Veille elle-même s'arrête
 
 Créez une surveillance de type « heartbeat » (signal de vie) dans un service comme Healthchecks.io, Better Stack ou
-Uptime Kuma (sonde « Push »), sur une autre machine que Veille. Donnez à Veille l'adresse de cette surveillance :
+Uptime Kuma (sonde « Push »), sur une autre machine que Veille. Donnez à Veille l'adresse de cette surveillance. En
+HTTPS, son certificat doit aussi venir d'une autorité publique :
 
 ```bash
 VEILLE_HEARTBEAT_URL=https://hc-ping.com/...
@@ -71,5 +73,3 @@ minutes, ce qui laisse le temps d'une mise à jour.
 - Une tâche que Laravel saute à cause d'une condition, d'un chevauchement ou d'un autre serveur. Ce n'est pas une tâche
   non lancée.
 - Le taux d'erreur des jobs qui durent plus de cinq minutes. Leurs erreurs restent des problèmes.
-- Veille elle-même, quand elle s'arrête. [Un service sur une autre machine](#quand-veille-elle-même-sarrête) peut vous
-  prévenir.

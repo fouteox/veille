@@ -45,8 +45,8 @@
 <main id="content" tabindex="-1">
   <!-- The menu of a small screen has no room for the two choices. -->
   <div class="small"><ApplicationSwitch applications={data.applications} /></div>
-  <!-- Nothing of what the reader left open or typed goes on with another application. -->
-  {#key appOf(page.url)}{@render children()}{/key}
+  <!-- Nothing of what the reader left open or typed goes on with another application, issue or trace. -->
+  {#key appOf(page.url) + page.url.pathname}{@render children()}{/key}
   <footer><LanguageSwitch /></footer>
 </main>
 

@@ -22,9 +22,15 @@ test('what the repository does not hold leads nowhere', () => {
     '[closure]:4',
     './nptl/pthread_create.c:447 start_thread',
     '[3 frames omitted]',
-    'caused by: PDOException app/Db.php:2'
+    'caused by: PDOException app/Db.php:2',
+    // These would lead to another repository.
+    '../../../../evil/repo/raw/main/a.php:3',
+    'app/../../../evil/a.php:3'
   ])
     expect(lineOf(line)).toBe('')
+  expect(codeLinks('https://github.com/acme/shop', '../..').lineOf('app/a.php:3')).toBe('')
+  // Dots alone in a name are only a name.
+  expect(lineOf('app/..a.php:3')).toMatch(/\/app\/\.\.a\.php#L3$/)
 })
 
 test('the application can be in a folder, and its version unknown or a tag', () => {

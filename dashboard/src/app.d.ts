@@ -1,4 +1,4 @@
-import type {Application, Loss, Traffic} from '#lib/api/schemas.ts'
+import type {Application, Chart, Loss, Traffic} from '#lib/api/schemas.ts'
 
 // See https://svelte.dev/docs/kit/types#app.d.ts
 declare global {
@@ -10,6 +10,7 @@ declare global {
       traffic?: Traffic | null
       /** Null when their reading failed. */
       losses?: Loss[] | null
+      chart?: Chart | null
     }
   }
 }

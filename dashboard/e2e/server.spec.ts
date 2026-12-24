@@ -48,7 +48,7 @@ test('the link opens the dashboard, and its password stays out of a copied repor
   await page.close()
 })
 
-test('every screen understands the answers, for each period', async ({page}) => {
+test('every screen understands the answers, and a chart those of each period', async ({page}) => {
   for (const path of [
     '/issues',
     '/issues?state=resolved',

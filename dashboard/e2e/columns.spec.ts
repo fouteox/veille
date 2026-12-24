@@ -32,7 +32,7 @@ const lists: List[] = [
     path: '/n-plus-one?period=7d',
     cells: {
       'Repeated SQL query': 'select 9 HTTP GET /a app/Blog.php:14',
-      'Requests or jobs': '2',
+      'Requests or runs': '2',
       Median: '7',
       'Max.': '12',
       Total: '19',
@@ -49,7 +49,7 @@ const lists: List[] = [
       Errors: '1,200',
       'Client errors': '34 404',
       p95: '1s',
-      Trace: 'View →'
+      'Latest trace': 'View →'
     },
     red: ['Errors'],
     links: ['/routes?period=7d&key=5', '/traces/7?period=7d'],
@@ -64,7 +64,7 @@ const lists: List[] = [
   },
   {
     path: '/jobs?period=7d',
-    cells: {Name: 'JOB App\\Jobs\\Send', Runs: '12', Errors: '2', Mean: '1.5ms', p95: '1s', Trace: 'View →'},
+    cells: {Name: 'JOB App\\Jobs\\Send', Runs: '12', Errors: '2', Mean: '1.5ms', p95: '1s', 'Latest trace': 'View →'},
     red: ['Errors'],
     links: ['/runs/job/3?period=7d', '/traces/7?period=7d'],
     asked: ['charts/jobs?period=7d', 'jobs?period=7d', 'queues?period=7d']
@@ -92,7 +92,7 @@ const lists: List[] = [
       Calls: '3',
       Mean: '500μs',
       p95: '700μs',
-      Trace: 'View →'
+      'Latest trace': 'View →'
     },
     links: ['/queries?period=7d&key=4', '/traces/7?period=7d'],
     asked: ['charts/queries?period=7d&key=4', 'queries?period=7d'],
@@ -107,7 +107,7 @@ const lists: List[] = [
       Errors: '2',
       Mean: '500μs',
       p95: '700μs',
-      Trace: 'View →'
+      'Latest trace': 'View →'
     },
     red: ['Errors'],
     links: ['/outgoing-requests?period=7d&key=8', '/traces/7?period=7d'],

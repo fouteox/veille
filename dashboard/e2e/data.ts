@@ -168,7 +168,7 @@ export const answers = (): Record<string, unknown> => ({
   routes: [total('request', '5', 'GET /a', 1234, 1200, {client_errors: 34, client_errors_by_status: {404: 34}})],
   'slow-requests': [
     {label: 'GET /slow', status: 500, duration_us: 1_540_000, occurred_at: SEEN, trace_id: '7'},
-    {label: 'GET /long', status: 200, duration_us: 1_020_000, occurred_at: SEEN, trace_id: null}
+    {label: 'GET /long', status: 404, duration_us: 1_020_000, occurred_at: SEEN, trace_id: null}
   ],
   // The event that carried the text of the second one was lost.
   queries: [cost('4', 'select 9'), cost('9', null)],

@@ -8,6 +8,8 @@ class Api {
   /** The error statuses to answer, by path. */
   readonly failures: Record<string, number> = {}
   readonly asked: string[] = []
+  /** What the page has to write in the console, and nothing else. */
+  readonly logged: unknown[] = []
   readonly changes: {id: string; state: unknown}[] = []
   readonly live = {opened: 0, refusals: 0, counts: {...counts}}
 
@@ -98,7 +100,7 @@ export const test = base.extend<{api: Api}>({
       await page.clock.install({time: NOW})
       await page.route('**/api/**', route => api.answer(route))
       await use(api)
-      expect(errors).toEqual([])
+      expect(errors).toEqual(api.logged)
     },
     {auto: true}
   ]

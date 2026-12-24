@@ -114,10 +114,10 @@ mark {
 
 /* Buttons, those that lead to another site included, and fields */
 button,
-a.button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.button,
+select,
+input,
+textarea {
   height: 32px;
   padding: 0 12px;
   font: inherit;
@@ -125,22 +125,30 @@ a.button {
   background: var(--page);
   border: 1px solid var(--field);
   border-radius: 6px;
+}
+button,
+select {
   cursor: pointer;
 }
-button:hover,
-a.button:hover {
-  background: var(--soft);
+button,
+.button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+option {
+  color: var(--text);
+  background: var(--page);
 }
 /* A quiet button, next to a text or other controls. */
-button.plain,
-a.plain {
+.plain {
   padding: 0 8px;
   background: none;
   border-color: transparent;
   font-weight: 600;
 }
-button.plain:hover,
-a.plain:hover {
+button:hover,
+.button:hover {
   background: var(--soft);
 }
 button.link {
@@ -168,10 +176,23 @@ button.link:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+/* What a chart shows, above it. */
+.panel h2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-height: 18px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .figures {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 48px;
+  /* A version can be the 64 characters of a digest. */
+  overflow-wrap: anywhere;
 }
 .figures dt {
   font-size: 12px;
@@ -327,6 +348,9 @@ td.text div {
 }
 /* On a phone, a row is a card: its name, its numbers under their titles, then its buttons. */
 @media (max-width: 640px) {
+  :root {
+    scroll-padding-top: 64px;
+  }
   .table {
     margin-inline: 0;
     overflow: visible;
@@ -374,7 +398,11 @@ td.text div {
   }
   .table th:first-child,
   .table:has(.actions) th:is(:nth-child(2), :last-child) {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .table td:is(:first-child, .text, :has(.type), :has(.actions)) {
     flex-basis: 100%;

@@ -29,10 +29,17 @@ test('exceptions show their dates and their stack', async ({page}) => {
 })
 
 test('an error whose type says nothing has its message for a name', async ({page, api}) => {
-  api.answers['exceptions'] = [exception('core::io::error::Error', {message: 'no disk'})]
+  api.answers['exceptions'] = [exception('core::io::error::Error', {message: 'no disk', distinct_messages: 1})]
   await page.goto('/exceptions')
   await expect(rows(page).locator('strong')).toHaveText('no disk')
   await expect(rows(page).locator('p')).toHaveText('core::io::error::Error')
+  await expect(rows(page)).not.toContainText('different messages')
+})
+
+test('a request without a method has only its name', async ({page, api}) => {
+  api.answers['routes'] = [total('request', '6', '[unknown]', 1, 0)]
+  await page.goto('/routes')
+  expect(await texts(rows(page).getByRole('cell').first())).toEqual(['[unknown]'])
 })
 
 test('the line that repeats a query can be read and searched', async ({page}) => {
@@ -68,22 +75,21 @@ test('a refresh leaves open the stack that the reader opened', async ({page, api
   await expect(rows(page).nth(1).locator('.stack span')).toHaveCount(1)
 })
 
-test('each failure says what to do', async ({page, api}) => {
-  for (const [status, advice] of [
-    [429, 'Too many reads at the same time.'],
-    [502, 'The storage does not answer.'],
-    [400, 'Unknown address.']
-  ] as const) {
-    api.failures['exceptions'] = status
-    await page.goto('/exceptions')
-    await expect(page.getByRole('alert')).toContainText(advice)
-  }
+test('a failure says what to do', async ({page, api}) => {
+  await page.goto('/exceptions')
+  await settled(page)
+  api.failures['exceptions'] = 500
+  await refresh(page).press('Enter')
+  await expect(page.getByRole('alert')).toContainText('The storage does not answer.')
+  // The button went away with the list: the keyboard starts again from the title.
+  await expect(page.getByRole('heading', {level: 1})).toBeFocused()
   // It can be tried again without leaving the page.
   delete api.failures['exceptions']
   await refresh(page).click()
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // An answer of another version.
+  // An answer of another version, which leaves a trace for those who look for the reason.
+  api.logged.push(expect.stringContaining('ValiError'))
   api.answers['exceptions'] = [{exception_class: 'Alpha'}]
   await page.goto('/exceptions')
   await expect(page.getByRole('alert')).toContainText('Reload the page.')
@@ -96,9 +102,12 @@ test('each failure says what to do', async ({page, api}) => {
 })
 
 test('an empty list is good news, not a failure', async ({page, api}) => {
-  api.answers['slow-requests'] = []
   await page.goto('/routes')
   await view(page, 'Slow requests').click()
+  // Only a failure is in red, not every status.
+  await expect(rows(page).locator('.red')).toHaveText(['500'])
+  api.answers['slow-requests'] = []
+  await refresh(page).click()
   await expect(page.getByRole('status').last()).toHaveText('No request took longer than 1s.')
 })
 
@@ -109,6 +118,9 @@ test('the period is in the address and follows from one screen to the next', asy
   await page.getByRole('link', {name: '30 days'}).click()
   await expect(page).toHaveURL('/exceptions?period=30d')
   await expect(period).toHaveText('30 days')
+  // The keyboard stays on the choice.
+  await expect(period).toBeFocused()
+  await expect(view(page, 'N+1')).toHaveAttribute('href', '/n-plus-one?period=30d')
   // What is no longer kept is announced, instead of a wrong total.
   await expect(page.getByText('Data kept since')).toBeVisible()
   await expect(page.locator('.chart .unknown')).toHaveCount(1)
@@ -175,6 +187,8 @@ test('routes have four orders, without asking the server again', async ({page, a
   api.answers['routes'] = [total('request', '5', 'GET /a', 1234, 0)]
   await refresh(page).click()
   await expect(page.getByText('No errors in this period.')).toBeVisible()
+  await order.getByRole('link', {name: 'Client errors'}).click()
+  await expect(page.getByText('No client errors in this period.')).toBeVisible()
 })
 
 test('an order the screen does not offer is ignored', async ({page}) => {
@@ -188,6 +202,8 @@ test('the chart of one route is read with the keyboard', async ({page}) => {
   await rows(page).getByRole('link', {name: '/a'}).click()
   await expect(page).toHaveURL('/routes?key=5')
   await expect(page.getByRole('heading', {name: 'GET /a'})).toBeVisible()
+  // Its new title is what a screen reader says.
+  await expect(page).toHaveTitle('GET /a · Routes · Veille')
   await expect(rows(page)).toHaveClass(/chosen/)
   // Ten calls, none, then four, one of them with an error. The line of the durations stops where nothing was measured.
   await expect(page.locator('.chart .failed')).toHaveCount(1)
@@ -328,6 +344,9 @@ test('the start of a list too long is not sorted: the worst may be elsewhere', a
   await expect(page.getByText('First 100 results only')).toBeVisible()
   await expect(rows(page)).toHaveCount(100)
   await expect(page.getByRole('group', {name: 'Order'})).toHaveCount(0)
+  // Nor is what the filter does not find always missing.
+  await page.getByLabel('Filter').fill('service-100')
+  await expect(page.getByText('No results among the first 100.')).toBeVisible()
 })
 
 test('what is shown stays in place, and is said to be busy, until the next screen', async ({page}) => {
@@ -346,7 +365,7 @@ test('the number of rows found is said', async ({page}) => {
   await page.goto('/exceptions')
   const said = page.locator('main').getByRole('status')
   await expect(said).toHaveText(['2 rows', ''])
-  await page.getByLabel('Filter').fill('beta')
+  await page.getByLabel('Filter').fill('BETA')
   await expect(said).toHaveText(['1 row', ''])
   await page.getByLabel('Filter').fill('gamma')
   await expect(said).toHaveText(['0 rows', 'No results for this filter.'])

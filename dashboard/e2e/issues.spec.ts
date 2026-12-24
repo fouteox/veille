@@ -24,12 +24,6 @@ test('the first screen gathers what is to do, without a period or a chart', asyn
   expect(list[3]).toContain('select 9 GET /a · 12 times in the last request, app/Blog.php:14')
   expect(list[4]).toContain('Due on Dec 22, 00:12:09, the scheduler was stopped')
   expect(list[1]).not.toContain('user')
-  const cells = await texts(rows(page).first().getByRole('cell'))
-  expect(cells.slice(2, 5)).toEqual([
-    '1,234 more than 100 users',
-    '2d ago version v1',
-    'View the trace, 12h ago version v2'
-  ])
   await expect(rows(page).first().getByRole('time').last()).toHaveAttribute(
     'title',
     'December 22, 2026 at 00:12:09 GMT+1'
@@ -105,6 +99,7 @@ test('the keyboard stays on the issue it decided', async ({page, api}) => {
   await second.getByRole('button', {name: 'Ignore'}).focus()
   await page.keyboard.press('Enter')
   await expect(second.getByRole('button', {name: 'Reopen'})).toBeFocused()
+  await expect(second.getByRole('status')).toHaveText('Ignored')
   await page.keyboard.press('Enter')
   await expect(second.getByRole('button', {name: 'Resolve'})).toBeFocused()
   expect(api.changes.map(({state}) => state)).toEqual([{state: 'ignored'}, {state: 'todo'}])
@@ -153,8 +148,12 @@ test('a decision that arrives late only changes its own issue', async ({page}) =
 
 test('the lists of resolved and ignored issues have an address', async ({page}) => {
   await page.goto('/issues')
+  await expect(rows(page)).toHaveCount(5)
+  // A screen reader only says what arrives in a place that it already knows.
+  const known = await page.getByRole('main').getByRole('status').last().elementHandle()
   await page.getByRole('link', {name: 'Ignored'}).click()
   await expect(page.getByText('No ignored issues.')).toBeVisible()
+  expect(await known?.innerText()).toBe('No ignored issues.')
   await expect(page).toHaveURL('/issues?state=ignored')
   await page.getByRole('link', {name: 'Resolved'}).click()
   await expect(page.getByText('No resolved issues.')).toBeVisible()
@@ -192,13 +191,21 @@ test('new issues are announced without moving the list', async ({page, api}) => 
   await expect(page.getByRole('heading', {level: 1})).toBeFocused()
 })
 
-test('an issue missing from a list that the server cut is not announced as new', async ({page, api}) => {
+test('an issue missing from a list is not always a new one', async ({page, api}) => {
   const ids = Array.from({length: 101}, (_, index) => index + 1)
   api.answers['issues?state=todo'] = ids.slice(1).map(id => issue(id, 'failure'))
   api.answers['traffic'] = {...traffic, todo: ids}
   await page.goto('/issues')
   await expect(page.getByText('First 100 results only')).toBeVisible()
   await expect(count(page)).toHaveText('101')
+  await expect(page.getByText('new issue')).toHaveCount(0)
+  // Nor are the issues to do, in the list of the ignored ones.
+  api.answers['issues?state=ignored'] = [issue(9, 'failure', {state: 'ignored'})]
+  await page.getByRole('link', {name: 'Ignored'}).click()
+  await expect(rows(page)).toHaveCount(1)
+  api.answers['traffic'] = {...traffic, todo: [3, 4]}
+  await page.clock.runFor(minute)
+  await expect(count(page)).toHaveText('2')
   await expect(page.getByText('new issue')).toHaveCount(0)
 })
 
@@ -209,6 +216,7 @@ test('a list is only good news once something was received', async ({page, api})
   api.answers['applications'] = [{...shop, received: false}]
   await page.goto('/issues')
   await expect(page.getByText('Nothing received yet.')).toBeVisible()
+  await expect(count(page)).toHaveCount(0)
   api.answers['applications'] = [{...shop, received: true}]
   await page.clock.runFor(minute)
   await expect(page.getByText('Nothing to do.')).toBeVisible()

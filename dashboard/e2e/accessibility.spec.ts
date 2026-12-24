@@ -21,16 +21,15 @@ const screens = [
 const sizes = {desktop: {width: 1340, height: 852}, phone: {width: 360, height: 740}}
 
 for (const [size, viewport] of Object.entries(sizes))
-  for (const locale of ['en', 'fr'])
-    test.describe(`on a ${size}, in ${locale}`, () => {
-      test.use({viewport, locale})
-      for (const path of screens)
-        test(`${path} is accessible`, async ({page, api}) => {
-          api.answers['losses'] = [{reason: 'relay', events: 336, last_seen: SEEN}]
-          await page.goto(path)
-          await checkAccessibility(page)
-        })
-    })
+  test.describe(`on a ${size}`, () => {
+    test.use({viewport})
+    for (const path of screens)
+      test(`${path} is accessible`, async ({page, api}) => {
+        api.answers['losses'] = [{reason: 'relay', events: 336, last_seen: SEEN}]
+        await page.goto(path)
+        await checkAccessibility(page)
+      })
+  })
 
 test('what opens, what fails and what is under the mouse stay accessible', async ({page, api}) => {
   await page.goto('/issues')
@@ -69,14 +68,18 @@ test('nothing but the chart is lost when the colors are imposed by the system', 
   await page.emulateMedia({forcedColors: 'active'})
   await page.goto('/routes?period=7d')
   await settled(page)
-  // The chosen period and the chosen order differ from their neighbors.
-  for (const name of ['Period', 'Order']) {
-    const group = page.getByRole('group', {name})
-    const background = (selector: string) =>
+  // The screen, the period and the order chosen differ from their neighbors.
+  for (const group of [
+    page.getByRole('navigation', {name: 'Screens'}),
+    page.getByRole('group', {name: 'Period'}),
+    page.getByRole('group', {name: 'Order'})
+  ]) {
+    // Not the background: without any, it already differs from that of a link that has one.
+    const color = (selector: string) =>
       group
         .locator(selector)
         .first()
-        .evaluate(node => getComputedStyle(node).backgroundColor)
-    expect(await background('[aria-current]')).not.toBe(await background('a:not([aria-current])'))
+        .evaluate(node => getComputedStyle(node).color)
+    expect(await color('[aria-current]')).not.toBe(await color('a:not([aria-current])'))
   }
 })

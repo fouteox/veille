@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import {FIRST_APP, appOf} from '#lib/links.ts'
-import type {Period} from '#lib/period.ts'
+import {periodOf, type Period} from '#lib/period.ts'
 import {Chart, type IssueState} from './schemas.ts'
 
 /** In milliseconds. Without it, a connection cut without notice would leave the screen waiting forever. */
@@ -63,9 +63,9 @@ export async function readList<const Schema extends v.GenericSchema>(
   asker: Asker,
   schema: Schema,
   name: string,
-  period: Period,
   key: string = ''
 ): Promise<Reading<v.InferOutput<Schema>>> {
+  const period = periodOf(asker.url)
   const [rows, chart] = await Promise.all([
     read(asker, schema, name, {period}),
     readChart(asker, name, key ? {period, key} : {period})

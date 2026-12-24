@@ -100,11 +100,11 @@ test('an issue on GitHub is filled in, without what only concerns the team', () 
 App\\Refusal
 Card of @ann refused
 api.test answered 503
-\`\`\`
 
 Error, 1,234 times, more than 100 users, came back
 First time: December 20, 2026 at 09:00:00 GMT+1, version v1
-Last time: December 22, 2026 at 00:12:09 GMT+1, version v2, in \`POST /payment\`
+Last time: December 22, 2026 at 00:12:09 GMT+1, version v2, in POST /payment
+\`\`\`
 
 Stack:
 \`\`\`

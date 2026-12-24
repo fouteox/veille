@@ -58,7 +58,7 @@
       m.column_errors(),
       m.column_client_errors(),
       m.column_p95(),
-      m.column_trace()
+      m.column_latest_trace()
     ]}
     empty={m.routes_none()}
     note={`${m.routes_note()} ${m.note_p95()}`}

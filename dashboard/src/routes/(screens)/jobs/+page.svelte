@@ -61,7 +61,14 @@
     heading={m.jobs_heading()}
     rows={data.rows}
     limit={TOTALS_LIMIT}
-    columns={[m.jobs_name(), m.jobs_runs(), m.column_errors(), m.column_mean(), m.column_p95(), m.column_trace()]}
+    columns={[
+      m.jobs_name(),
+      m.jobs_runs(),
+      m.column_errors(),
+      m.column_mean(),
+      m.column_p95(),
+      m.column_latest_trace()
+    ]}
     empty={m.jobs_none()}
     note={`${m.jobs_note()} ${m.note_p95()}`}
     texts={({label}) => [label]}

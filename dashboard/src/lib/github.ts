@@ -8,6 +8,9 @@ export interface CodeLinks {
   newIssue: (content: {title: string; body: string}) => string
 }
 
+/** In an address, these would leave the folder, and even the repository. */
+const DOTS = /(^|\/)\.\.?(\/|$)/
+
 const encoded = (path: string) => path.split('/').map(encodeURIComponent).join('/')
 
 /**
@@ -20,7 +23,7 @@ export function codeLinks(repository: string, release: string): CodeLinks {
   return {
     lineOf(line) {
       const place = placeOf(line)
-      if (!place) return ''
+      if (!place || DOTS.test(place.path) || DOTS.test(release)) return ''
       const file = [root, 'blob', encoded(release || 'HEAD'), ...folder, encoded(place.path)].join('/')
       return place.line ? `${file}#L${place.line}` : file
     },

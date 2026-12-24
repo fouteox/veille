@@ -102,7 +102,8 @@
       margin-inline: 0;
     }
     thead {
-      display: none;
+      position: absolute;
+      clip-path: inset(50%);
     }
   }
 </style>

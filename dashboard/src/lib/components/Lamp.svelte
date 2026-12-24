@@ -133,7 +133,8 @@
       border-radius: 50%;
       transition: translate 0.2s;
     }
-    .away:not(:focus-visible) {
+    .away:not(:focus-visible),
+    :global(.app:has(main :focus-visible)) .lamp {
       translate: 100px;
     }
     svg {

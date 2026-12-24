@@ -11,14 +11,16 @@ use crate::{
     clock::{DAY, now},
 };
 use anyhow::{Chain, Context, Result, bail};
-use backon::{ExponentialBuilder, Retryable};
 use futures_util::future::BoxFuture;
 pub use heartbeat::Heartbeat;
 use mail::Mail;
 use reqwest::Url;
 use secrecy::{ExposeSecret, SecretString};
 use std::{error::Error, sync::Arc, time::Duration};
-use tokio::{sync::Notify, time::timeout};
+use tokio::{
+    sync::Notify,
+    time::{sleep, timeout},
+};
 use tracing::warn;
 use webhook::Webhook;
 
@@ -116,26 +118,21 @@ async fn deliver(channel: &dyn Channel, message: &Message) -> Result<()> {
 
 /// Sends the messages of a channel, oldest first. Never ends.
 pub async fn drain(channel: Arc<dyn Channel>, outbox: Arc<dyn Outbox>, news: Arc<Notify>) {
-    let waits = ExponentialBuilder::default()
-        .with_min_delay(FIRST_WAIT)
-        .with_max_delay(LONGEST_WAIT)
-        .without_max_times();
     loop {
         let mut failures = 0_u32;
-        let emptied = (async || empty(&*channel, &*outbox).await)
-            .retry(waits)
-            .notify(|error, _| {
-                failures += 1;
-                if failures.is_power_of_two() {
-                    warn!(
-                        failures,
-                        channel = channel.name(),
-                        "alert not sent: {error:#}"
-                    );
-                }
-            });
-        // Without a limit, it never gives up.
-        let _ = emptied.await;
+        let mut wait = FIRST_WAIT;
+        while let Err(error) = empty(&*channel, &*outbox).await {
+            failures += 1;
+            if failures.is_power_of_two() {
+                warn!(
+                    failures,
+                    channel = channel.name(),
+                    "alert not sent: {error:#}"
+                );
+            }
+            sleep(wait).await;
+            wait = (wait * 2).min(LONGEST_WAIT);
+        }
         news.notified().await;
     }
 }

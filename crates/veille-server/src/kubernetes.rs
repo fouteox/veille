@@ -2,11 +2,11 @@
 //! manifest, the only one that its account can change. The relays wait for it.
 use crate::network::direct_client;
 use anyhow::{Result, ensure};
-use backon::{ConstantBuilder, Retryable};
 use reqwest::{Certificate, RequestBuilder, StatusCode, header::CONTENT_TYPE};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Map, json};
 use std::{fs, path::Path, time::Duration};
+use tokio::time::sleep;
 use tracing::warn;
 
 /// Mounted by Kubernetes: the identity of this pod, and the certificate authority of the API.
@@ -15,14 +15,10 @@ const RETRY: Duration = Duration::from_secs(5);
 
 /// Tries until the secret is written.
 pub async fn share_access(secret: String, access: [(&str, SecretString); 2]) {
-    let retry = ConstantBuilder::default()
-        .with_delay(RETRY)
-        .without_max_times();
-    let written = (async || write(&secret, &access).await)
-        .retry(retry)
-        .notify(|error, _| warn!("VEILLE_RELAY_SECRET: {error:#}"));
-    // Without a limit, it never gives up.
-    let _ = written.await;
+    while let Err(error) = write(&secret, &access).await {
+        warn!("VEILLE_RELAY_SECRET: {error:#}");
+        sleep(RETRY).await;
+    }
 }
 
 async fn write(secret: &str, access: &[(&str, SecretString)]) -> Result<()> {

@@ -1,6 +1,7 @@
 package veille
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"maps"
@@ -91,14 +92,16 @@ func (r *recorder) waitForResult(e *entry) {
 	e.job.expiry = time.AfterFunc(maxResultDelay, func() { r.giveUp(e) })
 }
 
-// takeResult returns the attempt of a job that has waited the longest, which does not wait any more, or nil.
-func (r *recorder) takeResult(id string) *entry {
+// takeResult returns the attempt of a job that started the closest to a time, which does not wait any more, or nil.
+func (r *recorder) takeResult(id string, startedAt time.Time) *entry {
 	r.jobsMu.Lock()
 	defer r.jobsMu.Unlock()
 	if len(r.jobs[id]) == 0 {
 		return nil
 	}
-	e := r.jobs[id][0]
+	e := slices.MinFunc(r.jobs[id], func(a, b *entry) int {
+		return cmp.Compare(a.startedAt.Sub(startedAt).Abs(), b.startedAt.Sub(startedAt).Abs())
+	})
 	r.stopWaiting(e)
 
 	return e
@@ -141,7 +144,8 @@ func (r *recorder) finishPendingJobs() {
 // jobProcessed gives an attempt its number and its result, which its span does not have.
 func (r *recorder) jobProcessed(_ context.Context, event queue.JobProcessed) error {
 	id := string(event.Job.ID)
-	e := r.takeResult(id)
+	// Two attempts that end together may give their results in any order: their start tells them apart.
+	e := r.takeResult(id, time.Now().Add(-event.Duration))
 	if e == nil {
 		return nil
 	}

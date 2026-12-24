@@ -1,8 +1,11 @@
 package veille_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -156,17 +159,29 @@ func TestAReleasedJobIsASuccessThatComesBack(t *testing.T) {
 	}
 }
 
-func TestTwoAttemptsOfAJobThatEndTogetherAreBothSent(t *testing.T) {
+func TestTwoAttemptsOfAJobThatEndTogetherKeepTheirOwnResults(t *testing.T) {
+	for _, order := range [][]int{{0, 1}, {1, 0}} {
+		t.Run(fmt.Sprint(order), func(t *testing.T) { testResultsInOrder(t, order) })
+	}
+}
+
+func testResultsInOrder(t *testing.T, order []int) {
+	t.Helper()
 	var app *monitored
 	// What two workers do, when the second one takes at once the job that the first one released.
 	retry := commandFunc(func(ctx context.Context) error {
+		var started []time.Time
 		for range 2 {
+			started = append(started, time.Now())
 			_, attempt := app.provider.Tracer("test").Start(ctx, "invoices:send", trace.WithSpanKind(trace.SpanKindConsumer),
 				trace.WithAttributes(attribute.String("messaging.system", "database"), attribute.String("messaging.message.id", "1")))
 			attempt.End()
+			time.Sleep(20 * time.Millisecond)
 		}
-		for i, outcome := range []queue.Outcome{queue.Released, queue.Succeeded} {
-			if err := event.Dispatch(ctx, queue.JobProcessed{Job: queue.JobInfo{ID: "1", Attempt: i + 1}, Outcome: outcome}); err != nil {
+		outcomes := []queue.Outcome{queue.Released, queue.Succeeded}
+		for _, i := range order {
+			result := queue.JobProcessed{Job: queue.JobInfo{ID: "1", Attempt: i + 1}, Outcome: outcomes[i], Duration: time.Since(started[i])}
+			if err := event.Dispatch(ctx, result); err != nil {
 				return err
 			}
 		}
@@ -180,6 +195,7 @@ func TestTwoAttemptsOfAJobThatEndTogetherAreBothSent(t *testing.T) {
 	if len(jobs) != 2 {
 		t.Fatalf("got %v, want 2 attempts", jobs)
 	}
+	slices.SortFunc(jobs, func(a, b frame) int { return cmp.Compare(a.number("start_us"), b.number("start_us")) })
 	for i, job := range jobs {
 		if job.number("attempt") != uint64(i+1) || job.has("requeued") != (i == 0) {
 			t.Errorf("got %v", job)

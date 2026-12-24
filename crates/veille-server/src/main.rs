@@ -51,7 +51,7 @@ fn main() -> Result<()> {
         privileges::enter_data_folder(&settings.data)?;
     }
     match command {
-        Command::Health => block_on(server::check(&settings)),
+        Command::Health => block_on(http::address::check(&settings)),
         Command::Url => block_on(async { print(&http::address::ready_url(&settings).await?) }),
         Command::RelayEnv { host } => print(&credentials::relay_env(&settings, &host)?),
         Command::Mcp { revoke: true } => print(

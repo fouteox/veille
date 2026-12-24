@@ -95,7 +95,7 @@ async fn each_application_has_its_own_events_even_after_a_restart() {
 async fn an_application_is_known_to_have_sent_something_from_its_first_event() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());
-    let received = async || applications.list().await.unwrap()[0].received;
+    let received = async || applications.list().await[0].received;
     assert!(!received().await);
     send(&applications, 1, vec![share("", vec![entry(now(), 7)])]).await;
     assert!(received().await);
@@ -286,7 +286,7 @@ async fn an_alert_names_its_application_when_there_are_several() {
             "[Le café de l'été] an issue needs your attention"
         ]
     );
-    let listed = applications.list().await.unwrap();
+    let listed = applications.list().await;
     let listed = listed
         .iter()
         .map(|Application { id, todo, .. }| (*id, *todo));
@@ -303,4 +303,42 @@ async fn the_events_of_an_application_outlive_its_name() {
     fs::write(folder.path().join("applications/2/veille.db"), "").unwrap();
     let all = expected(&[(1, "Shop", 1), (2, "", 1)]);
     assert_eq!(received(&open(folder.path())).await, all);
+}
+
+#[tokio::test]
+async fn an_unreadable_application_hides_nothing_of_the_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    send(&applications, 1, vec![failing("Shop"), failing("Blog")]).await;
+    for storage in applications.all() {
+        storage.track_issues().await.unwrap();
+        let alerts = storage.write_alerts(vec!["test"], true, None).await;
+        alerts.unwrap();
+    }
+    fs::write(folder.path().join("applications/2/veille.db"), "damaged").unwrap();
+    let listed = applications.list().await.into_iter();
+    let listed = listed.map(|Application { name, todo, .. }| (name, todo));
+    assert_eq!(
+        listed.collect::<Vec<_>>(),
+        [("Shop".into(), 1), ("Blog".into(), 0)]
+    );
+    let alert = applications.next_alert("test").await.unwrap().unwrap();
+    assert_eq!(alert.subject, "[Shop] an issue needs your attention");
+    applications.alert_sent(&alert).await.unwrap();
+    // The channel tries again later.
+    assert!(applications.next_alert("test").await.is_err());
+}
+
+#[tokio::test]
+async fn an_unreadable_day_of_an_application_does_not_stop_the_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    send(&applications, 1, vec![failing("Shop"), failing("Blog")]).await;
+    drop(applications);
+    // Neither a database nor something that Veille can rename or read.
+    let day = format!("applications/2/days/{}.db", now() / DAY - 1);
+    fs::create_dir(folder.path().join(day)).unwrap();
+    let names = open(folder.path()).all().into_iter();
+    let names = names.map(|storage| storage.name().to_string());
+    assert_eq!(names.collect::<Vec<_>>(), ["Shop", "Blog"]);
 }

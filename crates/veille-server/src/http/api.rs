@@ -134,13 +134,13 @@ struct Followed {
 
 async fn list_applications(
     State((applications, repositories)): State<(Arc<Applications>, Arc<Repositories>)>,
-) -> Answer<Vec<Followed>> {
-    let list = stored(applications.list().await)?.into_iter();
+) -> Json<Vec<Followed>> {
+    let list = applications.list().await.into_iter();
     let list = list.map(|application| Followed {
         repository: repositories.of(&application).to_owned(),
         application,
     });
-    Ok(Json(list.collect()))
+    Json(list.collect())
 }
 
 async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {

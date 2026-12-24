@@ -13,7 +13,7 @@ use crate::{
 use anyhow::{Context, Result};
 use futures_util::{
     FutureExt,
-    future::{BoxFuture, try_join_all},
+    future::{BoxFuture, join_all, try_join_all},
 };
 use serde::Serialize;
 use std::{
@@ -65,7 +65,8 @@ impl Applications {
             let storage = Storage::open(id, path.clone(), retention_days, readers.clone());
             let storage = storage.with_context(|| path.display().to_string())?;
             // Its creation was interrupted, or everything it had received is now too old.
-            if storage.is_unused()? {
+            // An unreadable file proves nothing: the application stays.
+            if storage.is_unused().unwrap_or_default() {
                 drop(storage);
                 fs::remove_dir_all(path)?;
             } else {
@@ -96,18 +97,25 @@ impl Applications {
         self.all().into_iter().find(|storage| storage.id == id)
     }
 
-    pub async fn list(&self) -> Result<Vec<Application>> {
+    pub async fn list(&self) -> Vec<Application> {
         let applications = self.all().into_iter().map(async |storage| {
-            anyhow::Ok(Application {
+            let read = async {
+                let unused = storage.read(|reader| reader.files.is_unused()).await?;
+                anyhow::Ok((storage.count_todo().await?, !unused))
+            };
+            // An unreadable one does not hide the others: its own screens say that it is.
+            let (todo, received) = read.await.unwrap_or_else(|error| {
+                error!("{}: {error:#}", storage.name());
+                (0, true)
+            });
+            Application {
                 id: storage.id,
                 name: storage.name().to_string(),
-                todo: storage.count_todo().await?,
-                received: storage
-                    .read(|reader| Ok(!reader.files.is_unused()?))
-                    .await?,
-            })
+                todo,
+                received,
+            }
         });
-        try_join_all(applications).await
+        join_all(applications).await
     }
 
     /// Where to store the events of this application, seen for the first time or not. Nowhere beyond the limit.
@@ -218,8 +226,15 @@ impl Outbox for Applications {
         async move {
             let waiting = self.all().into_iter();
             let waiting = waiting.map(async |storage| storage.next_alert(channel).await);
-            let waiting = try_join_all(waiting).await?.into_iter().flatten();
-            Ok(waiting.min_by_key(|message| message.created_at))
+            let (read, unread): (Vec<_>, Vec<_>) =
+                join_all(waiting).await.into_iter().partition(Result::is_ok);
+            let oldest = read.into_iter().flatten().flatten();
+            let oldest = oldest.min_by_key(|message| message.created_at);
+            // An unreadable application does not hold back the messages of the others.
+            match unread.into_iter().next() {
+                Some(error) if oldest.is_none() => error,
+                _ => Ok(oldest),
+            }
         }
         .boxed()
     }

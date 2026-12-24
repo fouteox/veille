@@ -1,18 +1,13 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
 import type {GetStaticPaths} from 'astro'
-import {getCollection} from 'astro:content'
 import {getRelativeLocaleUrl} from 'astro:i18n'
 import Screenshot from '../../components/Screenshot.astro'
 import {packages} from '../../packages.ts'
 import {screens} from '../../screens.ts'
 import {textsIn} from '../../texts.ts'
 
-// The home page exists in the languages of the documentation, which can be that of a release older than this file.
-export const getStaticPaths = (async () => {
-  const translated = await getCollection('docs', ({id}) => id.startsWith('fr/'))
-  return [undefined, ...(translated.length ? ['fr'] : [])].map(locale => ({params: {locale}}))
-}) satisfies GetStaticPaths
+export const getStaticPaths = (() => [undefined, 'fr'].map(locale => ({params: {locale}}))) satisfies GetStaticPaths
 
 const language = Astro.params.locale ?? 'en'
 const texts = textsIn(language)

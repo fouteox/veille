@@ -65,7 +65,7 @@ impl Applications {
             let storage = Storage::open(id, path.clone(), retention_days, readers.clone());
             let storage = storage.with_context(|| path.display().to_string())?;
             // Its creation was interrupted, or everything it had received is now too old.
-            if storage.name().is_empty() || storage.is_unused()? {
+            if storage.is_unused()? {
                 drop(storage);
                 fs::remove_dir_all(path)?;
             } else {

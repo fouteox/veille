@@ -292,3 +292,15 @@ async fn an_alert_names_its_application_when_there_are_several() {
         .map(|Application { id, todo, .. }| (*id, *todo));
     assert_eq!(listed.collect::<Vec<_>>(), [(1, 1), (2, 1), (3, 1)]);
 }
+
+#[tokio::test]
+async fn the_events_of_an_application_outlive_its_name() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    send(&applications, 1, vec![failing("Shop"), failing("Blog")]).await;
+    drop(applications);
+    // What a failing disk can leave.
+    fs::write(folder.path().join("applications/2/veille.db"), "").unwrap();
+    let all = expected(&[(1, "Shop", 1), (2, "", 1)]);
+    assert_eq!(received(&open(folder.path())).await, all);
+}

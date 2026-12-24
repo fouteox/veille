@@ -1,6 +1,7 @@
 //! What deserves an alert. Each message is written with the state it announces, in a single transaction: an
 //! alert is neither forgotten, nor repeated after a restart.
 use super::{
+    applications::FIRST,
     files::Files,
     recent::{Recent, Silence},
 };
@@ -10,7 +11,8 @@ use crate::{
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
-use std::fmt::Write;
+use std::{fmt::Write, mem};
+use veille_protocol::MASKED_MESSAGE;
 
 /// Between two messages about issues. A failed deployment creates dozens of them in a row. In seconds.
 const ISSUES_PAUSE: u64 = 5 * MINUTE;
@@ -20,7 +22,26 @@ const ISSUES_SHOWN: usize = 5;
 const USERS_COUNTED: u64 = 100;
 /// Characters kept from each text. Five issues then fit in the 2,000 characters of Discord, which would refuse the
 /// whole message.
-const TEXT_SHOWN: usize = 90;
+const TEXT_SHOWN: usize = 85;
+/// Types that many errors share, in Go and in Rust above all, those of `vague_errors` in the protocol: the message
+/// says more.
+pub const VAGUE_ERRORS: [&str; 15] = [
+    "*errors.errorString",
+    "*errors.joinError",
+    "*fmt.wrapErrors",
+    "*queue.PanicError",
+    "*schedule.PanicError",
+    "*web.PanicError",
+    "Log::alert",
+    "Log::critical",
+    "Log::emergency",
+    "Log::error",
+    "anyhow::Error",
+    "core::io::error::Error",
+    "laravel::error::Message",
+    "laravel::errors::panic::Panic",
+    "std::io::error::Error",
+];
 /// Below, a single error would make an alarming rate. A small application that is down is announced by its
 /// issues.
 const MIN_ERRORS: u64 = 10;
@@ -37,6 +58,8 @@ const WATCHED: [(Kind, &str); 3] = [
     (Kind::Task, "scheduled tasks"),
 ];
 
+/// The screen that every alert leads to, or to one of its lines.
+const ISSUES: &str = "/issues";
 /// The alert of a disk that is almost full.
 const ROOM: &str = "room";
 /// How long the disk must have had room before this alert ends. In seconds.
@@ -48,11 +71,23 @@ const END_TO_COME: &str = "Another message will tell when it is over.";
 /// Whose alerts these are.
 #[derive(Default)]
 pub struct Subject {
+    pub id: u32,
     pub application: String,
     /// Veille follows other applications: the subject of each message gives the name of this one.
     pub among_others: bool,
-    /// Whether to tell that the disk is almost full, which only one of them does.
-    pub tells_room: bool,
+    /// Where its readers open the dashboard, without a final slash, when Veille knows it.
+    pub dashboard: Option<String>,
+}
+
+impl Subject {
+    /// A screen of the dashboard, about this application.
+    fn link(&self, path: &str) -> Option<String> {
+        let dashboard = self.dashboard.as_deref()?;
+        Some(match self.id {
+            FIRST => format!("{dashboard}{path}"),
+            id => format!("{dashboard}{path}?app={id}"),
+        })
+    }
 }
 
 struct Text {
@@ -72,27 +107,33 @@ pub fn write_alerts(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let has_room = files.ensure_room(now);
     let mut about_disk = None;
-    if about.tells_room {
+    // All the files are on the same disk: one application tells it.
+    if about.id == FIRST {
         about_disk = room(&tx, has_room, now)?;
     }
     let started = files.attentive_since(now, started);
     let recent = Recent::open(files, now, started)?;
-    let mut texts = Vec::from_iter(issues(&tx, now)?);
-    texts.extend(scheduler(&tx, now, started)?);
+    let mut news = issues(&tx, now, about)?;
+    let mut others = Vec::from_iter(scheduler(&tx, now, started)?);
     for (kind, many) in WATCHED {
-        texts.extend(error_rate(&tx, &recent, kind, many)?);
-        texts.extend(silence(&tx, &recent, kind, many)?);
+        others.extend(error_rate(&tx, &recent, kind, many)?);
+        others.extend(silence(&tx, &recent, kind, many)?);
+    }
+    if let Some(issues) = about.link(ISSUES) {
+        for text in about_disk.iter_mut().chain(&mut others) {
+            write!(text.body, "\n{issues}")?;
+        }
     }
     if about.among_others {
         let name = match &*about.application {
             "" => "unnamed application".into(),
-            name => shorten(name.into()),
+            name => shorten(name.into(), TEXT_SHOWN),
         };
-        for text in &mut texts {
+        for text in news.iter_mut().chain(&mut others) {
             text.subject = format!("[{name}] {}", text.subject);
         }
     }
-    let texts = Vec::from_iter(about_disk.into_iter().chain(texts));
+    let texts = Vec::from_iter(about_disk.into_iter().chain(news).chain(others));
     for Text { subject, body } in &texts {
         for channel in channels {
             tx.execute(
@@ -108,7 +149,7 @@ pub fn write_alerts(
 /// An old issue, from before the first channel, will wait for its next occurrence.
 const NEWS: &str = "type IN (1, 2, 5) AND state = 0 AND announced = 0 AND raised_us > ?1";
 
-fn issues(tx: &Transaction, now: u64) -> Result<Option<Text>> {
+fn issues(tx: &Transaction, now: u64, about: &Subject) -> Result<Option<Text>> {
     if since(tx, "issues")?.is_some_and(|last| last.abs_diff(now) < ISSUES_PAUSE) {
         return Ok(None);
     }
@@ -124,7 +165,7 @@ fn issues(tx: &Transaction, now: u64) -> Result<Option<Text>> {
     while let Some(row) = rows.next()? {
         count += 1;
         if count <= ISSUES_SHOWN {
-            body += &describe(tx, row)?;
+            body += &describe(tx, row, about)?;
             body += "\n\n";
         }
     }
@@ -134,7 +175,14 @@ fn issues(tx: &Transaction, now: u64) -> Result<Option<Text>> {
     if count > ISSUES_SHOWN {
         writeln!(body, "And {} more.\n", count - ISSUES_SHOWN)?;
     }
-    body += "Everything is on the Issues screen of the dashboard.";
+    match about.link(ISSUES) {
+        None => body += "Everything is on the Issues screen of the dashboard.",
+        Some(screen) if count > ISSUES_SHOWN => {
+            write!(body, "Everything is on the Issues screen: {screen}")?;
+        }
+        // Each issue has its own link.
+        Some(_) => body.truncate(body.trim_end().len()),
+    }
     let announce = format!("UPDATE issue SET announced = 1 WHERE {NEWS}");
     tx.execute(&announce, [yesterday])?;
     begin(tx, "issues", now)?;
@@ -145,9 +193,21 @@ fn issues(tx: &Transaction, now: u64) -> Result<Option<Text>> {
     Ok(Some(Text { subject, body }))
 }
 
-fn describe(tx: &Transaction, row: &Row) -> Result<String> {
-    let text = |column| anyhow::Ok(shorten(row.get(column)?));
-    let class = text("class")?;
+fn describe(tx: &Transaction, row: &Row, about: &Subject) -> Result<String> {
+    let link = about.link(&format!("{ISSUES}/{}", row.get::<_, u32>("id")?));
+    // A message holds five links and that of the list: they take their room from its fifteen texts.
+    let taken = link
+        .as_ref()
+        .map_or(0, |link| (link.len() * 6).div_ceil(15));
+    let shown = TEXT_SHOWN.saturating_sub(taken);
+    let text = |column| anyhow::Ok(shorten(row.get(column)?, shown));
+    let (class, mut message): (String, _) = (row.get("class")?, text("message")?);
+    let is_vague = VAGUE_ERRORS.contains(&&*class);
+    let class = if is_vague && !["", MASKED_MESSAGE].contains(&&*message) {
+        mem::take(&mut message)
+    } else {
+        shorten(class, shown)
+    };
     let missed = row
         .get::<_, Option<u64>>("scheduled_at")?
         .zip(row.get::<_, Option<u64>>("next_run_at")?);
@@ -168,7 +228,6 @@ fn describe(tx: &Transaction, row: &Row) -> Result<String> {
         ""
     };
     let mut lines = vec![format!("{back}{title}"), text("label")?];
-    let message = text("message")?;
     let (host, status): (_, u16) = (text("cause_host")?, row.get("cause_status")?);
     if let Some((scheduled, next)) = missed {
         let [scheduled, next] = [moment(tx, scheduled)?, moment(tx, next)?];
@@ -195,6 +254,7 @@ fn describe(tx: &Transaction, row: &Row) -> Result<String> {
         many => format!(", {many} users affected"),
     };
     lines.push(seen + &users);
+    lines.extend(link);
     Ok(lines.join("\n"))
 }
 
@@ -315,7 +375,9 @@ fn scheduler(tx: &Transaction, now: u64, started: u64) -> Result<Option<Text>> {
         "SELECT DISTINCT value ->> 0 FROM schedule, json_each(tasks) WHERE value ->> 1 <= ?1
          ORDER BY value ->> 1",
     )?;
-    let tasks = tasks.query_map([now], |row| row.get(0).map(shorten))?;
+    let tasks = tasks.query_map([now], |row| {
+        row.get(0).map(|name| shorten(name, TEXT_SHOWN))
+    })?;
     let tasks = tasks.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut waiting = tasks.get(..ISSUES_SHOWN).unwrap_or(&tasks).join("\n");
     if tasks.len() > ISSUES_SHOWN {
@@ -349,11 +411,11 @@ fn end(tx: &Transaction, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn shorten(text: String) -> String {
-    if text.chars().count() <= TEXT_SHOWN {
+fn shorten(text: String, shown: usize) -> String {
+    if text.chars().count() <= shown {
         return text;
     }
-    let kept = text.chars().take(TEXT_SHOWN - 1);
+    let kept = text.chars().take(shown.saturating_sub(1));
     kept.chain(['…']).collect()
 }
 

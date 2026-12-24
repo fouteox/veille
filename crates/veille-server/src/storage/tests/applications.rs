@@ -262,7 +262,9 @@ async fn an_alert_names_its_application_when_there_are_several() {
         let all = applications.all();
         for storage in &all {
             storage.track_issues().await.unwrap();
-            let written = storage.write_alerts(vec!["test"], all.len() > 1).await;
+            let written = storage
+                .write_alerts(vec!["test"], all.len() > 1, None)
+                .await;
             written.unwrap();
         }
         let mut subjects = Vec::new();

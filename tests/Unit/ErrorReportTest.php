@@ -9,10 +9,11 @@ use Illuminate\Http\Client\RequestException as HttpException;
 use Illuminate\Http\Client\Response as HttpResponse;
 use Illuminate\Support\Facades\Facade;
 use Veille\Masking\ErrorReport;
+use Veille\Tests\Support\Protocol;
 
 test('messages can be masked as a whole', function () {
     $report = ErrorReport::fromException(new RuntimeException('Division by zero'), maskMessage: true);
-    expect($report->message)->toBe('[masked]');
+    expect($report->message)->toBe(Protocol::read()->labels['masked_message']);
     expect($report->truncated)->toBeFalse();
 });
 

@@ -353,6 +353,7 @@ fn a_second_program_takes_neither_the_socket_nor_the_data_of_the_first() {
 fn a_wrong_setting_is_named_without_its_secret() {
     for (name, value) in [
         ("VEILLE_PASSWORD", "hidden-value"),
+        ("VEILLE_PUBLIC_URL", "veille:hidden-value@shop.test"),
         ("VEILLE_ALERT_WEBHOOK", "hidden-value"),
         ("VEILLE_ALERT_SMTP", "smtp://me:hidden-value"),
         ("VEILLE_LISTEN", "nowhere"),
@@ -461,12 +462,22 @@ fn webhook() -> (String, JoinHandle<String>) {
 #[test]
 fn an_error_becomes_an_issue_and_an_alert() {
     let (address, request) = webhook();
-    let veille = Installation::new().with("VEILLE_ALERT_WEBHOOK", &address);
+    let veille = Installation::new()
+        .with("VEILLE_ALERT_WEBHOOK", &address)
+        // As "veille url" prints it.
+        .with(
+            "VEILLE_PUBLIC_URL",
+            "https://veille:hidden-value@veille.test/",
+        );
     let _running = veille.start();
     veille.agent().fail_job("ImportOrders");
     wait("no alert is sent", 30, || request.is_finished());
     let request = request.join().unwrap();
     assert!(request.contains("ImportOrders"), "{request}");
+    assert!(
+        request.contains(r#"\nhttps://veille.test/issues/1"}"#),
+        "{request}"
+    );
     let key = &veille.json("/api/jobs")[0]["key"];
     let runs = veille.json(&format!("/api/runs/job/{}", key.as_str().unwrap()));
     assert_eq!(runs[0]["status"], 500);

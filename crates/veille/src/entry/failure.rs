@@ -1,6 +1,6 @@
 use super::Origin;
 use crate::masking::{self, Call, Text};
-use veille_protocol::MAX_EXCEPTION_CLASS;
+use veille_protocol::{MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
 
 /// An error that the application reported or logged.
 pub(crate) enum Failure {
@@ -45,7 +45,7 @@ impl Failure {
         };
         let class = Text::line(class, MAX_EXCEPTION_CLASS);
         let message = if origin.masks_messages {
-            Text::line(masking::MASKED, usize::MAX)
+            Text::line(MASKED_MESSAGE, usize::MAX)
         } else {
             masking::message(&message, &origin.root)
         };

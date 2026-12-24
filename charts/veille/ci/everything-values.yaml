@@ -5,6 +5,7 @@ serviceAccount:
   annotations: {example.com/note: account}
 settings:
   VEILLE_RETENTION_DAYS: "30"
+  VEILLE_PUBLIC_URL: https://veille.example.com
 envFrom:
   - secretRef:
       name: veille-settings

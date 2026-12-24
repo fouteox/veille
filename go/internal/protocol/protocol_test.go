@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/tinylib/msgp/msgp"
 
+	"github.com/fouteox/veille/go/internal/mask"
 	"github.com/fouteox/veille/go/internal/protocol"
 )
 
@@ -60,7 +61,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 		"trace":      {s.Trace, trace},
 		"statuses":   {s.Statuses, map[string]int{"error_only": protocol.ErrorOnly, "no_answer": protocol.NoAnswer}},
 		"thresholds": {s.Limits, map[string]int{"slow_us": protocol.SlowUS, "repeats": protocol.Repeats}},
-		"labels":     {s.Labels, map[string]string{"unmatched_route": protocol.UnmatchedRoute}},
+		"labels":     {s.Labels, map[string]string{"unmatched_route": protocol.UnmatchedRoute, "masked_message": mask.Masked}},
 	} {
 		if diff := cmp.Diff(sides[0], sides[1]); diff != "" {
 			t.Errorf("%s (-protocol +package):\n%s", name, diff)

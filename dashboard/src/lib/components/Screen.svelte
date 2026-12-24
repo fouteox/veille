@@ -85,6 +85,7 @@
     align-items: center;
     gap: 8px 28px;
     min-height: 64px;
+    padding-block: 14px;
   }
   h1 {
     font-size: 20px;
@@ -135,8 +136,6 @@
   @media (max-width: 640px) {
     header {
       row-gap: 12px;
-      margin-bottom: 14px;
-      padding-top: 14px;
     }
     nav,
     .back ~ h1,

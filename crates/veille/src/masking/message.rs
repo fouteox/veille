@@ -6,12 +6,10 @@ use super::{
 };
 use fancy_regex::Regex;
 use std::sync::LazyLock;
-use veille_protocol::MAX_MESSAGE;
+use veille_protocol::{MASKED_MESSAGE, MAX_MESSAGE};
 
 /// Bytes of a message that are read, far more than what is sent.
 const MAX_BYTES: usize = 8192;
-
-pub(crate) const MASKED: &str = "[masked]";
 
 /// What Laravel copies in its messages, without quotes that would tell it.
 static COPIES: LazyLock<Patterns> = LazyLock::new(|| {
@@ -111,7 +109,7 @@ pub(crate) fn message(raw: &str, root: &str) -> Text {
         root => text.replace(&format!("{root}/"), ""),
     });
     let text = text.and_then(|text| DATA.replace(&text));
-    let line = Text::line(text.as_deref().unwrap_or(MASKED), MAX_MESSAGE);
+    let line = Text::line(text.as_deref().unwrap_or(MASKED_MESSAGE), MAX_MESSAGE);
     Text {
         value: line.value.trim().to_owned(),
         is_cut: line.is_cut || is_unread,
@@ -121,5 +119,6 @@ pub(crate) fn message(raw: &str, root: &str) -> Text {
 /// The name of a queue, which may come from a customer. With Amazon SQS, it ends an address.
 pub(crate) fn queue(name: &str) -> String {
     let name = name.rsplit('/').next().unwrap_or(name);
-    DATA.replace(name).unwrap_or_else(|| MASKED.to_owned())
+    DATA.replace(name)
+        .unwrap_or_else(|| MASKED_MESSAGE.to_owned())
 }

@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 824c644544753b587db505a9710d5601d736ac24 -->
+<!-- Translated from docs/alerts.md, git blob 1ee46c84165c35594b401dca8d02254e499707df -->
 
 # Alertes
 
@@ -11,6 +11,8 @@ VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
 # L'e-mail demande les deux réglages. Le compte SMTP qui envoie les e-mails de votre application convient aussi.
 VEILLE_ALERT_EMAIL=you@example.com
 VEILLE_ALERT_SMTP=smtps://user:password@smtp.example.com:465
+# L'adresse où vous ouvrez le tableau de bord, pour un lien vers le problème dans chaque alerte.
+VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
 Tout autre service qui accepte `{"text": "..."}` peut servir de webhook.

@@ -22,6 +22,8 @@ test('an issue says what is wrong, from its last occurrence', () => {
 test('the list says where an issue happened, unless its name already does', () => {
   expect(line(issue({exception_class: 'App\\Refusal', message: 'Refused'}))).toBe('GET /a · Refused')
   expect(line(issue({exception_class: 'App\\Refusal'}))).toBe('GET /a')
+  const vague = issue({exception_class: '*errors.errorString', message: 'refused'})
+  expect([title(vague), line(vague)]).toEqual(['refused', 'GET /a · *errors.errorString'])
   expect(line(issue({type: 'n_plus_one', repeats: 12}))).toBe('GET /a · 12 times in the last request')
   expect(line(issue({type: 'failure', status: 502}))).toBe('Status 502')
 })
@@ -41,6 +43,6 @@ test('a logged error is not taken for an exception', () => {
 
 test('an issue has the name of its exception, else of the entry at fault', () => {
   expect(title(issue({exception_class: 'App\\Refusal'}))).toBe('App\\Refusal')
-  expect(title({type: 'failure', exception_class: '', label: 'GET /'})).toBe('GET /')
-  expect(title({type: 'n_plus_one', exception_class: '', label: 'GET /'})).toBe('N+1 in GET /')
+  expect(title(issue({type: 'failure', label: 'GET /'}))).toBe('GET /')
+  expect(title(issue({type: 'n_plus_one', label: 'GET /'}))).toBe('N+1 in GET /')
 })

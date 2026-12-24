@@ -1,12 +1,12 @@
 //! A webhook in the format of Slack, that Mattermost and Rocket.Chat read too, and Discord when its address
 //! ends with `/slack`.
-use super::{Channel, Message, origin};
+use super::{Channel, Message, origin, web_address};
 use crate::network;
 use anyhow::{Context, Result, anyhow, ensure};
 use futures_util::{FutureExt, future::BoxFuture};
 use reqwest::{Client, Url, redirect::Policy};
 use rustls::{ClientConfig, RootCertStore};
-use secrecy::{ExposeSecret, SecretString};
+use secrecy::SecretString;
 use serde_json::json;
 
 pub struct Webhook {
@@ -17,10 +17,8 @@ pub struct Webhook {
 impl Webhook {
     pub fn new(address: &SecretString) -> Result<Self> {
         // The address is as good as a password: it appears in no error.
-        let address = Url::parse(address.expose_secret())
-            .ok()
-            .filter(|url| matches!(url.scheme(), "https" | "http") && url.has_host())
-            .context("VEILLE_ALERT_WEBHOOK: expected an https address")?;
+        let address =
+            web_address(address).context("VEILLE_ALERT_WEBHOOK: expected an https address")?;
         // The public authorities, in the program: the container image holds none.
         let public = webpki_roots::TLS_SERVER_ROOTS.iter().cloned();
         let tls = ClientConfig::builder_with_provider(network::tls_provider())

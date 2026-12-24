@@ -33,7 +33,6 @@ pub use window::Rows;
 use crate::{alerts::Message, clock::now, ingest::Group};
 use alert_rules::Subject;
 use anyhow::Result;
-use applications::FIRST;
 use files::Files;
 use std::{
     path::PathBuf,
@@ -191,17 +190,18 @@ impl Storage {
     }
 
     /// Writes the alerts to send on these channels. True when there are some. `among_others`: they say which
-    /// application they are about.
+    /// application they are about. `dashboard`: they lead to it.
     pub async fn write_alerts(
         &self,
         channels: Vec<&'static str>,
         among_others: bool,
+        dashboard: Option<String>,
     ) -> Result<bool> {
         let subject = Subject {
+            id: self.id,
             application: self.name().to_string(),
             among_others,
-            // All the files are on the same disk.
-            tells_room: self.id == FIRST,
+            dashboard,
         };
         self.run(move |inner| {
             alert_rules::write_alerts(&inner.files, now(), inner.started(), &channels, &subject)

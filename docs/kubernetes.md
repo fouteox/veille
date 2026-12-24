@@ -63,7 +63,8 @@ For example, to receive alerts:
 kubectl create secret generic veille-settings --namespace veille \
   --from-literal=VEILLE_ALERT_WEBHOOK=https://hooks.slack.com/services/...
 helm upgrade veille oci://ghcr.io/fouteox/charts/veille --namespace veille --reset-then-reuse-values \
-  --set 'envFrom[0].secretRef.name=veille-settings'
+  --set 'envFrom[0].secretRef.name=veille-settings' \
+  --set settings.VEILLE_PUBLIC_URL=https://veille.example.com
 ```
 
 ## Several applications

@@ -50,9 +50,10 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
         tokio::spawn(kubernetes::share_access(secret, access));
     }
     let channels = alerts::channels(&settings)?;
+    let dashboard = alerts::dashboard(&settings)?;
     let applications = Arc::new(Applications::open(".".into(), settings.retention_days)?);
     tokio::spawn(refresh(applications.clone()));
-    tokio::spawn(track(applications.clone(), channels));
+    tokio::spawn(track(applications.clone(), channels, dashboard));
     let (intake, writer) = Intake::with_writer(applications.clone(), random_id()?);
     let mut writer = tokio::spawn(writer);
     let intake = Arc::new(intake);
@@ -96,7 +97,7 @@ async fn refresh(applications: Arc<Applications>) {
 }
 
 /// Keeps the list of issues up to date, and prepares the alerts when a channel is given.
-async fn track(applications: Arc<Applications>, channels: Channels) {
+async fn track(applications: Arc<Applications>, channels: Channels, dashboard: Option<String>) {
     let names = channels.iter().map(|channel| channel.name());
     let names = names.collect::<Vec<_>>();
     let mut news = Vec::new();
@@ -119,7 +120,7 @@ async fn track(applications: Arc<Applications>, channels: Channels) {
                 continue;
             }
             match storage
-                .write_alerts(names.clone(), followed.len() > 1)
+                .write_alerts(names.clone(), followed.len() > 1, dashboard.clone())
                 .await
             {
                 Ok(true) => news.iter().for_each(|news| news.notify_one()),

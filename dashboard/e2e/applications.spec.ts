@@ -15,7 +15,7 @@ test.describe('with several applications', () => {
     api.answers['applications'] = [
       {id: 1, name: 'Shop', todo: 5, received: true, repository: ''},
       {id: 2, name: 'Blog', todo: 1200, received: true, repository: ''},
-      {id: 3, name: 'Accounts', todo: 0, received: true, repository: ''}
+      {id: 3, name: '', todo: 0, received: true, repository: ''}
     ]
     // The first parameter chooses the answer: the application.
     api.answers['issues?app=2'] = [issue(3, 'exception', {exception_class: 'Unreadable'})]
@@ -28,8 +28,8 @@ test.describe('with several applications', () => {
     await page.goto('/routes?period=7d&key=5')
     const choice = page.getByRole(menu).getByRole('combobox', {name: 'Application'})
     await expect(choice).toHaveValue('1')
-    await expect(choice.getByRole('option')).toHaveText(['Accounts', 'Blog (1,200)', 'Shop (5)'])
-    await expect(page).toHaveTitle('Routes · Shop · Veille')
+    await expect(choice.getByRole('option')).toHaveText(['Application without a name', 'Blog (1,200)', 'Shop (5)'])
+    await expect(page).toHaveTitle('GET /a · Routes · Shop · Veille')
     await page.getByLabel('Filter').fill('GET /a')
 
     await choice.selectOption({label: 'Blog (1,200)'})
@@ -76,6 +76,18 @@ test.describe('with several applications', () => {
     delete api.failures['issues']
     await page.getByRole(menu).getByRole('combobox', {name: 'Application'}).selectOption('1')
     await expect(page.locator('tbody tr')).toHaveCount(5)
+  })
+
+  test('the choice stays after a failed reading', async ({page, api}) => {
+    await page.goto('/issues?app=2')
+    await settled(page)
+    api.failures['applications'] = 500
+    const read = page.waitForResponse('**/api/applications?app=2')
+    await page.clock.runFor(60_000)
+    await read
+    await settled(page)
+    await expect(page.getByRole(menu).getByRole('combobox')).toHaveValue('2')
+    await expect(page).toHaveTitle('Issues · Blog · Veille')
   })
 
   test('the live screen says that it counts them all', async ({page}) => {

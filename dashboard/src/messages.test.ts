@@ -9,6 +9,10 @@ test('every message has its translation, and every translation its message', () 
   expect(Object.keys(fr)).toEqual(Object.keys(en))
 })
 
+test('a line never starts with the punctuation of a French sentence', () => {
+  expect(JSON.stringify(fr).match(/« | [:;!?»%]/g)).toBeNull()
+})
+
 /** The attributes that are shown or read aloud. The others are for the machine. */
 const Silent = v.object({
   type: v.literal('Attribute'),

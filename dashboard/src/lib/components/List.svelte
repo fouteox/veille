@@ -80,7 +80,7 @@
     }
   })
   let none = $derived.by(() => {
-    if (filter) return m.list_no_match()
+    if (filter) return partial ? m.list_no_match_first({count: rows.length}) : m.list_no_match()
     return order === 'client_errors' ? m.list_no_client_errors() : m.list_no_errors()
   })
 </script>
@@ -115,13 +115,11 @@
     </table>
   </div>
   <More left={matching.length - shown} more={() => (shown += PAGE_SIZE)} />
-  <div role="status">
-    {#if !matching.length}<p>{none}</p>{/if}
-  </div>
-  {#if note}<Note text={note} />{/if}
-{:else}
-  <p role="status">{empty}</p>
 {/if}
+<div role="status">
+  {#if !matching.length}<p>{rows.length ? none : empty}</p>{/if}
+</div>
+{#if rows.length && note}<Note text={note} />{/if}
 
 <style>
   .tools {
@@ -140,16 +138,7 @@
     font-size: 12px;
     color: var(--muted);
   }
-  input {
-    height: 32px;
-    padding: 0 12px;
-    font: inherit;
-    color: var(--text);
-    background: var(--page);
-    border: 1px solid var(--field);
-    border-radius: 6px;
-  }
-  .chosen > :global(td) {
+  .chosen {
     background: var(--soft);
   }
   @media (max-width: 640px) {

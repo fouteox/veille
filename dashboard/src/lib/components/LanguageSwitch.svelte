@@ -1,39 +1,24 @@
 <script lang="ts">
-  import {m} from '#lib/paraglide/messages.js'
-  import {getLocale, isLocale, locales, setLocale} from '#lib/paraglide/runtime.js'
+  import {getLocale, locales, setLocale} from '#lib/paraglide/runtime.js'
 
   /** Each language in its own words. */
   const name = (locale: string) => new Intl.DisplayNames(locale, {type: 'language'}).of(locale)
 </script>
 
-<select
-  aria-label={m.language()}
-  value={getLocale()}
-  onchange={({currentTarget: {value}}) => {
-    if (isLocale(value)) void setLocale(value)
-  }}
->
-  {#each locales as locale (locale)}<option value={locale} lang={locale}>{name(locale)}</option>{/each}
-</select>
+<!-- Not a list to choose from: an arrow of the keyboard would already load the page again. -->
+{#each locales.filter(locale => locale !== getLocale()) as locale (locale)}
+  <button class="link" lang={locale} onclick={() => void setLocale(locale)}>{name(locale)}</button>
+{/each}
 
 <style>
-  select {
+  button {
     height: 24px;
-    padding: 0 2px;
-    font: inherit;
     font-size: 12px;
+    font-weight: 400;
     text-transform: capitalize;
     color: var(--muted);
-    background: transparent;
-    border: 0;
-    border-radius: 6px;
-    cursor: pointer;
   }
-  select:hover {
+  button:hover {
     color: var(--text);
-  }
-  option {
-    color: var(--text);
-    background: var(--page);
   }
 </style>

@@ -44,14 +44,11 @@
   textarea {
     display: block;
     width: 100%;
+    height: auto;
     margin-top: 6px;
     padding: 8px 12px;
     font:
       12px/1.5 ui-monospace,
       monospace;
-    color: var(--text);
-    background: var(--page);
-    border: 1px solid var(--field);
-    border-radius: 6px;
   }
 </style>

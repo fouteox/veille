@@ -24,7 +24,10 @@ test('a failed read says what to do', async () => {
   expect(await said(answering('', 403))).toMatch(/^Refused\..* Host header/)
   expect(await said(answering('', 404))).toBe('This is no longer kept.')
   expect(await said(answering('', 429))).toMatch(/^Too many reads/)
-  expect(await said(answering('', 502))).toMatch(/^The storage does not answer/)
+  expect(await said(answering('', 500))).toMatch(/^The storage does not answer/)
+  // A proxy, when Veille is stopped, then one that asks for a password.
+  expect(await said(answering('', 502))).toMatch(/^The server does not answer/)
+  expect(await said(answering('', 401))).toMatch(/^Unexpected answer/)
   expect(await said(() => Promise.reject(new TypeError('Failed to fetch')))).toMatch(/^The server does not answer/)
 })
 

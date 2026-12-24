@@ -47,9 +47,10 @@ test('an issue shows what it is, its chart over seven days and its occurrences',
   await expect(rows(page).first()).not.toContainText('balance')
   await expect(rows(page).last()).toContainText('another')
   expect((await texts(rows(page).last().getByRole('cell'))).slice(1)).toEqual(['Failed for good', '1.5ms', '—'])
+  await expect(rows(page).locator('.red')).toHaveText(['500', 'Failed for good'])
 })
 
-test('the copied report can be read on its own', async ({page}) => {
+test('the copied report can be read on its own', async ({page, baseURL}) => {
   await page.goto('/issues/3?period=7d')
   await settled(page)
   await clipboard(page, true)
@@ -63,7 +64,12 @@ test('the copied report can be read on its own', async ({page}) => {
   expect(report).toContain('vendor/a.php:2')
   expect(report).toContain('App\\Jobs\\Send · Failed for good')
   expect(report).toContain('Recent occurrences per 2 hours')
-  expect(report).toMatch(/\n\nhttp:\/\/127\.0\.0\.1:4173\/issues\/3\?period=7d$/)
+  expect(report.endsWith(`\n\n${baseURL}/issues/3?period=7d`)).toBe(true)
+  // What was just decided is in the next copy.
+  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await expect(panel(page).getByRole('status').filter({hasText: 'Resolved'})).toBeVisible()
+  await panel(page).getByRole('button', {name: 'Copy'}).click()
+  await expect.poll(() => copied(page)).toMatch(/^Error, 1,234 times, .*, resolved$/m)
 })
 
 test('without a clipboard, the text is ready to be copied by hand', async ({page}) => {
@@ -72,6 +78,7 @@ test('without a clipboard, the text is ready to be copied by hand', async ({page
   await clipboard(page, false)
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(page.getByRole('textbox')).toBeFocused()
+  expect(await page.evaluate(() => String(getSelection()))).toMatch(/^Refusal\nbalance/)
   await expect(page.getByRole('textbox')).toHaveValue(/^Refusal\nbalance/)
 })
 
@@ -87,6 +94,19 @@ test('a trace goes back to the issue, the issue to its list, and the menu to its
   await page.getByRole('link', {name: '← Back'}).click()
   await expect(page).toHaveURL('/issues?period=1h')
   await expect(rows(page)).toHaveCount(5)
+})
+
+test('what is said about an issue does not follow to another one', async ({page, api}) => {
+  await page.goto('/issues/3')
+  await page.getByRole('link', {name: '← Back'}).click()
+  await rows(page).nth(1).getByRole('link').first().click()
+  await expect(panel(page)).toContainText('Failure')
+  api.failures['issues/4'] = 403
+  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await expect(panel(page)).toContainText('Refused.')
+  await page.evaluate(() => history.go(-2))
+  await expect(panel(page)).toContainText('balance')
+  await expect(panel(page)).not.toContainText('Refused.')
 })
 
 test('what is no longer kept leads back to where it was opened', async ({page, api}) => {
@@ -137,5 +157,5 @@ test('with a repository, an issue leads to its code and to a form on GitHub', as
   const form = new URL((await link.getAttribute('href')) ?? '')
   expect(form.origin + form.pathname).toBe('https://github.com/acme/shop/issues/new')
   expect(form.searchParams.get('title')).toBe('Refusal: balance')
-  expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:\/\/127\.0\.0\.1:4173\/issues\/3\?period=7d$/)
+  expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:.*\/issues\/3\?period=7d$/)
 })

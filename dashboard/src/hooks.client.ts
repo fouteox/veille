@@ -1,20 +1,20 @@
 import type {ClientInit, HandleClientError} from '@sveltejs/kit/hooks'
 import {advice} from '#lib/api/advice.ts'
+import {ApiError} from '#lib/api/client.ts'
 import {m} from '#lib/paraglide/messages.js'
-import {getLocale, overwriteGetLocale, overwriteSetLocale, setLocale} from '#lib/paraglide/runtime.js'
+import {getLocaleForUrl, overwriteGetLocale} from '#lib/paraglide/runtime.js'
 
 export const init: ClientInit = () => {
-  // Paraglide stores the first language it finds as if the reader had chosen it: that of the browser may change.
-  const choose = setLocale
-  overwriteSetLocale(() => undefined)
-  const locale = getLocale()
-  overwriteSetLocale(choose)
+  // Unlike getLocale, this does not store the language of the browser as if the reader had chosen it: it may change.
+  const locale = getLocaleForUrl(location.href)
   // Paraglide reads the storage at each message: a choice made in another tab would mix two languages in this one.
   overwriteGetLocale(() => locale)
   document.documentElement.lang = locale
 }
 
 /** SvelteKit itself only complains about an address without a screen. */
-export const handleError: HandleClientError = ({kind, error}) => ({
-  message: kind === 'framework' ? m.error_address() : advice(error)
-})
+export const handleError: HandleClientError = ({kind, error}) => {
+  // Without this, a fault of the page itself would leave no trace: SvelteKit only logs without this hook.
+  if (kind === 'unknown' && !(error instanceof ApiError)) console.error(error)
+  return {message: kind === 'framework' ? m.error_address() : advice(error)}
+}

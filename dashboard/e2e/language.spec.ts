@@ -27,7 +27,7 @@ test.describe('in a French browser', () => {
       'Appels',
       'Moyenne',
       'p95',
-      'Trace'
+      'Dernière trace'
     ])
   })
 
@@ -46,9 +46,7 @@ test.describe('in a French browser', () => {
   test('another language can be chosen, and is remembered', async ({page}) => {
     await page.goto('/routes?period=7d')
     await expect(page.getByRole('heading', {level: 1})).toHaveText('Routes')
-    const language = page.getByRole('complementary').getByRole('combobox', {name: 'Langue'})
-    await expect(language).toHaveValue('fr')
-    await language.selectOption('en')
+    await page.getByRole('complementary').getByRole('button', {name: 'English'}).click()
     await expect(page.getByText('Calls per 2 hours')).toBeVisible()
     await expect(page).toHaveURL('/routes?period=7d')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
@@ -63,7 +61,7 @@ test.describe('in a French browser', () => {
     const other = await context.newPage()
     await other.route('**/api/**', route => api.answer(route))
     await other.goto('/issues')
-    await other.getByRole('complementary').getByRole('combobox').selectOption('en')
+    await other.getByRole('complementary').getByRole('button', {name: 'English'}).click()
     await expect(other).toHaveTitle('Issues · Veille')
     await page.getByRole('link', {name: 'SQL'}).click()
     await expect(page.getByRole('columnheader').first()).toHaveText('Requête SQL')
@@ -78,7 +76,7 @@ test.describe('in a browser of another language', () => {
   test('the screens are in English, and a phone can change it too', async ({page}) => {
     await page.goto('/issues')
     await expect(page).toHaveTitle('Issues · Veille')
-    await page.getByRole('main').getByRole('combobox', {name: 'Language'}).selectOption('fr')
+    await page.getByRole('main').getByRole('button', {name: 'français'}).click()
     await expect(page).toHaveTitle('Problèmes · Veille')
   })
 })

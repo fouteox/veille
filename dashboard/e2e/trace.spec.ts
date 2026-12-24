@@ -16,9 +16,17 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   expect((await texts(rows.nth(2).getByRole('cell'))).at(-1)).toBe('24ms in total')
   await expect(rows.nth(3)).toContainText('database error')
   expect(await texts(page.locator('.outcome'))).toEqual(['200', '503', 'No answer', 'Failed for good'])
+  // All that failed is in red, and nothing else.
+  await expect(page.getByRole('main').locator('.red')).toHaveText([
+    'database error',
+    '503',
+    'No answer',
+    'DomainException',
+    'Failed for good'
+  ])
   await page.getByRole('button', {name: 'Show the 12 runs'}).click()
   await expect(rows).toHaveCount(6 + 12)
-  await expect(rows.nth(3)).toContainText('same query')
+  await expect(rows.nth(3)).toContainText('same SQL query')
   // The time for an entry, then the distance of each query from its start.
   const times = await texts(page.locator('.time'))
   expect(times[0]).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/)
@@ -28,6 +36,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   await expect(page.getByText('Truncated trace')).toHaveCount(0)
   // The exception of the job, above its own table.
   await expect(page.getByText('DomainException')).toBeVisible()
+  await expect(page.getByText('app/Jobs/Send.php:12')).toBeVisible()
   await expect(page.getByText('attempt 2 · queue high · web-1 · version 4f1c · waited 1.5ms')).toBeVisible()
   // Its query, cut by the agent, is placed on the length of this job, not of the trace.
   const query = tables.last().locator('tbody tr').last()
@@ -48,7 +57,7 @@ test('what is unfolded stays open, and keeps the keyboard, when the traffic is r
   await read
   await settled(page)
   await expect(rows).toHaveCount(6 + 12)
-  await expect(page.getByRole('button', {name: 'Collapse'})).toBeFocused()
+  await expect(page.getByRole('button', {name: 'Collapse', expanded: true})).toBeFocused()
 })
 
 test('a job has a result in place of an HTTP status', async ({page}) => {
@@ -59,7 +68,14 @@ test('a job has a result in place of an HTTP status', async ({page}) => {
 
 test('what is missing from a trace is said', async ({page, api}) => {
   api.answers['traces/9'] = [
-    event('request', {label: 'GET /export', query_count: 1201, repeat_max: 1200, repeat_key: '20', flags: 1 | 8}),
+    event('request', {
+      label: 'GET /export',
+      status: 500,
+      query_count: 1201,
+      repeat_max: 1200,
+      repeat_key: '20',
+      flags: 1 | 8
+    }),
     ...Array.from({length: 6}, (_, index) =>
       detail('query', index * 1000, {key: '20', label: index ? '' : 'select 1'})
     ),
@@ -68,14 +84,17 @@ test('what is missing from a trace is said', async ({page, api}) => {
     ),
     // The summary of this entry was not received.
     {...detail('query', 5000, {key: '22', label: 'select 3'}), entry_id: '2'},
-    event('command', {entry_id: '3', label: 'artisan report', flags: 1 | 8, start_us: 1_766_000_002_000_000})
+    event('command', {entry_id: '3', label: 'artisan report', flags: 1 | 8, start_us: 1_766_000_002_000_000}),
+    event('job', {entry_id: '4', label: 'App\\Jobs\\Send', query_count: 3, start_us: 1_766_000_003_000_000})
   ]
   await page.goto('/traces/9')
   await expect(page.locator('.warning')).toHaveText([
     'Truncated trace: 11 of 1,201 SQL queries shown. Others, repeated or not, may be missing below.',
     'No summary received for one request or job. Its details may be incomplete.',
-    'Truncated trace: some events are missing below.'
+    'Truncated trace: some events are missing below.',
+    'Truncated trace: 0 of 3 SQL queries shown for App\\Jobs\\Send. Others, repeated or not, may be missing below.'
   ])
+  await expect(page.locator('.figures .red')).toHaveText('500')
   // The summary knows the real count of the most repeated query only.
   await expect(page.locator('mark')).toHaveText(['× 1,200', 'at least 5'])
   await expect(page.getByRole('button', {name: 'Show the 6 runs received'})).toBeVisible()

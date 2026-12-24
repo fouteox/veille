@@ -66,16 +66,6 @@
 </Screen>
 
 <style>
-  h2 {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    min-height: 18px;
-    margin: 0 0 12px;
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--muted);
-  }
   h2 span {
     margin-left: auto;
   }

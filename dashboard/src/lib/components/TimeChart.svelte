@@ -101,7 +101,9 @@
       aria-valuetext={reading}
       onpointermove={point}
       onpointerdown={point}
-      onpointerleave={leave}
+      onpointerleave={({pointerType}) => {
+        if (pointerType === 'mouse') leave()
+      }}
       oninput={({currentTarget}) => (pointed = currentTarget.valueAsNumber)}
       onfocus={({currentTarget}) => {
         if (currentTarget.matches(':focus-visible')) pointed = at
@@ -130,16 +132,6 @@
 </div>
 
 <style>
-  h2 {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    min-height: 18px;
-    margin: 0 0 12px;
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--muted);
-  }
   small {
     font-size: inherit;
   }
@@ -166,6 +158,8 @@
     width: 100%;
     height: 100%;
     margin: 0;
+    padding: 0;
+    border: 0;
     appearance: none;
     opacity: 0;
     touch-action: pan-y;

@@ -47,7 +47,7 @@
       m.column_errors(),
       m.column_mean(),
       m.column_p95(),
-      m.column_trace()
+      m.column_latest_trace()
     ]}
     empty={m.outgoing_none()}
     note={`${m.outgoing_note()} ${m.note_p95()}`}

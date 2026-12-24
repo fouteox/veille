@@ -108,7 +108,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       'nav a',
       '.actions button',
       'input',
-      'select',
+      '.brand button',
       '.tabs a',
       '.tabs [aria-current]',
       '.lamp'
@@ -129,4 +129,9 @@ for (const colorScheme of ['light', 'dark'] as const)
       const faded = color(front).map((value, index) => 0.8 * value + 0.2 * (color('page')[index] ?? NaN))
       expect(contrast(rgb(faded.join(' ')), color('page')), front).toBeGreaterThanOrEqual(TEXT)
     }
+
+    // The errors of a chart are red.
+    await page.goto('/routes')
+    await settled(page)
+    expect(rgb(await computed(page, '.chart .failed', 'fill'))).toEqual(color('danger'))
   })

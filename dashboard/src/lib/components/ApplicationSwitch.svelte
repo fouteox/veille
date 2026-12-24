@@ -47,14 +47,8 @@
     height: 34px;
     margin-bottom: 14px;
     padding: 0 6px;
-    font: inherit;
     font-weight: 600;
     text-overflow: ellipsis;
-    color: var(--text);
-    background: var(--page);
-    border: 1px solid var(--field);
-    border-radius: 6px;
-    cursor: pointer;
   }
   /* Above the title of the screen, and as large as a finger. */
   @media (max-width: 940px) {
@@ -66,7 +60,5 @@
   }
   option {
     font-weight: 400;
-    color: var(--text);
-    background: var(--page);
   }
 </style>

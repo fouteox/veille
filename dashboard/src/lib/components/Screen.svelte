@@ -40,10 +40,14 @@
     refreshing = true
     await refreshAll()
     refreshing = false
+    // A failure replaces the whole screen, its button included: the keyboard starts again from the title.
+    if (document.activeElement === document.body) document.querySelector('h1')?.focus()
   }
 </script>
 
-<svelte:head><title>{[title, application, 'Veille'].filter(Boolean).join(' · ')}</title></svelte:head>
+<svelte:head>
+  <title>{[page.data['chart']?.label?.slice(0, 80), title, application, 'Veille'].filter(Boolean).join(' · ')}</title>
+</svelte:head>
 
 <header>
   {#if back !== undefined}<a class="back" href={back}>{m.nav_back()}</a>{/if}

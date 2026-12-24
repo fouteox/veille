@@ -86,6 +86,7 @@ test('a silent server is lost, and a mere sign of life brings it back', async ({
   await expect(page.getByText('At most 7')).toBeVisible()
   // The highest bar takes the whole height, and the others stand on the axis.
   const bars = page.locator('main svg[role="img"] rect')
+  await expect(bars).toHaveCount(60)
   await expect(bars.last()).toHaveAttribute('height', '1')
   await expect(bars.last()).toHaveAttribute('y', '0')
   await expect(bars.first()).toHaveAttribute('y', '1')

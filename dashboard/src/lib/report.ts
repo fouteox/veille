@@ -48,7 +48,7 @@ const joined = (parts: Lines[]): string =>
     .join('\n\n')
 
 /** What happened, how often, and what shows it. */
-function describe(issue: Issue, label: string): {event: Lines; facts: Lines; evidence: Lines[]} {
+function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]} {
   const facts = [
     typeName(issue),
     m.times({count: issue.hits}),
@@ -61,7 +61,7 @@ function describe(issue: Issue, label: string): {event: Lines; facts: Lines; evi
     facts: [
       facts.filter(Boolean).join(', '),
       m.report_first({date: seen(issue.first_seen, issue.first_release)}),
-      m.report_last({date: seen(issue.last_seen, issue.last_release), label})
+      m.report_last({date: seen(issue.last_seen, issue.last_release), label: issue.label})
     ],
     evidence: [
       issue.query ? [m.report_query(), quoted(issue.query)] : [],
@@ -76,7 +76,7 @@ function describe(issue: Issue, label: string): {event: Lines; facts: Lines; evi
  * the values are masked in the same way.
  */
 export function report({issue, occurrences, chart, period, address}: Report): string {
-  const {event, facts, evidence} = describe(issue, issue.label)
+  const {event, facts, evidence} = describe(issue)
   const steps = (chart?.points ?? [])
     .slice(-STEPS)
     .map(([at, count]) => m.report_step({date: m.date_minute({at: instant(at)}), count}))
@@ -130,12 +130,12 @@ function fit(text: string, room: number): string {
  * less than the report: a repository can be public, and the address of the issue leads to the rest.
  */
 export function newIssue({issue, address, code}: Pick<Report, 'issue' | 'address'> & {code: CodeLinks}): string {
-  const {event, facts, evidence} = describe(issue, `\`${issue.label}\``)
+  const {event, facts, evidence} = describe(issue)
   // A type says little without its message. A message already in the name needs nothing more.
   const name = [title(issue), title(issue) === issue.exception_class && issue.message].filter(Boolean).join(': ')
   const links = joined([[code.lineOf(faultyLine(issue)), address]])
-  // In a code block, an `@name` of a message calls nobody.
-  const body = joined([[quoted(joined([event]))], facts, ...evidence])
+  // In a code block, an `@name` sent by the application calls nobody.
+  const body = joined([[quoted(joined([event, facts]))], ...evidence])
   const [firstLine = ''] = name.split('\n', 1)
   const short = Array.from(firstLine).slice(0, LONGEST_TITLE).join('')
   const form = (content: string) => code.newIssue({title: short, body: content})

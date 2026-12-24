@@ -29,6 +29,10 @@
             <directory>tests/EndToEnd</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- An interrupted "testbench serve" leaves a .env file whose cache is in a database. -->
+        <env name="CACHE_STORE" value="array"/>
+    </php>
     <source>
         <include>
             <directory>src</directory>

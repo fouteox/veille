@@ -10,6 +10,8 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Queue\CallQueuedClosure;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobTimedOut;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Recorders\EntryTracker;
+use Workbench\App\Jobs\DeclaresFailure;
 use Workbench\App\Jobs\FailsAlways;
 use Workbench\App\Jobs\FailsTwice;
 use Workbench\App\Jobs\Nested;
@@ -110,6 +113,8 @@ it('keeps the errors of the tasks out of the request that runs the scheduler', f
     $schedule->call(fn () => throw new DomainException('Refused'))->name('refused');
     $schedule->call(fn () => false)->name('failed');
     Route::get('/cron', function () {
+        // A process may run it several times.
+        event(new CommandStarting('schedule:run', new ArrayInput([]), new NullOutput));
         event(new CommandStarting('schedule:run', new ArrayInput([]), new NullOutput));
         Artisan::call('schedule:run');
 
@@ -134,6 +139,19 @@ it('sends a command whose worker stops in what follows a job', function () {
     expect($this->frames()->entries()->rows('label', 'status'))->toBe([[CallQueuedClosure::class, 200], ['artisan app:drain', 500]]);
 });
 
+it('sends the timeout of a job in what it deferred', function () {
+    // Laravel then kills the worker.
+    Event::listen(JobProcessed::class, fn (JobProcessed $event) => defer(fn () => event(new JobTimedOut('database', $event->job))));
+    Queue::push(new Nested);
+
+    emptyQueue();
+
+    expect($this->frames()->entries()->rows('label', 'status', 'exception_class'))->toBe([
+        [Nested::class, 200, ''],
+        [Nested::class, Entry::ERROR_ONLY, TimeoutExceededException::class],
+    ]);
+});
+
 it('gives to its job the error of a listener that fails after it', function () {
     Event::listen(JobProcessed::class, fn () => throw new DomainException('Refused'));
     Queue::push(new Nested);
@@ -155,6 +173,22 @@ it('keeps the error that two jobs share in each of them', function () {
 
     expect($this->frames()->entries()->rows('label', 'status', 'exception_class'))
         ->toBe(array_fill(0, 2, [Nested::class, 500, DomainException::class]));
+});
+
+it('counts as failed a job that declares its failure', function () {
+    Queue::push(new DeclaresFailure);
+
+    emptyQueue();
+
+    expect($this->frames()->entries()->rows('label', 'status', 'exception_class'))->toBe([[DeclaresFailure::class, 500, LogicException::class]]);
+});
+
+it('does not take for an entry a command that a worker calls between two jobs', function () {
+    event(new CommandStarting('queue:work', new ArrayInput([]), new NullOutput));
+    event(new CommandStarting('cache:warm', new ArrayInput([]), new NullOutput));
+    app(EntryTracker::class)->processEnded();
+
+    expect($this->frames()->entries())->toBeEmpty();
 });
 
 it('counts one failure for a job whose model is gone', function () {

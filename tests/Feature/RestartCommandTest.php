@@ -5,8 +5,13 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use phpmock\Mock;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
+
+// The extension may be missing. PHP remembers the first function it finds: this one must exist before.
+$missing = new Mock('Veille\Console', 'posix_kill', static fn () => throw new Error('Call to undefined function posix_kill()'));
+$missing->define();
 
 beforeEach(function () {
     config(['veille.socket' => null, 'veille.binary' => '/bin/true']);
@@ -52,6 +57,19 @@ it('keeps the version that runs when the new one cannot be downloaded', function
     $veille->stop();
 });
 
+it('says why the system does not stop Veille', function () use ($missing) {
+    $missing->enable();
+    $veille = runningVeille($this->pidFile);
+
+    [$code, $output] = $this->command('veille:restart');
+    $missing->disable();
+    $veille->stop();
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('Veille was not stopped')
+        ->and($output)->toContain('posix_kill');
+});
+
 it('names the account that runs Veille', function (string $path, string $foreign) {
     File::deleteDirectory(storage_path($path));
     symlink($foreign, storage_path($path));
@@ -90,3 +108,18 @@ it('has nothing to stop when Veille never started here', function () {
     expect($code)->toBe(0)
         ->and($output)->toContain('has not started Veille');
 });
+
+it('stops nothing when the lock is taken by a Veille without a usable number', function (string $content, int $expected, string $explanation) {
+    $lock = new SplFileObject($this->pidFile, 'w');
+    $lock->flock(LOCK_EX);
+    $lock->fwrite($content);
+
+    [$code, $output] = $this->command('veille:restart');
+
+    expect($code)->toBe($expected)
+        ->and($output)->toContain($explanation);
+})->with([
+    // It starts. Zero would stop all the processes of the group.
+    'not written yet' => ['', 0, 'has not started Veille'],
+    'refused by the system' => ['999999999', 1, 'Process 999999999: No such process'],
+]);

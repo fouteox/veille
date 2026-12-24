@@ -16,7 +16,7 @@
         "laravel/framework": "^13.17"
     },
     "suggest": {
-        "ext-sockets": "On macOS only: an entry larger than 8 KiB, such as an error with its stack, is lost without it."
+        "ext-sockets": "On macOS only: an event larger than 8 KiB, such as an error with its stack, is lost without it."
     },
     "require-dev": {
         "hollodotme/fast-cgi-client": "^4.0.1",

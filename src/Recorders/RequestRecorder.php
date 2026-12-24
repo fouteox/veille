@@ -16,14 +16,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Veille\Entries\EntryKind;
 
 /** HTTP requests, with PHP-FPM or Octane. */
-final class RequestRecorder
+final readonly class RequestRecorder
 {
     private const string UNMATCHED = 'HTTP (unmatched route)';
 
-    /** The current entry is a request that has no route yet. */
-    private bool $awaitingRoute = false;
-
-    public function __construct(private readonly EntryTracker $tracker) {}
+    public function __construct(private EntryTracker $tracker) {}
 
     public function register(SafeDispatcher $events): void
     {
@@ -39,7 +36,6 @@ final class RequestRecorder
     public function received(Request $request): void
     {
         $this->tracker->reset();
-        $this->awaitingRoute = true;
         $this->begin(self::UNMATCHED, $request);
     }
 
@@ -49,17 +45,16 @@ final class RequestRecorder
         if ($entry === null) {
             $this->tracker->reset();
             $this->begin(self::label($event), $event->request);
-        } elseif ($this->awaitingRoute && ! $this->tracker->isInterrupted()) {
+        } elseif ($this->awaitsRoute()) {
+            // From now on, a route called by the application belongs to the entry that calls it.
             $entry->label = self::label($event);
         }
-        // From now on, a route called by the application belongs to the entry that calls it.
-        $this->awaitingRoute = false;
     }
 
     private function handled(RequestHandled $event): void
     {
         $this->tracker->status = $event->response->getStatusCode();
-        $unmatched = $this->tracker->current === null || ($this->awaitingRoute && ! $this->tracker->isInterrupted());
+        $unmatched = $this->tracker->current === null || $this->awaitsRoute();
         if ($unmatched && $this->tracker->current?->hasException() !== true && app()->isDownForMaintenance()) {
             // The application is stopped on purpose. Laravel reports nothing either. What fails for those who may go
             // through is still a failure, and a command may ask for a page.
@@ -81,23 +76,22 @@ final class RequestRecorder
     private function interrupted(WorkerErrorOccurred $event): void
     {
         $this->tracker->report($event->exception);
-        if (! $this->tracker->isFollowingUp()) {
-            $this->tracker->finish(500);
-        }
-        $this->tracker->closeFollowUp();
+        $this->tracker->isFollowingUp() ? $this->tracker->closeFollowUp() : $this->tracker->finish(500);
     }
 
     private function terminating(): void
     {
-        if ($this->tracker->current?->kind === EntryKind::Command) {
-            // Nobody waits for the end of a command: what it still does belongs to it.
-            return;
-        }
-        if (! $this->tracker->isInterrupted() && ! $this->tracker->isFollowingUp()) {
+        // Nobody waits for the end of a command: what it still does belongs to it.
+        if ($this->tracker->current?->kind === EntryKind::Request && ! $this->tracker->isFollowingUp()) {
             // The response is gone. What the application still does has not delayed it.
             $this->tracker->follow($this->tracker->finish($this->tracker->status));
         }
-        $this->awaitingRoute = false;
+    }
+
+    /** The current entry is a request that has no route yet. */
+    private function awaitsRoute(): bool
+    {
+        return $this->tracker->current?->label === self::UNMATCHED && ! $this->tracker->isFollowingUp();
     }
 
     private function begin(string $label, Request $request): void

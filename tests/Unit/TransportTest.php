@@ -19,13 +19,15 @@ beforeEach(function () {
     $this->path = "$this->directory/events.sock";
     $this->handler = static fn (): never => throw new ErrorException('The error handler of the application was called');
     set_error_handler($this->handler);
+    error_clear_last();
 });
 
 afterEach(function () {
     $handler = get_error_handler();
     restore_error_handler();
     new Filesystem()->deleteDirectory($this->directory);
-    expect($handler)->toBe($this->handler, 'the error handler of the application was replaced');
+    expect($handler)->toBe($this->handler, 'the error handler of the application was replaced')
+        ->and(error_get_last())->toBeNull('PHP wrote a warning');
 });
 
 /** @return array{Transport, Listener} */
@@ -42,12 +44,21 @@ function connected(string $path): array
 
 test('a path that cannot be used only loses the entry', function (string $path) {
     expect(new Transport($path)->send('a'))->toBeFalse();
+    expect('.lost')->not->toBeFile();
 })->with([
     'empty' => '',
     'null byte' => "x\0y",
     'too long' => '/'.str_repeat('a', 120),
     'absent' => '/absent/events.sock',
 ]);
+
+test('the longest path that Linux accepts works', function () {
+    $path = str_pad("$this->directory/", Transport::MAX_PATH_BYTES, 'a');
+    $veille = new Listener($path);
+    expect(strlen($path))->toBe(PHP_OS_FAMILY === 'Darwin' ? 103 : 107)
+        ->and(new Transport($path)->send('a'))->toBeTrue()
+        ->and($veille->accept())->toBe(1);
+});
 
 test('it connects again after a delay, without sending anything twice', function () {
     $transport = new Transport($this->path);

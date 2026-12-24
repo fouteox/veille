@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
@@ -20,6 +22,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Recorders\EntryTracker;
+use Veille\Tests\Support\Frame;
 use Veille\Tests\Support\Protocol;
 use Veille\VeilleServiceProvider;
 use Workbench\App\Jobs\Nested;
@@ -90,6 +93,25 @@ it('sends a request, its queries and its jobs, without any private value', funct
         expect($this->veille->bytes())->not->toContain($private);
     }
 })->with([100, 0]);
+
+it('tells users apart, without a number that another application could guess', function () {
+    Route::get('/me', fn () => 'ok');
+    config(['app.key' => 'that of this application']);
+    $this->visit('/me');
+    foreach ([new GenericUser(['id' => 1]), new GenericUser(['id' => 1]), new GenericUser(['id' => 2]), new User()->forceFill(['id' => 1])] as $user) {
+        $this->actingAs($user)->visit('/me');
+    }
+    foreach (['that of another application', ''] as $key) {
+        config(['app.key' => $key]);
+        $this->visit('/me');
+    }
+
+    [$guest, $first, $same, $second, $otherModel, $otherKey, $noKey] = $this->frames()->entries()->toBase()->map(fn (Frame $entry): string => $entry->id('user'))->all();
+    expect($guest)->toBe('0')
+        ->and($noKey)->toBe('0')
+        ->and($same)->toBe($first)
+        ->and(array_unique([$guest, $first, $second, $otherModel, $otherKey]))->toHaveCount(5);
+});
 
 it('names each method that Laravel can route, and the server', function () {
     foreach (Router::$verbs as $method) {
@@ -164,12 +186,16 @@ it('still records what fails or runs behind the maintenance page', function () {
 
     // A command that warms the cache up asks for a page before the end of the maintenance.
     $command = new ArrayInput([]);
+    $_SERVER['REQUEST_TIME_FLOAT'] = microtime(true) - 5;
     event(new CommandStarting('cache:warm', $command, new NullOutput));
     $this->get('/orders')->assertStatus(503);
     event(new CommandFinished('cache:warm', $command, new NullOutput, 0));
     app(EntryTracker::class)->processEnded();
 
-    expect($this->frames()->entries()->rows('label', 'status'))->toBe([['GET /webhook', 503], ['artisan cache:warm', 200]]);
+    [, $command] = $entries = $this->frames()->entries();
+    expect($entries->rows('label', 'status'))->toBe([['GET /webhook', 503], ['artisan cache:warm', 200]])
+        // The command also counts the time that Laravel took to start.
+        ->and($command->int('duration_us'))->toBeBetween(5_000_000, 10_000_000);
 });
 
 it('keeps the trace of an error, with its place in the application', function () {
@@ -301,7 +327,7 @@ it('never turns the sampling setting into zero', function (mixed $setting, int $
     $this->visit('/');
 
     expect($this->frames()->entries()->rows('sample_percent'))->toBe([[$percent]]);
-})->with([['abc', 100], ['', 100], ['250', 100], ['0.5', 1], ['20', 20], ['-1', 0], ['0', 0]]);
+})->with([['abc', 100], ['', 100], ['250', 100], ['0.4', 1], ['20', 20], ['-1', 0], ['0', 0]]);
 
 it('counts in the last job those that are nested too deep', function () {
     Route::get('/nested', function () {

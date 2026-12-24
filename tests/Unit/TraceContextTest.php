@@ -17,7 +17,8 @@ test('an unreadable context starts another trace', function (mixed $values) {
     yield 'text' => ['7'];
     yield 'only a date' => [['queuedAt' => 1.5]];
     yield 'text as identifier' => [['id' => '7'] + $valid];
-    yield 'negative identifier' => [['id' => -7] + $valid];
+    yield 'no identifier' => [['id' => 0] + $valid];
+    yield 'negative percentage' => [['samplePercent' => -1] + $valid];
     yield 'percentage too high' => [['samplePercent' => 101] + $valid];
     yield 'text as choice' => [['kept' => 'yes'] + $valid];
     yield 'text as user' => [['user' => 'bob'] + $valid];

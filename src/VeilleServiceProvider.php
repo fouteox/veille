@@ -31,7 +31,8 @@ final class VeilleServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->mergeConfigFrom(self::CONFIG, 'veille');
+        // In depth: an application that published its file still receives the "settings" of the next versions.
+        $this->replaceConfigRecursivelyFrom(self::CONFIG, 'veille');
     }
 
     public function boot(): void
@@ -74,18 +75,15 @@ final class VeilleServiceProvider extends ServiceProvider
         if ($installation->whyDisabled() !== null) {
             return;
         }
-        $name = config('veille.app_name') ?? config('app.name');
         $transport = new Transport(
             $installation->socket(),
             filter_var(config('veille.fpm_persistent'), FILTER_VALIDATE_BOOL),
             $installation->configured === null ? $installation->localSocket() : null,
-            ApplicationName::encode(is_scalar($name) ? (string) $name : ''),
+            ApplicationName::encode(self::firstFilled(config('veille.app_name'), config('app.name'))),
         );
-        $server = config('veille.server_name') ?? gethostname();
-        $release = config('veille.release');
         $origin = new Origin(
-            is_scalar($server) ? (string) $server : '',
-            is_scalar($release) ? (string) $release : '',
+            self::firstFilled(config('veille.server_name'), gethostname()),
+            self::firstFilled(config('veille.release')),
             $this->app->basePath(),
         );
         $tracker = new EntryTracker($transport, $origin, new UserFingerprint);
@@ -109,5 +107,17 @@ final class VeilleServiceProvider extends ServiceProvider
         $this->callAfterResolving(ExceptionHandler::class, $exceptions->follow(...));
         $this->callAfterResolving(Http::class, fn (Http $http) => $http->globalMiddleware(new OutgoingRequestRecorder($tracker)));
         register_shutdown_function(static fn () => rescue($tracker->processEnded(...), report: false));
+    }
+
+    /** The first of these values that says something: Laravel reads "NAME=" of an .env file as an empty text. */
+    private static function firstFilled(mixed ...$values): string
+    {
+        foreach ($values as $value) {
+            if (is_scalar($value) && (string) $value !== '') {
+                return (string) $value;
+            }
+        }
+
+        return '';
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Events\Dispatcher;
 use Veille\Entries\EncodedEntry;
@@ -14,6 +15,7 @@ use Veille\Entries\Origin;
 use Veille\Entries\TraceContext;
 use Veille\Tests\Support\Clock;
 use Veille\Tests\Support\Frame;
+use Veille\Tests\Support\Frames;
 use Veille\Tests\Support\Protocol;
 
 function entry(EntryKind $kind = EntryKind::Request, string $label = 'GET /a', bool $kept = true, ?float $startedAt = null, Origin $origin = new Origin): Entry
@@ -105,6 +107,16 @@ test('queries that differ only by their values are the same query', function () 
     expect(Frame::first($entry->finish(200, 100)->bytes)->int('repeat_max'))->toBe(4);
 });
 
+test('the line that repeats a query is known, whatever its first values', function () {
+    $entry = entry(origin: here());
+    $entry->query(10, 'select a from t where id = 0');
+    $line = __LINE__ + 2;
+    for ($i = 0; $i < 5; $i++) {
+        $entry->query(10, 'select a from t where id = 1');
+    }
+    expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_max', 'repeat_location'))->toBe([6, "Unit/EntryTest.php:$line"]);
+});
+
 test('a repeated query says which line runs it', function (bool $kept) {
     $entry = entry(kept: $kept, origin: here());
     $line = __LINE__ + 2;
@@ -131,13 +143,21 @@ test('a query repeated deep inside dependencies also says which line runs it', f
 // The error is known only once it has come up: the current stack would show who reports it.
 test('a repeated query that fails also says which line runs it', function () {
     $entry = entry(origin: here());
-    $fail = static fn (): Throwable => new RuntimeException;
+    $fail = static fn (): Throwable => new QueryException('sqlite', 'select a from t', [], new RuntimeException);
     $line = __LINE__ + 2;
     for ($i = 0; $i < 5; $i++) {
         $error = $fail();
-        $entry->failedQuery($error, 'select a from t');
+        $entry->report($error);
     }
     expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_location'))->toBe(["Unit/EntryTest.php:$line"]);
+});
+
+test('a failed query without a line of the application does not take that of its report', function () {
+    $entry = entry(origin: here());
+    for ($i = 0; $i < 5; $i++) {
+        $entry->query(0, 'select a from t', error: errorAt('/elsewhere/a.php', 1));
+    }
+    expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_max', 'repeat_location'))->toBe([5, '']);
 });
 
 // A rate limiter reads the cache eight times, and its default store is the database.
@@ -316,6 +336,30 @@ test('a send has a limit and says what was cut', function () {
     expect($frames[0]->text('label'))->toBe(str_repeat('é', 2048), 'no character is cut in two');
 });
 
+test('the longest texts leave their room to the entry', function () {
+    $entry = entry(label: str_repeat('a', 5000), origin: here());
+    for ($i = 0; $i < 20; $i++) {
+        $entry->query(10, "select c$i, ".str_repeat('a', 13_000));
+    }
+    $entry->query(10, 'select 1');
+    $deep = static function (int $depth) use (&$deep): Throwable {
+        return $depth > 0 ? $deep($depth - 1) : new LogicException(str_repeat('word ', 400));
+    };
+    $entry->report($deep(1000));
+    $encoded = $entry->finish(200, 500);
+    expect(strlen($encoded->bytes))->toBeLessThanOrEqual(Protocol::read()->trace['max_bytes']);
+    // The details stop at the first one that does not fit.
+    expect(new Frames(Frame::all($encoded->bytes))->labels())->not->toContain('select ?');
+});
+
+test('a bulk insert larger than all the memory for SQL keeps its detail, cut', function () {
+    $entry = entry();
+    $entry->query(10, 'insert into t values '.str_repeat('(1),', 1 << 19).'(1)');
+    [, $detail] = Frame::all($entry->finish(200, 500)->bytes);
+    expect($detail->text('label'))->toBe('insert into t values (?)');
+    expect($detail->has(Flag::CUT_TEXT))->toBeTrue();
+});
+
 // 200 long and different queries weigh more than 3 MiB. The memory of the application holds only one.
 test('long queries do not fill the memory of the application', function () {
     $entry = entry();
@@ -364,9 +408,9 @@ test('a task in the background is flagged', function () {
 // Two failed queries, the first of which is reported twice.
 test('a failed query is counted once', function () {
     $entry = entry();
-    [$first, $second] = [new RuntimeException('a'), new RuntimeException('b')];
+    [$first, $second] = array_map(static fn (string $sql): Throwable => new QueryException('sqlite', $sql, [], new RuntimeException), ['select a', 'select b']);
     foreach ([$first, $second, $first] as $error) {
-        $entry->failedQuery($error, 'select '.$error->getMessage());
+        $entry->report($error);
     }
     $frames = Frame::all($entry->finish(500)->bytes);
     expect($frames)->toHaveCount(3);

@@ -29,3 +29,11 @@ test('a cut reveals no value', function (string $open) {
         expect(SqlMasker::mask($sql.str_repeat('x', 100), 'mysql')->value)->not->toContain(CANARY);
     }
 })->with(["'", '"', '/*', '--']);
+
+test('a worker remembers a limited number of masked queries', function () {
+    $before = memory_get_usage();
+    for ($i = 0; $i < 3000; $i++) {
+        SqlMasker::mask("select c$i, ".str_repeat('a', 1900));
+    }
+    expect(memory_get_usage() - $before)->toBeLessThan(4 << 20);
+});

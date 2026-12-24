@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Veille\Recorders;
 
 use Illuminate\Contracts\Queue\Job;
-use Illuminate\Database\QueryException;
 use Illuminate\Queue\Jobs\SyncJob;
 use Throwable;
 use Veille\Entries\Entry;
@@ -96,11 +95,6 @@ final class EntryTracker
         return true;
     }
 
-    public function isInterrupted(): bool
-    {
-        return $this->interrupted !== [];
-    }
-
     /** Whether this job, task or command is the one in progress. */
     public function isRunning(object $work): bool
     {
@@ -139,6 +133,11 @@ final class EntryTracker
     public function abort(object $work, Throwable $error): void
     {
         if (! in_array($work, array_column($this->interrupted, 0), true)) {
+            // It is over: only what it deferred still ran.
+            if ($this->isFollowingUp()) {
+                $this->report($error);
+            }
+
             return;
         }
         do {
@@ -204,7 +203,6 @@ final class EntryTracker
         }
         $this->reported[$error] = true;
         $this->current?->report($error, self::masksMessages());
-        $this->recordFailedQuery($error);
         if ($this->current !== null && $this->isFollowingUp()) {
             $this->continueWith($this->finish(Entry::ERROR_ONLY), $this->processEnding ? 0 : $this->followUpsLeft - 1);
         } elseif ($this->processEnding) {
@@ -235,7 +233,7 @@ final class EntryTracker
     /** A fatal error or exit() ends the process without any other event. */
     public function processEnded(): void
     {
-        while ($this->isInterrupted()) {
+        while ($this->interrupted !== []) {
             $this->resume(500);
         }
         $this->closeFollowUps();
@@ -271,18 +269,6 @@ final class EntryTracker
     private function running(): ?object
     {
         return array_last($this->interrupted)[0] ?? null;
-    }
-
-    private function recordFailedQuery(Throwable $error): void
-    {
-        for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
-            if ($cause instanceof QueryException) {
-                $driver = $cause->getConnectionDetails()['driver'] ?? null;
-                $this->current?->failedQuery($cause, $cause->getSql(), is_string($driver) ? $driver : '');
-
-                return;
-            }
-        }
     }
 
     /** The user is known only once the application has loaded it. */

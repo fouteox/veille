@@ -16,6 +16,7 @@ Schedule::command('about --only=environment');
 Schedule::command("missing:command $secret");
 Schedule::command("report exception $secret");
 Schedule::command("missing:background $secret")->runInBackground();
+Schedule::exec('true')->runInBackground()->name('rotation');
 Schedule::exec('PASSWORD='.Canary::VALUE.' true');
 Schedule::exec('/usr/bin/env true "artisan '.Canary::VALUE.'"');
 Schedule::job(new Silent, connection: 'sync');

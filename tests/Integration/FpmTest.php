@@ -66,6 +66,23 @@ it('opens a connection for each request', function (array $environment) {
     'without a name' => [['VEILLE_FPM_PERSISTENT' => 'true', 'VEILLE_APP_NAME' => ' ']],
 ]);
 
+// The stream outlives the request: the next one must not continue the send that was cut.
+it('leaves the connection of a cut send', function () {
+    $path = $this->application->directory.'/cut.sock';
+    $veille = new Listener($path);
+    $fpm = $this->application->serveWithFpm(root: __DIR__.'/../Fixtures/transport', environment: ['SOCKET' => $path]);
+
+    expect($fpm->get('/?cut')->getBody())->toBe('false')
+        ->and($veille->accept())->toBe(1)
+        ->and($veille->read())->toStartWith('Shopxxx')
+        ->and($fpm->get('/')->getBody())->toBe('true')
+        ->and($veille->accept())->toBe(1)
+        ->and($veille->read())->toBe('Shopnext')
+        ->and($fpm->get('/')->getBody())->toBe('true')
+        ->and($veille->accept())->toBe(0);
+    $veille->stop();
+});
+
 it('answers while Veille is absent, counts the losses, then sends again', function () {
     $fpm = $this->application->serveWithFpm();
     $lost = $this->application->directory.'/events.sock.lost';

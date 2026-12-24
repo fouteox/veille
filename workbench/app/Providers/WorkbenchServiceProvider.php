@@ -7,12 +7,14 @@ namespace Workbench\App\Providers;
 use GuzzleHttp\Utils;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\ErrorHandler\Error\FatalError;
 use Veille\GuzzleHandler;
 use Workbench\App\Events\OrderPlaced;
 use Workbench\App\Listeners\SendReceipt;
+use Workbench\App\Support\Database;
 use Workbench\App\Support\Memory;
 
 final class WorkbenchServiceProvider extends ServiceProvider
@@ -40,5 +42,9 @@ final class WorkbenchServiceProvider extends ServiceProvider
     {
         Event::listen(OrderPlaced::class, SendReceipt::class);
         Utils::setDefaultHandlerFactory(GuzzleHandler::create(...));
+        if (Request::capture()->is('shops/*')) {
+            // Like an application that looks for its customer in the address, before any route.
+            Database::read('id', 2);
+        }
     }
 }

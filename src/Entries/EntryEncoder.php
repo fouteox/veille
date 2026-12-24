@@ -144,7 +144,8 @@ final readonly class EntryEncoder
             .($flags < 128 ? '' : "\xcc").chr($flags);
     }
 
-    private static function text(string $text): string
+    /** A text of the protocol, as MessagePack writes one: its length on two bytes, whatever it is. */
+    public static function text(string $text): string
     {
         return "\xda".pack('n', strlen($text)).$text;
     }

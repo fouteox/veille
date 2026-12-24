@@ -31,6 +31,12 @@ it('sends a request that a process does not finish, even when the client is gone
     'memory' => ['memory', 500, FATAL_ERROR],
 ]);
 
+it('sends a request with what precedes its route', function () {
+    $this->application->get("$this->url/shops/unknown");
+
+    expect($this->application->settle()->entries()->rows('label', 'status', 'query_count'))->toBe([['HTTP (unmatched route)', 404, 2]]);
+});
+
 it('sends once, in the same trace, an error that comes after the response', function (string $how, array $expected) {
     expect($this->application->get("$this->url/after/$how"))->toStartWith('ok');
 

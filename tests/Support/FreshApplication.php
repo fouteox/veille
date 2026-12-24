@@ -56,7 +56,8 @@ final readonly class FreshApplication
     {
         $this->composer(['archive', '--format=tar', "--dir=$this->directory", '--file=package'], dirname(__DIR__, 2));
         mkdir($this->package);
-        new Process(['tar', '-xf', "$this->directory/package.tar", '-C', $this->package])->mustRun();
+        // With the date of today: Composer writes that of 1970, for which OPcache keeps nothing.
+        new Process(['tar', '-xmf', "$this->directory/package.tar", '-C', $this->package])->mustRun();
         $this->composer(['create-project', 'laravel/laravel', $this->root, '--no-dev'], $this->directory);
         // Copied, as Packagist would do: a link would find the files that are not published.
         $repository = ['type' => 'path', 'url' => $this->package, 'options' => ['symlink' => false]];

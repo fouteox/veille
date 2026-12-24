@@ -73,8 +73,12 @@ final readonly class Binary
         if (hash('sha256', $binary) !== $checksum) {
             throw new RuntimeException("$release/$name does not match its checksum.");
         }
-        File::replace($path, $binary, 0755);
-        File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
+        try {
+            File::replace($path, $binary, 0755);
+        } finally {
+            // The previous version, and what a full disk leaves of this one.
+            File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
+        }
     }
 
     private static function get(string $url): string

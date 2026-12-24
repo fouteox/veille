@@ -4,12 +4,14 @@
 
 # Veille
 
-Self-hosted monitoring for Laravel
+Self-hosted monitoring for Laravel, in PHP, Go and Rust
 
 [veille.fadogen.app](https://veille.fadogen.app)
 
 [![CI](https://github.com/fouteox/veille/actions/workflows/ci.yml/badge.svg)](https://github.com/fouteox/veille/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/fouteox/veille)](https://packagist.org/packages/fouteox/veille)
+[![Go Reference](https://pkg.go.dev/badge/github.com/fouteox/veille/go.svg)](https://pkg.go.dev/github.com/fouteox/veille/go)
+[![crates.io](https://img.shields.io/crates/v/veille)](https://crates.io/crates/veille)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <picture>
@@ -19,24 +21,29 @@ Self-hosted monitoring for Laravel
 
 </div>
 
-Veille shows the requests, jobs, commands and scheduled tasks of your Laravel application, with their SQL queries and
-errors. You add a package to the application and run one program, which keeps its data in SQLite.
+Veille shows the requests, jobs, commands and scheduled tasks of your applications, with their SQL queries and errors.
+It supports [Laravel](https://laravel.com), [Laravel for Go](https://github.com/laravel/go-framework) and [Laravel for
+Rust](https://crates.io/crates/laravel-rust). You add a package to each application and run one program, which keeps its
+data in SQLite.
 
 ## What it does
 
 Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues, which you resolve or
 ignore. The trace of a request shows its queries, its outgoing requests and the jobs that it started.
 
-- Veille [alerts you](docs/alerts.md) by webhook or email when a new error appears, the scheduler stops or requests dry
-  up.
+- One installation monitors [several applications](https://veille.fadogen.app/docs/installation/#several-applications),
+  whatever their framework.
+- Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
+  scheduler stops or requests dry up.
 - SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP addresses
   and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
-  message](docs/configuration.md#packages).
+  message](https://veille.fadogen.app/docs/configuration/#packages).
 - The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
   counted.
-- Your coding assistant can [read the issues, traces and slow queries](docs/assistants.md), if you let it.
+- Your coding assistant can [read the issues, traces and slow queries](https://veille.fadogen.app/docs/assistants/), if
+  you let it.
 - Every setting is optional. Environment variables change the [retention, sampling, masking and
-  more](docs/configuration.md).
+  more](https://veille.fadogen.app/docs/configuration/).
 - The dashboard works on phones, in English or French, with a light and a dark theme.
 
 <picture>
@@ -46,33 +53,80 @@ ignore. The trace of a request shows its queries, its outgoing requests and the 
 
 ## Installation
 
-In an application with Laravel 13.17 and PHP 8.4, or later:
+### 1. Add the package to your application
+
+**Laravel** 13.17 with PHP 8.4, or later:
 
 ```bash
 composer require fouteox/veille
-php artisan veille
 ```
 
-The second command downloads Veille, starts it and prints the address of the dashboard. Visit a page of your
-application: its route appears within seconds.
+**Laravel for Go** 0.5 or later:
 
-There are also packages for [Laravel for Go](docs/laravel-go.md) and [Laravel for Rust](docs/laravel-rust.md).
+```bash
+go get github.com/fouteox/veille/go
+```
 
-Veille runs [with Docker](docs/docker.md), [in Kubernetes](docs/kubernetes.md) or, for a PHP application, with the
-Artisan command above. It supports Linux, and Macs with Apple silicon.
+```go
+// main.go
+import veille "github.com/fouteox/veille/go"
+
+func main() {
+	laravel.Run(veille.Monitor(bootstrap.Options()))
+}
+```
+
+**Laravel for Rust** 0.5:
+
+```bash
+cargo add veille
+```
+
+```rust
+// src/app.rs
+use veille::laravel::VeilleServiceProvider;
+
+Application::configure().with_providers(|providers| {
+    providers.add(VeilleServiceProvider::new());
+})
+```
+
+### 2. Start Veille
+
+With Docker, on the Linux machine that runs the application:
+
+```bash
+docker run --detach --name veille --restart unless-stopped --publish 127.0.0.1:8345:8345 \
+  --volume veille:/var/lib/veille --volume /run/veille:/run/veille ghcr.io/fouteox/veille
+docker exec veille veille url
+```
+
+Without Docker, on Linux or a Mac with Apple silicon, run `php artisan veille` in a PHP application, or download [the
+program](https://veille.fadogen.app/docs/installation/#the-program-alone) for Go and Rust.
+
+Veille prints the address of the dashboard. Restart your application and visit one of its pages: its route appears
+within seconds.
+
+If the application itself runs in containers, follow the guide for [Docker
+Compose](https://veille.fadogen.app/docs/docker/) or [Kubernetes](https://veille.fadogen.app/docs/kubernetes/).
 
 ## Documentation
 
-[veille.fadogen.app](https://veille.fadogen.app/docs/installation/) describes the latest release. The pages below follow
-this branch:
+The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/docs/installation/), in English and
+[French](https://veille.fadogen.app/fr/docs/installation/):
 
-- [Installation](docs/installation.md): [Laravel](docs/laravel.md), [Laravel for Go](docs/laravel-go.md), [Laravel for
-  Rust](docs/laravel-rust.md), [Docker](docs/docker.md), [Kubernetes](docs/kubernetes.md)
-- [Remote access and relays](docs/network.md): an SSH tunnel, a domain name, an application on another machine
-- [Update, back up, uninstall](docs/maintenance.md)
-- [Known limits](docs/limits.md)
-- [Configuration](docs/configuration.md), [alerts](docs/alerts.md) and [coding assistants](docs/assistants.md)
-- [Architecture](docs/architecture.md), [protocol](docs/protocol.md) and [benchmarking](docs/benchmarking.md)
+- [Laravel](https://veille.fadogen.app/docs/laravel/), [Laravel for Go](https://veille.fadogen.app/docs/laravel-go/) and
+  [Laravel for Rust](https://veille.fadogen.app/docs/laravel-rust/): settings, and what is not recorded
+- [Configuration](https://veille.fadogen.app/docs/configuration/), [alerts](https://veille.fadogen.app/docs/alerts/) and
+  [coding assistants](https://veille.fadogen.app/docs/assistants/)
+- [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, a domain name, an application on
+  another machine
+- [Update, back up, uninstall](https://veille.fadogen.app/docs/maintenance/) and
+  [known limits](https://veille.fadogen.app/docs/limits/)
+- [Architecture](https://veille.fadogen.app/docs/architecture/), [protocol](https://veille.fadogen.app/docs/protocol/)
+  and [benchmarking](https://veille.fadogen.app/docs/benchmarking/)
+
+The site describes the latest release. The pages for the next one are in [docs/](docs/).
 
 ## How Veille is made
 

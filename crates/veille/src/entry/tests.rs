@@ -1,4 +1,5 @@
 use super::*;
+use laravel::http::client;
 use std::iter;
 use veille_protocol::{Event, Frame, parse_frame};
 
@@ -21,7 +22,7 @@ fn origin() -> Origin {
 /// What Veille reads, which refuses any event that breaks the protocol. One list for each send.
 fn sent(entry: Entry, status: u16) -> Vec<Vec<Event>> {
     let finished = entry.finish(status).unwrap();
-    let sends = Encoder::new(origin()).encode(finished).into_iter();
+    let sends = origin().encode(finished).into_iter();
     let read = sends.map(|frames| {
         let mut bytes = frames.bytes.as_slice();
         let events = iter::from_fn(|| {
@@ -87,8 +88,8 @@ fn an_entry_and_its_details_have_their_dates() {
     let mut entry = request();
     entry.clock = entry.clock.checked_sub(Duration::from_secs(5)).unwrap();
     select(&mut entry, QUERY);
-    entry.report(laravel::Error::msg("first"));
-    entry.report(laravel::Error::msg("last"));
+    entry.report(laravel::Error::msg("first"), "first".to_owned());
+    entry.report(laravel::Error::msg("last"), "last".to_owned());
 
     let sends = sent(entry, 500);
     let (entry, query, error) = (&sends[0][0], &sends[0][1], &sends[1][0]);
@@ -124,9 +125,9 @@ fn an_error_or_a_slowness_is_always_kept() {
         ..entry()
     };
     let mut reported = entry();
-    reported.report(laravel::Error::msg("refused"));
+    reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = entry();
-    logged.log(|| "refused".to_owned(), "src/a.rs", 1);
+    logged.log("refused".to_owned(), "src/a.rs".to_owned(), 1);
     for (entry, status) in [(entry(), 500), (slow, 200), (reported, 200), (logged, 200)] {
         let entry = &sent(entry, status)[0][0];
         assert_eq!(entry.sample_percent, 100);
@@ -190,18 +191,33 @@ fn long_queries_fill_neither_the_memory_nor_a_send() {
     assert_eq!(entry.query_count, 400);
     let finished = entry.finish(200).unwrap();
     assert!(finished.weight() > MAX_SQL_BYTES / 2);
-    let sends = Encoder::new(origin()).encode(finished);
+    let sends = origin().encode(finished);
     assert!(sends[0].bytes.len() <= 128 << 10);
+}
+
+/// The error keeps the whole body.
+fn refused_by_a_server(body: String) -> laravel::Error {
+    let app = laravel::Application::configure().create();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let request = app.scope(async || {
+        let _http = client::fake().with("api.test/*", client::response().status(500).body(body));
+        let request = client::get("https://api.test").ensure_successful();
+        request.await.unwrap_err()
+    });
+    runtime.block_on(request).into()
 }
 
 #[test]
 fn an_error_weighs_what_it_holds() {
     let weight = |entry: Entry| entry.finish(500).unwrap().weight();
     let mut reported = request();
-    reported.report(laravel::Error::msg("refused"));
+    reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = request();
-    logged.log(|| "a".repeat(20_000), "src/a.rs", 1);
+    logged.log("a".repeat(20_000), "src/a.rs".to_owned(), 1);
     assert!(weight(reported) > weight(request()) + 5_000);
+    let mut refused = request();
+    refused.report(refused_by_a_server("a".repeat(50_000)), "b".repeat(20_000));
+    assert!(weight(refused) > weight(request()) + 70_000);
     assert!(weight(logged) > weight(request()) + 19_000);
 }
 
@@ -214,12 +230,12 @@ fn what_would_be_lost_is_what_is_sent() {
         select(&mut light, QUERY);
         let mut failed = Entry::new(Kind::Request, "GET /".to_owned(), trace);
         select(&mut failed, QUERY);
-        failed.report(laravel::Error::msg("first"));
-        failed.report(laravel::Error::msg("last"));
+        failed.report(laravel::Error::msg("first"), "first".to_owned());
+        failed.report(laravel::Error::msg("last"), "last".to_owned());
         for entry in [light, failed] {
             let finished = entry.finish(200).unwrap();
             let expected = finished.event_count();
-            let sends = Encoder::new(origin()).encode(finished);
+            let sends = origin().encode(finished);
             let count = sends.iter().map(|frames| frames.count).sum::<u32>();
             assert_eq!(count, expected);
         }
@@ -233,7 +249,8 @@ fn an_error_is_masked_and_says_where_it_comes_from() {
     let error = laravel::Error::from(std::io::Error::other(
         "no file /srv/app/storage/a.csv for 'bob'",
     ));
-    entry.report(error);
+    let message = error.to_string();
+    entry.report(error, message);
     let entry = &sent(entry, 500)[0][0];
     assert_eq!(
         entry.exception_class,
@@ -274,7 +291,9 @@ fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
             masks_messages,
             ..Origin::default()
         };
-        Failure::Error(error()).report(&origin).message
+        Failure::Error(error(), format!("{:#}", error()))
+            .report(&origin)
+            .message
     };
     assert_eq!(report(false), "the order can't be sent: refused");
     assert_eq!(report(true), "[masked]");
@@ -283,8 +302,8 @@ fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
 #[test]
 fn a_logged_error_gives_way_to_a_reported_one() {
     let mut entry = request();
-    entry.log(|| "first".to_owned(), "src/a.rs", 3);
-    entry.log(|| panic!("a loop costs nothing"), "src/a.rs", 4);
+    entry.log("first".to_owned(), "src/a.rs".to_owned(), 3);
+    entry.log("again".to_owned(), "src/a.rs".to_owned(), 4);
     let logged = &sent(entry, 200)[0][0];
     assert_eq!(
         (&*logged.exception_class, &*logged.message),
@@ -293,9 +312,9 @@ fn a_logged_error_gives_way_to_a_reported_one() {
     assert_eq!(logged.stack, "src/a.rs:3");
 
     let mut entry = request();
-    entry.log(|| "first".to_owned(), "src/a.rs", 3);
-    entry.report(laravel::Error::msg("second"));
-    entry.log(|| "third".to_owned(), "src/a.rs", 3);
+    entry.log("first".to_owned(), "src/a.rs".to_owned(), 3);
+    entry.report(laravel::Error::msg("second"), "second".to_owned());
+    entry.log("third".to_owned(), "src/a.rs".to_owned(), 3);
     let sends = sent(entry, 500);
     assert_eq!((sends.len(), &*sends[0][0].message), (1, "second"));
 }
@@ -303,11 +322,11 @@ fn a_logged_error_gives_way_to_a_reported_one() {
 #[test]
 fn each_reported_error_is_sent_and_a_loop_counts_once() {
     let mut entry = request();
-    entry.report(laravel::Error::msg("first"));
+    entry.report(laravel::Error::msg("first"), "first".to_owned());
     for _ in 0..100 {
-        entry.report(laravel::Error::msg("again"));
+        entry.report(laravel::Error::msg("again"), "again".to_owned());
     }
-    entry.report(laravel::Error::msg("last"));
+    entry.report(laravel::Error::msg("last"), "last".to_owned());
     let sends = sent(entry, 500);
     let read = sends
         .iter()
@@ -332,7 +351,7 @@ fn what_follows_a_job_is_sent_only_for_its_errors() {
     job.flags = flag::REQUEUED;
     assert!(job.follow_up().finish(200).is_none());
     let mut next = job.follow_up();
-    next.report(laravel::Error::msg("refused"));
+    next.report(laravel::Error::msg("refused"), "refused".to_owned());
     let next = &sent(next, ERROR_ONLY)[0][0];
     assert_eq!((next.attempt, &*next.queue), (2, "high"));
     assert_eq!(next.flags, flag::KEPT | flag::EXCEPTION | flag::COUNTED);
@@ -347,19 +366,19 @@ fn every_text_is_cut_at_the_limit_of_the_protocol() {
         queue: long.clone(),
         ..Entry::new(Kind::Job, long.clone(), Trace::start(100))
     };
-    let encoder = Encoder::new(Origin {
+    let origin = Origin {
         server: long.clone(),
         release: long,
         ..Origin::default()
-    });
-    let frames = encoder.encode(job.finish(200).unwrap());
+    };
+    let frames = origin.encode(job.finish(200).unwrap());
     let Some(Frame::Event(job)) = parse_frame(&frames[0].bytes[2..]) else {
         panic!("invalid");
     };
     assert!(job.has(flag::CUT_TEXT));
     assert_eq!((job.label.len(), job.queue.len()), (4096, 254));
     let mut failed = request();
-    failed.report(laravel::Error::msg("é".repeat(10_000)));
+    failed.report(laravel::Error::msg("é".repeat(10_000)), "é".repeat(10_000));
     assert!(sent(failed, 500)[0][0].has(flag::CUT_TEXT));
     let mut unnamed = request();
     unnamed.label.clear();

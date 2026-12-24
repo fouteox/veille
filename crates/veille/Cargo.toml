@@ -1,11 +1,13 @@
 [package]
 name = "veille"
-description = "Sends what a Laravel for Rust application does to Veille, a lightweight and self-hosted monitoring"
+description = "Sends what a Laravel for Rust application does to Veille, a lightweight and self-hosted monitoring tool"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# That of Laravel for Rust: an application must not need a newer one for Veille.
+rust-version = "1.99"
 license.workspace = true
 repository.workspace = true
+homepage = "https://veille.fadogen.app"
 keywords = ["laravel", "monitoring", "observability", "apm"]
 categories = ["development-tools::debugging", "development-tools::profiling"]
 
@@ -35,6 +37,7 @@ harness = false
 
 [dev-dependencies]
 laravel = { package = "laravel-rust", version = "0.5", default-features = false, features = ["database-sqlite"] }
+log = "0.4"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 veille-protocol = { workspace = true, features = ["testing"] }

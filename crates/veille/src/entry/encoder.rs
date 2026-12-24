@@ -5,7 +5,7 @@ use veille_protocol::{
     Event, Kind, MAX_DETAIL_LABEL, MAX_ENTRY, MAX_EVENT, MAX_LABEL, MAX_NAME, REPEATED, flag,
 };
 
-/// Where the entries of this process come from.
+/// Where the entries of this process come from, which is sent with them.
 #[derive(Default)]
 pub(crate) struct Origin {
     pub server: String,
@@ -47,17 +47,8 @@ impl Frames {
     }
 }
 
-/// Masks and encodes the entries of the application.
-pub(crate) struct Encoder {
-    origin: Origin,
-}
-
-impl Encoder {
-    pub fn new(origin: Origin) -> Self {
-        Self { origin }
-    }
-
-    /// The entry with its details, then the errors that it reported before its last one.
+impl Origin {
+    /// Masks and encodes an entry with its details, then the errors that it reported before its last one.
     pub fn encode(&self, finished: Finished) -> Vec<Frames> {
         let (last, earlier) = finished.split();
         let mut known = HashSet::new();
@@ -65,7 +56,7 @@ impl Encoder {
         // In a loop, the errors with the same stack are the same error: the last one is kept.
         for finished in std::iter::once(last).chain(earlier.into_iter().rev()) {
             let failure = finished.entry.failures.first();
-            let report = failure.map(|(failure, _)| failure.report(&self.origin));
+            let report = failure.map(|(failure, _)| failure.report(self));
             let is_new = report
                 .as_ref()
                 .is_none_or(|report| known.insert((report.class.clone(), report.stack.clone())));
@@ -125,9 +116,9 @@ impl Encoder {
             exception_class: report.class,
             message: report.message,
             stack: report.stack,
-            queue: name(&entry.queue),
-            server: name(&self.origin.server),
-            release: name(&self.origin.release),
+            queue: name(&masking::queue(&entry.queue)),
+            server: name(&self.server),
+            release: name(&self.release),
             ..entry.event(entry.kind, entry.start_us)
         };
         let mut frames = Frames::one(event.encode());

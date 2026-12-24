@@ -1,13 +1,15 @@
 use super::Origin;
 use crate::masking::{self, Call, Text};
+use laravel::http::client;
 use veille_protocol::{MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
 
 /// An error that the application reported or logged.
 pub(crate) enum Failure {
-    Error(laravel::Error),
+    /// With its text: only the application can write it, which may need its settings or its language.
+    Error(laravel::Error, String),
     Log {
         message: String,
-        file: &'static str,
+        file: String,
         line: u32,
     },
 }
@@ -26,28 +28,32 @@ impl Failure {
     pub(super) fn weight(&self) -> usize {
         const STACK: usize = 8 << 10;
         match self {
-            Self::Error(_) => STACK,
+            // An outgoing request that fails keeps the whole response.
+            Self::Error(error, message) => {
+                let response = error.downcast_ref().and_then(client::Error::response);
+                STACK + message.len() + response.map_or(0, |response| response.bytes().len())
+            }
             Self::Log { message, .. } => message.len(),
         }
     }
 
     pub(super) fn report(&self, origin: &Origin) -> Report {
         let (class, message, stack) = match self {
-            Self::Error(error) => (error.type_name(), format!("{error:#}"), stack(error)),
+            Self::Error(error, message) => (error.type_name(), message, stack(error)),
             Self::Log {
                 message,
                 file,
                 line,
             } => {
                 let place = masking::place(file, *line);
-                ("Log::error", message.clone(), masking::stack(place, &[]))
+                ("Log::error", message, masking::stack(place, &[]))
             }
         };
         let class = Text::line(class, MAX_EXCEPTION_CLASS);
         let message = if origin.masks_messages {
             Text::line(MASKED_MESSAGE, usize::MAX)
         } else {
-            masking::message(&message, &origin.root)
+            masking::message(message, &origin.root)
         };
         Report {
             is_cut: class.is_cut || message.is_cut || stack.is_cut,

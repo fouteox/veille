@@ -12,7 +12,7 @@ use std::{
 };
 use support::Received;
 use veille::laravel::VeilleServiceProvider;
-use veille_protocol::{Event, Kind, flag};
+use veille_protocol::{Event, Frame, Kind, flag};
 
 const SOCKET: &str = "VEILLE_SOCKET";
 
@@ -88,6 +88,12 @@ fn a_scheduled_command_belongs_to_the_trace_of_its_task(key: &str) {
         }
         command.trace_id
     });
+    let tasks = received.find(|frame| match frame {
+        Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
+        Frame::Application(_) | Frame::Event(_) => None,
+    });
+    let names: Vec<_> = tasks.iter().map(|(name, _)| &**name).collect();
+    assert_eq!(names, ["reports:send", "reports:send"]);
     assert_eq!(
         traces[0] == traces[1],
         key.is_empty() && cfg!(target_os = "linux")

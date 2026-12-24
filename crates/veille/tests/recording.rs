@@ -20,9 +20,17 @@ use laravel::{
     routing::Params,
     testing::{MakesConsoleRequests, MakesHttpRequests},
 };
-use std::{os::unix::net::UnixListener, sync::LazyLock, time::Duration};
+use std::{
+    fmt,
+    io::{Read, Write},
+    net::TcpListener,
+    os::unix::net::UnixListener,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
 use support::Received;
 use tokio::runtime::Runtime;
+use tracing::{Instrument, Span, level_filters::LevelFilter};
 use veille::laravel::VeilleServiceProvider;
 use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag};
 
@@ -134,6 +142,29 @@ async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
 #[laravel::console::command("reports:list")]
 async fn list_reports() {}
 
+#[laravel::console::command("cache:warm")]
+async fn warm_cache() {
+    leave_in_the_background();
+}
+
+/// It keeps the span of what started it open.
+fn leave_in_the_background() {
+    tokio::spawn(tokio::time::sleep(Duration::from_secs(60)).instrument(Span::current()));
+}
+
+/// An error whose text needs the application, and logs.
+#[derive(Debug)]
+struct OutOfStock;
+
+impl fmt::Display for OutOfStock {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        tracing::error!("the text is being written");
+        write!(f, "no stock at {}", laravel::config().app.name)
+    }
+}
+
+impl std::error::Error for OutOfStock {}
+
 mod tables {
     laravel::queue::tables!();
 }
@@ -185,13 +216,19 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
             auth.session::<Users>();
         })
         .with_commands(|commands, _| {
-            commands.add::<send_reports>().add::<list_reports>();
+            commands
+                .add::<send_reports>()
+                .add::<list_reports>()
+                .add::<warm_cache>();
         })
         .with_schedule(|schedule, _| {
             schedule.command("reports:send --key=secret");
             schedule
                 .call(async || Err::<(), laravel::Error>(std::io::Error::other("no disk").into()))
                 .name("Backup of 'Ada'");
+            schedule
+                .call(async || leave_in_the_background())
+                .name("Warm the cache");
         })
         .with_routing(|routing, _| {
             routing.web(routes);
@@ -236,6 +273,28 @@ fn routes(route: &mut laravel::routing::Router) {
         tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
         "shown"
     });
+    route.get("/logged-by-the-crate-log", async || {
+        log::error!("The printer stopped");
+        "shown"
+    });
+    route.get("/out-of-stock", async || {
+        tracing::error!(error = %OutOfStock, "The order stopped");
+        "shown"
+    });
+    route.get("/sold-out", async || {
+        Err::<&str, laravel::Error>(OutOfStock.into())
+    });
+    route.get("/beyond-the-standard", async || {
+        let _http = client::fake().with("api.test/*", 999);
+        client::get("https://api.test").await?;
+        Ok::<_, laravel::Error>("shown")
+    });
+    route.get("/download", async || {
+        static DOWNLOAD: Mutex<Option<client::StreamedResponse>> = Mutex::new(None);
+        let started = client::get(half_an_answer()).stream().await?;
+        *DOWNLOAD.lock().unwrap() = Some(started);
+        Ok::<_, laravel::Error>("started")
+    });
     route.get("/late", async || {
         laravel::task::background(async {
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -268,6 +327,21 @@ fn routes(route: &mut laravel::routing::Router) {
         Resize.dispatch().on_connection("sync").await?;
         Ok::<_, laravel::Error>("resized")
     });
+}
+
+/// The address of a server that never ends its answer.
+fn half_an_answer() -> String {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", server.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut client, _) = server.accept().unwrap();
+        let _ = client.read(&mut [0; 1024]).unwrap();
+        client
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nhalf")
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(60));
+    });
+    address
 }
 
 fn run<T>(test: impl AsyncFnOnce(&Application, &Received) -> T) -> T {
@@ -305,6 +379,11 @@ fn a_request_is_recorded_with_its_queries_and_its_outgoing_requests() {
 }
 
 #[test]
+fn what_nobody_logs_stays_disabled() {
+    run(async |_, _| assert_eq!(LevelFilter::current(), LevelFilter::INFO));
+}
+
+#[test]
 fn a_page_that_does_not_exist_does_not_name_its_address() {
     run(async |app, received| {
         app.get("/secret").await.assert_not_found();
@@ -319,6 +398,24 @@ fn an_outgoing_request_without_an_answer_is_a_failure() {
         app.get("/unreachable").await.assert_status(500);
         let request = received.entry(Kind::Request, "GET /unreachable");
         assert_eq!(received.detail(&request, Kind::Http).status, NO_ANSWER);
+    });
+}
+
+#[test]
+fn an_answer_is_recorded_before_the_end_of_its_body() {
+    run(async |app, received| {
+        app.get("/download").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /download");
+        assert_eq!(received.detail(&request, Kind::Http).status, 200);
+    });
+}
+
+#[test]
+fn a_status_beyond_the_standard_is_a_failure() {
+    run(async |app, received| {
+        app.get("/beyond-the-standard").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /beyond-the-standard");
+        assert_eq!(received.detail(&request, Kind::Http).status, 500);
     });
 }
 
@@ -382,6 +479,29 @@ fn a_logged_error_is_recorded_with_its_line() {
 }
 
 #[test]
+fn an_error_of_the_crate_log_is_recorded_with_its_line() {
+    run(async |app, received| {
+        app.get("/logged-by-the-crate-log").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /logged-by-the-crate-log");
+        assert_eq!(request.message, "The printer stopped");
+        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+    });
+}
+
+#[test]
+fn an_error_may_need_the_application_and_log_to_write_its_text() {
+    run(async |app, received| {
+        app.get("/out-of-stock").await.assert_ok();
+        let logged = received.entry(Kind::Request, "GET /out-of-stock");
+        // The first error is the one that writing the text logged.
+        assert_eq!(logged.message, "the text is being written");
+        app.get("/sold-out").await.assert_status(500);
+        let reported = received.entry(Kind::Request, "GET /sold-out");
+        assert_eq!(reported.message, "no stock at Shop");
+    });
+}
+
+#[test]
 fn a_request_whose_client_left_is_still_recorded() {
     run(async |app, received| {
         let request = app.get("/cancelled").into_future();
@@ -412,6 +532,12 @@ fn a_job_belongs_to_the_trace_and_the_user_of_the_request_that_dispatched_it() {
         assert_eq!((retried.status, retried.has(flag::REQUEUED)), (200, false));
         assert_eq!(received.detail(&retried, Kind::Query).label, "select ?");
         received.has_none(app, &["queue:work"]).await;
+        let frames = received.0.0.lock().unwrap();
+        let is_first = |frame: &&Frame| {
+            matches!(frame, Frame::Event(event)
+                if event.attempt == 1 && event.trace_id == request.trace_id && !event.is_detail())
+        };
+        assert_eq!(frames.iter().filter(is_first).count(), 1);
     });
 }
 
@@ -454,6 +580,9 @@ fn a_command_is_recorded_with_its_error() {
         assert_eq!((command.status, &*command.message), (500, "no reader"));
         // Its own, then that of the job.
         assert_eq!((command.query_count, command.flags & flag::COUNTED), (2, 0));
+        app.command("cache:warm").await.assert_successful();
+        // What it leaves in the background does not delay it.
+        assert_eq!(received.entry(Kind::Command, "cache:warm").status, 200);
         app.command("list").await.assert_successful();
         received.has_none(app, &["list"]).await;
     });
@@ -479,6 +608,7 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
             (command.has(flag::COUNTED), &*command.message),
             (true, "no reader")
         );
+        assert_eq!(received.entry(Kind::Task, "Warm the cache").status, 200);
         let tasks = received.find(|frame| match frame {
             Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
             Frame::Application(_) | Frame::Event(_) => None,
@@ -487,5 +617,19 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
         received
             .has_none(app, &["schedule:run", "veille:announce-schedule"])
             .await;
+    });
+}
+
+#[test]
+fn a_schedule_that_cannot_be_listed_does_not_fail_the_scheduler() {
+    run(async |app, _| {
+        let run = app
+            .scope(async || {
+                let _processes = process::fake().with("*schedule:list*", "Loading\n[]");
+                app.command("schedule:run").await
+            })
+            .await;
+        run.assert_error_output_contains("Backup")
+            .assert_error_output_missing("veille:announce-schedule failed");
     });
 }

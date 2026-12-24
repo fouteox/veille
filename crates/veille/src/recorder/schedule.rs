@@ -6,7 +6,7 @@ use laravel::{
     process,
     schedule::{
         TaskInfo,
-        events::{ScheduledTaskFailed, ScheduledTaskStarting},
+        events::{ScheduledTaskFailed, ScheduledTaskFinished, ScheduledTaskStarting},
     },
     time::Timestamp,
 };
@@ -42,6 +42,15 @@ pub(crate) async fn starting(event: Event<ScheduledTaskStarting>) {
     if let Some(trace) = launch::trace_of(&event.task, running.trace().sample_percent) {
         running.update(|entry| entry.trace = trace);
         running.share_trace();
+    }
+}
+
+/// What the task leaves in the background keeps its span open. The error of a task comes later.
+pub(crate) async fn finished(event: Event<ScheduledTaskFinished>) {
+    if let Some(running) = Running::current()
+        && event.result.error.is_none()
+    {
+        running.finish(200);
     }
 }
 
@@ -83,8 +92,16 @@ fn command_name(command: &str) -> String {
     name.to_owned()
 }
 
-/// Lets Veille notice the task that does not come. Laravel only lists its tasks through this command.
-pub(crate) async fn announce(queue: Queue) -> laravel::Result<()> {
+/// Lets Veille notice the task that does not come. A failure must not become one of the scheduler.
+pub(crate) async fn announce(queue: Queue) {
+    let start_us = crate::entry::now_us();
+    if let Ok(tasks) = list().await {
+        queue.announce(Schedule { start_us, tasks });
+    }
+}
+
+/// Laravel only lists its tasks through this command.
+async fn list() -> laravel::Result<Vec<(String, u32)>> {
     let program = std::env::current_exe()?;
     let list = process::Process::new([
         program.as_os_str(),
@@ -96,12 +113,7 @@ pub(crate) async fn announce(queue: Queue) -> laravel::Result<()> {
         .run()
         .await?
         .ensure_successful()?;
-    let environment = laravel::config().app.env.to_string();
-    queue.announce(Schedule {
-        start_us: crate::entry::now_us(),
-        tasks: next_runs(&result.output(), &environment)?,
-    });
-    Ok(())
+    next_runs(&result.output(), &laravel::config().app.env.to_string())
 }
 
 /// The masked name and the next date of the tasks of this environment, as many as a frame can hold.

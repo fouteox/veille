@@ -109,7 +109,7 @@ final class Transport
             return;
         }
         $file = fopen($this->path.'.lost', 'ab');
-        // Veille locks the file while it empties it. Wait one millisecond at most.
+        // Veille locks the file while it empties it. Do not wait more than a few milliseconds.
         for ($try = 0; $file !== false && $try < 5; $try++) {
             if (flock($file, LOCK_SH | LOCK_NB)) {
                 if ((fstat($file)['size'] ?? 0) < self::MAX_REPORT_BYTES) {

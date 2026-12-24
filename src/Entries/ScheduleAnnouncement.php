@@ -25,7 +25,7 @@ final class ScheduleAnnouncement
     public function add(string $name, int $nextRunAt): void
     {
         $name = Text::line($name, self::MAX_NAME)->value;
-        $task = "\x92\xda".pack('n', strlen($name)).$name."\xce".pack('N', $nextRunAt);
+        $task = "\x92".EntryEncoder::text($name)."\xce".pack('N', $nextRunAt);
         if (strlen($this->tasks) + strlen($task) <= self::MAX_TASKS_BYTES) {
             $this->tasks .= $task;
             $this->count++;

@@ -70,10 +70,14 @@ final class Application
         return "http://$address";
     }
 
-    /** Serves the application with PHP-FPM, whose worker is replaced after some requests. */
-    public function serveWithFpm(int $requests = 1000): Fpm
+    /**
+     * Serves the application with PHP-FPM, whose worker is replaced after some requests.
+     *
+     * @param  array<string, string>  $environment
+     */
+    public function serveWithFpm(int $requests = 1000, string $root = self::ROOT, array $environment = []): Fpm
     {
-        $fpm = new Fpm(self::ROOT, $this->directory, $this->environment);
+        $fpm = new Fpm($root, $this->directory, [...$this->environment, ...$environment]);
         $this->processes->start($fpm->process($requests));
         $this->processes->waitUntil($fpm->isReady(...));
 

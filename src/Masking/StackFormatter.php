@@ -22,6 +22,8 @@ final readonly class StackFormatter
 
     private const string INTERNAL = '[internal]';
 
+    private const string VIEWS = 'storage/framework/views/';
+
     private string $root;
 
     public function __construct(string $root)
@@ -79,7 +81,7 @@ final readonly class StackFormatter
     /** A compiled Blade view names its template, but not the line of the template it has reached. */
     public function template(string $location): string
     {
-        if (! str_starts_with($location, 'storage/framework/views/')) {
+        if (! str_starts_with($location, self::VIEWS)) {
             return $location;
         }
         $compiled = $this->root.strstr($location, ':', true);
@@ -149,9 +151,13 @@ final readonly class StackFormatter
             return '[closure]';
         }
 
-        return $this->root !== '/' && str_starts_with($file, $this->root)
-            ? substr($file, strlen($this->root))
-            : '[external]/'.basename($file);
+        if ($this->root !== '/' && str_starts_with($file, $this->root)) {
+            return substr($file, strlen($this->root));
+        }
+        // The releases of an application often share one storage folder, through a link that PHP resolves.
+        $view = strstr($file, '/'.self::VIEWS);
+
+        return $view === false ? '[external]/'.basename($file) : substr($view, 1);
     }
 
     /** Whether a line is in the code of the application, not in its dependencies. */

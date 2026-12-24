@@ -36,8 +36,8 @@ final class CommandRecorder
     {
         $first = ! $this->started;
         $this->started = true;
-        if (! $first || $this->tracker->current !== null || $this->tracker->isInterrupted()
-            || $event->command === '' || preg_match(self::WORKERS, $event->command) === 1) {
+        if (! $first || $this->tracker->current !== null || $event->command === ''
+            || preg_match(self::WORKERS, $event->command) === 1) {
             return;
         }
         $this->tracker->interruptFor($event->input);

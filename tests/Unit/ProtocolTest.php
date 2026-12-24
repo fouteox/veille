@@ -83,7 +83,7 @@ function withFailedQuery(): Entry
 {
     $error = errorAt('/srv/app/Order.php', 12, 'Order "A-17" refused', errorAt('/srv/app/Order.php', 12));
     $entry = orders(kept: false, origin: new Origin(root: '/srv'));
-    $entry->failedQuery($error, 'select * from "users" where "id" = 4', 'pgsql');
+    $entry->query(0, 'select * from "users" where "id" = 4', 'pgsql', $error);
     $entry->report($error);
 
     return $entry;

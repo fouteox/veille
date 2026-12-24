@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Pipeline\Pipeline;
 use Veille\Masking\StackFormatter;
+use Veille\Tests\Support\Directory;
 
 /** @param Closure(string): mixed $callback gets a secret, which must not leave with the stack */
 function caught(Closure $callback): Throwable
@@ -100,6 +102,8 @@ test('omitted frames are counted between two lines of the application', function
         $call('app/C.php'),
     ]);
     expect($stack->truncated)->toBeFalse();
+    // Nothing more is omitted than what does not fit.
+    expect(strlen($stack->value))->toBeBetween(8192 - 100, 8192);
     $kept = substr_count($stack->value, 'vendor/a.php');
     $outline = array_values(array_filter(
         explode("\n", $stack->value),
@@ -144,6 +148,20 @@ test('a compiled view has the name of its template', function (string $file, str
     ['storage/framework/views/deleted.php', 'storage/framework/views/deleted.php:3'],
     ['app/A.php', 'app/A.php:3'],
 ]);
+
+// Deployer, Envoyer and Forge share "storage" between the releases. PHP gives the real path of the files.
+test('a compiled view has the name of its template in a storage folder shared between releases', function () {
+    $folder = Directory::temporary();
+    mkdir("$folder/storage/framework/views", recursive: true);
+    mkdir("$folder/release");
+    symlink("$folder/storage", "$folder/release/storage");
+    file_put_contents("$folder/storage/framework/views/a.php", "<?php /**PATH $folder/release/resources/views/orders.blade.php ENDPATH**/ ?>");
+    $error = errorAt((string) realpath("$folder/release/storage/framework/views/a.php"), 3);
+    $stack = new StackFormatter("$folder/release");
+    expect($stack->exception($error)->value)->toBe('resources/views/orders.blade.php');
+    expect($stack->callSite([['file' => $error->getFile(), 'line' => 3, 'function' => 'f']]))->toBe('storage/framework/views/a.php:3');
+    new Filesystem()->deleteDirectory($folder);
+});
 
 test('a stack keeps one call per line, in UTF-8', function () {
     $error = errorAt("/srv/app/a\nb\xff.php", 1);

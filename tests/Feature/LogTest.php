@@ -40,7 +40,7 @@ it('takes an error of the log for an error, once, without its context nor its va
     // Laravel also logs the exception that is reported.
     'reported' => [fn () => report(new LogicException('Order unavailable')), [[200, ERROR, 'LogicException', 'Order unavailable']]],
     'exception in the context' => [
-        fn () => Log::error('Refusal of '.CANARY, ['exception' => new DomainException('Refused')]),
+        fn () => Log::error('Refusal of '.CANARY, ['order' => 7, 'exception' => new DomainException('Refused')]),
         [[200, ERROR, 'DomainException', 'Refused']],
     ],
     // The same error, logged then thrown, or the opposite.

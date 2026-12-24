@@ -14,7 +14,7 @@ use Veille\Tests\Support\Frames;
 beforeEach(function () {
     $this->application = new Application;
     $this->application->artisan('schedule:run')->mustRun();
-    $this->application->received(fn (Frames $frames): bool => $frames->entries(EntryKind::Task)->count() >= 12);
+    $this->application->received(fn (Frames $frames): bool => $frames->entries(EntryKind::Task)->count() >= 13);
     $this->frames = $this->application->settle(milliseconds: 1000);
     $this->tasks = $this->frames->entries(EntryKind::Task);
 });
@@ -34,6 +34,7 @@ it('sends the tasks that ran, with their real results and without their argument
         ['export', 500, 'LogicException', 0, Flag::KEPT | Flag::EXCEPTION],
         ['sending', 500, 'LogicException', 0, Flag::KEPT | Flag::EXCEPTION | Flag::BACKGROUND],
         // Their result is known only at their end, in another process.
+        ['rotation', 200, '', 0, Flag::KEPT | Flag::BACKGROUND],
         ['artisan missing:background', 500, '', 0, Flag::KEPT | Flag::BACKGROUND],
         ['backup', 500, 'LogicException', 0, Flag::KEPT | Flag::EXCEPTION | Flag::BACKGROUND],
     ])->and($this->application->veille->bytes())->not->toContain(CANARY);

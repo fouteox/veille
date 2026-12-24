@@ -8,8 +8,11 @@ use Veille\Transport;
 it('connects to Veille', function () {
     [$code, $output] = $this->command('veille:check');
 
+    $uid = posix_geteuid();
+    $name = posix_getpwuid($uid)['name'] ?? '';
     expect($code)->toBe(0)
-        ->and($output)->toContain('connected to Veille');
+        ->and($output)->toContain("Account $name (UID $uid): connected to Veille.")
+        ->and(str_contains($output, 'root ignores permissions'))->toBe($uid === 0);
 });
 
 it('says that it checks the relay, not the server behind it', function () {
@@ -36,7 +39,7 @@ it('says what stands between the application and Veille', function (Closure $pre
     'the tests of an application' => [fn () => null, 'APP_ENV is "testing"'],
     'empty' => [fn () => '', 'VEILLE_SOCKET is empty'],
     'relative' => [fn () => 'events.sock', 'VEILLE_SOCKET must be an absolute path'],
-    'too long' => [fn () => '/'.str_repeat('a', Transport::MAX_PATH_BYTES), 'longer than'],
+    'too long' => [fn () => '/'.str_repeat('a', Transport::MAX_PATH_BYTES), 'longer than '.Transport::MAX_PATH_BYTES.' bytes.'],
     'no folder' => [fn (string $folder) => "$folder/missing/events.sock", 'missing does not exist'],
     'not started' => [fn (string $folder) => "$folder/other.sock", 'other.sock does not exist. Veille has not started'],
     'stopped' => [function (string $folder): string {

@@ -16,6 +16,6 @@ final class ApplicationName
     {
         $name = trim(Text::line($name, self::MAX_BYTES)->value);
 
-        return $name === '' ? '' : EntryEncoder::withLength("\x93\x01\x04\xda".pack('n', strlen($name)).$name);
+        return $name === '' ? '' : EntryEncoder::withLength("\x93\x01\x04".EntryEncoder::text($name));
     }
 }

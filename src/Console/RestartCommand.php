@@ -7,6 +7,7 @@ namespace Veille\Console;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use RuntimeException;
 use Throwable;
 use Veille\Installation\Binary;
 use Veille\Installation\Installation;
@@ -27,13 +28,11 @@ final class RestartCommand extends Command
             }
             // Before the stop: nothing is recorded until the new version starts.
             $binary->path($this->components->info(...));
+            if (! posix_kill($pid, SIGTERM)) {
+                throw new RuntimeException("Process $pid: ".posix_strerror(posix_get_last_error()));
+            }
         } catch (Throwable $error) {
             $this->components->error('Veille was not stopped. '.$error->getMessage());
-
-            return self::FAILURE;
-        }
-        if (! posix_kill($pid, SIGTERM)) {
-            $this->components->error("Process $pid: ".posix_strerror(posix_get_last_error()));
 
             return self::FAILURE;
         }

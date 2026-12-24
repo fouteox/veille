@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Filesystem\Filesystem;
 use Veille\Tests\Support\Application;
+use Veille\Tests\Support\Directory;
 
 // The commands that leave their process to the binary. Two programs of the system take its place.
 
@@ -50,6 +52,19 @@ it('says why the binary does not start', function () {
 
     expect($process->getExitCode())->toBe(1)
         ->and($process->getOutput())->toContain('/missing/veille: No such file or directory');
+});
+
+it('advises Docker without the extension that starts the binary', function () {
+    $settings = Directory::temporary();
+    file_put_contents("$settings/without-pcntl.ini", 'disable_functions = pcntl_exec');
+    $application = new Application(['PHP_INI_SCAN_DIR' => ":$settings"]);
+    $process = $application->artisan('veille');
+    $process->run();
+    $application->stop();
+    new Filesystem()->deleteDirectory($settings);
+
+    expect($process->getExitCode())->toBe(1)
+        ->and($process->getOutput())->toContain('Without it, run Veille with Docker.');
 });
 
 it('names the account that runs Veille', function () {

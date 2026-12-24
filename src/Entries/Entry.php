@@ -7,6 +7,7 @@ namespace Veille\Entries;
 use Closure;
 use Illuminate\Bus\DatabaseBatchRepository;
 use Illuminate\Cache\DatabaseStore;
+use Illuminate\Database\QueryException;
 use Throwable;
 use Veille\Masking\ErrorReport;
 use Veille\Masking\MessageMasker;
@@ -119,9 +120,6 @@ final class Entry
     /** @var ?Closure(): ErrorReport */
     private ?Closure $loggedError = null;
 
-    /** @var ?WeakMap<Throwable, true> exceptions whose query is recorded, as each may be reported several times */
-    private ?WeakMap $failedQueries = null;
-
     /** @param ?float $startedAt Unix seconds, now by default */
     public function __construct(
         public readonly EntryKind $kind,
@@ -155,20 +153,30 @@ final class Entry
         return intdiv(hrtime(true) - $this->clock, 1000);
     }
 
-    /** Called right after the query. */
-    public function query(int $durationUs, string $sql, string $driver = ''): void
+    /**
+     * Called right after the query.
+     *
+     * @param  ?Throwable  $error  keeps the calls that led to a failed query, which are gone from the current stack
+     */
+    public function query(int $durationUs, string $sql, string $driver = '', ?Throwable $error = null): void
     {
-        $this->recordQuery($durationUs, $sql, $driver, 200);
-    }
-
-    /** Laravel announces only the queries that succeed. The others are known by their exception. */
-    public function failedQuery(Throwable $error, string $sql, string $driver = ''): void
-    {
-        $this->failedQueries ??= new WeakMap;
-        if (! isset($this->failedQueries[$error])) {
-            $this->failedQueries[$error] = true;
-            $this->recordQuery(0, $sql, $driver, 500, $error);
+        $this->queryCount++;
+        $this->queryUs += max(0, $durationUs);
+        // One byte too many tells the masker that the text is truncated.
+        $sql = strlen($sql) > SqlMasker::MAX_BYTES ? substr($sql, 0, SqlMasker::MAX_BYTES + 1) : $sql;
+        $query = $this->known[$driver][$sql] ?? null;
+        if ($query === null) {
+            if ($this->sqlBytes + strlen($sql) > self::MAX_SQL_BYTES) {
+                return;
+            }
+            $this->sqlBytes += strlen($sql);
+            $this->queries[] = $this->known[$driver][$sql] = $query = new RecordedQuery($sql, $driver);
         }
+        if (++$query->count === self::REPEATED && $this->locations < self::MAX_LOCATIONS) {
+            $this->locations++;
+            $this->locate($query, $error);
+        }
+        $this->addDetail($query, $durationUs, $error === null ? 200 : 500);
     }
 
     /** Called when the response of an outgoing request arrives, or when it will not. */
@@ -193,6 +201,11 @@ final class Entry
             $report = [ErrorReport::fromException($error, $this->origin->root, $maskMessage), $this->startUs + $this->elapsedUs()];
             $key = $report[0]->class.' '.$report[0]->stack;
             for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
+                if ($cause instanceof QueryException && ! isset($reported[$cause])) {
+                    // Laravel announces only the queries that succeed.
+                    $driver = $cause->getConnectionDetails()['driver'] ?? null;
+                    $this->query(0, $cause->getSql(), is_string($driver) ? $driver : '', $cause);
+                }
                 unset($this->exceptions[$reported[$cause][1] ?? '']);
                 $reported[$cause] = [$key, $cause === $error ? $key : ''];
             }
@@ -277,28 +290,6 @@ final class Entry
         $next->attempt = $this->attempt;
 
         return $next;
-    }
-
-    /** @param ?Throwable $error keeps the calls that led to a failed query, which are gone from the current stack */
-    private function recordQuery(int $durationUs, string $sql, string $driver, int $status, ?Throwable $error = null): void
-    {
-        $this->queryCount++;
-        $this->queryUs += max(0, $durationUs);
-        // One byte too many tells the masker that the text is truncated.
-        $sql = strlen($sql) > SqlMasker::MAX_BYTES ? substr($sql, 0, SqlMasker::MAX_BYTES + 1) : $sql;
-        $query = $this->known[$driver][$sql] ?? null;
-        if ($query === null) {
-            if ($this->sqlBytes + strlen($sql) > self::MAX_SQL_BYTES) {
-                return;
-            }
-            $this->sqlBytes += strlen($sql);
-            $this->queries[] = $this->known[$driver][$sql] = $query = new RecordedQuery($sql, $driver);
-        }
-        if (++$query->count === self::REPEATED && $this->locations < self::MAX_LOCATIONS) {
-            $this->locations++;
-            $this->locate($query, $error);
-        }
-        $this->addDetail($query, $durationUs, $status);
     }
 
     private function locate(RecordedQuery $query, ?Throwable $error): void

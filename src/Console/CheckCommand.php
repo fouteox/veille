@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 use Veille\Installation\Installation;
 use Veille\Transport;
 
-/** Says why nothing arrives, as the agent stays silent when it cannot send. */
+/** Says why nothing arrives, as the package stays silent when it cannot send. */
 #[Signature('veille:check')]
 #[Description('Check that this system account can reach Veille')]
 final class CheckCommand extends Command

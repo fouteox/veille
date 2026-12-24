@@ -73,7 +73,12 @@ final readonly class Binary
         if (hash('sha256', $binary) !== $checksum) {
             throw new RuntimeException("$release/$name does not match its checksum.");
         }
-        File::replace($path, $binary, 0755);
+        try {
+            File::replace($path, $binary, 0755);
+        } finally {
+            // Laravel leaves its temporary file, with at least six letters more, when the disk is full.
+            File::delete(File::glob($path.'??????*'));
+        }
         File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
     }
 

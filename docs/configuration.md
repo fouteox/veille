@@ -36,6 +36,7 @@ Settings are read at startup. For those of a package, restart the application. F
 | `VEILLE_ASSISTANT_KEY` | none | Token of the [coding assistants](assistants.md), 64 hexadecimal characters. Without it, they stay out until `veille mcp` creates one |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
 | `VEILLE_PUBLIC_URL` | none | Address where you open the dashboard, such as `https://veille.example.com`. [Alerts](alerts.md) then link to it |
+| `VEILLE_REPOSITORY` | none | Address of the code on GitHub. See [Links to GitHub](#links-to-github) |
 | `VEILLE_HEARTBEAT_URL` | none | Address of a monitoring service, called every minute as long as Veille works. See [When Veille itself stops](alerts.md#when-veille-itself-stops) |
 | `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
@@ -45,6 +46,30 @@ the same request or job.
 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
+
+## Links to GitHub
+
+Tell Veille where the code of the application is. The page of an issue then links each line of your code to GitHub, and
+its "Create a GitHub issue" button opens a form that is already filled in. Veille needs no access to GitHub, and no
+token.
+
+```bash
+VEILLE_REPOSITORY=https://github.com/acme/shop
+# The application is in a folder of the repository: add it, without the branch.
+VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
+# Several applications, by the name that Veille shows.
+VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog
+```
+
+An address without a name is that of the first application only, the one that the dashboard opens by default. A GitHub
+Enterprise server works too.
+
+- The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that GitHub
+  knows. Without a version, they open the default branch, where the line may have moved. In Rust, set `VEILLE_RELEASE`
+  when you deploy.
+- The form holds the error, its stack or its SQL query, masked like everything in Veille, and the address of the issue.
+  It leaves out the servers and the latest occurrences. GitHub receives this text when you open the form, and publishes
+  it when you submit it: in a public repository, read it again first.
 
 ## Relay
 

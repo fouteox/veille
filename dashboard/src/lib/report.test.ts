@@ -1,7 +1,9 @@
 import {afterEach, expect, test} from 'vite-plus/test'
 import {bits} from '../../../protocol/v1.json' with {type: 'json'}
+import type {Issue} from './api/schemas.ts'
+import {codeLinks} from './github.ts'
 import {baseLocale, overwriteGetLocale} from './paraglide/runtime.js'
-import {report} from './report.ts'
+import {newIssue, report} from './report.ts'
 import {chart, issue, occurrence, plain} from './testing.ts'
 
 const message = 'Card "..." refused'
@@ -82,4 +84,53 @@ test('it only says what is about the issue', () => {
 test('an unknown duration is not shown as zero', () => {
   const background = {...seen, kind: 'task', label: 'app:send', flags: bits.background, duration_us: 0} as const
   expect(report({...alone, occurrences: [background]})).toContain('app:send · Failed · — · web-1')
+})
+
+const form = (content: Issue) => {
+  const code = codeLinks('https://github.com/acme/shop', content.last_release)
+  const link = new URL(newIssue({issue: content, address, code}))
+  return {length: link.href.length, title: link.searchParams.get('title'), body: link.searchParams.get('body') ?? ''}
+}
+
+test('an issue on GitHub is filled in, without what only concerns the team', () => {
+  const {title, body} = form({...refusal, message: 'Card of @ann refused', last_release: 'v2'})
+  expect(title).toBe('App\\Refusal: Card of @ann refused')
+  expect(form({...refusal, exception_class: '*errors.errorString', message: 'no route'}).title).toBe('no route')
+  expect(plain(body)).toBe(`\`\`\`
+App\\Refusal
+Card of @ann refused
+api.test answered 503
+\`\`\`
+
+Error, 1,234 times, more than 100 users, came back
+First time: December 20, 2026 at 09:00:00 GMT+1, version v1
+Last time: December 22, 2026 at 00:12:09 GMT+1, version v2, in \`POST /payment\`
+
+Stack:
+\`\`\`
+${refusal.stack}
+\`\`\`
+
+https://github.com/acme/shop/blob/v2/app/Payment.php#L14
+${address}`)
+})
+
+test('GitHub accepts its address, however long the issue', () => {
+  const query = `select "${'é'.repeat(9000)}"`
+  const repeated = {
+    ...refusal,
+    type: 'n_plus_one',
+    exception_class: '',
+    query,
+    query_location: 'app/Blog.php:14'
+  } as const
+  const {length, body} = form(repeated)
+  expect(length).toBeGreaterThan(5900)
+  expect(length).toBeLessThanOrEqual(6000)
+  // The code block ends, and the links are still there.
+  expect(body).toMatch(/é\n…\n```\n\nhttps:.*\/blob\/HEAD\/app\/Blog\.php#L14\nhttp:.*$/)
+  const long = form({...refusal, message: `${'😀'.repeat(3000)}\nsecond line`})
+  expect(Array.from(long.title ?? '')).toHaveLength(200)
+  expect(long.length).toBeLessThanOrEqual(6000)
+  expect(long.body).toMatch(/😀\n…\n```\n\nhttps:.*#L14\nhttp:.*$/)
 })

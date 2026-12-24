@@ -214,7 +214,9 @@ export const Applications = v.array(
     /** How many issues are to do. */
     todo: count,
     /** False as long as nothing arrived from it. */
-    received: v.boolean()
+    received: v.boolean(),
+    /** The address of its code on GitHub. Empty when nobody told. */
+    repository: v.string()
   })
 )
 export type Application = v.InferOutput<typeof Applications>[number]

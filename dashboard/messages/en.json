@@ -203,6 +203,7 @@
   "reason_repeats_run": "{count: number} times in the last run",
   "reason_missed": "Due on {date}, the scheduler was stopped",
   "reason_next": "next run on {date}",
+  "github_issue": "Create a GitHub issue",
   "copy": "Copy",
   "copy_done": "Copied",
   "copy_refused": "The browser does not allow copying without HTTPS. The text is selected: copy it with the keyboard.",

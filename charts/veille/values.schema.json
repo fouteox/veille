@@ -83,7 +83,8 @@
           "VEILLE_ALERT_EMAIL",
           "VEILLE_ALERT_FROM",
           "VEILLE_ALERT_SMTP",
-          "VEILLE_HEARTBEAT_URL"
+          "VEILLE_HEARTBEAT_URL",
+          "VEILLE_REPOSITORY"
         ]
       },
       "additionalProperties": {

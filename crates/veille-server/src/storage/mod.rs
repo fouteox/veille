@@ -21,7 +21,7 @@ mod traffic;
 mod window;
 mod writer;
 
-pub use applications::{Application, Applications};
+pub use applications::{Application, Applications, FIRST};
 pub use chart::{Chart, Curve};
 pub use issues::{IssuePage, State};
 pub use lists::{List, Order, RunKind};

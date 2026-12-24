@@ -1,5 +1,5 @@
 //! What the dashboard reads, and its only action: telling where an issue stands.
-use super::at_most;
+use super::{at_most, repositories::Repositories};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
@@ -14,7 +14,7 @@ use axum::{
     http::{StatusCode, request::Parts},
     routing::{get, patch},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tower_http::{
     CompressionLevel,
@@ -53,21 +53,24 @@ impl FromRequestParts<Arc<Applications>> for Store {
     }
 }
 
-pub fn router(applications: Arc<Applications>) -> Router {
+pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Router {
     // The only body that a browser sends.
     let choice = patch(choose).layer(TimeoutLayer::with_status_code(
         StatusCode::REQUEST_TIMEOUT,
         CLIENT_TIMEOUT,
     ));
-    let reads = Router::new()
+    let applications_list = Router::new()
         .route("/applications", get(list_applications))
+        .with_state((applications.clone(), Arc::new(repositories)));
+    let reads = Router::new()
         .route("/issues", get(issues))
         .route("/issues/{id}", get(issue).merge(choice))
         .route("/runs/{kind}/{key}", get(runs))
         .route("/charts/{curve}", get(chart))
         .route("/traces/{id}", get(trace))
         .route("/traffic", get(traffic))
-        .route("/{list}", get(list));
+        .route("/{list}", get(list))
+        .merge(applications_list);
     let compression = CompressionLayer::new()
         .quality(CompressionLevel::Fastest)
         .compress_when(DefaultPredicate::new().and(SizeAbove::new(MIN_COMPRESSED)));
@@ -121,10 +124,23 @@ struct Subject {
     key: Option<u64>,
 }
 
+#[derive(Serialize)]
+struct Followed {
+    #[serde(flatten)]
+    application: Application,
+    /// Empty when nobody told where its code is.
+    repository: String,
+}
+
 async fn list_applications(
-    State(applications): State<Arc<Applications>>,
-) -> Answer<Vec<Application>> {
-    stored(applications.list().await).map(Json)
+    State((applications, repositories)): State<(Arc<Applications>, Arc<Repositories>)>,
+) -> Answer<Vec<Followed>> {
+    let list = stored(applications.list().await)?.into_iter();
+    let list = list.map(|application| Followed {
+        repository: repositories.of(&application).to_owned(),
+        application,
+    });
+    Ok(Json(list.collect()))
 }
 
 async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {

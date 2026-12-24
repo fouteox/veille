@@ -4,6 +4,7 @@ import {statuses} from '../../../protocol/v1.json' with {type: 'json'}
 import {SEPARATOR} from './entries.ts'
 import {nameAndRest} from './errors.ts'
 import {duration} from './format.ts'
+import {firstCall} from './stack.ts'
 
 /** What each state is called in the list, and what the list says when it is empty. */
 export const states: Record<IssueState, {title: () => string; empty: () => string}> = {
@@ -65,6 +66,10 @@ export function reason(issue: Facts): string {
   if (issue.query_location) parts.push(issue.query_location)
   return parts.join(', ')
 }
+
+/** The line of code to open first. Empty when nobody knows it. */
+export const faultyLine = (issue: Issue): string =>
+  issue.exception_class ? firstCall(issue.stack) : issue.query_location
 
 /** What happened, in one sentence. */
 export function summary(issue: Issue): string {

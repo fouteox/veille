@@ -2,16 +2,21 @@
   import {m} from '#lib/paraglide/messages.js'
   import {digest, isOwn} from '#lib/stack.ts'
 
-  let {text}: {text: string} = $props()
+  // `address`: that of a line in the code, or an empty text.
+  let {text, address = () => ''}: {text: string; address?: ((line: string) => string) | undefined} = $props()
   let whole = $state(false)
   let lines = $derived(text.split('\n'))
 </script>
 
+{#snippet call(line: string)}
+  {let href = $derived(address(line))}
+  {#if href}<a {href} target="_blank">{line}</a>{:else}{line}{/if}
+{/snippet}
 <code class="stack">
   {#if whole}
-    {#each lines as line}<span class={{own: isOwn(line)}}>{line}</span>{/each}
+    {#each lines as line}<span class={{own: isOwn(line)}}>{@render call(line)}</span>{/each}
   {:else}
-    {#each digest(text) as line}<span class="own">{line}</span>{/each}
+    {#each digest(text) as line}<span class="own">{@render call(line)}</span>{/each}
   {/if}
 </code>
 {#if lines.length > 1}
@@ -29,6 +34,14 @@
   }
   span {
     display: block;
+  }
+  a {
+    text-decoration: underline;
+    text-decoration-color: var(--field);
+    text-underline-offset: 3px;
+  }
+  a:hover {
+    text-decoration-color: currentColor;
   }
   .own {
     color: var(--text);

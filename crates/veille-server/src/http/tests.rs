@@ -135,7 +135,7 @@ async fn a_choice_that_never_ends_gives_its_slot_back() {
     let request = Request::patch("/issues/1").header(header::CONTENT_TYPE, "application/json");
     let request = request.body(pending).unwrap();
     let start = Instant::now();
-    let answer = api::router(Arc::new(applications)).oneshot(request);
+    let answer = api::router(Arc::new(applications), Repositories::default()).oneshot(request);
     let answer = timeout(Duration::from_mins(1), answer).await.unwrap();
     assert_eq!(answer.unwrap().status(), StatusCode::REQUEST_TIMEOUT);
     assert_eq!(start.elapsed(), Duration::from_secs(2));

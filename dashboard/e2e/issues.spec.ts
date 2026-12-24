@@ -203,7 +203,7 @@ test('an issue missing from a list that the server cut is not announced as new',
 })
 
 test('a list is only good news once something was received', async ({page, api}) => {
-  const shop = {id: 1, name: '', todo: 0}
+  const shop = {id: 1, name: '', todo: 0, repository: ''}
   api.answers['issues?state=todo'] = []
   api.answers['traffic'] = {...traffic, todo: []}
   api.answers['applications'] = [{...shop, received: false}]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CircleDot from '@lucide/svelte/icons/circle-dot'
   import {page} from '$app/state'
   import type {Occurrence} from '#lib/api/schemas.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
@@ -16,24 +17,28 @@
   import {decisions} from '#lib/decisions.svelte.ts'
   import {SEPARATOR, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
   import {number, users} from '#lib/format.ts'
+  import {codeLinks} from '#lib/github.ts'
   import {reason, summary, title} from '#lib/issues.ts'
   import {USERS_LIMIT} from '#lib/limits.ts'
   import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
-  import {report} from '#lib/report.ts'
+  import {newIssue, report} from '#lib/report.ts'
   import {trail} from '#lib/trail.svelte.ts'
   import type {PageProps} from './$types'
 
   let {data}: PageProps = $props()
   let {issue, occurrences, chart, period, readAt} = $derived(data)
-  const text = () =>
-    report({
-      issue: {...issue, state: decisions.stateOf(appOf(page.url), issue, readAt)},
-      occurrences,
-      chart,
-      period,
-      address: location.origin + link(page.url, `/issues/${issue.id}`, {period})
-    })
+  let app = $derived(appOf(page.url))
+  let current = $derived({...issue, state: decisions.stateOf(app, issue, readAt)})
+  let address = $derived(location.origin + link(page.url, `/issues/${issue.id}`, {period}))
+  const text = () => report({issue: current, occurrences, chart, period, address})
+
+  // The line to fix has its own place, below the query.
+  let said = $derived(summary({...issue, query_location: ''}))
+
+  let repository = $derived(data.applications.find(({id}) => String(id) === app)?.repository)
+  // What is shown of the code comes from the last occurrence.
+  let code = $derived(repository ? codeLinks(repository, issue.last_release) : null)
 </script>
 
 {#snippet seen(name: string, at: string, release: string)}
@@ -62,15 +67,24 @@
     <div>
       <IssueType {issue} />
       <CopyButton {text} />
+      {#if code}
+        <a class="button plain" href={newIssue({issue: current, address, code})} target="_blank">
+          <CircleDot />{m.github_issue()}
+        </a>
+      {/if}
       <IssueActions {issue} {readAt} />
     </div>
-    {#if summary(issue)}<p>{summary(issue)}</p>{/if}
+    {#if said}<p>{said}</p>{/if}
     {#if issue.exception_class}
       {#if reason(issue)}<p>{reason(issue)}</p>{/if}
       <p>{m.issue_last_in()} <code>{issue.label}</code></p>
     {/if}
     {#if issue.query}<div class="query"><Sql text={issue.query} /></div>{/if}
-    {#if issue.exception_class && issue.stack}<Stack text={issue.stack} />{/if}
+    {#if issue.exception_class && issue.stack}
+      <Stack text={issue.stack} address={code?.lineOf} />
+    {:else if issue.query_location}
+      <Stack text={issue.query_location} address={code?.lineOf} />
+    {/if}
     <dl class="figures">
       <Figure title={m.issue_hits()}>
         {number(issue.hits)}{#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}

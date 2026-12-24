@@ -209,6 +209,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Arg;
 
     #[test]
     fn the_program_says_its_name_not_that_of_its_crate() {
@@ -222,6 +223,20 @@ mod tests {
         let cli = Cli::parse_from(["veille", "relay-env", "10.0.0.5"]);
         let host = "10.0.0.5".into();
         assert_eq!(cli.command, Some(Command::RelayEnv { host }));
+    }
+
+    #[test]
+    fn every_setting_is_documented_and_given_by_artisan() {
+        let guide = include_str!("../../../docs/configuration.md");
+        let artisan = include_str!("../../../config/veille.php");
+        // Artisan chooses the first two itself, and the last one is for Kubernetes.
+        let others = ["VEILLE_SOCKET", "VEILLE_DATA", "VEILLE_RELAY_SECRET"];
+        for name in Cli::command().get_arguments().filter_map(Arg::get_env) {
+            let name = name.to_str().unwrap();
+            assert!(guide.contains(&format!("`{name}`")), "{name}");
+            let given = artisan.contains(&format!("'{name}' => env('{name}')"));
+            assert_eq!(given, !others.contains(&name), "{name}");
+        }
     }
 
     #[test]

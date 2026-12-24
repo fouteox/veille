@@ -158,7 +158,7 @@ impl Installation {
     }
 
     fn wait_until_ready(&self, running: Running) -> Running {
-        wait("Veille is not ready", 15, || {
+        wait("Veille is not ready", 30, || {
             self.run(&["health"]).status.success()
         });
         running

@@ -31,6 +31,11 @@ test('five causes are kept at most', function () {
     expect(substr_count(new StackFormatter('')->exception($error)->value, 'caused by: '))->toBe(5);
 });
 
+test('the place of a cause thrown by the application is enough', function () {
+    $stack = new StackFormatter(dirname(__DIR__))->exception(new Exception('', 0, deep(1)));
+    expect(substr_count($stack->value, 'caused by: '))->toBe(1);
+});
+
 // Laravel always wraps PDO errors in the same place: the cause teaches nothing.
 test('the PDO cause of a PDO error is left out', function () {
     $error = new PDOException('wrapped', 0, new PDOException('refused', 0, new RuntimeException('origin')));
@@ -112,6 +117,12 @@ test('omitted frames are counted between two lines of the application', function
     expect($outline)->toBe(['app/A.php:7', '['.(500 - $kept).' frames omitted]', 'app/B.php:7 f', '[300 frames omitted]', 'app/C.php:7 f']);
 });
 
+test('a stack that is too long keeps the place of the error', function () {
+    $call = static fn (string $file): array => ['file' => "/srv/$file", 'line' => 7, 'function' => 'f'];
+    $stack = new StackFormatter('/srv')->calls([$call('vendor/a.php'), ...array_fill(0, 1000, $call('app/A.php'))]);
+    expect($stack->value)->toStartWith("vendor/a.php:7\napp/A.php:7 f\n");
+});
+
 test('a single omitted frame is announced in the singular', function () {
     $frame = static fn (string $function): array => ['file' => '/srv/vendor/a.php', 'line' => 1, 'function' => $function];
     $own = ['file' => '/srv/app/a.php', 'line' => 1, 'function' => str_repeat('a', 1000)];
@@ -126,6 +137,7 @@ test('the call site is the nearest line of the application', function () {
     $next = $call($middleware, Pipeline::class, '{closure:Illuminate\Pipeline\Pipeline::carry():1}');
     $index = $call('/srv/public/index.php', 'App', 'handleRequest');
     expect(callSite($eloquent, $call('/srv/app/Http/Orders.php', 'App\Models\Order', 'find'), $next, $index))->toBe('app/Http/Orders.php:7');
+    expect(callSite($eloquent, $index))->toBeNull();
     // A middleware is a call site only if it queries the database itself.
     expect(callSite($eloquent, $next, $index))->toBe('');
     expect(callSite($eloquent, $call($middleware, 'Order', 'find'), $next))->toBe('app/Http/Middleware/Locale.php:7');

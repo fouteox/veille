@@ -28,6 +28,18 @@ it('gives the binary its own settings, and none of the secrets of the applicatio
         ->and($isIgnored)->toBeTrue();
 });
 
+it('keeps the password out of Git, even in a folder that was already there', function () {
+    $application = new Application(['VEILLE_BINARY' => '/bin/true']);
+    $folder = $application->directory.'/storage/veille';
+    (new Filesystem)->ensureDirectoryExists($folder);
+
+    $application->artisan('veille')->mustRun();
+    $content = @file_get_contents("$folder/.gitignore");
+    $application->stop();
+
+    expect($content)->toBe("*\n");
+});
+
 it('calls the binary with these arguments', function (string $command, string $arguments) {
     $application = new Application(['VEILLE_BINARY' => '/bin/echo']);
 

@@ -69,8 +69,17 @@ fn rename(task: &TaskInfo) {
 fn name_of(name: &str, command: Option<&str>) -> String {
     match command {
         Some(command) if is_command(name, command) => command_name(command),
-        _ => masking::message(name, "").value,
+        _ => given_name(name),
     }
+}
+
+/// The name given by the application, which may be empty.
+fn given_name(name: &str) -> String {
+    let name = masking::message(name, "").value;
+    if name.is_empty() {
+        return UNNAMED.to_owned();
+    }
+    name
 }
 
 /// Without a name, a task has that of its command, then its arguments.
@@ -109,6 +118,8 @@ async fn list() -> laravel::Result<Vec<(String, u32)>> {
         "--json".as_ref(),
     ]);
     let result = list
+        // What the application logs there would hide the list.
+        .env("LOG_STDOUT_LEVEL", "off")
         .timeout(Duration::from_secs(30))
         .run()
         .await?
@@ -138,8 +149,8 @@ impl Listed {
     /// The same as that of its entries.
     fn name(&self) -> String {
         let name = match &self.description {
-            Some(name) => masking::message(name, "").value,
-            None if self.command.starts_with(CLOSURE) => masking::message(&self.command, "").value,
+            Some(name) => given_name(name),
+            None if self.command.starts_with(CLOSURE) => given_name(&self.command),
             None => command_name(self.command.strip_prefix("app ").unwrap_or(&self.command)),
         };
         masking::Text::line(&name, MAX_NAME).value
@@ -181,6 +192,7 @@ mod tests {
     #[test]
     fn a_name_given_by_the_application_is_not_a_command() {
         for (name, expected) in [
+            ("", UNNAMED),
             ("reports:send", "reports:send"),
             ("reports:send --key=secret", "reports:send"),
             ("reports:sender", "reports:sender"),

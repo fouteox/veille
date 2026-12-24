@@ -94,10 +94,17 @@ final class SqlMasker
         $letter = '[\w$\x80-\xff]';
         $dollarTag = '(?<!'.$letter.')\$(?:[a-z_\x80-\xff][\w\x80-\xff]*+)?\$';
 
+        // A string glued to a word is an apostrophe that was not escaped: nobody knows any more what is a value.
+        $end = "(?!$letter)";
+
         $values = [
-            ...($postgres ? ["(?<!$letter)E".$escaped("'"), '(?<!'.$letter.')(?<tag>'.$dollarTag.').*?(?-i:\k<tag>)', '\$\d++'] : []),
-            "(?:(?<!$letter)(?:[BNX]|U&))?".$string("'"),
-            ...($mysql || ! $known ? [$string('"')] : []),
+            ...($postgres ? ["(?<!$letter)E".$escaped("'").$end, '(?<!'.$letter.')(?<tag>'.$dollarTag.').*?(?-i:\k<tag>)', '\$\d++'] : []),
+            "(?:(?<!$letter)(?:[BNX]|U&))?".$string("'").$end,
+            $mysql || ! $known ? $string('"').$end : $plain('"'),
+            // Beyond the characters or the length of a name.
+            $plain('`'),
+            ...($driver === 'sqlsrv' ? ['\[(?:[^\]]++|\]\])*+\]'] : []),
+            ...($driver === 'sqlite' ? ['\[[^\]]*+\]'] : []),
             // Amounts of SQL Server: $12, £12 or €12, and the other signs of these two ranges.
             ...($driver === 'sqlsrv' || ! $known ? ["(?<!$letter)(?:\\$|\xc2[\xa2-\xa5]|\xe2\x82[\xa0-\xbf])\s*+-?\d[\d.]*+"] : []),
             // Numbers and named parameters, never the digits of a name.
@@ -105,23 +112,21 @@ final class SqlMasker
             '(?<![:\w]):[a-z_]\w*+',
             '(?<![\\w$.])(?:true|false)(?![\\w$.(])',
         ];
-        // Beyond these characters or 128 bytes, it is no longer a name...
+        // Beyond these characters or 128 bytes, it is no longer a name, and it is masked as a value.
         $name = '[\w$ .:\x80-\xff-]{1,128}+';
         $names = [
             '`'.$name.'`(?!`)',
             ...($mysql || ! $known ? [] : ['"'.$name.'"(?!")']),
-            ...($driver === 'sqlsrv' || $driver === 'sqlite' ? ['\['.$name.'\]'] : []),
+            ...($driver === 'sqlsrv' || $driver === 'sqlite' ? ['\['.$name.'\](?!\])'] : []),
         ];
-        // ... and it is masked as a value.
-        array_push($values, $plain('`'), $plain('"'));
         $comments = [
             '--[^\r\n]*+',
-            $postgres ? '(?<nested>/\*(?:[^*/]++|\*(?!/)|/(?!\*)|(?&nested))*+\*/)' : '/\*.*?\*/',
+            $postgres || $driver === 'sqlsrv' ? '(?<nested>/\*(?:[^*/]++|\*(?!/)|/(?!\*)|(?&nested))*+\*/)' : '/\*.*?\*/',
             ...($mysql || ! $known ? ['\#[^\r\n]*+'] : []),
         ];
         if ($truncated) {
             // The last string or comment may have lost its end.
-            array_push($values, '[\'"`].*+\z', ...($postgres ? [$dollarTag.'.*+\z'] : []));
+            array_push($values, '[\'"`].*+\z', ...($postgres ? [$dollarTag.'.*+\z', "(?<!$letter)E'.*+\z"] : []));
             $comments[] = '/\*.*+\z';
         }
 
@@ -129,7 +134,7 @@ final class SqlMasker
         return '~(?:'.implode('|', $names).')(*SKIP)(*F)'
             .'|(?<value>'.implode('|', $values).')'
             .'|(?:'.implode('|', $comments).'|[^\S ]\s*+| \s++)'
-            .'|(?<broken>[\'"`\\\\]|/\*|\*/'.($postgres || ! $known ? '|'.$dollarTag : '').')~is';
+            .'|(?<broken>(?:[\'"`\\\\]|/\*|\*/'.($postgres || ! $known ? '|'.$dollarTag : '').($postgres ? "|(?<!$letter)E'" : '').').*+)~is';
     }
 
     /**

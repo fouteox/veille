@@ -108,11 +108,17 @@ final class Transport
         if (! str_starts_with($this->path, '/') || strlen($this->path) > self::MAX_PATH_BYTES) {
             return;
         }
-        $file = fopen($this->path.'.lost', 'ab');
+        $path = $this->path.'.lost';
+        // Its folder belongs to another account: a link would lead to a file of the application, and a pipe would block it.
+        clearstatcache(true, $path);
+        $file = is_link($path) ? false : fopen($path, 'abn');
         // Veille locks the file while it empties it. Do not wait more than a few milliseconds.
         for ($try = 0; $file !== false && $try < 5; $try++) {
             if (flock($file, LOCK_SH | LOCK_NB)) {
-                if ((fstat($file)['size'] ?? 0) < self::MAX_REPORT_BYTES) {
+                $opened = fstat($file);
+                clearstatcache(true, $path);
+                // A link may have come between the check and the opening.
+                if ($opened !== false && $opened['ino'] === (lstat($path)['ino'] ?? null) && $opened['size'] < self::MAX_REPORT_BYTES) {
                     fwrite($file, pack('N', $events));
                 }
 
@@ -171,11 +177,9 @@ final class Transport
             return;
         }
         $this->localPath = null;
-        if ($path !== $this->path) {
-            $this->close();
-            $this->path = $path;
-            $this->retryAt = 0;
-        }
+        $this->close();
+        $this->path = $path;
+        $this->retryAt = 0;
     }
 
     /**
@@ -211,7 +215,6 @@ final class Transport
     {
         if ($this->stream !== null && $this->persistent) {
             // Without this, PHP would use the same stream again in the next request.
-            stream_socket_shutdown($this->stream, STREAM_SHUT_RDWR);
             fclose($this->stream);
         }
         $this->stream = null;

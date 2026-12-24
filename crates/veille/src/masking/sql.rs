@@ -57,16 +57,24 @@ fn template(sql: &str, driver: Driver, is_cut: bool) -> Option<String> {
     } else {
         &dialect.lexer
     };
-    let mut is_broken = false;
-    let template = lexer.try_replacen(sql, 0, |found: &Captures<str>| {
-        is_broken |= found.name("broken").is_some();
-        let kept = found.name("kept").map(|name| name.as_str().to_owned());
-        kept.unwrap_or_else(|| found.name("value").map_or(" ", |_| "?").to_owned())
-    });
-    let mut template = template.ok()?.into_owned();
-    if is_broken {
-        return None;
+    let mut template = String::with_capacity(sql.len());
+    let mut end = 0;
+    for found in lexer.captures_iter(sql) {
+        let found = found.ok()?;
+        // Nothing is read after what cannot be read.
+        if found.name("broken").is_some() {
+            return None;
+        }
+        let token = found.get(0)?;
+        template.push_str(sql.get(end..token.start())?);
+        end = token.end();
+        template.push_str(match found.name("kept") {
+            Some(name) => name.as_str(),
+            None if found.name("value").is_some() => "?",
+            None => " ",
+        });
     }
+    template.push_str(sql.get(end..)?);
     if driver == Driver::Sqlite {
         template = mask_sqlite_strings(&template)?;
     }
@@ -116,30 +124,36 @@ fn lexer(driver: Driver, is_cut: bool) -> String {
     let plain = |quote: char| format!("{quote}(?:[^{quote}]++|{quote}{quote})*+{quote}");
     let escaped = |quote: char| format!(r"{quote}(?:[^{quote}\\]++|{quote}{quote}|\\.)*+{quote}");
     let string = if is_mysql { escaped('\'') } else { plain('\'') };
+    // A string glued to a word is an apostrophe that was not escaped: nobody knows any more what is a value.
+    let end = format!("(?!{LETTER})");
     let dollar_tag = format!(
         r"(?<!{LETTER})\$(?-i:[A-Za-z_\x{{80}}-\x{{10FFFF}}][\w\x{{80}}-\x{{10FFFF}}]*+)?\$"
     );
 
     let mut values = Vec::new();
     if is_postgres {
-        values.push(format!("(?<!{LETTER})E{}", escaped('\'')));
+        values.push(format!("(?<!{LETTER})E{}{end}", escaped('\'')));
         values.push(format!(r"(?<tag>{dollar_tag}).*?(?-i:\k<tag>)"));
         values.push(r"\$\d++".to_owned());
     }
-    values.push(format!("(?:(?<!{LETTER})(?:[BNX]|U&))?{string}"));
-    if is_mysql {
-        values.push(escaped('"'));
+    values.push(format!("(?:(?<!{LETTER})(?:[BNX]|U&))?{string}{end}"));
+    // PostgreSQL reads only names between double quotes.
+    let double_end = if is_postgres { "" } else { &end };
+    let double = if is_mysql { escaped('"') } else { plain('"') };
+    values.push(double + double_end);
+    // Beyond the characters or the length of a name.
+    values.push(plain('`'));
+    if driver == Driver::Sqlite {
+        values.push(r"\[[^\]]*+(?:\]|\z)".to_owned());
     }
     // Numbers and named parameters, never the digits of a name.
     values.push(format!(r"(?<!{LETTER})\.?\d[\w.]*+(?:(?<=e)[+-]\d++)?"));
     values.push(r"(?<![:\w]):[a-z_]\w*+".to_owned());
     values.push(r"(?<![\w$.])(?:true|false)(?![\w$.(])".to_owned());
-    values.push(plain('`'));
-    values.push(plain('"'));
 
     let mut names = vec![format!("`{NAME}`(?!`)")];
     if !is_mysql {
-        names.push(format!(r#""{NAME}"(?!")"#));
+        names.push(format!(r#""{NAME}"(?!"){double_end}"#));
     }
     if driver == Driver::Sqlite {
         names.push(format!(r"\[{NAME}\]"));
@@ -158,13 +172,14 @@ fn lexer(driver: Driver, is_cut: bool) -> String {
         values.push(r#"['"`].*+\z"#.to_owned());
         if is_postgres {
             values.push(format!(r"{dollar_tag}.*+\z"));
+            values.push(format!(r"(?<!{LETTER})E'.*+\z"));
         }
         ignored.push(r"/\*.*+\z");
     }
     ignored.extend([r"[^\S ]\s*+", r" \s++"]);
 
     let broken = if is_postgres {
-        format!(r#"['"`\\]|/\*|\*/|{dollar_tag}"#)
+        format!(r#"['"`\\]|/\*|\*/|{dollar_tag}|(?<!{LETTER})E'"#)
     } else {
         r#"['"`\\]|/\*|\*/"#.to_owned()
     };

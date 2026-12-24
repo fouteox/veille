@@ -70,13 +70,13 @@ func Declared(pc uintptr) Frame {
 
 // At returns the only known call of an error without a stack. The location is written "file:line".
 func At(location, function string) Frame {
-	colon := strings.LastIndex(location, ":")
-	line, err := strconv.Atoi(location[colon+1:])
+	file, number, _ := strings.CutLast(location, ":")
+	line, err := strconv.Atoi(number)
 	if err != nil {
 		return Frame{Function: function}
 	}
 
-	return Frame{Function: function, File: location[:max(colon, 0)], Line: line}
+	return Frame{Function: function, File: file, Line: line}
 }
 
 // panicCall is a call in the text of [debug.Stack]: the function, its arguments, then the file on the next line.
@@ -168,9 +168,8 @@ var moduleVersion = regexp.MustCompile(`@v[^/]+`)
 
 // moduleFile returns the path of a file of the module cache, without the folder of this cache and the version.
 func moduleFile(file string) (string, bool) {
-	const cache = "/pkg/mod/"
-	if i := strings.LastIndex(file, cache); i >= 0 {
-		file = file[i+len(cache):]
+	if _, cached, ok := strings.CutLast(file, "/pkg/mod/"); ok {
+		file = cached
 	}
 	version := moduleVersion.FindStringIndex(file)
 	if version == nil || strings.HasPrefix(file, "/") {

@@ -63,6 +63,7 @@ it('opens a connection for each request', function (array $environment) {
     expect($seen)->toBe([[1, true, true], [1, true, true]]);
 })->with([
     'by default' => [[]],
+    'refused in words' => [['VEILLE_FPM_PERSISTENT' => 'off']],
     'without a name' => [['VEILLE_FPM_PERSISTENT' => 'true', 'VEILLE_APP_NAME' => ' ']],
 ]);
 

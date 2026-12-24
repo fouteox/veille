@@ -15,7 +15,7 @@ final class EntryTracker
 {
     public function processEnding(): void
     {
-        echo 'recorded';
+        echo str_starts_with(error_get_last()['message'] ?? '', 'Allowed memory size') ? 'recorded' : 'error replaced';
 
         return;
         $long

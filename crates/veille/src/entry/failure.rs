@@ -28,13 +28,27 @@ impl Failure {
     pub(super) fn weight(&self) -> usize {
         const STACK: usize = 8 << 10;
         match self {
-            // An outgoing request that fails keeps the whole response.
+            // An outgoing request that fails keeps the whole response, which the application may wrap in its own error.
             Self::Error(error, message) => {
-                let response = error.downcast_ref().and_then(client::Error::response);
-                STACK + message.len() + response.map_or(0, |response| response.bytes().len())
+                let causes = error.chain().filter_map(|cause| cause.downcast_ref());
+                let responses = causes.filter_map(client::Error::response);
+                let responses = responses.map(|response| response.bytes().len());
+                STACK + message.len() + responses.sum::<usize>()
             }
             Self::Log { message, .. } => message.len(),
         }
+    }
+
+    /// Whether an error comes again. Several lines of the application may call that of a dependency: then, only the same
+    /// message tells it.
+    pub(super) fn is_repeated_by(&self, other: &laravel::Error, message: &str) -> bool {
+        let Self::Error(error, known) = self else {
+            return false;
+        };
+        let is_ours = |line| masking::is_application(&masking::caller(line));
+        error.location() == other.location()
+            && error.type_name() == other.type_name()
+            && (known == message || other.location().is_some_and(is_ours))
     }
 
     pub(super) fn report(&self, origin: &Origin) -> Report {

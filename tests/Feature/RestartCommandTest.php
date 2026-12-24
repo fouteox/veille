@@ -93,7 +93,7 @@ it('leaves a process that took the number of a stopped Veille', function () {
     [$code, $output] = $this->command('veille:restart');
 
     expect($code)->toBe(0)
-        ->and($output)->toContain('has not started Veille');
+        ->and($output)->toContain('No Veille of this application is running');
 
     expect($other->isRunning())->toBeTrue();
     $other->stop();
@@ -106,8 +106,15 @@ it('has nothing to stop when Veille never started here', function () {
     [$code, $output] = $this->command('veille:restart');
 
     expect($code)->toBe(0)
-        ->and($output)->toContain('has not started Veille');
+        ->and($output)->toContain('No Veille of this application is running');
 });
+
+it('accepts the folder of another account that lets this one write', function () {
+    File::deleteDirectory(storage_path('veille'));
+    symlink('/tmp', storage_path('veille'));
+
+    expect($this->command('veille:restart')[1])->toContain('No Veille of this application is running');
+})->skip(fn (): bool => posix_geteuid() === 0, 'this folder is that of root');
 
 it('stops nothing when the lock is taken by a Veille without a usable number', function (string $content, int $expected, string $explanation) {
     $lock = new SplFileObject($this->pidFile, 'w');
@@ -120,6 +127,6 @@ it('stops nothing when the lock is taken by a Veille without a usable number', f
         ->and($output)->toContain($explanation);
 })->with([
     // It starts. Zero would stop all the processes of the group.
-    'not written yet' => ['', 0, 'has not started Veille'],
+    'not written yet' => ['', 0, 'No Veille of this application is running'],
     'refused by the system' => ['999999999', 1, 'Process 999999999: No such process'],
 ]);

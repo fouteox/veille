@@ -3,10 +3,12 @@ package veille_test
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,8 +53,8 @@ func TestTheDetailsOfALargeEntryAreLimited(t *testing.T) {
 		sent      int
 		isMissing bool
 	}{
-		"in number":           {slicesOf("select 1", 1001), 1000, true},
-		"at the limit":        {slicesOf("select 1", 1000), 1000, false},
+		"in number":           {repeated("select 1", 1001), 1000, true},
+		"at the limit":        {repeated("select 1", 1000), 1000, false},
 		"in bytes":            {manyNames, 11, true},
 		"in bytes of queries": {longComments, 63, true},
 		"after a huge query":  {[]string{"select 1 as " + strings.Repeat("a", 1_100_000), "select 1"}, 2, false},
@@ -79,13 +81,11 @@ func TestAQueryTooLongToBeReadSaysSo(t *testing.T) {
 	}
 }
 
-func slicesOf(query string, times int) []string {
-	return strings.Split(strings.Repeat(query+"\n", times)[:times*(len(query)+1)-1], "\n")
-}
+func repeated(query string, times int) []string { return slices.Repeat([]string{query}, times) }
 
 func TestQueriesThatOnlyDifferByTheLengthOfAListAreRepeated(t *testing.T) {
 	short, long := "select * from orders where id in (1, 2)", "select * from orders where id in (1, 2, 3)"
-	request := only(t, running(t, append(slicesOf(short, 5), long, long)), "request")
+	request := only(t, running(t, append(repeated(short, 5), long, long)), "request")
 
 	if request.number("repeat_max") != 7 || !strings.HasPrefix(request.text("repeat_location"), "limits_test.go:") {
 		t.Errorf("got %v", request)
@@ -114,14 +114,19 @@ func TestALateLoopOfErrorsIsLimited(t *testing.T) {
 
 			return web.NoContent()
 		})
-	}), nil)
+	}), map[string]string{"VEILLE_SAMPLE_PERCENT": "0"})
 	app.Get("/orders").AssertNoContent()
 	for i := range 20 {
 		laravel.Report(answered, fmt.Errorf("late %d", i))
 	}
 
-	if requests := entries(app.received(), "request"); len(requests) != 11 {
-		t.Errorf("%d entries, want the request and 10 errors", len(requests))
+	requests := entries(app.received(), "request")
+	if len(requests) != 11 {
+		t.Fatalf("%d entries, want the request and 10 errors", len(requests))
+	}
+	// Veille refuses an error that is not kept.
+	if late := requests[1]; !late.has("kept") || late.number("sample_percent") != 100 {
+		t.Errorf("got %v", late)
 	}
 }
 
@@ -207,6 +212,45 @@ func TestAnErrorThatFindsNoRoomIsForgotten(t *testing.T) {
 	if used := usedMemory() - before; used > requests*size/2 {
 		t.Errorf("%d bytes wait", used)
 	}
+}
+
+func TestTheMaskedQueriesThatAreKeptHaveALimit(t *testing.T) {
+	const requests, queries, limit = 16, 60, 8 << 20
+	socket := testsocket.New(t)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = io.Copy(io.Discard, conn)
+		}
+	}()
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders/{number}", func(r *web.Request) *web.Response {
+			for i := range queries {
+				_, _ = db.Exec(r, fmt.Sprintf("select 1 as c%s_%d_%s", r.PathValue("number"), i, strings.Repeat("a", 16_000)))
+			}
+
+			return web.NoContent()
+		})
+	}), map[string]string{"VEILLE_SOCKET": socket})
+	before := usedMemory()
+	for i := range requests {
+		app.Get(fmt.Sprintf("/orders/%d", i)).AssertNoContent()
+	}
+	if err := app.shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if used := usedMemory() - before; used > limit {
+		t.Errorf("%d bytes are kept", used)
+	}
+	runtime.KeepAlive(app)
 }
 
 // largeError makes its text each time: what keeps the error does not keep the text.

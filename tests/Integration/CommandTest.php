@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Predis\Connection\Resource\Exception\StreamInitException;
+use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Tests\Support\Application;
@@ -60,6 +62,14 @@ it('sends a deployment command only when it fails', function () {
 
     expect($entries)->toHaveCount(1)
         ->and($entries[0]->get('label', 'status', 'exception_class'))->toBe(['artisan cache:clear', 500, 'InvalidArgumentException']);
+});
+
+it('says what stops the scheduler before its tasks', function () {
+    // Laravel first asks the cache whether the schedule is paused.
+    $this->application->artisan('schedule:run')->run(env: ['CACHE_STORE' => 'redis', 'REDIS_CLIENT' => 'predis', 'REDIS_PORT' => '1']);
+
+    expect($this->application->settle()->entries()->rows('label', 'status', 'exception_class'))
+        ->toBe([['artisan schedule:run', Entry::ERROR_ONLY, StreamInitException::class]]);
 });
 
 it('sends neither an unknown command nor a worker', function (string ...$arguments) {

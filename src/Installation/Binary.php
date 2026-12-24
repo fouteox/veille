@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 /** The veille binary of this machine, in the version of this package. */
 final readonly class Binary
@@ -75,11 +76,13 @@ final readonly class Binary
         }
         try {
             File::replace($path, $binary, 0755);
-        } finally {
+        } catch (Throwable $error) {
             // Laravel leaves its temporary file, with at least six letters more, when the disk is full.
             File::delete(File::glob($path.'??????*'));
+            throw $error;
         }
-        File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => $old !== $path));
+        // Not the temporary file of another process that downloads the same version.
+        File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => is_string($old) && ! str_starts_with($old, $path)));
     }
 
     private static function get(string $url): string

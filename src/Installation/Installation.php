@@ -30,6 +30,9 @@ final readonly class Installation
         if (! is_dir($this->directory)) {
             mkdir($this->directory, recursive: true);
             chmod($this->directory, 0711);
+        }
+        // Someone else may have created the folder: it will hold the password and the keys.
+        if (! is_file($this->directory.'/.gitignore')) {
             file_put_contents($this->directory.'/.gitignore', "*\n");
         }
     }
@@ -72,11 +75,11 @@ final readonly class Installation
         return is_string($socket) ? $socket : '';
     }
 
-    /** Whether Docker or a system service already runs Veille for this application. */
-    public function isShared(): bool
+    /** Whether something already runs Veille for this application. */
+    public function isRunning(): bool
     {
         // A stopped Veille leaves its socket. "open_basedir" may forbid this folder, and this runs in each Artisan command.
-        return $this->socket() !== $this->localSocket() && @stream_socket_client('unix://'.$this->socket(), timeout: 0.1) !== false;
+        return @stream_socket_client('unix://'.$this->socket(), timeout: 0.1) !== false;
     }
 
     public function localSocket(): string

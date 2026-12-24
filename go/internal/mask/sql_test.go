@@ -25,9 +25,13 @@ var different = map[string]string{
 	// For lack of knowing where a string or a comment ends, the whole query is hidden.
 	`select '1'::jsonb, "m"->>'k', $1 from t where a = E'q\'z' and b = 'C:\'`: "[masked SQL]",
 	`select $f$canary ' " $f$, $$x$$ /* a /* b */ secret */ from "t"`:         "[masked SQL]",
+	"select [d'a] from [t] where [b] = 'bob'":                                 "[masked SQL]",
 	// A number in a name between brackets is taken for a value.
-	"select [price 2] from [t]": "select [price ?] from [t]",
+	"select [price 2] from [t]": "[masked SQL]",
 }
+
+// systems gives the name that OpenTelemetry has for each dialect of the vectors.
+var systems = map[string]string{"pgsql": "postgresql", "mysql": "mysql", "sqlite": "sqlite"}
 
 // refused tells the queries that the SQLite of Laravel for Go refuses: it never reads a name between double quotes as
 // a string.
@@ -44,8 +48,12 @@ func TestSQL(t *testing.T) {
 		if !supported || refused(v.Dialect, v.Raw) {
 			continue
 		}
-		got, _ := mask.SQL(text, v.Dialect)
+		got, _ := mask.SQL(text, systems[v.Dialect])
 		check(t, v.Raw, got, cmp.Or(different[v.Raw], v.Masked))
+		if v.Dialect == "mysql" {
+			mariadb, _ := mask.SQL(text, "mariadb")
+			check(t, v.Raw, mariadb, got)
+		}
 	}
 }
 
@@ -55,7 +63,7 @@ func TestSQLNeverHoldsAValue(t *testing.T) {
 	for _, v := range vectors.Values {
 		raw := "select a from b where c = " + v.Value
 		if text, supported := sanitize(v.Dialect, raw); supported && !refused(v.Dialect, raw) {
-			if got, _ := mask.SQL(text, v.Dialect); strings.Contains(got, vectors.Canary) {
+			if got, _ := mask.SQL(text, systems[v.Dialect]); strings.Contains(got, vectors.Canary) {
 				t.Errorf("%s: %q gives %q", v.Dialect, raw, got)
 			}
 		}
@@ -70,7 +78,7 @@ func TestLongSQL(t *testing.T) {
 			raw.WriteString(strings.Repeat(part[0].(string), int(part[1].(float64))))
 		}
 		text, _ := sanitize(v.Dialect, raw.String())
-		got, cut := mask.SQL(text, v.Dialect)
+		got, cut := mask.SQL(text, systems[v.Dialect])
 		check(t, raw.String()[:60], got, v.Masked)
 		if want := len(text) > 16_384; cut != want {
 			t.Errorf("%q: cut %v, want %v", raw.String()[:60], cut, want)
@@ -78,10 +86,56 @@ func TestLongSQL(t *testing.T) {
 	}
 }
 
-func TestTwoStringsThatEndWithABackslashHideTheQuery(t *testing.T) {
-	text, _ := newSanitizer(t)("pgsql", `select * from t where a = 'C:\' and b = 'secret' and c = 'D:\'`)
-	if got, _ := mask.SQL(text, "pgsql"); got != "[masked SQL]" {
-		t.Error(got)
+func TestAQueryThatLaravelMisreadsIsHidden(t *testing.T) {
+	sanitize := newSanitizer(t)
+	for _, v := range []struct{ dialect, raw string }{
+		// A backslash is an ordinary character in these strings.
+		{"pgsql", `select 'C:\' || 'secret' -- '`},
+		{"pgsql", `select 'C:\' || '(secret)' -- '`},
+		{"pgsql", `select 'C:\' || '[secret]' -- '`},
+		{"pgsql", `select 'C:\', '\ secret --'`},
+		{"pgsql", `select 'C:\', '"/*' /* say " secret */`},
+		{"pgsql", `select U&'d\' uescape '!' || ' secret ' -- '`},
+		// Comments.
+		{"pgsql", "select /* /* */ ' */ ' secret ' -- '"},
+		{"mysql", "select a # it's\n, '\n secret ' -- '"},
+		{"mysql", "select a # /*\n, 4111 /**/"},
+		// Names between brackets.
+		{"sqlite", "select [a`b] from t -- `secret"},
+		{"sqlite", "select [d'a] = '] secret ' -- '"},
+		{"sqlite", "select [a--b] = 4111"},
+		{"sqlite", "select [a/*b] = 4111 /**/"},
+	} {
+		text, _ := sanitize(v.dialect, v.raw)
+		if text == "" {
+			t.Errorf("Laravel does not give %q", v.raw)
+		}
+		got, _ := mask.SQL(text, systems[v.dialect])
+		check(t, v.raw, got, "[masked SQL]")
+	}
+}
+
+func TestABackslashEscapesAQuoteOnlyInMySQL(t *testing.T) {
+	const raw = `select 'it\'s'`
+	for dialect, want := range map[string]bool{"postgresql": true, "sqlite": true, "mysql": false, "mariadb": false} {
+		if mask.Misread(raw, dialect) != want {
+			t.Errorf("%s: want %v", dialect, want)
+		}
+	}
+}
+
+func TestACommentIsRemoved(t *testing.T) {
+	sanitize := newSanitizer(t)
+	for _, v := range []struct{ dialect, raw string }{
+		{"pgsql", "select a /* b */ from t"},
+		{"mysql", "select a /* b /* c */ from t"},
+		{"mysql", "select a # b\nfrom t"},
+		// Laravel ends this one at the end of the line too.
+		{"mysql", "select a -- b\r4111\nfrom t"},
+	} {
+		text, _ := sanitize(v.dialect, v.raw)
+		got, _ := mask.SQL(text, systems[v.dialect])
+		check(t, v.raw, got, "select a from t")
 	}
 }
 

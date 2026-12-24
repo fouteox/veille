@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,6 +135,45 @@ func TestQueriesAreMaskedAndTheMostRepeatedOneIsLocated(t *testing.T) {
 	}
 }
 
+func TestAValueAfterABackslashIsMasked(t *testing.T) {
+	heard := []string{}
+	options := routes(func(route *routing.Router) {
+		route.Get("/files", func(r *web.Request) *web.Response {
+			for _, query := range []string{
+				"select 1",
+				// The backslash ends the string, but Laravel reads the quote after it as a part of the string.
+				`select 'C:\' || ' secret-canary ' -- '`,
+				`select 'C:\', ' secret-canary -- '`,
+			} {
+				if _, err := db.Exec(r, query); err != nil {
+					return web.Fail(err)
+				}
+			}
+
+			// Laravel announces only the queries that succeed.
+			_, err := db.Exec(r, `insert into missing select 'C:\' || ' secret-canary ' -- '`)
+
+			return web.Fail(err)
+		})
+	})
+	options.QueryListener = func(_ context.Context, q db.ExecutedQuery) { heard = append(heard, q.SQL) }
+	app := monitor(t, options, nil)
+
+	app.Get("/files").AssertInternalServerError()
+
+	queries := []string{}
+	for _, query := range entries(app.received(), "query") {
+		queries = append(queries, query.text("label"))
+	}
+	// A label is sent once.
+	if want := []string{"select ?", "[masked SQL]", "", ""}; !slices.Equal(queries, want) {
+		t.Errorf("got %q, want %q", queries, want)
+	}
+	if !slices.Contains(heard, "select 1") {
+		t.Errorf("the listener of the application only heard of %q", heard)
+	}
+}
+
 func TestAStatusThatHTTPDoesNotDefineIsAFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(999) }))
 	defer server.Close()
@@ -148,6 +188,21 @@ func TestAStatusThatHTTPDoesNotDefineIsAFailure(t *testing.T) {
 
 	if call := only(t, app.received(), "http"); call.number("status") != 500 {
 		t.Errorf("got %v", call)
+	}
+}
+
+func TestAFailedQueryThatLaravelReadsWellIsShown(t *testing.T) {
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/files", func(r *web.Request) *web.Response {
+			_, err := db.Exec(r, "insert into missing values (1)")
+
+			return web.Fail(err)
+		})
+	}), nil)
+	app.Get("/files").AssertInternalServerError()
+
+	if query := only(t, app.received(), "query"); query.text("label") != "insert into missing values (?)" {
+		t.Errorf("got %v", query)
 	}
 }
 

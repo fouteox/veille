@@ -1,10 +1,8 @@
 package veille
 
 import (
-	"cmp"
 	"context"
 	"encoding/binary"
-	"maps"
 	"reflect"
 	"slices"
 	"sync"
@@ -34,11 +32,12 @@ type job struct {
 	expiry *time.Timer
 }
 
-// pendingJobs are the attempts that are over, but whose result is not known yet, by the identifier of their job. There may
-// be two: Laravel releases a job before the end of its attempt, and another worker may already have run it again.
+// pendingJobs are the attempts that are over, but whose result is not known yet: about as many as this process has
+// workers. There may be two of a job: Laravel releases it before the end of its attempt, and another worker may already
+// have run it again.
 type pendingJobs struct {
 	jobsMu sync.Mutex
-	jobs   map[string][]*entry
+	jobs   []*entry
 }
 
 // A handlers map gives the Handle method of each job of the application, by the name of the job: the only line known when
@@ -88,7 +87,7 @@ func (r *recorder) beginJob(name string, trace traceContext, attributes []attrib
 func (r *recorder) waitForResult(e *entry) {
 	r.jobsMu.Lock()
 	defer r.jobsMu.Unlock()
-	r.jobs[e.job.id] = append(r.jobs[e.job.id], e)
+	r.jobs = append(r.jobs, e)
 	e.job.expiry = time.AfterFunc(maxResultDelay, func() { r.giveUp(e) })
 }
 
@@ -96,15 +95,18 @@ func (r *recorder) waitForResult(e *entry) {
 func (r *recorder) takeResult(id string, startedAt time.Time) *entry {
 	r.jobsMu.Lock()
 	defer r.jobsMu.Unlock()
-	if len(r.jobs[id]) == 0 {
-		return nil
+	distance := func(e *entry) time.Duration { return e.startedAt.Sub(startedAt).Abs() }
+	var closest *entry
+	for _, e := range r.jobs {
+		if e.job.id == id && (closest == nil || distance(e) < distance(closest)) {
+			closest = e
+		}
 	}
-	e := slices.MinFunc(r.jobs[id], func(a, b *entry) int {
-		return cmp.Compare(a.startedAt.Sub(startedAt).Abs(), b.startedAt.Sub(startedAt).Abs())
-	})
-	r.stopWaiting(e)
+	if closest != nil {
+		r.stopWaiting(closest)
+	}
 
-	return e
+	return closest
 }
 
 // giveUp sends an attempt without its result, if it still waits for it.
@@ -119,22 +121,19 @@ func (r *recorder) giveUp(e *entry) {
 
 // stopWaiting says whether the entry was waiting. It is called with the lock.
 func (r *recorder) stopWaiting(e *entry) bool {
-	waiting := r.jobs[e.job.id]
-	i := slices.Index(waiting, e)
+	i := slices.Index(r.jobs, e)
 	if i < 0 {
 		return false
 	}
 	e.job.expiry.Stop()
-	if r.jobs[e.job.id] = slices.Delete(waiting, i, i+1); len(waiting) == 1 {
-		delete(r.jobs, e.job.id)
-	}
+	r.jobs = slices.Delete(r.jobs, i, i+1)
 
 	return true
 }
 
 func (r *recorder) finishPendingJobs() {
 	r.jobsMu.Lock()
-	pending := slices.Concat(slices.Collect(maps.Values(r.jobs))...)
+	pending := slices.Clone(r.jobs)
 	r.jobsMu.Unlock()
 	for _, e := range pending {
 		r.giveUp(e)
@@ -163,7 +162,7 @@ func (r *recorder) jobProcessed(_ context.Context, event queue.JobProcessed) err
 	e.mu.Unlock()
 	if event.Outcome == queue.Retrying {
 		// Laravel reports only the failure of the last attempt.
-		e.report(e.describe(event.Err, ""))
+		e.report(e.describe(event.Err))
 	}
 	e.finish()
 

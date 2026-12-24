@@ -10,15 +10,23 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Laravel\Octane\Events\RequestReceived;
+use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Recorders\EntryTracker;
@@ -27,6 +35,9 @@ use Veille\Tests\Support\Protocol;
 use Veille\VeilleServiceProvider;
 use Workbench\App\Jobs\Nested;
 
+/** An error of the application that chooses the status of the response. */
+final class Unavailable extends HttpException {}
+
 function checkout(): never
 {
     throw new RuntimeException('Payment failed: password='.CANARY);
@@ -34,7 +45,7 @@ function checkout(): never
 
 function showOrder(): string
 {
-    DB::select("select id, name from users where email = ? and name != 'Zq9canary'", [CANARY]);
+    DB::select('select "id", "name" from users where email = ? and name != \'Zq9canary\'', [CANARY]);
     dispatch_sync(new Nested);
 
     return 'ok';
@@ -87,7 +98,7 @@ it('sends a request, its queries and its jobs, without any private value', funct
             ->and($query->int('start_us'))->toBeBetween($entry->int('start_us'), $entry->int('start_us') + $entry->int('duration_us'));
     }
     if ($samplePercent === 100) {
-        expect(array_values($frames->labels()))->toContain('select id, name from users where email = ? and name != ?');
+        expect(array_values($frames->labels()))->toContain('select "id", "name" from users where email = ? and name != ?');
     }
     foreach ([CANARY, 'Authorization', 'Bearer', 'Cookie', 'token=', base_path()] as $private) {
         expect($this->veille->bytes())->not->toContain($private);
@@ -111,6 +122,43 @@ it('tells users apart, without a number that another application could guess', f
         ->and($noKey)->toBe('0')
         ->and($same)->toBe($first)
         ->and(array_unique([$guest, $first, $second, $otherModel, $otherKey]))->toHaveCount(5);
+});
+
+it('keeps the user of a request for what follows it', function () {
+    config(['app.key' => 'that of this application']);
+    Route::get('/bye', function () {
+        defer(function () {
+            Auth::forgetUser();
+            report(new DomainException('Refused'));
+        });
+
+        return 'ok';
+    });
+
+    $this->actingAs(new GenericUser(['id' => 1]))->visit('/bye');
+
+    [$request, $error] = $this->frames()->entries();
+    expect($error->id('user'))->toBe($request->id('user'))->not->toBe('0');
+});
+
+it('does not look for a user that the application has not read', function () {
+    config(['app.key' => 'that of this application', 'auth.providers.users' => ['driver' => 'database', 'table' => 'users']]);
+    DB::table('users')->insert(['id' => 1, 'name' => 'a', 'email' => 'b']);
+    Route::get('/', fn () => 'ok');
+
+    $this->withSession([Auth::getName() => 1])->visit('/');
+
+    expect($this->frames()->entries()->sole()->get('query_count', 'user'))->toBe([0, 0]);
+});
+
+it('leaves to the application the failure of an outgoing request', function () {
+    // Nothing listens there.
+    Route::get('/', fn () => Http::get('http://127.0.0.1:1'));
+
+    $this->visit('/')->assertServerError();
+
+    expect($this->frames()->entries()->rows('exception_class'))->toBe([[ConnectionException::class]])
+        ->and($this->frames()->details()->rows('label', 'status'))->toBe([['127.0.0.1:1', Entry::NO_RESPONSE]]);
 });
 
 it('names each method that Laravel can route, and the server', function () {
@@ -156,6 +204,25 @@ it('sends a request whose response fails on its way, with Octane', function () {
     expect($this->frames()->entries()->rows('label', 'status', 'query_count', 'message'))->toBe([['GET /export', 500, 1, 'Broken stream']])
         ->and(app(EntryTracker::class)->status)->toBe(200);
 });
+
+it('sends once, without waiting for the next request, an error that follows the response, with Octane', function (Closure $end, string $class) {
+    Route::get('/export', fn () => 'ok');
+    $request = Request::create('/export');
+
+    event(new RequestReceived(app(), app(), $request));
+    $response = app(Kernel::class)->handle($request);
+    app(Kernel::class)->terminate($request, $response);
+    $end($request, $response);
+
+    expect($this->frames()->entries()->rows('label', 'status', 'exception_class'))
+        ->toBe([['GET /export', 200, ''], ['GET /export', Entry::ERROR_ONLY, $class]]);
+})->with([
+    'logged' => [function (Request $request, Response $response): void {
+        Log::error('Refused');
+        event(new RequestTerminated(app(), app(), $request, $response));
+    }, 'Log::error'],
+    'thrown' => [fn () => event(new WorkerErrorOccurred(new DomainException('Refused'), app())), DomainException::class],
+]);
 
 it('still records a middleware that fails for those who go through the maintenance', function () {
     config(['app.maintenance.driver' => 'array']);
@@ -231,12 +298,26 @@ it('tells the errors of the application from the refusals of a request', functio
     'not found' => ['/refusals', fn () => abort(404), 404, 0],
     'invalid' => ['/refusals', fn () => validator([], ['a' => 'required'])->validate(), 422, 0],
     'guest' => ['/refusals', fn () => throw new AuthenticationException, 401, 0],
-    'unavailable' => ['/refusals', fn () => abort(503), 503, Flag::KEPT | Flag::EXCEPTION],
+    // Laravel does not report it.
+    'failure' => ['/refusals', fn () => abort(500), 500, Flag::KEPT | Flag::EXCEPTION],
     'reported' => ['/refusals', function () {
         report(new LogicException('Order unavailable'));
 
         return 'ok';
     }, 200, Flag::KEPT | Flag::EXCEPTION],
+]);
+
+it('keeps the class of an error that comes while Laravel starts', function (Exception $error) {
+    config(['app.debug' => false]);
+    app()->rebinding('request', fn () => throw $error);
+
+    $this->visit('/', ['HTTP_ACCEPT' => 'text/html'])->assertServerError();
+
+    expect($this->frames()->entries()->rows('status', 'exception_class', 'message'))
+        ->toBe([[500, $error::class, 'Provider unavailable']]);
+})->with([
+    'any error' => new DomainException('Provider unavailable'),
+    'one that has a status and a cause' => new Unavailable(500, 'Provider unavailable', new DomainException('Provider unavailable')),
 ]);
 
 it('sends once a query that the database refuses, with the cause of the error', function () {

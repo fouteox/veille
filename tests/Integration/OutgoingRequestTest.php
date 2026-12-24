@@ -33,6 +33,8 @@ it('sends each outgoing request with its real result, and only its host', functi
         ...array_map(fn (int $status): array => [$host, $status], $statuses),
         ['127.0.0.1:1', Entry::NO_RESPONSE],
     ]);
+    [$first, $second] = $requests->all();
+    expect($second->int('start_us'))->toBeGreaterThanOrEqual($first->int('start_us') + $first->int('duration_us'));
     foreach ($requests->filter(fn (Frame $request): bool => $request->int('status') === 200)->take(-2) as $slow) {
         expect($slow->int('duration_us'))->toBeBetween(150_000, 1_000_000);
     }

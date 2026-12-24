@@ -4,7 +4,7 @@ use crate::{entry::Frames, masking::Text};
 #[cfg(not(unix))]
 use elsewhere::UnixStream;
 #[cfg(unix)]
-use std::os::unix::net::UnixStream;
+use std::os::unix::{fs::OpenOptionsExt, net::UnixStream};
 use std::{
     fs::File,
     io::{self, Write},
@@ -67,7 +67,13 @@ impl Transport {
     fn report(&self) -> io::Result<()> {
         let mut path = self.path.clone().into_os_string();
         path.push(".lost");
-        let mut file = File::options().append(true).create(true).open(path)?;
+        let mut options = File::options();
+        options.append(true).create(true);
+        // Its folder belongs to another account: a link would lead to a file of the application, and a pipe would
+        // block it.
+        #[cfg(unix)]
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        let mut file = options.open(path)?;
         // Veille locks the file while it empties it.
         while_locked(|| file.try_lock_shared().map_err(Into::into))?;
         if file.metadata()?.len() < MAX_REPORT {
@@ -285,6 +291,26 @@ mod tests {
     }
 
     #[test]
+    fn a_report_of_losses_neither_follows_a_link_nor_waits_for_a_pipe() {
+        let (folder, path) = socket();
+        let (report, file) = (
+            path.with_added_extension("lost"),
+            folder.path().join("file"),
+        );
+        fs::write(&file, "ours").unwrap();
+        std::os::unix::fs::symlink(&file, &report).unwrap();
+        let mut transport = Transport::new(path, "");
+        transport.send(&frame(1));
+        assert_eq!(fs::read(&file).unwrap(), b"ours");
+        fs::remove_file(&report).unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&report).status();
+        assert!(made.unwrap().success());
+        // Opened without the flag, this never returns.
+        transport.send(&frame(2));
+        assert_eq!(transport.lost, 2);
+    }
+
+    #[test]
     fn a_folder_that_is_missing_is_never_created() {
         let folder = tempfile::tempdir().unwrap();
         let missing = folder.path().join("missing");
@@ -297,6 +323,9 @@ mod tests {
         let (_folder, path) = socket();
         let listener = UnixListener::bind(&path).unwrap();
         let mut transport = Transport::new(path.clone(), "");
+        transport.send(&frame(1));
+        let (mut client, _) = listener.accept().unwrap();
+        client.read_exact(&mut [0; 3]).unwrap();
         // Nobody reads: the buffer is full before the end.
         let one = [&[4, 0][..], &[7; 1024]].concat();
         let frames = Frames {
@@ -304,11 +333,14 @@ mod tests {
             count: 4096,
         };
         transport.send(&frames);
-        let (mut client, _) = listener.accept().unwrap();
         let mut read = Vec::new();
         client.read_to_end(&mut read).unwrap();
         let complete = u32::try_from(read.len() / one.len()).unwrap();
         assert!(complete > 0);
         assert_eq!(lost(&path), 4096 - complete);
+        // Nothing is sent again on another stream.
+        listener.set_nonblocking(true).unwrap();
+        let again = listener.accept().unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::WouldBlock);
     }
 }

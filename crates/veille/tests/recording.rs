@@ -147,6 +147,18 @@ impl Resize {
     }
 }
 
+/// Runs another job inside its own.
+#[derive(Queueable)]
+struct Publish;
+
+#[job(queue = "covers")]
+impl Publish {
+    async fn handle(self) -> laravel::Result<()> {
+        let _ = Resize.dispatch().on_connection("sync").await;
+        Ok(())
+    }
+}
+
 #[laravel::console::command("reports:send")]
 async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
     db::query!("select 8 where 'x' = {key}").select().await?;
@@ -239,6 +251,10 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
             schedule
                 .call(async || leave_in_the_background())
                 .name("Warm the cache");
+            schedule
+                .call(async || ())
+                .name("Undecided for 'Ada'")
+                .when(async || Err::<bool, laravel::Error>(std::io::Error::other("away").into()));
         })
         .with_routing(|routing, _| {
             routing.web(routes);
@@ -343,6 +359,10 @@ fn routes(route: &mut laravel::routing::Router) {
     route.get("/import", async || {
         ImportOrders.dispatch().await?;
         Ok::<_, laravel::Error>("imported")
+    });
+    route.get("/publish", async || {
+        Publish.dispatch().await?;
+        Ok::<_, laravel::Error>("published")
     });
     route.get("/resize", async || {
         Resize.dispatch().on_connection("sync").await?;
@@ -450,6 +470,7 @@ fn a_failed_query_is_recorded_with_its_error() {
             "{request:?}"
         );
         assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+        assert!(request.stack.lines().count() > 5, "{request:?}");
         let query = received.detail(&request, Kind::Query);
         assert_eq!(
             (&*query.label, query.status),
@@ -569,6 +590,8 @@ fn a_released_job_succeeds_and_its_last_failure_is_not_requeued() {
     run(async |app, received| {
         app.get("/import").await.assert_ok();
         let request = received.entry(Kind::Request, "GET /import");
+        // The queries of Laravel itself are counted, but nobody can fix their repetition.
+        assert_eq!((request.query_count, request.repeat_max), (1, 0));
         app.command("queue:work --queue=imports --stop-when-empty")
             .await
             .assert_successful();
@@ -596,6 +619,22 @@ fn a_job_run_by_its_request_is_an_entry_of_the_same_trace() {
 }
 
 #[test]
+fn a_job_run_by_another_job_is_an_entry_of_the_same_trace() {
+    run(async |app, received| {
+        app.get("/publish").await.assert_ok();
+        let request = received.entry(Kind::Request, "GET /publish");
+        app.command("queue:work --queue=covers --stop-when-empty")
+            .await
+            .assert_successful();
+        for (job, status) in [("Publish", 200), ("Resize", 500)] {
+            let job = received
+                .event(|event| event.label.ends_with(job) && event.trace_id == request.trace_id);
+            assert_eq!((job.kind, job.status), (Kind::Job, status));
+        }
+    });
+}
+
+#[test]
 fn a_command_is_recorded_with_its_error() {
     run(async |app, received| {
         app.command("reports:send").await.assert_failed();
@@ -607,7 +646,9 @@ fn a_command_is_recorded_with_its_error() {
         // What it leaves in the background does not delay it.
         assert_eq!(received.entry(Kind::Command, "cache:warm").status, 200);
         app.command("list").await.assert_successful();
-        received.has_none(app, &["list"]).await;
+        // A success of a deployment teaches nothing.
+        app.command("cache:clear").await.assert_successful();
+        received.has_none(app, &["list", "cache:clear"]).await;
     });
 }
 
@@ -632,6 +673,8 @@ fn a_scheduled_task_is_recorded_without_its_arguments() {
             (true, "no reader")
         );
         assert_eq!(received.entry(Kind::Task, "Warm the cache").status, 200);
+        let undecided = received.entry(Kind::Task, "Undecided for ?");
+        assert_eq!((undecided.status, &*undecided.message), (500, "away"));
         let tasks = received.find(|frame| match frame {
             Frame::Schedule(schedule) => Some(schedule.tasks.clone()),
             Frame::Application(_) | Frame::Event(_) => None,

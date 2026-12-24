@@ -2,7 +2,7 @@
 use super::*;
 use laravel::db::Driver;
 use serde::Deserialize;
-use std::{collections::HashMap, iter};
+use std::iter;
 
 #[derive(Deserialize)]
 struct Vectors {
@@ -63,12 +63,12 @@ fn vectors() -> Vectors {
 
 /// Laravel for Rust speaks to no other database.
 fn driver(dialect: &str) -> Option<Driver> {
-    let known = [
-        ("pgsql", Driver::Postgres),
-        ("mysql", Driver::MySql),
-        ("sqlite", Driver::Sqlite),
-    ];
-    HashMap::from(known).get(dialect).copied()
+    match dialect {
+        "pgsql" => Some(Driver::Postgres),
+        "mysql" => Some(Driver::MySql),
+        "sqlite" => Some(Driver::Sqlite),
+        _ => None,
+    }
 }
 
 #[test]
@@ -104,13 +104,44 @@ fn no_form_of_a_value_is_sent() {
 }
 
 #[test]
+fn an_apostrophe_that_was_not_escaped_hides_the_query() {
+    for driver in [Driver::Postgres, Driver::MySql, Driver::Sqlite] {
+        for raw in [
+            "select * from t where a = 'rue de l'Abbé Smith d'Arc'",
+            "insert into t values ('d'Arc l'Abbé Smith', 'b')",
+        ] {
+            assert_eq!(sql(raw, driver).value, "[masked SQL]");
+        }
+    }
+    for (raw, driver) in [
+        ("select E'rue d'Smith l'Abbe'", Driver::Postgres),
+        (r#"select "a "Smith" b""#, Driver::MySql),
+        (r#"select * from t where a = "a "Smith" b""#, Driver::Sqlite),
+    ] {
+        assert_eq!(sql(raw, driver).value, "[masked SQL]");
+    }
+}
+
+#[test]
 fn a_cut_shows_no_value() {
     let canary = vectors().canary;
-    for open in ["'", "\"", "/*", "--"] {
+    for (driver, open) in [
+        (Driver::MySql, "'"),
+        (Driver::MySql, "\""),
+        (Driver::MySql, "/*"),
+        (Driver::MySql, "--"),
+        (Driver::MySql, "'\\' "),
+        (Driver::MySql, "\"\\\" "),
+        (Driver::Postgres, "E'\\' "),
+        (Driver::Postgres, "$$"),
+        (Driver::Postgres, "/*/**/"),
+        (Driver::Sqlite, "[d'a] and c = '"),
+        (Driver::Sqlite, "["),
+    ] {
         for size in sql::MAX_BYTES - 60..sql::MAX_BYTES + 5 {
             let spaces = " ".repeat(size - 60);
             let raw = format!("select id from t where a = ? {spaces} and b = {open}{canary}");
-            let masked = sql(&(raw + &"x".repeat(100)), Driver::MySql);
+            let masked = sql(&(raw + &"x".repeat(100)), driver);
             assert!(!masked.value.contains(&canary));
         }
     }
@@ -134,11 +165,45 @@ fn a_message_loses_what_looks_like_data() {
 }
 
 #[test]
+fn a_value_next_to_another_is_masked() {
+    for (raw, masked) in [
+        (
+            "To ann@example.com|bob@example.com/eve@example.com",
+            "To [email][email][email]",
+        ),
+        ("dial f:Smith@f:James@f:Bob@", "dial f:?@f:Bob@"),
+    ] {
+        assert_eq!(message(raw, "").value, masked);
+    }
+}
+
+#[test]
+fn a_value_that_a_cut_leaves_open_is_masked() {
+    let error = "invalid input syntax for type integer: ";
+    let raw = format!("{error}\"James\" Smith {}\"", "a ".repeat(5000));
+    assert_eq!(message(&raw, "").value, format!("{error}?"));
+    // The end of a copy is not read either, but nothing is left of it.
+    let request = "of \"Acme\": the HTTP request to https://api.test returned 500 Error";
+    let raw = format!("{request}: {}", "a ".repeat(5000));
+    assert_eq!(message(&raw, "").value, request.replace("\"Acme\"", "?"));
+}
+
+#[test]
+fn a_type_named_after_a_secret_is_not_an_element() {
+    let raw = "Json<LoginToken>::decode failed, not an Option<Token>";
+    assert_eq!(message(raw, "").value, raw);
+}
+
+#[test]
 fn what_laravel_copies_in_a_message_is_masked() {
     for (raw, masked) in [
         (
             "the HTTP request to https://api.test/customers returned 422 Unprocessable Entity: John Smith",
             "the HTTP request to https://api.test/? returned 422 Unprocessable Entity",
+        ),
+        (
+            "the response of https://api.test (200) can't be decoded (its body starts: Smith): x",
+            "the response of https://api.test (200) can't be decoded (its body starts:",
         ),
         (
             "the command `bash import.sh bob` failed with exit code 2\n\nOutput:\nJohn\n\nError output:\nSmith",
@@ -151,6 +216,40 @@ fn what_laravel_copies_in_a_message_is_masked() {
         (
             "relation \"users\" does not exist (Connection: pgsql, Driver: PostgreSQL, SQL: select Smith)",
             "relation ? does not exist",
+        ),
+        // The other service may have copied an error of its own database.
+        (
+            "sync of 'Acme' failed: the HTTP request to https://api.test returned 500 Error: can't save 'x' for Smith (Connection: pgsql, SQL: insert)",
+            "sync of ? failed: the HTTP request to https://api.test returned 500 Error",
+        ),
+        // A database does not escape the quotes of a value.
+        (
+            "Duplicate entry 'James' Smith' for key 'users.name' (Connection: mysql, Driver: MySQL, SQL: insert)",
+            "Duplicate entry ?",
+        ),
+        (
+            "can't read near 'Smith (Connection: mysql, Driver: MySQL, SQL: insert)",
+            "can't read near ?",
+        ),
+        (
+            "invalid input syntax for type integer: \"James\" Smith\" (Connection: pgsql, Driver: PostgreSQL, SQL: insert)",
+            "invalid input syntax for type integer: ?",
+        ),
+        (
+            "ungültige Eingabesyntax für Typ integer: »James« Smith« (Connection: pgsql, Driver: PostgreSQL, SQL: insert)",
+            "ungültige Eingabesyntax für Typ integer: ?",
+        ),
+        (
+            "insert on table \"orders\" violates foreign key constraint \"fk\" (Connection: pgsql, Driver: PostgreSQL, SQL: insert)",
+            "insert on table ? violates foreign key constraint ?",
+        ),
+        (
+            "invalid input syntax for type json: \"Smith (Connection: pgsql, Driver: PostgreSQL, SQL: insert)",
+            "invalid input syntax for type json: ?",
+        ),
+        (
+            "9://h.test/Smith and 9://Smith:James@h.test",
+            "9://h.test/? and 9://[masked]",
         ),
     ] {
         assert_eq!(message(raw, "").value, masked);

@@ -1,9 +1,15 @@
-use super::{Detail, Entry, Finished, Query, Subject, failure::Report, label::Label, micros};
+use super::{Detail, Entry, Finished, Query, QueryKey, Subject, label::Label, micros};
 use crate::masking::{self, Text};
-use std::collections::{HashMap, HashSet};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+};
 use veille_protocol::{
     Event, Kind, MAX_DETAIL_LABEL, MAX_ENTRY, MAX_EVENT, MAX_LABEL, MAX_NAME, REPEATED, flag,
 };
+
+/// Masked queries that a thread keeps.
+pub(super) const MAX_KNOWN_QUERIES: usize = 512;
 
 /// Where the entries of this process come from, which is sent with them.
 #[derive(Default)]
@@ -51,28 +57,20 @@ impl Origin {
     /// Masks and encodes an entry with its details, then the errors that it reported before its last one.
     pub fn encode(&self, finished: Finished) -> Vec<Frames> {
         let (last, earlier) = finished.split();
-        let mut known = HashSet::new();
-        let mut reports = Vec::new();
-        // In a loop, the errors with the same stack are the same error: the last one is kept.
-        for finished in std::iter::once(last).chain(earlier.into_iter().rev()) {
-            let failure = finished.entry.failures.first();
-            let report = failure.map(|(failure, _)| failure.report(self));
-            let is_new = report
-                .as_ref()
-                .is_none_or(|report| known.insert((report.class.clone(), report.stack.clone())));
-            if is_new {
-                reports.push(self.frames(&finished, report));
-            }
-        }
-        reports
+        std::iter::once(&last)
+            .chain(earlier.iter().rev())
+            .map(|finished| self.frames(finished))
+            .collect()
     }
 
-    fn frames(&self, finished: &Finished, report: Option<Report>) -> Frames {
+    fn frames(&self, finished: &Finished) -> Frames {
         let Finished {
             entry,
             status,
             duration,
         } = finished;
+        let failure = entry.failures.first();
+        let report = failure.map(|(failure, _)| failure.report(self));
         let labels = entry.trace.kept.then(|| entry.labels());
         let details = labels
             .as_ref()
@@ -232,10 +230,28 @@ impl Entry {
     }
 }
 
+/// The labels of the last queries. Masking one takes longer than all the rest, and an application always runs the same.
+#[derive(Default)]
+pub(super) struct KnownQueries(pub HashMap<QueryKey, Label>);
+
+impl KnownQueries {
+    pub fn label(&mut self, query: &Query) -> Label {
+        if self.0.len() >= MAX_KNOWN_QUERIES && !self.0.contains_key(&query.key) {
+            self.0.clear();
+        }
+        let label = self.0.entry(query.key).or_insert_with(|| {
+            Label::of(&masking::sql(&query.sql, query.driver), MAX_DETAIL_LABEL)
+        });
+        label.clone()
+    }
+}
+
 impl Query {
-    /// Masking is slow, so it is done once and only on demand.
     fn label(&self) -> Label {
-        Label::of(&masking::sql(&self.sql, self.driver), MAX_DETAIL_LABEL)
+        thread_local! {
+            static KNOWN: RefCell<KnownQueries> = RefCell::default();
+        }
+        KNOWN.with_borrow_mut(|known| known.label(self))
     }
 }
 

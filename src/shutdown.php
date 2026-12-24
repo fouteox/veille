@@ -17,7 +17,10 @@ register_shutdown_function(static function () use (&$reserved): void {
     // Before any call to Veille: the first call of a method may ask for 64 KiB in one block.
     if (str_starts_with(error_get_last()['message'] ?? '', 'Allowed memory size')) {
         // Laravel needs 2 to 8 MiB to report the error and show its page.
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (32 << 20)));
+        $limit = memory_get_usage(true) + (32 << 20);
+        // Beyond this setting of PHP 8.5, a warning would replace the error that Laravel looks for.
+        $max = ini_parse_quantity((string) ini_get('max_memory_limit'));
+        ini_set('memory_limit', (string) ($max > 0 ? min($max, $limit) : $limit));
     }
     $app = Container::getInstance();
     if ($app->bound(EntryTracker::class)) {

@@ -11,7 +11,7 @@ it('connects to Veille', function () {
     $uid = posix_geteuid();
     $name = posix_getpwuid($uid)['name'] ?? '';
     expect($code)->toBe(0)
-        ->and($output)->toContain("Account $name (UID $uid): connected to Veille.")
+        ->and($output)->toContain("Account $name (UID $uid): connected to Veille, or to its relay.")
         ->and(str_contains($output, 'root ignores permissions'))->toBe($uid === 0);
 });
 
@@ -50,12 +50,16 @@ it('says what stands between the application and Veille', function (Closure $pre
     }, 'dead.sock: Connection refused'],
 ]);
 
-it('says which folder is closed to this account', function () {
+it('says what is closed to this account', function (string $path, string $closed) {
     mkdir("$this->directory/closed", 0600);
-    config(['veille.socket' => "$this->directory/closed/veille/events.sock"]);
+    chmod("$this->directory/events.sock", 0400);
+    config(['veille.socket' => "$this->directory/$path"]);
 
     [$code, $output] = $this->command('veille:check');
 
     expect($code)->toBe(1)
-        ->and($output)->toContain('closed is closed to this account');
-})->skip(fn (): bool => posix_geteuid() === 0, 'root ignores permissions');
+        ->and($output)->toContain("$this->directory/$closed is closed to this account");
+})->with([
+    'a folder' => ['closed/veille/events.sock', 'closed'],
+    'the socket' => ['events.sock', 'events.sock'],
+])->skip(fn (): bool => posix_geteuid() === 0, 'root ignores permissions');

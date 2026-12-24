@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Filesystem\Filesystem;
+use phpmock\Mock;
 use Veille\Tests\Support\Clock;
 use Veille\Tests\Support\Directory;
 use Veille\Tests\Support\Listener;
@@ -12,6 +13,10 @@ use Veille\Transport;
 
 /** Time left to Veille after it refused a connection, in microseconds. */
 const RETRY_DELAY = 100_000;
+
+// PHP remembers the first function it finds: these ones must exist before.
+new Mock('Veille', 'usleep', usleep(...))->define();
+new Mock('Veille', 'is_link', is_link(...))->define();
 
 // No warning may reach the application, even if its error handler throws.
 beforeEach(function () {
@@ -51,6 +56,15 @@ test('a path that cannot be used only loses the entry', function (string $path) 
     'too long' => '/'.str_repeat('a', 120),
     'absent' => '/absent/events.sock',
 ]);
+
+// PHP would cut it, and reach another socket.
+test('a path that is too long reaches nothing and leaves no file', function () {
+    $path = str_pad("$this->directory/", Transport::MAX_PATH_BYTES + 1, 'a');
+    $other = new Listener(substr($path, 0, -1));
+    expect(new Transport($path)->send('a'))->toBeFalse();
+    expect($other->accept())->toBe(0);
+    expect("$path.lost")->not->toBeFile();
+});
 
 test('the longest path that Linux accepts works', function () {
     $path = str_pad("$this->directory/", Transport::MAX_PATH_BYTES, 'a');
@@ -201,6 +215,16 @@ test('a locked file of losses does not hold the application', function () {
     expect(filesize("$this->path.lost"))->toBe(0);
 });
 
+// The reading lasts less than a millisecond: it ends during the first pause.
+test('a loss is written as soon as Veille has read the previous ones', function () {
+    $reader = new SplFileObject("$this->path.lost", 'x+');
+    expect($reader->flock(LOCK_EX))->toBeTrue();
+    $pause = new Mock('Veille', 'usleep', static fn (): bool => $reader->flock(LOCK_UN));
+    $pause->enable();
+    expect(new Transport($this->path)->send('c', 5))->toBeFalse();
+    expect(file_get_contents("$this->path.lost"))->toBe(pack('N', 5));
+});
+
 // PHP-FPM may give a stream that another request has opened, or a new one.
 test('the name of the application comes with each send', function () {
     $veille = new Listener($this->path);
@@ -218,14 +242,44 @@ test('the name is not a loss', function () {
 });
 
 // Veille gets the complete frames of a cut send: they are not losses.
-test('a cut send only counts what is missing', function () {
+test('a cut send only counts what is missing', function (int $bytes, string $name) {
     $veille = new Listener($this->path);
     $count = 40_000;
-    $frame = pack('n', 1000).str_repeat('x', 1000);
-    $name = pack('n', 4).'Shop';
+    $frame = pack('n', $bytes).str_repeat('x', $bytes);
     expect(new Transport($this->path, name: $name)->send(str_repeat($frame, $count), $count))->toBeFalse();
     expect($veille->accept())->toBe(1);
     $received = intdiv(strlen($veille->read()) - strlen($name), strlen($frame));
     expect($received)->toBeGreaterThan(0);
     expect(file_get_contents("$this->path.lost"))->toBe(pack('N', $count - $received));
+})->with([
+    'in a frame' => [1000, pack('n', 4).'Shop'],
+    // Where Linux cuts frames of 128 bytes.
+    'between two frames' => [126, ''],
+]);
+
+test('the report of the losses neither follows a link nor waits for a pipe', function () {
+    file_put_contents("$this->directory/file", 'ours');
+    symlink("$this->directory/file", "$this->path.lost");
+    expect(new Transport($this->path)->send('a'))->toBeFalse()
+        ->and(file_get_contents("$this->directory/file"))->toBe('ours');
+    unlink("$this->directory/file");
+    expect(new Transport($this->path)->send('a'))->toBeFalse()
+        ->and("$this->directory/file")->not->toBeFile();
+    unlink("$this->path.lost");
+    posix_mkfifo("$this->path.lost", 0622);
+    // Without this, the process would wait for a reader that never comes.
+    expect(new Transport($this->path)->send('a'))->toBeFalse();
+});
+
+test('a link that comes just before the report of the losses is opened gets nothing', function () {
+    touch("$this->directory/file");
+    new Mock('Veille', 'is_link', function (string $path): bool {
+        symlink("$this->directory/file", $path);
+
+        return false;
+    })->enable();
+
+    expect(new Transport($this->path)->send('a'))->toBeFalse()
+        ->and("$this->path.lost")->toBeFile()
+        ->and(filesize("$this->directory/file"))->toBe(0);
 });

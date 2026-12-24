@@ -8,6 +8,7 @@
     "support": {
         "docs": "https://veille.fadogen.app/docs/installation/",
         "issues": "https://github.com/fouteox/veille/issues",
+        "security": "https://github.com/fouteox/veille/security/policy",
         "source": "https://github.com/fouteox/veille"
     },
     "require": {

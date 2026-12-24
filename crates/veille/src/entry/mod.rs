@@ -46,16 +46,20 @@ pub(crate) struct Entry {
     http_count: u32,
     http_time: Duration,
     queries: Vec<Query>,
-    /// Where each query is among them, by driver and hash of its text.
-    known: HashMap<(u8, u64), usize>,
+    /// Where each query is among them.
+    known: HashMap<QueryKey, usize>,
     sql_bytes: usize,
     details: Vec<Detail>,
     /// Each with its date in microseconds.
     failures: Vec<(Failure, u64)>,
 }
 
+/// The driver, and the hash of the text.
+type QueryKey = (u8, u64);
+
 /// A SQL text as the application wrote it, and how many times an entry ran it.
 struct Query {
+    key: QueryKey,
     sql: String,
     driver: Driver,
     location: &'static Location<'static>,
@@ -128,8 +132,8 @@ impl Entry {
     ) {
         self.query_count = self.query_count.saturating_add(1);
         self.query_time += duration;
-        let known = (driver as u8, key(sql));
-        let index = if let Some(index) = self.known.get(&known) {
+        let key = (driver as u8, key(sql));
+        let index = if let Some(index) = self.known.get(&key) {
             *index
         } else {
             let sql = masking::readable_sql(sql);
@@ -138,13 +142,14 @@ impl Entry {
             }
             self.sql_bytes += sql.len();
             self.queries.push(Query {
+                key,
                 sql: sql.to_owned(),
                 driver,
                 location,
                 count: 0,
             });
             let index = self.queries.len() - 1;
-            self.known.insert(known, index);
+            self.known.insert(key, index);
             index
         };
         if let Some(query) = self.queries.get_mut(index) {
@@ -176,13 +181,21 @@ impl Entry {
         self.start_us + micros(self.clock.elapsed())
     }
 
-    /// The last error belongs to this entry, and the others are sent on their own.
-    pub fn report(&mut self, error: laravel::Error, message: String) {
+    /// The last error belongs to this entry, and the others are sent on their own. In a loop, the errors of one line
+    /// are the same error: only the last one is kept. This gives back the one that this error replaces, if any.
+    pub fn report(&mut self, error: laravel::Error, message: String) -> Option<Failure> {
         let at = self.now_us();
         self.failures
             .retain(|(failure, _)| matches!(failure, Failure::Error(..)));
-        self.failures.truncate(MAX_FOLLOW_UPS);
-        self.failures.push((Failure::Error(error, message), at));
+        let failures = &mut self.failures;
+        let last = failures.len().checked_sub(1);
+        let replaced = failures
+            .iter()
+            .position(|(failure, _)| failure.is_repeated_by(&error, &message))
+            .or(last.filter(|last| *last >= MAX_FOLLOW_UPS))
+            .map(|index| failures.remove(index).0);
+        failures.push((Failure::Error(error, message), at));
+        replaced
     }
 
     /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error

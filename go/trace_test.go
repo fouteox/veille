@@ -25,7 +25,9 @@ import (
 	"go.laravel.com/httpclient"
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
+	"go.laravel.com/tracing"
 	"go.laravel.com/web"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -160,6 +162,75 @@ func TestTheSpansStillReachTheProviderOfTheApplication(t *testing.T) {
 	}
 }
 
+func TestAQueryInsideASpanOfTheApplicationBelongsToTheRequest(t *testing.T) {
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			ctx, span := tracing.Start(r, "count")
+			defer span.End()
+			if _, err := db.Table("orders").Count(ctx); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.NoContent()
+		})
+	})
+	options.TracerProvider = sdktrace.NewTracerProvider()
+	app := monitor(t, options, nil)
+	app.Get("/orders").AssertNoContent()
+
+	if request := only(t, app.received(), "request"); request.number("query_count") != 1 {
+		t.Errorf("got %v", request)
+	}
+}
+
+func TestTheUserThatARouteAuthenticatesIsKnownWithItsQueries(t *testing.T) {
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			if err := auth.Login(r, &customer{"7"}, false); err != nil {
+				return web.Fail(err)
+			}
+			if _, err := db.Table("orders").Count(r); err != nil {
+				return web.Fail(err)
+			}
+
+			return web.NoContent()
+		}).Middleware(auth.Session[customer]{})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+
+	if request := only(t, app.received(), "request"); request.number("user") == 0 {
+		t.Errorf("got %v", request)
+	}
+}
+
+func TestARequestAfterTheResponseTellsNothingEither(t *testing.T) {
+	for name, provider := range map[string]trace.TracerProvider{"alone": nil, "beside another provider": sdktrace.NewTracerProvider()} {
+		t.Run(name, func(t *testing.T) {
+			var state string
+			server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { state = r.Header.Get("Tracestate") }))
+			defer server.Close()
+			var answered *web.Request
+			options := routes(func(route *routing.Router) {
+				route.Get("/orders", func(r *web.Request) *web.Response {
+					answered = r
+
+					return web.NoContent()
+				})
+			})
+			options.TracerProvider = provider
+			app := monitor(t, options, nil)
+			app.Get("/orders").AssertNoContent()
+			if _, err := httpclient.Get(context.WithoutCancel(answered), server.URL); err != nil {
+				t.Fatal(err)
+			}
+
+			if state != "" {
+				t.Errorf("the other service received %q", state)
+			}
+		})
+	}
+}
+
 func callThenQuery(url string) web.Handler {
 	return func(r *web.Request) *web.Response {
 		if _, err := httpclient.Get(r, url); err != nil {
@@ -205,6 +276,94 @@ func TestASpanChangesNothingOnceItHasEnded(t *testing.T) {
 	}
 	if got.text("label") != "GET /orders" || got.number("status") != 204 {
 		t.Errorf("got %v", got)
+	}
+}
+
+func TestTheWorkInsideTheSpanOfALibraryBelongsToTheRequest(t *testing.T) {
+	never := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.NeverSample()))
+	for name, providers := range map[string]struct{ application, library trace.TracerProvider }{
+		"unused":                      {nil, otel.GetTracerProvider()},
+		"its own":                     {nil, sdktrace.NewTracerProvider()},
+		"disabled":                    {nil, noop.NewTracerProvider()},
+		"disabled in the application": {noop.NewTracerProvider(), sdktrace.NewTracerProvider()},
+		"disabled beside another one": {never, noop.NewTracerProvider()},
+		"that of the request":         {nil, nil},
+	} {
+		options := routes(func(route *routing.Router) {
+			route.Get("/orders", func(r *web.Request) *web.Response {
+				if providers.library == nil {
+					providers.library = trace.SpanFromContext(r).TracerProvider()
+				}
+				ctx, outer := providers.library.Tracer("library").Start(r, "outer")
+				defer outer.End()
+				outer.SetStatus(codes.Error, "retried")
+				ctx, inner := tracing.Start(ctx, "inner")
+				inner.End()
+				if _, err := db.Table("orders").Count(ctx); err != nil {
+					return web.Fail(err)
+				}
+				laravel.Report(ctx, errors.New("no stock"))
+
+				return web.NoContent()
+			})
+		})
+		options.TracerProvider = providers.application
+		app := monitor(t, options, nil)
+		app.Get("/orders").AssertNoContent()
+
+		frames := app.received()
+		request := only(t, frames, "request")
+		if request.number("query_count") != 1 || request.text("message") != "no stock" {
+			t.Errorf("%s: got %v", name, request)
+		}
+		// The end of these spans is not that of the request.
+		if request.text("label") != "GET /orders" || request.number("status") != 204 {
+			t.Errorf("%s: got %v", name, request)
+		}
+		if commands := entries(frames, "command"); len(commands) != 0 {
+			t.Errorf("%s: got %v", name, commands)
+		}
+	}
+}
+
+func TestAnErrorOfAMiddlewareNamesTheHandlerOfItsRoute(t *testing.T) {
+	options := routes(func(route *routing.Router) {
+		route.Get("/orders", listOrders)
+	})
+	options.Middleware = func(m *laravel.Middleware, _ *config.Config) {
+		m.Web.Append(web.MiddlewareFunc(func(*web.Request, web.Next) *web.Response { return web.Fail(errors.New("closed")) }))
+	}
+	app := monitor(t, options, nil)
+	app.Get("/orders").AssertInternalServerError()
+
+	if request := only(t, app.received(), "request"); !strings.Contains(request.text("stack"), "listOrders") {
+		t.Errorf("got %v", request)
+	}
+}
+
+func listOrders(*web.Request) *web.Response { return web.NoContent() }
+
+func TestAResponseStillReadAfterItsEntryHasTheDurationOfItsStart(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+	app := monitor(t, routes(func(route *routing.Router) {
+		route.Get("/orders", func(r *web.Request) *web.Response {
+			response, err := httpclient.Stream(context.WithoutCancel(r), http.MethodGet, server.URL)
+			if err != nil {
+				return web.Fail(err)
+			}
+			t.Cleanup(func() { _ = response.Body.Close() })
+
+			return web.NoContent()
+		})
+	}), nil)
+	app.Get("/orders").AssertNoContent()
+
+	if call := only(t, app.received(), "http"); call.number("status") != 200 || call.number("duration_us") == 0 {
+		t.Errorf("got %v", call)
 	}
 }
 

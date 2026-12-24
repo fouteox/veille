@@ -32,6 +32,7 @@ it('takes an error of the log for an error, once, without its context nor its va
 })->with([
     'warning' => [fn () => Log::warning('Low stock for '.CANARY), [[200, 0, '', '']]],
     'error' => [refund(...), [[200, ERROR, 'Log::error', 'Refund refused for [email]']]],
+    'critical' => [fn () => Log::critical('Disk full'), [[200, ERROR, 'Log::critical', 'Disk full']]],
     'only the first of a loop' => [function (): void {
         foreach (['emergency', 'error', 'alert'] as $level) {
             Log::log($level, "Failure $level");
@@ -40,8 +41,8 @@ it('takes an error of the log for an error, once, without its context nor its va
     // Laravel also logs the exception that is reported.
     'reported' => [fn () => report(new LogicException('Order unavailable')), [[200, ERROR, 'LogicException', 'Order unavailable']]],
     'exception in the context' => [
-        fn () => Log::error('Refusal of '.CANARY, ['order' => 7, 'exception' => new DomainException('Refused')]),
-        [[200, ERROR, 'DomainException', 'Refused']],
+        fn () => Log::error('Refusal of '.CANARY, ['order' => 7, 'exception' => new TypeError('Refused')]),
+        [[200, ERROR, 'TypeError', 'Refused']],
     ],
     // The same error, logged then thrown, or the opposite.
     'logged, then thrown' => [function (): void {

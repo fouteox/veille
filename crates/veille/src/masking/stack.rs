@@ -11,7 +11,7 @@ const INTERNAL: &str = "[internal]";
 /// A call: the function in progress, and where it is.
 pub(crate) struct Call {
     pub function: Option<String>,
-    /// Where it is, as given by [`file`].
+    /// Where it is, as given by [`place`].
     pub place: Option<String>,
 }
 
@@ -21,7 +21,9 @@ pub(crate) fn place(file: &str, line: u32) -> String {
     let dependency = after("/registry/src/")
         .and_then(|path| path.split_once('/'))
         .map(|(_, path)| path)
-        .or_else(|| after("/git/checkouts/"));
+        .or_else(|| after("/git/checkouts/"))
+        // The folder of "cargo vendor" holds crates, unlike a module with this name.
+        .or_else(|| after("/vendor/").filter(|path| path.contains("/src/")));
     if let Some(path) = dependency {
         return format!("vendor/{path}:{line}");
     }
@@ -150,6 +152,12 @@ mod tests {
                 "/root/.cargo/git/checkouts/shop-1a2b/3c4d/src/lib.rs",
                 "vendor/shop-1a2b/3c4d/src/lib.rs:7",
             ),
+            // After "cargo vendor", which is not a folder of the application with this name.
+            (
+                "/usr/src/app/vendor/laravel-rust-cache/src/cache.rs",
+                "vendor/laravel-rust-cache/src/cache.rs:7",
+            ),
+            ("/usr/src/app/src/vendor/mod.rs", "src/vendor/mod.rs:7"),
             ("/rustc/20ddd0171/library/core/src/option.rs", "[internal]"),
             ("/home/dana/shop/build.rs", "[external]/build.rs:7"),
         ] {

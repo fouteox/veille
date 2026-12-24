@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/gofrs/flock"
 
 	"github.com/fouteox/veille/go/internal/testsocket"
 	"github.com/fouteox/veille/go/internal/transport"
@@ -172,6 +177,27 @@ func TestLossesAreCountedBeforeVeilleHasEverStarted(t *testing.T) {
 	}
 }
 
+func TestLossesThatCannotBeWrittenWaitForTheNextTime(t *testing.T) {
+	socket := newSocket(t)
+	sender := transport.New(socket, nil)
+	veille := flock.New(socket+".lost", flock.SetFlag(os.O_WRONLY))
+	if err := veille.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	sent := make(chan struct{})
+	sender.Send(message(frame(1), frame(2)))
+	sender.Send(transport.Message{Events: 1, Encode: func() []byte { close(sent); return frame(3) }})
+	<-sent
+	if err := veille.Close(); err != nil {
+		t.Fatal(err)
+	}
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 3 {
+		t.Errorf("%d events counted, want 3", lost)
+	}
+}
+
 func TestTheFileOfTheLossesStopsGrowing(t *testing.T) {
 	socket := newSocket(t)
 	const full = 1 << 20
@@ -241,6 +267,7 @@ func TestAnEventIsLostOnlyOnce(t *testing.T) {
 		// It gives up while the background loses the same messages.
 		time.Sleep(wait * time.Microsecond)
 		_ = sender.Shutdown(stopped)
+		_ = sender.Shutdown(stopped)
 		shutdown(t, sender)
 		if lost := losses(t, socket); lost != messages {
 			t.Fatalf("%d events counted, want %d", lost, messages)
@@ -278,6 +305,18 @@ func TestTheMemoryOfWhatWaitsIsLimited(t *testing.T) {
 	}
 }
 
+func TestAMessageTooLargeIsCountedEvenAlone(t *testing.T) {
+	socket := newSocket(t)
+	sender := transport.New(socket, nil)
+
+	sender.Send(transport.Message{Events: 3, Bytes: 9 << 20})
+	shutdown(t, sender)
+
+	if lost := losses(t, socket); lost != 3 {
+		t.Errorf("%d events counted, want 3", lost)
+	}
+}
+
 func TestTheBackgroundGivesUpWhenVeilleIsStuck(t *testing.T) {
 	socket := newSocket(t)
 	listen(t, socket)
@@ -293,8 +332,76 @@ func TestTheBackgroundGivesUpWhenVeilleIsStuck(t *testing.T) {
 	}
 }
 
+func TestAMessageThatIsReadInPartIsNotSentAgain(t *testing.T) {
+	socket := newSocket(t)
+	listener := listen(t, socket)
+	sender := transport.New(socket, nil)
+	sender.Send(message(frame(1)))
+	conn := accept(t, listener)
+	receive(t, conn, frame(1))
+
+	sender.Send(message(slices.Repeat([][]byte{frame(60_000)}, 100)...))
+	receive(t, conn, frame(60_000))
+	_ = conn.Close()
+	shutdown(t, sender)
+
+	if err := listener.(*net.UnixListener).SetDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listener.Accept(); err == nil {
+		t.Error("the message is sent again")
+	}
+}
+
 func TestAMissingFolderChangesNothing(t *testing.T) {
 	sender := transport.New(filepath.Join(t.TempDir(), "missing", "events.sock"), nil)
 	sender.Send(message(frame(1)))
 	shutdown(t, sender)
+}
+
+func TestTheReportOfTheLossesNeitherFollowsALinkNorWaitsForAPipe(t *testing.T) {
+	socket := testsocket.New(t)
+	file := filepath.Join(filepath.Dir(socket), "file")
+	for name, plant := range map[string]func() error{
+		"link": func() error {
+			return errors.Join(os.WriteFile(file, []byte("ours"), 0o600), os.Symlink(file, socket+".lost"))
+		},
+		"pipe": func() error { return syscall.Mkfifo(socket+".lost", 0o622) },
+		"full pipe": func() error {
+			if err := syscall.Mkfifo(socket+".lost", 0o622); err != nil {
+				return err
+			}
+			pipe, err := os.OpenFile(socket+".lost", os.O_RDWR, 0)
+			if err != nil {
+				return err
+			}
+			t.Cleanup(func() { _ = pipe.Close() })
+			_ = pipe.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
+			if _, err := pipe.Write(make([]byte, 1<<20)); !errors.Is(err, os.ErrDeadlineExceeded) {
+				return fmt.Errorf("the pipe is not full: %w", err)
+			}
+
+			return nil
+		},
+	} {
+		_ = os.Remove(socket + ".lost")
+		if err := plant(); err != nil {
+			t.Fatal(err)
+		}
+		sender := transport.New(socket, nil)
+		sender.Send(message(frame(1)))
+		ended := make(chan error, 1)
+		go func() { ended <- sender.Shutdown(t.Context()) }()
+		select {
+		case err := <-ended:
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the application cannot stop", name)
+		}
+	}
+	if contents, _ := os.ReadFile(file); string(contents) != "ours" {
+		t.Errorf("the file of the application holds %q", contents)
+	}
 }

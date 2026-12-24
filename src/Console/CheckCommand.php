@@ -28,7 +28,7 @@ final class CheckCommand extends Command
         $server = config('veille.settings.VEILLE_SERVER');
         $this->components->info("Account $account: ".(is_string($server) && $server !== ''
             ? "connected to the relay. Its own log says whether it reaches $server, which is not checked here."
-            : 'connected to Veille.'));
+            : 'connected to Veille, or to its relay.'));
         if ($uid === 0) {
             $this->components->warn('root ignores permissions. Run this again under the account of PHP, for example with sudo -u www-data.');
         }

@@ -18,22 +18,36 @@ final class MessageMasker
     private const int MAX_SENT_BYTES = 1024;
 
     /** Key words that announce a secret, in English and in French. */
-    private const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret|token|jeton|api[ _-]?key|clé|credential';
+    private const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
+
+    /**
+     * A database copies a value between quotes without escaping those that it holds. PostgreSQL ends its message with
+     * the value, after a colon. The others write apostrophes: all is masked from the first one to the last one before a
+     * parenthesis, or to the end when others follow. What the application wrote before the error and a refused
+     * connection (class 08) hold no such value.
+     */
+    private const string DATABASE_QUOTES = '~(?:SQLSTATE\[08.*+|^.*?(?=SQLSTATE\[))(*SKIP)(*F)'
+        .'|(?<=:\s)["«»“„].*+|(?<![\pL\pN])\'(?:(?>[^(]*\'(?![\pL\pN]))(?!.*\'(?![\pL\pN]))|.*+)~su';
 
     /** In this order: each pattern reads what the previous ones left. */
     private const array PATTERNS = [
-        // Quotes. An apostrophe inside a word does not open one. Without an end, everything that follows is masked.
-        '~(["`])(?:\\\\.|[^\\\\])*?(?:\1(?![\pL\pN])|\z)|(?<![\pL\pN])\'(?:\\\\.|[^\\\\])*?(?:\'(?![\pL\pN])|\z)|[«“„‘].*?(?:[»”“’](?![\pL\pN])|\z)~su' => '?',
-        // An address with an account, then the path and the parameters of any other.
-        '~\b([a-z][a-z\d+.-]*+://)\S*@\S*~iu' => '$1'.self::MASKED,
-        '~\b([a-z][a-z\d+.-]*+://[^\s/?#]++)[/?#]\S*~iu' => '$1/?',
+        // Quotes. An apostrophe inside a word does not open one, except after the scripts that have neither upper nor lower
+        // case: they put no space there. Without an end, everything that follows is masked.
+        '~(["`])(?:\\\\.|[^\\\\])*?(?:\1(?![\pL\pN])|\\\\?\z)|(?<![\p{Lu}\p{Ll}\pN])\'(?:\\\\.|[^\\\\])*?(?:\'(?![\pL\pN])|\\\\?\z)|[«“„‘].*?(?:[»”“’](?![\pL\pN])|\z)|「.*?(?:」|\z)|『.*?(?:』|\z)~su' => '?',
+        // An address with an account, then the path and the parameters of any other. Some languages put no space before it.
+        '~(?<![a-z\d+.-])([a-z\d+.-]++://)\S*@\S*~iu' => '$1'.self::MASKED,
+        '~(?<![a-z\d+.-])([a-z\d+.-]++://[^\s/?#]++)[/?#]\S*~iu' => '$1/?',
         '~%40~' => '@',
-        '~[^\s<>()\[\],;:=@]++@[\pL\pN.-]+\.\pL{2,}~u' => '[email]',
+        '~[^\s<>()\[\],;:=@]++(?:@[\pL\pN.-]+\.\pL{2,}|(*SKIP)(*F))~u' => '[email]',
+        // An account and its password without a scheme, as some drivers write them.
+        '~(?<=[\pL\pN_.-]):(?![/:])(?:(?:[^\s@]{0,256}+@)+(?=[\w(\[])|(?:[^\s@]{0,256}+@)++(*SKIP)(*F))~u' => ':?@',
         // A header goes to the end of its line, and a value of print_r() to the next key.
         '~((?:authorization|cookie)s?\s*+(?:=>|[:=]))[^\r\n]++~iu' => '$1 ?',
-        '~(\]\s*+=>)[^\[)\r\n]++~u' => '$1 ?',
-        '~((?:'.self::SECRETS.')s?\s*+(?:=>|[:=]))\s*+(?:(?:bearer|basic|digest)\s++)?\S++~iu' => '$1 ?',
-        '~\b(bearer|basic)\s++\S{8,}~iu' => '$1 ?',
+        '~(\]\s*+=>)(?!\R)(?:[^\[\r\n]++|\[(?!(?&key))|\R\s*+(?!\[(?&key)|[()]\h*+(?:\R|\z)))++(?(DEFINE)(?<key>[^\[\]\r\n]*+\]\s*+=>))~u' => '$1 ?',
+        // A secret in an XML element, whose end may have been cut, then after its name.
+        '~(<[\w:.-]*(?:'.self::SECRETS.')[^<>]*+>)(?:(?:[^<]++|<(?!/))++(?=</)|\S.*+)~isu' => '$1?',
+        '~((?:'.self::SECRETS.')s?(?:[_-][\w-]{0,64}+)?\s*+(?:=>|[:=]))\s*+(?:(?:bearer|basic|digest)\s++)?\S++~iu' => '$1 ?',
+        '~(?<![a-z\d_])(bearer|basic)\s++\S{8,}~iu' => '$1 ?',
         // JSON Web Tokens, then base64, whose end looks like the next pattern. A folder with an ordinary name is a path.
         '~\beyJ[\w-]+\.[\w.-]+~' => '[token]',
         '~(?<![\w+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])[A-Za-z\d+/]{32,}+={0,2}~' => '[token]',
@@ -41,9 +55,9 @@ final class MessageMasker
         // Long mixes of letters and digits.
         '~(?<![\w\\\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?!\\\\)~iu' => '[token]',
         // IPv6, known by its "::" or its eight groups. A time or Class::method is not one.
-        '~(?<![\w:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?~iu' => '?',
-        // IPv4, phone numbers and long numbers.
-        '~\b\d{1,3}(?:\.\d{1,3}){3}\b|\d(?:[\h./-]?\d){6,}|(?<!SQLSTATE\[)\d{5,}~u' => '?',
+        '~(?<![a-z\d_:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?~iu' => '?',
+        // IPv4, phone numbers and long numbers, but not a SQL state nor the memory that PHP counts.
+        '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}|\d{5,}~u' => '?',
     ];
 
     /** @param string $text in UTF-8 */
@@ -62,7 +76,10 @@ final class MessageMasker
         $text = mb_scrub(substr($raw, 0, self::MAX_BYTES), 'UTF-8');
         // An exception written as a text brings its stack, with arguments.
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
+        // The application may have copied the message of Laravel in its own exception.
+        $text = preg_replace('/\s*+\((?:Connection|SQL): .*+/s', '', $text) ?? self::MASKED;
         if (str_contains($text, 'SQLSTATE[')) {
+            $text = preg_replace(self::DATABASE_QUOTES, '?', $text) ?? self::MASKED;
             // The parentheses and the next lines quote values or the whole query.
             $text = substr($text, 0, strcspn($text, "(\r\n"));
         }
@@ -79,12 +96,10 @@ final class MessageMasker
             // The path that a class of PHP cannot open comes after its name, unlike the values of the application. A copy of
             // a file often ends with "(1)".
             '~(?:(?<![:>])\b|(?<=[:>])(?=\w++(?&path): Failed to open ))((?!include|require)[a-z_]++(?:File)?)(?=\([^()\r\n]*/)(?!\([^()\r\n]*/(?:storage/(?:logs|framework/(?:views|cache))|bootstrap/cache)/)(?<path>\((?:[^()\r\n]++|\([^()\r\n]*+\))*+\))(?=: )~',
-            '~( at location: )[^\r\n]*?(?=\.(?:\s|\z))~',
+            '~( (?:at|from) location: | located at: |Unable to check existence for: |Unable to (?:copy|move) file from |(?:Path traversal|Corrupted path) detected: )(?:[^\r\n]*(?=\.\s)|[^\r\n]++)~',
             // PHP quotes the calling file, which is source code here. Nothing marks its end.
-            '~[\w-]*closure://.*+~is',
-            // The application may have copied the message of Laravel in its own exception.
-            '/\s*+\((?:Connection|SQL): .*+/s',
-        ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1(?)', '$1?', '[code]', ''], $text) ?? self::MASKED;
+            '~(?<![\w-])[\w-]*closure://.*+~is',
+        ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1(?)', '$1?', '[code]'], $text) ?? self::MASKED;
         $folder = rtrim($root, '/');
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
         $line = Text::line(self::mask($text), self::MAX_SENT_BYTES);

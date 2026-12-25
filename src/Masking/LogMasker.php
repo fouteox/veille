@@ -33,7 +33,7 @@ final class LogMasker
         .'.*(?:'.MessageMasker::SECRETS.'|authorization|cookie|session|signature|csrf|'.MessageMasker::PRIVATE_NUMBERS.')~iu';
 
     /** Everything from the first brace, or bracket before a text or a brace, to the last one. */
-    private const string JSON = '~\A(?<before>[^{\[]*+)(?<json>(?:\{\s*+"|\[\s*+[\[{"]).*[}\]])(?<after>[^}\]]*+)\z~s';
+    private const string JSON = '~\A(?<before>(?>.*?(?=\{\s*+"|\[\s*+[\[{"])))(?<json>(?:\{\s*+"|\[\s*+[\[{"]).*[}\]])(?<after>[^}\]]*+)\z~s';
 
     /**
      * @param  string  $context  what context() gave when the line was written

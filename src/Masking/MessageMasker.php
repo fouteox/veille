@@ -89,8 +89,13 @@ final class MessageMasker
         .'|(?:verif(?:ication|y)|validation|activation|recovery|sms|confirmation|security|login|access|auth|reset|one[ _-]time|two[ _-]factor|2fa|mfa)[ _-]code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
         .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?id(?!\pL))';
 
+    /** A list or an object, up to its end: in JSON, or as PHP exports, prints or serializes it. */
+    private const string GROUP = '(?<group>(?:array\s*+)?[\[{(](?:[^\[\](){}"\']++|"(?:\\\\.|[^"\\\\])*+"|\'(?:\\\\.|[^\'\\\\])*+\'|["\']|(?&group))*+(?:[\])}]|\z))';
+
     /** A line of the log is read to follow an order or a user: numbers up to eight digits stay. */
     private const array LINE = [
+        // Several secrets under one name.
+        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_.-][\w.-]{0,64}+)?[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
         // The name of a secret is about to disappear with its quotes, and its number would stay.
         '~(["\'`])[\w.\h-]{0,64}?(?:'.self::SECRETS.'|'.self::PRIVATE_NUMBERS.')[\w.\h-]{0,64}\1\]?\s*+(?:=>|[:=;])\s*+(?:int\(|i:|s:\d+:)?["\']?\K\d[\d.]*+~iu' => '?',
         '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',

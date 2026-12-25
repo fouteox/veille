@@ -63,7 +63,7 @@
   <td>{spent(occurrence)}</td>
   <TraceCell id={occurrence.trace_id} />
 {/snippet}
-<Screen title={title(issue)} back={trail.issues} periods>
+<Screen title={title(issue)} back={trail.back} periods>
   <div class="panel issue">
     <div>
       <IssueType {issue} />

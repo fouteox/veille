@@ -21,7 +21,7 @@
   let shown = $state(PAGE_SIZE)
 </script>
 
-<Screen title={main?.label ?? m.trace_title()} back={trail.screen}>
+<Screen title={main?.label ?? m.trace_title()} back={trail.back}>
   {#if main}
     <div class="panel">
       <dl class="figures">

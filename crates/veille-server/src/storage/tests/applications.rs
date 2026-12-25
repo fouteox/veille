@@ -148,7 +148,7 @@ async fn the_data_of_a_version_that_followed_one_application_is_kept() {
     applications.first().track_issues().await.unwrap();
     assert_eq!(received(&applications).await, expected(&[(1, "Shop", 2)]));
     let issues = applications.first().issues(State::Todo).await.unwrap();
-    assert_eq!(pick_all(&to_rows(issues), ["hits"]), [json!([2])]);
+    assert_eq!(pick_all(&to_rows(issues.issues), ["hits"]), [json!([2])]);
 }
 
 #[tokio::test]

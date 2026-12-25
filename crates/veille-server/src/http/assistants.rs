@@ -390,8 +390,8 @@ impl Assistant {
     #[tool(annotations(read_only_hint = true))]
     async fn list_issues(&self, Parameters(asked): Parameters<Issues>) -> Answer {
         let storage = self.storage(asked.application)?;
-        let issues = storage.issues(asked.state).await;
-        page::<IssueRow>(read(issues.and_then(|rows| parse(&rows)))?)
+        let list = storage.issues(asked.state).await;
+        page::<IssueRow>(read(list.and_then(|list| parse(&list.issues)))?)
     }
 
     /// Read an issue: its stack trace or its query, the last lines that the application logged before the error, the

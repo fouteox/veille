@@ -65,10 +65,11 @@ it('draws the same requests for every period', function (string $period) {
 })->with(['1h', '24h', '7d', '30d']);
 
 it('turns the errors into issues, without what they contained', function () {
+    $errors = fn (): Collection => Collection::wrap(read('issues')->get('issues'))->where('type', 'exception');
     // Veille looks for them every ten seconds.
-    new Processes()->waitUntil(fn (): bool => read('issues')->where('type', 'exception')->count() === 2);
+    new Processes()->waitUntil(fn (): bool => $errors()->count() === 2);
 
-    expect(read('issues')->where('type', 'exception')->pluck('message', 'exception_class')->sortKeys()->all())->toBe([
+    expect($errors()->pluck('message', 'exception_class')->sortKeys()->all())->toBe([
         'LogicException' => 'Order unavailable: token=?',
         'RuntimeException' => 'Payment failed: password=?',
     ]);

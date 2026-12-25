@@ -6,7 +6,7 @@ use super::{
     HOURS_KEPT_DAYS, details,
     files::Files,
     period::Period,
-    window::{Reader, Rows, rows, union},
+    window::{Reader, Rows, first_rows, rows, union},
 };
 use crate::{
     clock::{DAY, MINUTE},
@@ -44,6 +44,14 @@ pub enum Choice {
     /// Resolved, but the versions already met still have it. Without any, it is resolved at once.
     NextDeployment,
     Ignored,
+}
+
+/// The issues in a state, without their stacks.
+#[derive(Debug, Serialize)]
+pub struct IssueList {
+    pub issues: Rows,
+    /// The last ones were left out: the answer would be too long.
+    pub more: bool,
 }
 
 /// An issue, and its last occurrences in the period.
@@ -245,17 +253,19 @@ pub fn choose(files: &Files, now: u64, id: u32, choice: Choice) -> Result<bool> 
 }
 
 impl Reader<'_> {
-    pub fn issues(&self, state: State) -> Result<Rows> {
-        self.describe(
-            &self.files.read_durable()?,
-            &format!("state = {}", state as u8),
-        )
+    pub fn issues(&self, state: State) -> Result<IssueList> {
+        let state = format!("state = {}", state as u8);
+        let mut db = self.files.read_durable()?;
+        self.limit_time(&mut db)?;
+        let (issues, more) = self.describe(&db, &state, false)?;
+        Ok(IssueList { issues, more })
     }
 
     /// Nothing when this issue does not exist, or no longer.
     pub fn issue(&self, id: u32, period: Period) -> Result<Option<IssuePage>> {
         let window = self.occurrences(id.into(), period)?;
-        let Some(issue) = self.describe(&window.db, &format!("id = {id}"))?.pop() else {
+        let (mut found, _) = self.describe(&window.db, &format!("id = {id}"), true)?;
+        let Some(issue) = found.pop() else {
             return Ok(None);
         };
         let occurrences = rows(&window.db, include_str!("queries/occurrences.sql"), [])?;
@@ -299,9 +309,9 @@ impl Reader<'_> {
         Ok(log)
     }
 
-    fn describe(&self, db: &Connection, which: &str) -> Result<Rows> {
+    fn describe(&self, db: &Connection, which: &str, stack: bool) -> Result<(Rows, bool)> {
         let sql = include_str!("queries/issues.sql").replace('$', which);
         let oldest = (self.now / DAY).saturating_sub(self.retention_days);
-        rows(db, &sql, [oldest])
+        first_rows(db, &sql, params![oldest, stack])
     }
 }

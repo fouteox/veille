@@ -86,7 +86,7 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
         issues,
         [json!({
             "id": 1, "type": "exception", "state": "todo", "newest_release": "", "reopened": false, "entry_kind": null,
-            "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "app/A.php:9",
+            "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "",
             "query": "", "query_location": "", "hits": 5, "users": 0,
             "first_seen": "2024-10-04T10:28:40Z", "last_seen": "2024-10-04T10:29:30Z",
             "first_release": "", "last_release": "", "status": 502, "duration_us": 8, "repeats": 3,
@@ -104,6 +104,7 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
     let fatal = "Symfony\\Component\\ErrorHandler\\Error\\FatalError";
     let memory = "Allowed memory size of 9 bytes exhausted";
     let time = "Maximum execution time of 9 seconds exceeded";
+    let mistake = "Cannot redeclare total()";
     let errors = [
         [fatal, memory, "vendor/a.php:1"],
         [fatal, memory, "vendor/b.php:1"],
@@ -111,7 +112,7 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
         // Xdebug gives the calls.
         [fatal, time, "app/A.php:1\napp/B.php:2 slow"],
         // Whatever the route, the line is the mistake.
-        [fatal, "Cannot redeclare total()", "app/C.php:1"],
+        [fatal, mistake, "app/C.php:1"],
         ["App\\Exhausted", memory, "app/D.php:1"],
     ];
     let mut store = Store::new();
@@ -124,23 +125,25 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
         })
     });
     store.receive(seen.collect());
-    let issues = pick_all(&store.issues(State::Todo), ["stack", "label", "hits"]);
+    let issues = store.issues(State::Todo);
     assert_eq!(
-        issues,
+        pick_all(&issues, ["message", "label", "hits"]),
         [
-            json!(["app/D.php:1", "GET /users", 2]),
-            json!(["app/C.php:1", "GET /users", 2]),
-            json!(["app/A.php:1\napp/B.php:2 slow", "GET /users", 2]),
-            json!(["vendor/b.php:1", "GET /users", 2]),
-            json!(["vendor/a.php:1", "GET /users", 1]),
-            json!(["vendor/b.php:1", "GET /orders", 2]),
-            json!(["vendor/a.php:1", "GET /orders", 1]),
+            json!([memory, "GET /users", 2]),
+            json!([mistake, "GET /users", 2]),
+            json!([time, "GET /users", 2]),
+            // Two in vendor/b.php, then one in vendor/a.php.
+            json!([time, "GET /users", 2]),
+            json!([memory, "GET /users", 1]),
+            json!([time, "GET /orders", 2]),
+            json!([memory, "GET /orders", 1]),
         ]
     );
-    // This list tells where the errors are, whatever the route.
-    let errors = pick_all(&store.list(List::Exceptions), ["stack", "hits"]);
+    // This list tells where the errors are, whatever the route, and leads to the issue of the last one.
+    let errors = store.list(List::Exceptions);
+    assert_eq!(errors[0]["issue"], issues[3]["id"]);
     assert_eq!(
-        errors,
+        pick_all(&errors, ["stack", "hits"]),
         [
             json!(["vendor/b.php:1", 4]),
             json!(["app/D.php:1", 2]),

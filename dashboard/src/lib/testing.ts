@@ -30,6 +30,7 @@ export const event = (more: Partial<TraceEvent> = {}): TraceEvent => ({
   label: '',
   message: '',
   stack: '',
+  issues: [],
   ...more
 })
 

@@ -11,7 +11,6 @@
   import LanguageSwitch from './LanguageSwitch.svelte'
 
   let {traffic, applications}: {traffic: Traffic | null; applications: Application[]} = $props()
-  // A trace belongs to the screen it was opened from.
   let current = $derived(sectionOf(page.params.id === undefined ? page.url.pathname : trail.screen))
 </script>
 

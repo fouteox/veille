@@ -6,8 +6,8 @@ use rusqlite::{Connection, Params};
 use serde_json::value::RawValue;
 use std::time::{Duration, Instant};
 
-/// A hundred rows with the longest texts of the protocol fit. The next ones are left out: they would only slow the
-/// browser down. In bytes.
+/// A hundred rows with the longest texts of the protocol fit, or thousands of ordinary issues. The next ones are left
+/// out: they would only slow the browser down. In bytes.
 const MAX_ANSWER: usize = 4 << 20;
 
 /// Rows that SQLite already wrote in JSON.
@@ -37,6 +37,11 @@ pub fn during(start: u64, now: u64) -> String {
 }
 
 pub fn rows(db: &Connection, sql: &str, params: impl Params) -> Result<Rows> {
+    Ok(first_rows(db, sql, params)?.0)
+}
+
+/// The rows that fit in an answer, and whether others were left out.
+pub fn first_rows(db: &Connection, sql: &str, params: impl Params) -> Result<(Rows, bool)> {
     let mut found = Rows::new();
     let mut size = 0;
     let mut query = db.prepare(sql)?;
@@ -46,11 +51,11 @@ pub fn rows(db: &Connection, sql: &str, params: impl Params) -> Result<Rows> {
         size += json.len();
         // The most important rows come first. Without them, nobody could resolve the huge ones.
         if size > MAX_ANSWER {
-            break;
+            return Ok((found, true));
         }
         found.push(RawValue::from_string(json)?);
     }
-    Ok(found)
+    Ok((found, false))
 }
 
 pub struct Window {

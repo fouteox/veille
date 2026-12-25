@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 1ddf24805172d7bc9efec73f542a3a209582bc87 -->
+<!-- Translated from docs/architecture.md, git blob a35bcebc4db4006552ac4e4e81c8074945844e35 -->
 
 # Architecture
 
@@ -43,7 +43,8 @@ suit](configuration.md#le-journal-avant-une-erreur).
 
 Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
 classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un
-job, une commande ou une tâche en échec est aussi regroupé par son nom.
+job, une commande ou une tâche en échec est aussi regroupé par son nom. Quand PHP manque de mémoire ou de temps, il
+ne dit pas quels appels y ont mené : chaque route a son propre problème.
 
 ### Laravel for Go
 

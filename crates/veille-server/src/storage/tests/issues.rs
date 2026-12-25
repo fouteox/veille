@@ -100,6 +100,67 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
 }
 
 #[test]
+fn an_exhausted_memory_is_one_issue_for_each_route() {
+    let fatal = |at, route: &str, message, stack| Event {
+        key: key(route),
+        label: route.into(),
+        ..error(
+            at,
+            [
+                "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
+                message,
+                stack,
+            ],
+        )
+    };
+    let memory = "Allowed memory size of 9 bytes exhausted";
+    let time = "Maximum execution time of 9 seconds exceeded";
+    let mut store = Store::new();
+    let mut seen = Vec::new();
+    for (ago, route) in [(60, "GET /orders"), (50, "GET /users")] {
+        let seen_with = [
+            (memory, "vendor/a.php:1"),
+            (memory, "vendor/b.php:1"),
+            (time, "vendor/b.php:1"),
+            // Xdebug gives the calls.
+            (time, "app/A.php:1\napp/B.php:2 slow"),
+            // Whatever the route, the line is the mistake.
+            ("Cannot redeclare total()", "app/C.php:1"),
+        ];
+        let start = NOW - ago;
+        seen.extend(
+            (start..)
+                .zip(seen_with)
+                .map(|(at, (message, stack))| fatal(at, route, message, stack)),
+        );
+    }
+    store.receive(seen);
+    let issues = pick_all(&store.issues(State::Todo), ["stack", "label", "hits"]);
+    assert_eq!(
+        issues,
+        [
+            json!(["app/C.php:1", "GET /users", 2]),
+            json!(["app/A.php:1\napp/B.php:2 slow", "GET /users", 2]),
+            json!(["vendor/b.php:1", "GET /users", 2]),
+            json!(["vendor/a.php:1", "GET /users", 1]),
+            json!(["vendor/b.php:1", "GET /orders", 2]),
+            json!(["vendor/a.php:1", "GET /orders", 1]),
+        ]
+    );
+    // This list tells where the errors are, whatever the route.
+    let errors = pick_all(&store.list(List::Exceptions), ["stack", "hits"]);
+    assert_eq!(
+        errors,
+        [
+            json!(["vendor/b.php:1", 4]),
+            json!(["app/C.php:1", 2]),
+            json!(["app/A.php:1\napp/B.php:2 slow", 2]),
+            json!(["vendor/a.php:1", 2]),
+        ]
+    );
+}
+
+#[test]
 fn the_errors_of_a_day_that_starts_again_are_still_examined() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW - 30); 2]);

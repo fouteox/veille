@@ -14,6 +14,8 @@ SELECT json_object(
 FROM (
     SELECT class, location, message, trace_id, max(start_us) AS last, count(*) AS hits,
         count(DISTINCT nullif(user, 0)) AS users, count(DISTINCT message) AS distinct_messages
-    FROM exception GROUP BY class, location ORDER BY hits DESC, last DESC LIMIT 100
+    -- The rest of the location is the route of an exhausted memory, whose issues are apart.
+    FROM exception GROUP BY class, substr(location, 1, instr(location || char(10), char(10)) - 1)
+    ORDER BY hits DESC, last DESC LIMIT 100
 ) AS shown
 ORDER BY hits DESC, last DESC

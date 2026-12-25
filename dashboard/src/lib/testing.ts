@@ -37,6 +37,7 @@ export const issue = (more: Partial<Issue> = {}): Issue => ({
   id: 3,
   type: 'exception',
   state: 'todo',
+  newest_release: '',
   reopened: false,
   entry_kind: 'request',
   label: 'GET /a',

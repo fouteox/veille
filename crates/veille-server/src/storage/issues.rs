@@ -21,8 +21,10 @@ use serde_json::value::RawValue;
 const SECOND: u64 = 1_000_000;
 /// Beyond, the oldest ones go. No application has so many different errors.
 const MAX_ISSUES: u64 = 10_000;
+/// Beyond, the oldest ones go: back to one of them, the application would seem to have a new version.
+const MAX_DEPLOYMENTS: u64 = 1000;
 
-/// What the user decided about an issue. The numbers are those of the column `choice`.
+/// Where an issue stands. The numbers are those of the column `choice`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 #[schemars(inline)]
@@ -31,6 +33,17 @@ pub enum State {
     Todo = 0,
     Resolved = 1,
     Ignored = 2,
+}
+
+/// What the user decides about an issue.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Todo,
+    Resolved,
+    /// Resolved, but the versions already met still have it. Without any, it is resolved at once.
+    NextDeployment,
+    Ignored,
 }
 
 /// An issue, and its last occurrences in the period.
@@ -110,14 +123,25 @@ fn track_day(
         // Neither "IMMEDIATE" nor a read first: the first write only locks the durable file, and the reception
         // keeps that of the day.
         let tx = db.transaction()?;
+        // The rows of a new version are the last ones. Whoever invents versions does not slow this down.
+        tx.execute(
+            "INSERT OR IGNORE INTO deployment (release, seen_at) SELECT release, ?1 FROM (
+                 SELECT release FROM day.source ORDER BY id DESC LIMIT ?2
+             ) WHERE release <> ''",
+            [now, MAX_DEPLOYMENTS],
+        )?;
+        tx.execute(
+            "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
+            [MAX_DEPLOYMENTS],
+        )?;
         tx.execute(
             include_str!("queries/track_issues.sql"),
             params![known.0, last.0, now * SECOND, day],
         )?;
         // An error is an issue from the first time, an N+1 from five in a day.
         tx.execute(
-            "UPDATE issue SET raised_us = last_us
-             WHERE raised_us < last_us AND (type <= 2 OR type = 4 AND frequent)",
+            "UPDATE issue SET raised_us = counted_us
+             WHERE raised_us < counted_us AND (type <= 2 OR type = 4 AND frequent)",
             [],
         )?;
         track_missed_tasks(&tx, known.1, now, started)?;
@@ -149,13 +173,15 @@ fn track_missed_tasks(tx: &Transaction, known: u64, now: u64, started: u64) -> R
     Ok(())
 }
 
-/// A route is only slow when more than one request out of twenty exceeds a second, over 24 hours or since it was
-/// resolved. Until then, it is examined again.
+/// A route is only slow when more than one request out of twenty exceeds a second, over 24 hours, or since it was
+/// resolved and the deployment that this was waiting for. Until then, it is examined again.
 fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) -> Result<()> {
     let from = now.saturating_sub(DAY) / MINUTE * MINUTE;
     let mut waiting = db.prepare(
-        "SELECT id, entry_key, max(choice_us / 60000000 * 60, ?1) FROM issue
-         WHERE type = 3 AND frequent AND raised_us < last_us AND fifth >= ?1 * 1000000",
+        "SELECT id, entry_key, max(?1, choice_us / 60000000 * 60, coalesce((
+             SELECT min(seen_at) / 60 * 60 FROM deployment WHERE deployment.id > after_deployment
+         ), 0)) FROM issue
+         WHERE type = 3 AND frequent AND raised_us < counted_us AND fifth >= ?1 * 1000000",
     )?;
     let waiting = waiting.query_map([from], |row| row.try_into())?;
     let waiting = waiting.collect::<rusqlite::Result<Vec<(i64, i64, u64)>>>()?;
@@ -182,18 +208,29 @@ fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) ->
     ))?;
     for (id, route, from) in waiting {
         if slow.query_row(params![route, from, now, closed], |row| row.get(0))? {
-            db.execute("UPDATE issue SET raised_us = last_us WHERE id = ?1", [id])?;
+            db.execute(
+                "UPDATE issue SET raised_us = counted_us WHERE id = ?1",
+                [id],
+            )?;
         }
     }
     Ok(())
 }
 
 /// False when this issue does not exist, or no longer.
-pub fn choose(files: &Files, now: u64, id: u32, state: State) -> Result<bool> {
+pub fn choose(files: &Files, now: u64, id: u32, choice: Choice) -> Result<bool> {
+    let (state, waits) = match choice {
+        Choice::Todo => (State::Todo, false),
+        Choice::Resolved => (State::Resolved, false),
+        Choice::NextDeployment => (State::Resolved, true),
+        Choice::Ignored => (State::Ignored, false),
+    };
     let changed = files.write_durable()?.execute(
         // Only the return of a resolved issue is announced: the user knows the one they reopen or ignore.
-        "UPDATE issue SET choice = ?2, choice_us = ?3, announced = ?2 <> 1 WHERE id = ?1",
-        params![id, state as u8, now * SECOND],
+        "UPDATE issue SET choice = ?2, choice_us = ?3, announced = ?2 <> 1,
+             after_deployment = iif(?4, (SELECT max(id) FROM deployment), NULL)
+         WHERE id = ?1",
+        params![id, state as u8, now * SECOND, waits],
     )?;
     Ok(changed != 0)
 }

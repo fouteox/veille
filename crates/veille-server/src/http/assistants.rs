@@ -183,6 +183,7 @@ impl From<LogLine> for Logged {
 #[derive(Deserialize, Serialize)]
 struct IssueRow {
     id: u32,
+    state: String,
     r#type: String,
     label: String,
     exception_class: String,
@@ -384,7 +385,8 @@ impl Assistant {
     }
 
     /// List the issues of the application: errors, failed jobs, slow requests, repeated queries (N+1) and missed
-    /// scheduled tasks. Errors come first, then the latest ones.
+    /// scheduled tasks. Errors come first, then the latest ones. A resolved issue in the state `next_deployment` still
+    /// happens, until a new release of the application is deployed.
     #[tool(annotations(read_only_hint = true))]
     async fn list_issues(&self, Parameters(asked): Parameters<Issues>) -> Answer {
         let storage = self.storage(asked.application)?;

@@ -26,11 +26,11 @@ impl Store {
     }
 
     /// The choice made now for the last issue of the screen.
-    pub fn choose(&self, state: State) {
+    pub fn choose(&self, choice: Choice) {
         let mut states = [State::Todo, State::Resolved, State::Ignored].into_iter();
         let issue = states.find_map(|state| self.issues(state).pop());
         let id = issue.unwrap()["id"].as_u64().unwrap().try_into().unwrap();
-        assert!(issues::choose(&self.files, self.now, id, state).unwrap());
+        assert!(issues::choose(&self.files, self.now, id, choice).unwrap());
     }
 }
 
@@ -85,7 +85,7 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
     assert_eq!(
         issues,
         [json!({
-            "id": 1, "type": "exception", "state": "todo", "reopened": false, "entry_kind": null,
+            "id": 1, "type": "exception", "state": "todo", "newest_release": "", "reopened": false, "entry_kind": null,
             "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "app/A.php:9",
             "query": "", "query_location": "", "hits": 5, "users": 0,
             "first_seen": "2024-10-04T10:28:40Z", "last_seen": "2024-10-04T10:29:30Z",
@@ -277,7 +277,7 @@ fn a_route_is_slow_when_more_than_one_request_in_twenty_is() {
 fn a_resolved_issue_comes_back_only_with_a_new_occurrence() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW - 60)]);
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     // Started before the fix, arrived after it.
     store.receive(vec![refusal(NOW - 1)]);
     assert!(store.todo().is_empty());
@@ -293,9 +293,9 @@ fn a_resolved_issue_comes_back_only_with_a_new_occurrence() {
     assert!(store.issues(State::Resolved).is_empty());
 
     // Resolved again, then opened by hand: it did not come back.
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     assert!(store.todo().is_empty());
-    store.choose(State::Todo);
+    store.choose(Choice::Todo);
     assert_eq!(store.todo(), [json!(["exception", "GET /1", 3, false])]);
 }
 
@@ -303,13 +303,13 @@ fn a_resolved_issue_comes_back_only_with_a_new_occurrence() {
 fn an_ignored_issue_is_still_counted_and_never_comes_back() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW - 60)]);
-    store.choose(State::Ignored);
+    store.choose(Choice::Ignored);
     store.now += 60;
     store.receive(vec![refusal(store.now - 1)]);
     assert!(store.todo().is_empty());
     let ignored = pick_all(&store.issues(State::Ignored), ["hits", "state"]);
     assert_eq!(ignored, [json!([2, "ignored"])]);
-    assert!(!issues::choose(&store.files, NOW, 99, State::Todo).unwrap());
+    assert!(!issues::choose(&store.files, NOW, 99, Choice::Todo).unwrap());
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn a_route_is_judged_from_the_first_minutes_of_its_24_hours() {
 fn a_fixed_route_is_not_judged_on_its_past() {
     let mut store = Store::new();
     store.receive(vec![slow(NOW - 50); 20]);
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     store.now += 600;
     let later = store.now - 60;
     // Five slow ones among a hundred requests: fine, despite the twenty from before.
@@ -386,7 +386,7 @@ fn the_oldest_issues_leave_beyond_ten_thousand() {
 fn a_route_still_slow_just_after_its_resolution_comes_back() {
     let mut store = Store::new();
     store.receive(vec![slow(NOW - 50); 20]);
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     store.receive(vec![slow(NOW + 5); 4]);
     assert!(store.todo().is_empty());
     store.receive(vec![slow(NOW + 5)]);
@@ -453,7 +453,7 @@ fn issues_outlive_their_traces_and_expire_after_ninety_days() {
 fn a_clock_ahead_does_not_undo_a_choice() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW + HOUR)]);
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     assert!(store.todo().is_empty());
 }
 

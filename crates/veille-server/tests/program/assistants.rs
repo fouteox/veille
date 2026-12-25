@@ -231,6 +231,7 @@ fn an_assistant_goes_from_an_issue_to_its_trace() {
     assert_eq!(issues["more"], false);
     let issue = &issues["rows"][0];
     assert_eq!(issue["label"], "ImportOrders");
+    assert_eq!(issue["state"], "todo");
     let resolved = assistant.rows("list_issues", &json!({"state": "resolved"}));
     assert!(resolved.is_empty(), "{resolved:?}");
     let page = assistant.read("get_issue", &json!({"id": issue["id"]}));

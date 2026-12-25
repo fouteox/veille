@@ -3,7 +3,9 @@
 SELECT json_object(
     'id', id, 'type', CASE type WHEN 1 THEN 'exception' WHEN 2 THEN 'failure' WHEN 3 THEN 'slow_request'
         WHEN 4 THEN 'n_plus_one' ELSE 'missed_task' END,
-    'state', CASE state WHEN 0 THEN 'todo' WHEN 1 THEN 'resolved' ELSE 'ignored' END,
+    'state', CASE state WHEN 0 THEN 'todo' WHEN 2 THEN 'ignored'
+        ELSE iif(after_deployment = (SELECT max(id) FROM deployment), 'next_deployment', 'resolved') END,
+    'newest_release', coalesce((SELECT release FROM deployment ORDER BY id DESC LIMIT 1), ''),
     'reopened', json(iif(state <> choice, 'true', 'false')),
     'entry_kind', kind_name(entry_kind), 'label', label, 'exception_class', class, 'message', message,
     'stack', stack, 'query', query, 'query_location', query_location, 'hits', hits,

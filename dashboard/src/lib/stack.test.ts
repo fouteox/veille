@@ -1,4 +1,5 @@
 import {expect, test} from 'vite-plus/test'
+import {stack as words} from '../../../protocol/v1.json' with {type: 'json'}
 import stacks from '../../../protocol/stacks.json' with {type: 'json'}
 import {digest} from './stack.ts'
 
@@ -22,6 +23,11 @@ test('the notes of the agent stay in sight', () => {
     own,
     '[12 frames omitted]'
   ])
+})
+
+test('it knows the words of the agents', () => {
+  const notes = [`${words.cause}PDOException`, words.one_omitted, words.omitted]
+  expect(lines(...notes, `${words.internal} f`, `${words.external}a.php:3`, own)).toEqual([...notes, own])
 })
 
 test('a folded stack shows the line by which the server groups the exceptions', () => {

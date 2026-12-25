@@ -5,11 +5,19 @@ import {m} from '#lib/paraglide/messages.js'
 /** Shown in place of a value nobody knows, rather than zero. */
 export const UNKNOWN = '—'
 
+const MINUTE = 60
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
 export const number = (value: number): string => m.number({value})
 
-/** Three digits: a p95 is only known within 1%. The unit changes as soon as rounding would show 1,000. */
+/** Three digits: a p95 is only known within 1%. The unit changes as soon as rounding would show 1,000, or 60. */
 export function duration(us: number | null): string {
   if (us === null) return UNKNOWN
+  const seconds = Math.round(us / 1e6)
+  const minutes = Math.round(us / 1e6 / MINUTE)
+  if (seconds >= HOUR) return m.duration_h({hours: Math.floor(minutes / 60), minutes: minutes % 60})
+  if (us >= 59_950_000) return m.duration_min({minutes: Math.floor(seconds / MINUTE), seconds: seconds % MINUTE})
   if (us >= 999_500) return m.duration_s({value: us / 1e6})
   if (us >= 999.5) return m.duration_ms({value: us / 1000})
   return m.duration_us({value: us})
@@ -27,9 +35,6 @@ export function percent(part: number, whole: number): string {
 export const users = (count: number, most = Infinity): string =>
   count > most ? m.users_more({count: most}) : m.users({count})
 
-const MINUTE = 60
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
 /** "3m ago". A clock ahead of ours does not make the page speak of the future. */
 export function ago(at: string, now: number): string {
   const seconds = (now - Date.parse(at)) / 1000

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Veille\Installation;
 
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -19,7 +18,7 @@ final readonly class Binary
 
     private const array PUBLISHED = ['veille-linux-x86_64', 'veille-linux-arm64', 'veille-macos-arm64'];
 
-    public function __construct(private Installation $installation) {}
+    public function __construct(private Installation $installation, private DownloadClient $client) {}
 
     /** Whether "php artisan veille" can start on this machine. */
     public static function isAvailable(): bool
@@ -69,8 +68,8 @@ final readonly class Binary
             throw new RuntimeException("No binary is published for this machine ($name). Compile one and set its path in VEILLE_BINARY.");
         }
         $release = self::RELEASES.'/v'.self::VERSION;
-        $checksum = self::checksum(self::get("$release/SHA256SUMS"), $name);
-        $binary = self::get("$release/$name");
+        $checksum = self::checksum($this->get("$release/SHA256SUMS"), $name);
+        $binary = $this->get("$release/$name");
         if (hash('sha256', $binary) !== $checksum) {
             throw new RuntimeException("$release/$name does not match its checksum.");
         }
@@ -85,9 +84,9 @@ final readonly class Binary
         File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => is_string($old) && ! str_starts_with($old, $path)));
     }
 
-    private static function get(string $url): string
+    private function get(string $url): string
     {
-        $response = Http::connectTimeout(10)->timeout(300)->retry(3, 1000, throw: false)->get($url);
+        $response = $this->client->createPendingRequest()->connectTimeout(10)->timeout(300)->retry(3, 1000, throw: false)->get($url);
 
         return $response->successful() ? $response->body() : throw new RuntimeException("$url: HTTP status {$response->status()}.");
     }

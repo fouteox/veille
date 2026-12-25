@@ -2,7 +2,7 @@
 use super::sketch::{Sketch, real};
 use crate::{
     clock::MINUTE,
-    protocol::{Event, Kind, flag, key},
+    protocol::{Event, FAILED, Kind, flag, key},
 };
 use rusqlite::{Result, Transaction, params};
 use std::{collections::BTreeMap, ops::RangeInclusive};
@@ -138,7 +138,7 @@ impl<'a> Minutes<'a> {
 /// `calls` and `errors`, they are left out of the estimates and the percentiles, which they would pull to zero.
 fn measure(sum: &mut Sum, event: &Event, failed: bool) {
     sum.count(event, failed);
-    let refused = event.kind == Kind::Query && event.status >= 500;
+    let refused = event.kind == Kind::Query && event.status >= FAILED;
     if refused || event.has(flag::BACKGROUND) {
         return;
     }

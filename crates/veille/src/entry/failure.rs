@@ -1,7 +1,7 @@
 use super::{Origin, Site};
 use crate::masking::{self, Call, Text};
 use laravel::http::client;
-use veille_protocol::{MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
+use veille_protocol::{LOGGED_ERROR, MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
 
 /// An error that the application reported or logged.
 pub(crate) enum Failure {
@@ -53,7 +53,7 @@ impl Failure {
     pub(super) fn report(&self, origin: &Origin) -> Report {
         let (class, message, stack) = match self {
             Self::Error(error, message) => (error.type_name(), message, stack(error)),
-            Self::Log { message, site } => ("Log::error", message, site.stack()),
+            Self::Log { message, site } => (LOGGED_ERROR, message, site.stack()),
         };
         let class = Text::line(class, MAX_EXCEPTION_CLASS);
         let message = if origin.masks_messages {

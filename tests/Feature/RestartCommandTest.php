@@ -8,6 +8,7 @@ use Illuminate\Support\Sleep;
 use phpmock\Mock;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
+use Veille\Installation\DownloadClient;
 
 // The extension may be missing. PHP remembers the first function it finds: this one must exist before.
 $missing = new Mock('Veille\Console', 'posix_kill', static fn () => throw new Error('Call to undefined function posix_kill()'));
@@ -45,7 +46,8 @@ it('stops the Veille of this application', function () {
 it('keeps the version that runs when the new one cannot be downloaded', function () {
     config(['veille.binary' => null]);
     Sleep::fake();
-    Http::fake(['*' => Http::response(status: 404)]);
+    app()->instance(DownloadClient::class, new DownloadClient);
+    app(DownloadClient::class)->fake(['*' => Http::response(status: 404)]);
     $veille = runningVeille($this->pidFile);
 
     [$code, $output] = $this->command('veille:restart');

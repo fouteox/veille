@@ -1,7 +1,7 @@
 //! One frame of the stream: an entry, a detail, a run of the scheduler, or the name of the application.
 use super::{
-    Kind, MAX_DETAIL_LABEL, MAX_EVENT, MAX_EXCEPTION_CLASS, MAX_LABEL, MAX_MESSAGE, MAX_NAME,
-    MAX_STACK, flag,
+    FAILED, Kind, MAX_DETAIL_LABEL, MAX_EVENT, MAX_EXCEPTION_CLASS, MAX_LABEL, MAX_MESSAGE,
+    MAX_NAME, MAX_STACK, flag,
 };
 use rmp::{
     decode::read_array_len,
@@ -103,7 +103,7 @@ impl Event {
     #[must_use]
     pub fn failed(&self) -> bool {
         // The status of a line is its level.
-        (self.status >= 500 && !self.kind.is_of_log()) || self.has(flag::EXCEPTION)
+        (self.status >= FAILED && !self.kind.is_of_log()) || self.has(flag::EXCEPTION)
     }
 
     /// `None` for a text whose length `MessagePack` cannot write.

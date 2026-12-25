@@ -25,7 +25,7 @@ use std::{
     ptr,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use veille_protocol::{ERROR_ONLY, Kind, MAX_DETAILS, SLOW, flag, key};
+use veille_protocol::{ERROR_ONLY, FAILED, Kind, MAX_DETAILS, SLOW, flag, key};
 
 /// SQL texts held until the end of the entry.
 const MAX_SQL_BYTES: usize = 1 << 20;
@@ -246,7 +246,7 @@ impl Entry {
     /// `None` when it is not worth sending.
     pub fn finish(mut self, status: u16) -> Option<Finished> {
         let duration = self.clock.elapsed();
-        let has_failed = status >= 500 || self.has_failed();
+        let has_failed = status >= FAILED || self.has_failed();
         if self.only_failure && !has_failed {
             return None;
         }

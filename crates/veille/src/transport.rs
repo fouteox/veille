@@ -12,7 +12,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use veille_protocol::{MAX_NAME, encode_application};
+use veille_protocol::{LOSSES_EXTENSION, MAX_NAME, encode_application};
 
 /// Veille reads at once. One that hangs must not hold the queue.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -65,8 +65,7 @@ impl Transport {
     /// Leaves the count in a file that Veille reads when it is back. Appending four bytes is atomic between
     /// processes.
     fn report(&self) -> io::Result<()> {
-        let mut path = self.path.clone().into_os_string();
-        path.push(".lost");
+        let path = self.path.with_added_extension(LOSSES_EXTENSION);
         let mut options = File::options();
         options.append(true).create(true);
         // Its folder belongs to another account: a link would lead to a file of the application, and a pipe would

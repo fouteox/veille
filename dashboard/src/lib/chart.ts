@@ -27,6 +27,14 @@ export function steps({start, step, now, points}: Chart): Step[] {
 /** The top of a scale: a round number, at least equal to the largest value. */
 export const ceiling = (values: (number | null)[]): number => nice(0, Math.max(1, ...values.map(Number)), 1)[1]
 
+const MINUTE = 60e6
+/** The same for durations, which are read in minutes, then in hours. */
+export function longest(values: (number | null)[]): number {
+  const most = Math.max(...values.map(Number))
+  const unit = [60 * MINUTE, MINUTE].find(length => most > length) ?? 1
+  return ceiling([most / unit]) * unit
+}
+
 // d3 follows the clock of the browser: an hour skipped or repeated when the clocks change keeps its marks.
 const every = (interval: CountableTimeInterval, count: number): TimeInterval => interval.every(count) ?? interval
 const intervals: Record<Period, TimeInterval> = {

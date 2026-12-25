@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+
+	"github.com/fouteox/veille/go/internal/protocol"
 )
 
 const (
@@ -292,7 +294,7 @@ func (t *Transport) report() {
 // Veille locks the file while it empties it. The other accounts may write in the file of Veille but not read it. Before
 // Veille has ever started, the application creates its own.
 func (t *Transport) writeLosses(lost int) error {
-	path := t.path + ".lost"
+	path := t.path + protocol.LossesSuffix
 	lock := flock.New(path, flock.SetFlag(os.O_CREATE|os.O_WRONLY|untrusted))
 	ctx, cancel := context.WithTimeout(context.Background(), maxLock)
 	defer cancel()

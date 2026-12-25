@@ -119,7 +119,12 @@ fn an_assistant_enters_with_its_own_token_only() {
     let revoke = || veille.print(&["mcp", "--revoke"]);
     assert_eq!(revoke(), "The assistants no longer have access.\n");
     assert_eq!(list(Some(&token)).status(), refused);
-    assert_eq!(revoke(), "No assistant had access.\n");
+    let nothing = revoke();
+    assert!(
+        nothing.starts_with("No assistant had access here."),
+        "{nothing}"
+    );
+    assert!(nothing.contains("VEILLE_ASSISTANT_KEY"), "{nothing}");
     assert_ne!(Assistant::of(&veille).authorization, token);
 }
 

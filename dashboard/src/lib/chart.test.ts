@@ -1,5 +1,5 @@
 import {expect, test} from 'vite-plus/test'
-import {ceiling, gap, marks, steps} from './chart.ts'
+import {ceiling, gap, longest, marks, steps} from './chart.ts'
 import type {Period} from './period.ts'
 import {NOON, chart} from './testing.ts'
 
@@ -31,6 +31,19 @@ test('a scale stops at a round number', () => {
     [620_000, 1_000_000]
   ] as const)
     expect(ceiling([null, most])).toBe(top)
+})
+
+test('a scale of durations stops at a round number of minutes or hours', () => {
+  const minute = 60e6
+  for (const [most, top] of [
+    [0, 1],
+    [31e6, 50e6],
+    [minute, 100e6],
+    [61e6, 2 * minute],
+    [11 * minute, 20 * minute],
+    [61 * minute, 120 * minute]
+  ] as const)
+    expect(longest([null, most])).toBe(top)
 })
 
 test('the marks are on round hours, and midnight gives the date', () => {

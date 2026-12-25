@@ -109,6 +109,7 @@
     display: flex;
     flex: 1 1 320px;
     gap: 8px;
+    min-width: 0;
   }
   input {
     flex: 1;

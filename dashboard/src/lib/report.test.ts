@@ -39,10 +39,11 @@ afterEach(() => overwriteGetLocale(() => baseLocale))
 
 test('a copied issue can be read on its own, without Veille', () => {
   const [head, facts, stack, lines, steps, latest, last] = report(whole).split('\n\n')
-  expect(head).toBe('App\\Refusal\nCard "..." refused\napi.test answered 503')
+  expect(head).toBe('```\nApp\\Refusal\nCard "..." refused\napi.test answered 503')
   expect(plain(facts ?? '')).toBe(`Error, 1,234 times, more than 100 users, came back
 First time: December 20, 2026 at 09:00:00 GMT+1, version v1
-Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
+Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment
+\`\`\``)
   expect(stack).toBe(`Stack:\n\`\`\`\n${refusal.stack}\n\`\`\``)
   expect(lines).toBe(
     'Log before the last error:\n```\n00:12:09.000 info Order received\n00:12:09.000 warning Stock is low, one left…\n```'
@@ -52,8 +53,10 @@ Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
   expect(steps).toMatch(/^Recent occurrences per 2 hours, .*:\nDec 15, 16:00: 9\n/)
   expect(steps).toMatch(/Dec 16, 14:00: 20$/)
   expect(latest?.split('\n').slice(1)).toEqual([
+    '```',
     'Dec 22, 00:12:09 · POST /payment · 500 · 1.5ms · web-1 · version v2',
-    'Dec 22, 00:12:09 · App\\Jobs\\Pay · Failed for good · 1.5ms · Refused · attempt 2 · web-1 · version v2'
+    'Dec 22, 00:12:09 · App\\Jobs\\Pay · Failed for good · 1.5ms · Refused · attempt 2 · web-1 · version v2',
+    '```'
   ])
   expect(last).toBe(address)
 })
@@ -79,7 +82,9 @@ test('it only says what is about the issue', () => {
     state: 'ignored'
   } as const
   const text = report({...alone, issue: repeated})
-  expect(text).toMatch(/^N\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/)
+  expect(text).toMatch(
+    /^```\nN\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/
+  )
   // A logged error can have none.
   expect(report({...alone, issue: {...refusal, stack: ''}})).not.toContain('Stack:')
   // The stack is that of an exception that happened in the same request.

@@ -227,8 +227,18 @@ fn flags_kinds_and_names_are_those_of_the_schema() {
     let labels = [
         ("unmatched_route", UNMATCHED_ROUTE),
         ("masked_message", MASKED_MESSAGE),
+        ("logged_error", LOGGED_ERROR),
     ];
     assert_eq!(schema["labels"], numbers(labels));
+    let [one, two] = [1, 2].map(stack::omitted);
+    let words = [
+        ("cause", stack::CAUSE),
+        ("internal", stack::INTERNAL),
+        ("external", stack::EXTERNAL),
+        ("one_omitted", &one),
+        ("omitted", &two),
+    ];
+    assert_eq!(schema["stack"], numbers(words));
 }
 
 #[test]
@@ -236,6 +246,7 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
     let schema = vectors();
     assert_eq!(schema["stream"]["max_event_bytes"], MAX_EVENT);
     assert_eq!(schema["stream"]["default_socket"], DEFAULT_SOCKET);
+    assert_eq!(schema["stream"]["losses_extension"], LOSSES_EXTENSION);
     let trace = [
         ("max_details", MAX_DETAILS),
         ("max_detail_label_bytes", MAX_DETAIL_LABEL),
@@ -246,6 +257,7 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
     let slow = schema["thresholds"]["slow_us"].as_u64().unwrap();
     assert_eq!(Duration::from_micros(slow), SLOW);
     assert_eq!(schema["thresholds"]["repeats"], REPEATED);
+    assert_eq!(schema["thresholds"]["failed_status"], FAILED);
     for (name, max) in [
         ("label", MAX_LABEL),
         ("exception_class", MAX_EXCEPTION_CLASS),

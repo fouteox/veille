@@ -1,3 +1,4 @@
+import type {Route} from '@playwright/test'
 import {event, logged} from './data.ts'
 import {expect, settled, test, texts} from './fixtures.ts'
 
@@ -14,6 +15,7 @@ test('the log is searched, and each line leads to its trace', async ({page, api}
   await expect(page).toHaveURL('/log?q=order+290255')
   await page.getByRole('link', {name: 'Warnings and errors'}).click()
   await expect(page).toHaveURL('/log?q=order+290255&level=warning')
+  await expect(page.getByRole('link', {name: 'Warnings and errors'})).toHaveAttribute('aria-current', 'true')
   await page.getByRole('link', {name: '7 days'}).click()
   await settled(page)
   expect(api.asked.filter(path => path.startsWith('log')).at(-1)).toBe('log?period=7d&q=order+290255&level=300')
@@ -28,7 +30,7 @@ test('the log is searched, and each line leads to its trace', async ({page, api}
 
 test('older lines come after the others, and stay when the traffic is read again', async ({page, api}) => {
   api.answers['log?before=20000-101'] = {
-    lines: [logged('The first of all', 'debug', 0)],
+    lines: [{...logged('The first of all', 'debug', 0), cut: true}],
     next: null,
     reached_us: 0,
     any: true
@@ -43,10 +45,29 @@ test('older lines come after the others, and stay when the traffic is read again
   delete api.failures['log']
   await older.click()
   await expect(rows).toHaveCount(4)
-  await expect(rows.last()).toContainText('The first of all')
+  await expect(rows.last()).toContainText('The first of all…')
   await expect(older).toHaveCount(0)
+  await expect(page.getByText('Too many reads at the same time.')).toHaveCount(0)
+  const read = page.waitForResponse('**/api/traffic')
   await page.clock.runFor(60_000)
+  await read
+  await settled(page)
   await expect(rows).toHaveCount(4)
+})
+
+test('older lines are asked for once, and forgotten when another search starts', async ({page, api}) => {
+  const held: Route[] = []
+  await page.route('**/api/log?*before=*', route => held.push(route))
+  await page.goto('/log')
+  const older = page.getByRole('button', {name: 'Show older lines'})
+  await older.dblclick()
+  await expect(older).toHaveAttribute('aria-disabled', 'true')
+  expect(held).toHaveLength(1)
+  await page.getByRole('link', {name: 'Warnings and errors'}).click()
+  await settled(page)
+  await held[0]?.fulfill({json: api.answers['log']})
+  await expect(older).toHaveAttribute('aria-disabled', 'false')
+  await expect(page.locator('tbody tr')).toHaveCount(3)
 })
 
 test('an empty screen says why', async ({page, api}) => {

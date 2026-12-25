@@ -26,15 +26,17 @@ export const searchOf = (url: {searchParams: Pick<URLSearchParams, 'get'>}): Sea
 /** The next lines of a search. Goes on by itself until it finds one. */
 export async function readLog(
   asker: Parameters<typeof read>[0],
-  {period, q, level}: Search,
-  from: string = ''
+  search: Search,
+  before: string = '',
+  rounds: number = ROUNDS
 ): Promise<LogPage> {
-  const query = {period, ...(q && {q}), ...(level && {level: String(levels[level])})}
-  let before = from
-  for (let round = 1; ; round++) {
-    // oxlint-disable-next-line no-await-in-loop -- each round starts where the previous one stopped
-    const page = await read(asker, LogPage, 'log', {...query, ...(before && {before})})
-    if (page.lines.length || page.next === null || round === ROUNDS) return page
-    before = page.next
-  }
+  const {period, q, level} = search
+  const page = await read(asker, LogPage, 'log', {
+    period,
+    ...(q && {q}),
+    ...(level && {level: String(levels[level])}),
+    ...(before && {before})
+  })
+  if (page.lines.length || page.next === null || rounds === 1) return page
+  return readLog(asker, search, page.next, rounds - 1)
 }

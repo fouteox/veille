@@ -223,7 +223,7 @@ final class EntryTracker
      *
      * @param  array<array-key, mixed>  $context
      */
-    public function log(string $level, string $message, array $context = []): void
+    public function log(string $level, string $message, array $context): void
     {
         if (self::masksMessages()) {
             return;

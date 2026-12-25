@@ -127,14 +127,6 @@
 {#if rows.length && note}<Note text={note} />{/if}
 
 <style>
-  .tools {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-    min-height: 32px;
-    margin: 20px 0 6px;
-  }
   h2 {
     margin: 0;
   }
@@ -147,12 +139,6 @@
     background: var(--soft);
   }
   @media (max-width: 640px) {
-    input {
-      flex: 1;
-      height: 44px;
-      /* Below 16 pixels, an iPhone zooms in on the page when the field is touched. */
-      font-size: 16px;
-    }
     span {
       order: 1;
     }

@@ -30,9 +30,9 @@ test('an object gives its class, and a record its number', function () {
     {
         public function __construct(public string $name) {}
     };
-    $context = ['by' => $user(7), 'new' => $user(null), 'kind' => EntryKind::Job, 'at' => new ArrayObject(['Smith']), 'any' => $secret, 'exception' => new LogicException('Smith'), 'file' => STDIN];
+    $context = ['by' => $user(7), 'new' => $user(null), 'kind' => EntryKind::Job, 'round' => RoundingMode::HalfEven, 'at' => new ArrayObject(['Smith']), 'any' => $secret, 'exception' => new LogicException('Smith'), 'file' => STDIN];
 
-    expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) kind=2 at=ArrayObject any=class@anonymous file=?');
+    expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
 });
 
 test('a context has bounds', function () {
@@ -47,4 +47,5 @@ test('a line is cut with its context', function () {
     expect($line->truncated)->toBeTrue()
         ->and($line->value)->toStartWith('Order paid kkk')->toHaveLength(1024);
     expect(LogMasker::line('', 'id=1')->value)->toBe('id=1');
+    expect(LogMasker::line('{"id":1}'.str_repeat(' ', 9000))->truncated)->toBeTrue();
 });

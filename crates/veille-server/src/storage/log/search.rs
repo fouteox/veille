@@ -1,5 +1,8 @@
 //! Finds words in lines.
-use super::{block::Block, filter};
+use super::{
+    block::{Block, Line},
+    filter,
+};
 use memchr::memmem::Finder;
 
 /// Beyond, the next words are left out.
@@ -12,24 +15,25 @@ impl Word {
         Self(Finder::new(text).into_owned())
     }
 
-    /// The first place of this word from there. A number is not found inside another one.
-    fn find(&self, texts: &[u8], from: usize) -> Option<usize> {
-        let word = self.0.needle();
+    /// Whether this text holds this word. A number is not found inside another one.
+    fn is_in(&self, text: &str) -> bool {
+        let (text, word) = (text.as_bytes(), self.0.needle());
         let is_digit = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_digit);
-        let mut from = from;
-        loop {
-            let place = from + self.0.find(texts.get(from..)?)?;
-            let before = place.checked_sub(1).and_then(|before| texts.get(before));
-            let after = texts.get(place + word.len());
-            let goes_on = [(word.first(), before), (word.last(), after)];
-            if !goes_on
-                .into_iter()
-                .any(|(end, next)| is_digit(end) && is_digit(next))
+        let mut from = 0;
+        while let Some(place) = text.get(from..).and_then(|rest| self.0.find(rest)) {
+            let place = from + place;
+            let before = place.checked_sub(1).and_then(|before| text.get(before));
+            let after = text.get(place + word.len());
+            let ends = [(word.first(), before), (word.last(), after)];
+            if !ends
+                .iter()
+                .any(|(end, next)| is_digit(*end) && is_digit(*next))
             {
-                return Some(place);
+                return true;
             }
             from = place + 1;
         }
+        false
     }
 }
 
@@ -55,39 +59,28 @@ impl Words {
         filter::may_hold(filter, &self.tokens)
     }
 
-    /// The numbers of the lines of this block that hold every word, or `None` when all of them do.
-    pub fn lines(&self, block: &Block) -> Option<Vec<usize>> {
-        let (first, others) = self.words.split_first()?;
+    fn are_in(&self, text: &str) -> bool {
+        self.words.iter().all(|word| word.is_in(text))
+    }
+
+    /// The lines of this block that hold every word, each with its place.
+    pub fn lines<'a>(&self, block: &'a Block) -> Vec<(i64, Line<'a>)> {
         let texts = block.texts().to_lowercase();
-        let texts = texts.as_bytes();
-        let mut found = Vec::new();
-        // The start of the line, and its number.
-        let (mut start, mut number) = (0, 0);
-        while let Some(place) = first.find(texts, start) {
-            let passed = texts.get(start..place).unwrap_or_default();
-            number += memchr::memchr_iter(b'\n', passed).count();
-            start += memchr::memrchr(b'\n', passed).map_or(0, |end| end + 1);
-            let rest = texts.get(place..).unwrap_or_default();
-            let end = memchr::memchr(b'\n', rest).map_or(texts.len(), |end| place + end);
-            let line = texts.get(start..end).unwrap_or_default();
-            if others.iter().all(|word| word.find(line, 0).is_some()) {
-                found.push(number);
-            }
-            start = end + 1;
-            number += 1;
+        // A block read for nothing is known at once: line by line, it would take four times longer.
+        if !self.are_in(&texts) {
+            return Vec::new();
         }
-        Some(found)
+        let lines = (0..).zip(block.lines()).zip(texts.lines());
+        let held = lines.filter(|(_, text)| self.are_in(text));
+        held.map(|(line, _)| line).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        super::block::{Line, write},
-        *,
-    };
+    use super::{super::block::write, *};
 
-    fn search(query: &str) -> Vec<usize> {
+    fn search(query: &str) -> Vec<i64> {
         let texts = [
             "Order 290255 paid by user 4821",
             "ÉTÉ: order 1290255 REFUSED, 290255x",
@@ -101,8 +94,8 @@ mod tests {
         });
         let block = Block::read(&write(&lines, false).unwrap()).unwrap();
         let words = Words::new(query);
-        let found = words.lines(&block);
-        let found = found.unwrap_or_else(|| (0..texts.len()).collect());
+        let found = words.lines(&block).into_iter().map(|(place, _)| place);
+        let found = found.collect::<Vec<_>>();
         let filter = filter::write(filter::tokens(&texts.join("\n").to_lowercase()).collect());
         assert!(found.is_empty() || words.may_be_in(&filter), "{query}");
         found
@@ -118,7 +111,9 @@ mod tests {
         assert_eq!(search("été"), [1]);
         assert_eq!(search("imeou"), [2]);
         assert_eq!(search("İstanbul"), [4]);
-        assert_eq!(search("order missing"), [] as [usize; 0]);
+        assert_eq!(search("order missing"), [] as [i64; 0]);
+        // Too many words: the last ones are left out.
+        assert_eq!(search(&("paid ".repeat(15) + "4821 missing")), [0]);
     }
 
     #[test]
@@ -126,10 +121,10 @@ mod tests {
         assert_eq!(search("290255"), [0, 1, 4]);
         assert_eq!(search("29025"), [3]);
         assert_eq!(search("user 4821"), [0]);
-        assert_eq!(search("482"), [] as [usize; 0]);
+        assert_eq!(search("482"), [] as [i64; 0]);
         assert_eq!(search("30s"), [2]);
-        assert_eq!(search("0s"), [] as [usize; 0]);
+        assert_eq!(search("0s"), [] as [i64; 0]);
         assert_eq!(search("v12"), [2]);
-        assert_eq!(search("v1"), [] as [usize; 0]);
+        assert_eq!(search("v1"), [] as [i64; 0]);
     }
 }

@@ -66,24 +66,33 @@ test('lines written outside any entry are read together, until they are sent', f
     expect($ids[0])->toBe($ids[1])->not->toBe($ids[2]);
 });
 
-test('a long entry sends its lines before its end', function (int $lines, string $message, int $gapUs) {
+test('a long entry sends its lines before its end', function (int $lines, string $message, int $gapUs, array $context = []) {
     for ($i = 0; $i < $lines - 1; $i++) {
-        $this->journal->write($this->entry, 'info', $message, []);
+        $this->journal->write($this->entry, 'info', $message, $context);
     }
     expect($this->veille->bytes())->toBe('');
     Clock::advance($gapUs);
-    $this->journal->write($this->entry, 'info', $message, []);
+    $this->journal->write($this->entry, 'info', $message, $context);
     expect($this->veille->frames())->toHaveCount($lines);
 })->with([
     'many lines' => [500, 'Order paid', 0],
     'long lines' => [8, str_repeat('word ', 2000), 0],
+    'long contexts' => [20, 'Order paid', 0, array_fill_keys(array_map(static fn (int $i): string => str_repeat('k', 60).$i, range(10, 59)), 10)],
     'old lines' => [2, 'Order paid', 10_000_001],
 ]);
+
+test('a text too long to be read whole is said to be cut, whatever is left of it', function () {
+    $this->journal->write($this->entry, 'info', 'https://example.com/'.str_repeat('x', 9000), ['id' => 1]);
+    $this->journal->flush();
+
+    expect($this->veille->frames()->rows('flags', 'label'))->toBe([[Flag::KEPT | Flag::DETAIL | Flag::CUT_TEXT, 'https://example.com/? id=1']]);
+});
 
 test('a forked process leaves its lines to its parent', function () {
     $this->journal->write($this->entry, 'info', 'parent', []);
     $pid = pcntl_fork();
     if ($pid === 0) {
+        $this->journal->flush();
         $this->journal->write($this->entry, 'info', 'child', []);
         $this->journal->flush();
         posix_kill(posix_getpid(), SIGKILL);

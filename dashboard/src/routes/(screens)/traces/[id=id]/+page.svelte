@@ -46,15 +46,15 @@
     {#each list.slice(0, shown) as entry (entry.id)}
       {const {summary, lines, missing, received} = $derived(entry)}
       <!-- Without anything but its log, the lines were written outside any request or job. -->
-      {#if !summary && lines.some(({first}) => first.kind !== 'log')}
-        <p class="warning">{m.trace_no_summary()}</p>
-      {:else if summary && missing}
+      {#if !summary}
+        {#if lines.some(({first}) => first.kind !== 'log')}<p class="warning">{m.trace_no_summary()}</p>{/if}
+      {:else if missing}
         <p class="warning">
           {summary === main
             ? m.trace_truncated_queries({shown: received, total: summary.query_count})
             : m.trace_truncated_queries_of({shown: received, total: summary.query_count, label: summary.label})}
         </p>
-      {:else if summary && has(summary.flags, 'missing_details')}
+      {:else if has(summary.flags, 'missing_details')}
         <p class="warning">{m.trace_truncated()}</p>
       {/if}
       <TraceEntry {entry} {began} />

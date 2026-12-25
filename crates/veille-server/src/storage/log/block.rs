@@ -64,33 +64,31 @@ pub fn write(lines: &[Line], finished: bool) -> Result<Vec<u8>> {
 
 /// A block read back.
 pub struct Block {
-    plain: String,
     heads: Vec<u8>,
+    texts: String,
 }
 
 impl Block {
     /// Nothing for a damaged block.
     pub fn read(bytes: &[u8]) -> Option<Self> {
-        let mut plain = bulk::decompress(bytes, MAX_PLAIN).ok()?;
+        let plain = bulk::decompress(bytes, MAX_PLAIN).ok()?;
         let mut rest = plain.as_slice();
-        let size: usize = read_int(&mut rest)?;
-        let texts = rest.get(size..)?.len();
-        let texts = plain.split_off(plain.len() - texts);
-        let heads = plain.split_off(plain.len() - size);
+        let size = read_int(&mut rest)?;
+        let (heads, texts) = rest.split_at_checked(size)?;
         Some(Self {
-            plain: String::from_utf8(texts).ok()?,
-            heads,
+            heads: heads.to_vec(),
+            texts: str::from_utf8(texts).ok()?.to_owned(),
         })
     }
 
     /// Each text ends with a line break.
     pub fn texts(&self) -> &str {
-        &self.plain
+        &self.texts
     }
 
     pub fn lines(&self) -> impl Iterator<Item = Line<'_>> {
         let mut heads = self.heads.as_slice();
-        let mut texts = self.plain.lines();
+        let mut texts = self.texts.lines();
         let mut last = Line::default();
         std::iter::from_fn(move || {
             last.text = texts.next()?;
@@ -123,19 +121,21 @@ mod tests {
             level: 200,
             cut: trace_id == 9,
             trace_id,
-            entry_id: 7,
+            // The first two of the same one, the last two of the same trace only.
+            entry_id: start_us % 4,
             text,
         };
         let lines = [
             line(9, u64::MAX, "a"),
             line(5, u64::MAX, "é漢"),
             line(u64::MAX, 9, "c"),
+            line(4, 9, "d"),
         ];
         for finished in [true, false] {
             let bytes = write(&lines, finished).unwrap();
             let block = Block::read(&bytes).unwrap();
             assert!(block.lines().eq(lines));
-            assert_eq!(block.texts(), "a\né漢\nc\n");
+            assert_eq!(block.texts(), "a\né漢\nc\nd\n");
             assert!(Block::read(&bytes[..bytes.len() - 1]).is_none());
         }
         // Too long to come from here.

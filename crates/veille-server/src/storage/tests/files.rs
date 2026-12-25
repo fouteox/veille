@@ -266,6 +266,7 @@ fn a_day_removed_or_damaged_while_it_is_written_starts_again() {
         let file = store.folder.path().join(format!("days/{}.db", NOW / DAY));
         fs::write(&file, damage).unwrap();
         store.writer = Writer::open(&store.files, NOW).unwrap();
+        fs::remove_file(file.with_extension("db.damaged")).unwrap();
         let batches = [queued(sequence, 2)];
         store.write(NOW, &batches).unwrap();
         assert_eq!(store.list(List::Routes)[0]["hits"], 2);

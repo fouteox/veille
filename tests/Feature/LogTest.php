@@ -210,8 +210,8 @@ it('sends the lines before an error twice, for its issue and for the log', funct
 it('sends what is logged outside any entry at the end of the process', function () {
     config(['veille.logs' => true]);
     app(EntryTracker::class)->discard();
-    Log::info('Worker started');
+    Log::info('Worker started by '.base_path('artisan'));
     app(EntryTracker::class)->processEnded();
 
-    expect($this->frames()->rows('kind', 'label'))->toBe([[EntryKind::Line->value, 'Worker started']]);
+    expect($this->frames()->rows('kind', 'label'))->toBe([[EntryKind::Line->value, 'Worker started by artisan']]);
 });

@@ -15,7 +15,7 @@ export interface Line {
   repeated: boolean
 }
 
-/** A request, a job or a command, with its queries, its outgoing requests and the log before its error. */
+/** A request, a job or a command, with its queries, its outgoing requests and its log. */
 export interface Entry {
   id: string
   /** Null when it was not received. */

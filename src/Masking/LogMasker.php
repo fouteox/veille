@@ -56,12 +56,12 @@ final class LogMasker
     /** JSON in a message is read as a context: quotes would hide the names of its keys. */
     private static function message(string $message, string $root): Text
     {
-        $isRead = str_contains($message, '"') && preg_match(self::JSON, $message, $parts) === 1;
-        $values = $isRead ? json_decode($parts['json'], true, flags: JSON_BIGINT_AS_STRING) : null;
-        if (! $isRead || ! is_array($values)) {
+        $values = str_contains($message, '"') && preg_match(self::JSON, $message, $parts) === 1 ? json_decode($parts['json'], true) : null;
+        if (! is_array($values)) {
             return MessageMasker::logLine($message, $root);
         }
-        [$before, $after] = array_map(static fn (string $part): Text => MessageMasker::logLine($part, $root), [$parts['before'], $parts['after']]);
+        $before = MessageMasker::logLine($parts['before'], $root);
+        $after = MessageMasker::logLine($parts['after'], $root);
         $line = Text::line(trim("$before->value {".self::context($values)."} $after->value"), MessageMasker::MAX_SENT_BYTES);
 
         return new Text($line->value, $before->truncated || $after->truncated || $line->truncated);

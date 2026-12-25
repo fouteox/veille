@@ -8,7 +8,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Log\Events\MessageLogged;
 use Throwable;
 
-/** The exceptions that the application reports, the errors it logs, and the lines of its log that precede them. */
+/** The exceptions that the application reports, the errors it logs, and the lines of its log. */
 final readonly class ExceptionRecorder
 {
     /** Levels of the log that announce an error. */

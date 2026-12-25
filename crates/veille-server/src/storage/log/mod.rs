@@ -86,12 +86,11 @@ pub fn save(tx: &Transaction, lines: &[Line]) -> Result<()> {
 
 fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<()> {
     let filter = finished.then(|| {
-        let texts = lines.iter().map(|line| line.text.to_lowercase());
-        let mut tokens = lines
-            .iter()
-            .map(|line| filter::trace_token(line.trace_id))
-            .collect::<Vec<_>>();
-        texts.for_each(|text| tokens.extend(filter::tokens(&text)));
+        let mut tokens = Vec::new();
+        for line in lines {
+            tokens.push(filter::trace_token(line.trace_id));
+            tokens.extend(filter::tokens(&line.text.to_lowercase()));
+        }
         filter::write(tokens)
     });
     let starts = || lines.iter().map(|line| line.start_us);
@@ -111,9 +110,7 @@ fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<(
 
 /// The file of a day written by an older Veille has no line, and it is never changed.
 fn has_lines(db: &Connection) -> Result<bool> {
-    let table =
-        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'line')";
-    Ok(db.query_row(table, [], |row| row.get(0))?
+    Ok(db.table_exists(None, "line")?
         && db.query_row("SELECT EXISTS (SELECT 1 FROM line)", [], |row| row.get(0))?)
 }
 
@@ -220,31 +217,11 @@ impl LogPage {
         self
     }
 
-    /// Adds the last lines of a block that these words, this level and this start allow, until the page is full.
-    /// `first`: the number of its first line. Gives the number of the last line that was taken.
-    fn take(
-        &mut self,
-        block: &Block,
-        first: i64,
-        words: &Words,
-        wanted: impl Fn(i64, &Line) -> bool,
-    ) -> i64 {
-        let numbered = (first..).zip(block.lines());
-        let mut picked = Vec::new();
-        match words.lines(block) {
-            None => picked.extend(numbered),
-            Some(numbers) => {
-                let mut numbers = numbers
-                    .into_iter()
-                    .map(|number| first.saturating_add_unsigned(number as u64))
-                    .peekable();
-                picked.extend(numbered.filter(|(number, _)| numbers.next_if_eq(number).is_some()));
-            }
-        }
-        picked.retain(|(number, line)| wanted(*number, line));
-        let mut last = first;
-        for (number, line) in picked.into_iter().rev().take(PAGE - self.lines.len()) {
-            last = number;
+    /// Adds the last of these lines, until the page is full. Gives the number of the last one added.
+    fn take(&mut self, lines: Vec<(i64, Line)>) -> Option<i64> {
+        let mut last = None;
+        for (number, line) in lines.into_iter().rev().take(PAGE - self.lines.len()) {
+            last = Some(number);
             self.lines.push(Found {
                 trace_id: line.trace_id.to_string(),
                 line: LogLine {
@@ -299,10 +276,12 @@ impl Reader<'_> {
                     None
                 };
                 if let Some(block) = block {
-                    let wanted = |number, line: &Line| {
-                        number < before && line.start_us >= start_us && line.level >= search.level
-                    };
-                    line = found.take(&block, line, &words, wanted);
+                    let lines = words.lines(&block).into_iter();
+                    let lines = lines.map(|(place, found)| (line.saturating_add(place), found));
+                    let wanted = lines.filter(|(number, line)| {
+                        *number < before && line.start_us >= start_us && line.level >= search.level
+                    });
+                    line = found.take(wanted.collect()).unwrap_or(line);
                 }
                 found.next = Some(Place { day, line });
                 found.reached_us = Some(row.get(1)?);

@@ -103,8 +103,12 @@ fn a_search_finds_the_lines_that_hold_its_words() {
         ["ORDER 290255 refused", "Order 1290255 is late"]
     );
     assert!(store.look_for("absent").any);
-    // Neither a sum nor a detail: the application sent a single entry.
-    assert_eq!(store.list(List::Routes).len(), 1);
+    // Each text would add its own sum to every minute.
+    let day = store.files.read_day(NOW / DAY).unwrap();
+    let sums = "SELECT count(*) FROM minute WHERE kind IN (?1, ?2)";
+    let kinds = [Kind::Log, Kind::Line].map(u8::from);
+    let sums = day.query_row(sums, kinds, |row| row.get::<_, u64>(0));
+    assert_eq!(sums.unwrap(), 0);
 }
 
 #[test]
@@ -147,7 +151,7 @@ fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
         assert!(blocks.len() < 300, "{}", blocks.len());
 
         for n in [1, MANY / 2, MANY] {
-            let page = store.look_for(&(100_000 + n).to_string());
+            let page = store.look_for(&format!("ORDER {}", 100_000 + n));
             assert_eq!(
                 found(&page),
                 [format!("Order {} paid with {n:x}", 100_000 + n)]
@@ -186,6 +190,32 @@ fn a_search_goes_on_from_where_it_stopped() {
     assert_eq!(pages.iter().flat_map(found).count(), 1);
     let reached = pages.iter().map(|page| page.reached_us.unwrap());
     assert!(reached.is_sorted_by(|later, earlier| later >= earlier));
+}
+
+#[test]
+fn a_search_goes_on_while_its_lines_are_gathered() {
+    let mut store = Store::new();
+    let line = |n| logged(NOW, 1, level::INFO, &format!("early {n}"));
+    store.insert((0..150).map(line).collect());
+    let mut search = Search {
+        q: "early".into(),
+        ..Search::default()
+    };
+    search.before = store.search(&search).next;
+    store.log_many(5_000);
+    assert_eq!(store.search(&search).lines.len(), 50);
+}
+
+#[test]
+fn a_block_that_lacks_what_is_wanted_is_not_read() {
+    let mut store = Store::new();
+    store.log_many(5_000);
+    let day = store.files.write_day(NOW / DAY).unwrap();
+    // To read it would be an error.
+    day.execute("UPDATE line SET block = 9 WHERE filter IS NOT NULL", [])
+        .unwrap();
+    assert!(store.look_for("absent").lines.is_empty());
+    assert!(store.trace(MANY + 1).is_empty());
 }
 
 #[test]
@@ -252,17 +282,20 @@ fn a_trace_shows_every_line_of_its_log_once() {
         sent(refusal(NOW)),
         line(NOW - 1, 9, level::INFO, "Order ? received"),
         sent(query(NOW, 9)),
-        logged(NOW - 1, 9, level::INFO, "Order 290255 received"),
+        Event {
+            flags: DETAIL | flag::CUT_TEXT,
+            ..logged(NOW - 1, 9, level::INFO, "Order 290255 received")
+        },
         logged(NOW - 2, 9, level::ERROR, "No stock"),
         logged(NOW, 8, level::INFO, "Another trace"),
     ]);
     assert_eq!(
-        pick_all(&store.trace(9), ["kind", "entry_id", "status", "label"]),
+        pick_all(&store.trace(9), ["kind", "flags", "status", "label"]),
         [
-            json!(["request", "7", 500, "GET /1"]),
-            json!(["log", "7", 400, "No stock"]),
-            json!(["log", "7", 200, "Order 290255 received"]),
-            json!(["query", "7", 200, "select 9"]),
+            json!(["request", FAILED, 500, "GET /1"]),
+            json!(["log", DETAIL, 400, "No stock"]),
+            json!(["log", DETAIL | flag::CUT_TEXT, 200, "Order 290255 received"]),
+            json!(["query", DETAIL, 200, "select 9"]),
         ]
     );
     // Without any entry, whatever the day.

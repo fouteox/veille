@@ -126,8 +126,10 @@ impl Files {
     pub fn write_day(&self, day: u64) -> Result<Connection> {
         create(&self.day(day), &DAY_FILE)?;
         let mut db = write(&self.day(day))?;
+        // Without its tables, a file is damaged. The migration would make an empty day of it.
+        db.prepare("SELECT 1 FROM entry")?;
         // An older Veille may have begun this day. The other days are never changed.
-        DAY_FILE.to_latest(&mut db).map_err(cause)?;
+        DAY_FILE.to_latest(&mut db)?;
         Ok(db)
     }
 
@@ -272,14 +274,6 @@ pub fn damaged(error: &anyhow::Error) -> bool {
         code,
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
     ) || error.to_string().starts_with("no such table")
-}
-
-/// The error of SQLite, which says whether the file is damaged.
-fn cause(error: rusqlite_migration::Error) -> anyhow::Error {
-    match error {
-        rusqlite_migration::Error::RusqliteError { err, .. } => err.into(),
-        error => error.into(),
-    }
 }
 
 /// A file only appears under its name once it is complete.

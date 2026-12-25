@@ -23,11 +23,6 @@
   let failure = $state('')
   let reading = $state(false)
 
-  const levels = $derived([
-    {text: m.logs_all(), level: '' as const},
-    {text: m.logs_warnings(), level: 'warning' as const},
-    {text: m.column_errors(), level: 'error' as const}
-  ])
   function search(event: SubmitEvent) {
     event.preventDefault()
     void goto(change(page.url, {q: wanted.trim()}), {reset: false})
@@ -58,7 +53,11 @@
     </form>
     <Tabs
       label={m.logs_level()}
-      tabs={levels.map(({text, level}) => ({text, changes: {level}, current: level === data.search.level}))}
+      tabs={[
+        {text: m.logs_all(), level: ''},
+        {text: m.logs_warnings(), level: 'warning'},
+        {text: m.column_errors(), level: 'error'}
+      ].map(({text, level}) => ({text, changes: {level}, current: level === data.search.level}))}
     />
   </div>
   {#if lines.length}
@@ -98,13 +97,6 @@
 </Screen>
 
 <style>
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 16px;
-    align-items: center;
-    margin: 20px 0 6px;
-  }
   form {
     display: flex;
     flex: 1 1 320px;
@@ -128,10 +120,8 @@
     }
   }
   @media (max-width: 640px) {
-    form :is(input, button) {
+    form button {
       height: 44px;
-      /* Below 16 pixels, an iPhone zooms in on the page when the field is touched. */
-      font-size: 16px;
     }
     /* The time and the level, then the message below them: no title is needed. */
     thead {

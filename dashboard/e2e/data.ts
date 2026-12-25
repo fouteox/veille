@@ -167,7 +167,6 @@ const repeated = {label: 'GET /a', kind: 'request', entries: 2, median: 7, max: 
 
 export const listed = (list: ListedIssue[], more = false): InferOutput<typeof Issues> => ({issues: list, more})
 
-/** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
 /** A line of the log, that many seconds after the others began. */
 export const logged = (
   message: string,
@@ -182,6 +181,7 @@ export const logged = (
   trace_id: trace
 })
 
+/** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
 export const answers = (): Record<string, unknown> => ({
   'issues?state=todo': listed(Object.values(issues)),
   'issues?state=resolved': listed([]),

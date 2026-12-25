@@ -236,15 +236,12 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
 /// Every line of the log, when the application sends them. Those that came with an error are then the same.
 fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
     // A line leaves with its entry, or before it. Outside any entry, nothing tells its day.
-    let near = |day: u64, db| {
-        let known = first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
-        known.then(|| day.saturating_sub(1)..=day + 1)
-    };
-    let near = days.iter().filter_map(|(day, db)| near(*day, db));
-    let near = near.collect::<Vec<_>>();
+    let known = |(_, db): &&_| first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
+    let known = days.iter().filter(known).map(|(day, _)| *day);
+    let known = known.collect::<Vec<_>>();
     let mut lines = First::default();
     for (day, db) in days {
-        if near.is_empty() || near.iter().any(|days| days.contains(day)) {
+        if known.is_empty() || known.iter().any(|known| known.abs_diff(*day) <= 1) {
             log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
         }
     }

@@ -54,6 +54,7 @@ tower = { version = "0.5", default-features = false, features = ["limit", "load-
 tower-http = { version = "0.7", features = ["compression-zstd", "csrf", "limit", "set-header", "timeout", "validate-request"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+twox-hash = { version = "2", default-features = false, features = ["xxhash3_64"] }
 veille-protocol.workspace = true
 webpki-roots = "1"
 zstd = { version = "0.14", default-features = false }

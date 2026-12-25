@@ -16,7 +16,7 @@ preceded by its length, from 1 to 16,384, as two bytes in network order. Nothing
 | Type | Frame | Contents |
 |---|---|---|
 | 1 | Entry | A request, job, command or scheduled task. Always sent, even if its trace is not kept |
-| 2 | Detail | A SQL query, an outgoing request, or a line of the log that precedes an error. Sent only if its entry is kept, in the same write |
+| 2 | Detail | A SQL query, an outgoing request, or a line of the log. Sent only if its entry is kept, in the same write, except a line of [the whole log](#the-whole-log) |
 | 3 | Schedule | Sent by each run of the scheduler before it starts any task: the start time, then the name and next run date of each task that can run on this machine |
 | 4 | Application | The name of the application that sends the next frames of this connection, until another name. Optional |
 
@@ -55,7 +55,8 @@ installation, as do those of the packages up to version 0.2.0, which have no nam
 
 Veille refuses a frame that breaks one of these rules, and counts it as lost:
 
-- `trace_id`, `entry_id` and `key` are never 0, and the label of an entry is never empty.
+- `trace_id`, `entry_id` and `key` are never 0, and the label of an entry, or of a line of the whole log, is never
+  empty.
 - A text holds no control character, except the line breaks of the stack trace.
 - The class, message and stack trace are empty without flag 4.
 - `sample_percent` is 100 for an entry with a status of 500 or more, or with flag 4. At 100, flag 1 is set. At 0, it is
@@ -71,6 +72,13 @@ cause. Paths are relative to the application. Those of dependencies start with `
 outside the application with `[external]/`, and those of the language are written `[internal]`. The name of a closure
 ends with `{closure}`. Veille groups errors by the first line that belongs to the application.
 
+### The whole log
+
+The lines that precede an error are details of kind `log`. When the application asks for its whole log, each line is also
+sent as a detail of kind `line`, always with its text, and with the same start time: Veille then shows it once. It may
+leave before its entry, or without any: the lines written outside an entry share a `trace_id` and an `entry_id` of their
+own. It is sent whatever the sampling, with a `sample_percent` of 100.
+
 ### Privacy
 
 Every package that implements this protocol must mask data before it leaves the application:
@@ -79,9 +87,11 @@ Every package that implements this protocol must mask data before it leaves the 
   is masked entirely.
 - An error is sent with its class, its message and its stack trace. Quoted values, emails, IP addresses, tokens, long
   numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments.
-- A line of the log is sent only with an error that follows it, and is masked like the message of an error. The data that
+- A line of the log that precedes an error is masked like the message of an error. The data that
   comes with it is not read, except the error that it holds. The lines of an error that comes again in its entry are
   those that precede its last time. In PHP, the same exception reported again is not another time.
+- A line of the whole log keeps its numbers up to eight digits, except after a word that announces a secret, a phone or a
+  card. The data that comes with it follows its text as `name=value`, and any text in it becomes `?`.
 - For an outgoing request, only the host is sent, with its port when it is unusual (never in Rust). A part of the host
   that looks like an account number or a token becomes `*`.
 - For a user, only the first eight bytes of an HMAC-SHA256 of the type of user and its identifier are sent, signed with
@@ -103,6 +113,7 @@ masked. Laravel never writes its values this way.
 | Label of a detail | 12,288 bytes | Truncated, flag 16 |
 | Details of an entry | 1,000 details, and 128 KiB for the whole write | The rest is dropped, flag 8. `query_count` stays exact |
 | Lines of the log | The last 20 before each error, and 1,024 bytes each | The older ones are not sent. A long line is truncated, flag 16 |
+| Line of the whole log | 1,024 bytes, with its data | Truncated, flag 16 |
 | Batch | 1,024 events, and 256 KiB before compression | A new batch starts |
 
 ### Losses

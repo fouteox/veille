@@ -6,6 +6,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Pipeline\Pipeline;
 use Veille\Masking\StackFormatter;
 use Veille\Tests\Support\Directory;
+use Veille\Tests\Support\Protocol;
 
 /** @param Closure(string): mixed $callback gets a secret, which must not leave with the stack */
 function caught(Closure $callback): Throwable
@@ -67,6 +68,17 @@ test('a stack has neither arguments nor absolute paths', function () {
     expect($lines[2])->toMatch('~^Unit/StackFormatterTest\.php:\d+ array_map$~');
     expect($stack->value)->not->toContain(CANARY)->not->toContain(__DIR__);
     expect(new StackFormatter('/elsewhere')->exception($error)->value)->toStartWith('[external]/StackFormatterTest.php:');
+});
+
+test('the words of a stack are those of the protocol', function () {
+    $words = Protocol::read()->stack;
+    $call = static fn (string $file): array => ['file' => "/srv/$file", 'line' => 1, 'function' => str_repeat('f', 1000)];
+    $cut = static fn (int $calls): string => new StackFormatter('/srv')->calls([...array_fill(0, 9, $call('app/a.php')), ...array_fill(0, $calls, $call('vendor/a.php'))])->value;
+    expect($cut(1))->toEndWith("\n".$words['one_omitted']);
+    expect($cut(2))->toEndWith("\n".$words['omitted']);
+    $error = new Exception('', 0, errorAt('/elsewhere/a.php', 1));
+    expect(new StackFormatter('/srv')->exception($error)->value)->toContain("\n".$words['cause'].'LogicException '.$words['external'].'a.php:1');
+    expect(new StackFormatter('/srv')->calls([['function' => 'array_map']])->value)->toStartWith($words['internal']);
 });
 
 test('a deep stack is cut between two lines', function () {

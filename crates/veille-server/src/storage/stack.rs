@@ -1,11 +1,12 @@
 //! Where an error comes from in the code of the application.
 
-const CAUSE: &str = "caused by:";
+use crate::protocol::stack::{CAUSE, EXTERNAL, INTERNAL};
+
 /// How a line that is not from the application starts.
 const FOREIGN: [&str; 6] = [
     "vendor/",
-    "[internal]",
-    "[external]",
+    INTERNAL,
+    EXTERNAL,
     "public/index.php:",
     "artisan:",
     "src/main.rs:",
@@ -34,7 +35,7 @@ pub fn own_line(stack: &str) -> &str {
     };
     calls()
         .find(|line| !FOREIGN.iter().any(|start| line.starts_with(start)))
-        .or_else(|| calls().find(|line| line.starts_with("[external]")))
+        .or_else(|| calls().find(|line| line.starts_with(EXTERNAL)))
         .or_else(|| calls().next())
         .unwrap_or_default()
 }

@@ -1,3 +1,4 @@
+import type {ListedIssue} from '#lib/api/schemas.ts'
 import {thresholds} from '../../protocol/v1.json' with {type: 'json'}
 import type {Application, Detail, Entry} from './applications.ts'
 import type {Rhythm} from './rhythm.ts'
@@ -39,20 +40,27 @@ export interface Run {
   release: string
 }
 
+/** The first of a series that may be long. */
+function first<Item>(limit: number, series: Iterable<Item>): Item[] {
+  const found: Item[] = []
+  for (const item of series) if (found.push(item) === limit) break
+  return found
+}
+
 /** An entry of an application, and everything that it ever did. */
 export class Source {
   readonly id: number
+  readonly application: Application
   readonly entry: Entry
   /** The request that queues it. */
   readonly parent: Source | undefined
-  readonly #application: Application
   readonly #rhythm: Rhythm
   readonly #now: number
 
   constructor(application: Application, id: number, entry: Entry, others: Source[], now: number) {
     this.id = id
     this.entry = entry
-    this.#application = application
+    this.application = application
     this.#now = now
     const {when, missed = false} = entry
     if ('count' in when) {
@@ -70,6 +78,15 @@ export class Source {
   }
   get repeated(): Detail | undefined {
     return this.entry.details.find(({times}) => times >= thresholds.repeats)
+  }
+
+  /** What is wrong with it. In these applications, it is one thing at most. */
+  get trouble(): ListedIssue['type'] | undefined {
+    const {failure, missed} = this.entry
+    if (failure) return failure.error ? 'exception' : 'failure'
+    if (missed === true) return 'missed_task'
+    if (this.slow) return 'slow_request'
+    return this.repeated && 'n_plus_one'
   }
 
   /** Between two dates, how many runs, and how many of them failed. */
@@ -139,18 +156,21 @@ export class Source {
 
   /** The last runs between two dates, the latest first. */
   runs(span: Span, limit: number, onlyFailed = false): Run[] {
-    if (!onlyFailed) return this.#existing(this.#indexes(span), span.to, limit)
-    const {failure} = this.entry
-    if (!failure) return []
-    const troubled = this.#whileTroubled(span)
-    const last = this.#turns(troubled.to) * failure.oneIn - this.#shift
-    return this.#existing(this.#indexes(troubled, last, failure.oneIn), span.to, limit)
+    return first(limit, this.#existing(onlyFailed ? this.#failing(span) : this.#indexes(span), span.to))
+  }
+  /** The runs that fail, or the others, the latest first. `isWanted` spares the date of the rest, which takes time. */
+  *each(span: Span, failed: boolean, isWanted: (index: number) => boolean): Generator<Run> {
+    const indexes = failed ? this.#failing(span) : this.#indexes(span)
+    for (const run of this.#existing(indexes, span.to, isWanted)) if (run.failed === failed) yield run
   }
   /** The longest runs between two dates, the longest first. */
   longest(span: Span, limit: number): Run[] {
-    const shares = Array.from(this.#indexes(span), index => ({index, share: chance(index, this.id)}))
+    const indexes = [...this.#indexes(span)]
+    // Twenty times too many: sorting all of them takes time, and some may not exist.
+    const least = 1 - (20 * limit) / indexes.length
+    const shares = indexes.map(index => ({index, share: chance(index, this.id)})).filter(({share}) => share >= least)
     const sorted = shares.toSorted((a, b) => b.share - a.share).map(({index}) => index)
-    return this.#existing(sorted, span.to, limit)
+    return first(limit, this.#existing(sorted, span.to))
   }
 
   /** The numbers of the runs between two dates, the latest first. */
@@ -158,15 +178,20 @@ export class Source {
     const oldest = this.#rhythm.count(from)
     for (let index = last; index > oldest; index -= step) yield index
   }
-  /** The first of these runs. A request that fails queues nothing, and its job may still wait. */
-  #existing(indexes: Iterable<number>, to: number, limit: number): Run[] {
-    const found: Run[] = []
+  /** The numbers of those that fail. */
+  *#failing(span: Span): Generator<number> {
+    const {failure} = this.entry
+    if (!failure) return
+    const troubled = this.#whileTroubled(span)
+    yield* this.#indexes(troubled, this.#turns(troubled.to) * failure.oneIn - this.#shift, failure.oneIn)
+  }
+  /** These runs. A request that fails queues nothing, and its job may still wait. */
+  *#existing(indexes: Iterable<number>, to: number, isWanted?: (index: number) => boolean): Generator<Run> {
     for (const index of indexes) {
-      if (found.length === limit) break
+      if (isWanted?.(index) === false) continue
       const run = this.run(index)
-      if (run.start <= to && this.parent?.run(index).failed !== true) found.push(run)
+      if (run.start <= to && this.parent?.run(index).failed !== true) yield run
     }
-    return found
   }
 
   /** Whether Veille has seen this run, and still keeps it. */
@@ -176,7 +201,7 @@ export class Source {
 
   run(index: number): Run {
     const {entry, parent} = this
-    const {servers, releases} = this.#application
+    const {servers, releases} = this.application
     const {from, to} = this.troubled
     const scale = spread(chance(index, this.id))
     const waited = 'wait' in entry.when ? entry.when.wait * spread(chance(index, this.id + 0.5)) : 0

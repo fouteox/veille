@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob f82e47fd8bb5f805e703ebaefc1666fa9dd5afdd -->
+<!-- Translated from docs/kubernetes.md, git blob 2a529198966164418de86257c74270242d2d91bc -->
 
 # Kubernetes
 
@@ -60,7 +60,7 @@ avec `helm upgrade --install` à la place de `helm install`.
 
 | Valeur | Ce qu'elle règle |
 |---|---|
-| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets, `VEILLE_RETENTION_DAYS: "30"`, ou utilisez `--set-string` |
+| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets, `VEILLE_RETENTION_DAYS: "30"`, ou utilisez `--set-string`. Le programme les reçoit tels quels : `$$` et `$(NOM)` n'ont pas de sens particulier |
 | `envFrom` | Secrets qui contiennent ces réglages, comme le mot de passe ou le webhook. `VEILLE_KEY`, `VEILLE_CA_KEY` et `VEILLE_ASSISTANT_KEY` ne sont acceptés qu'ici |
 | `persistence` | Taille et classe du volume, 10 Gio par défaut. Un disque local ou un volume en mode bloc, pas de NFS |
 | `ingress` | Nom de domaine du tableau de bord. Remplissez aussi `ingress.tls`, sinon le mot de passe circule en clair |

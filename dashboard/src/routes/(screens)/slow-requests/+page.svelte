@@ -5,6 +5,7 @@
   import Screen from '#lib/components/Screen.svelte'
   import TimeAgo from '#lib/components/TimeAgo.svelte'
   import TraceCell from '#lib/components/TraceCell.svelte'
+  import {hasFailed} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
   import {thresholds} from '../../../../../protocol/v1.json'
   import {m} from '#lib/paraglide/messages.js'
@@ -16,7 +17,7 @@
 {#snippet cells(request: PageProps['data']['rows'][number])}
   <td><RequestName label={request.label} /></td>
   <td><TimeAgo at={request.occurred_at} /></td>
-  <td class={{red: request.status >= 500}}>{request.status}</td>
+  <td class={{red: hasFailed(request)}}>{request.status}</td>
   <td>{duration(request.duration_us)}</td>
   <TraceCell id={request.trace_id} />
 {/snippet}

@@ -2,7 +2,7 @@
 use super::sketch::{Sketch, real};
 use crate::{
     clock::MINUTE,
-    protocol::{Event, Kind, flag, key},
+    protocol::{Event, FAILED, Kind, flag, key},
 };
 use rusqlite::{Result, Transaction, params};
 use std::{collections::BTreeMap, ops::RangeInclusive};
@@ -29,10 +29,10 @@ pub fn name_key(name: &str) -> i64 {
 }
 
 /// A scheduled command is already counted by its task, which knows its result even when the system kills it.
-/// What follows a response or a job is neither one more request nor one more attempt. A line of the log only comes
-/// with an error, so a sum would mean nothing.
+/// What follows a response or a job is neither one more request nor one more attempt. The lines of the log are
+/// searched, not summed.
 pub fn is_counted(event: &Event) -> bool {
-    !event.has(flag::COUNTED) && event.kind != Kind::Log
+    !event.has(flag::COUNTED) && !event.kind.is_of_log()
 }
 
 #[derive(Default)]
@@ -138,7 +138,7 @@ impl<'a> Minutes<'a> {
 /// `calls` and `errors`, they are left out of the estimates and the percentiles, which they would pull to zero.
 fn measure(sum: &mut Sum, event: &Event, failed: bool) {
     sum.count(event, failed);
-    let refused = event.kind == Kind::Query && event.status >= 500;
+    let refused = event.kind == Kind::Query && event.status >= FAILED;
     if refused || event.has(flag::BACKGROUND) {
         return;
     }

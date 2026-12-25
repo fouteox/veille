@@ -44,8 +44,16 @@ const (
 	SlowUS = 1_000_000
 	// Repeats is how many times an entry runs a query before it is a repeated one.
 	Repeats = 5
+	// Failed is the status from which an entry failed.
+	Failed = 500
 	// UnmatchedRoute names the requests that no route takes.
 	UnmatchedRoute = "HTTP (unmatched route)"
+	// LoggedError is the class of an error that the application logs without reporting it, whatever the language.
+	LoggedError = "Log::error"
+	// DefaultSocket is where Veille listens.
+	DefaultSocket = "/run/veille/events.sock"
+	// LossesSuffix ends the path of the file where the packages count what they could not send.
+	LossesSuffix = ".lost"
 )
 
 // Levels of a line of the log, sent as its status.
@@ -69,6 +77,8 @@ const (
 	Query Kind = 4
 	HTTP  Kind = 5
 	Log   Kind = 7
+	// Line is a line of the log that is sent whatever happens to its entry. This package does not send any yet.
+	Line Kind = 8
 )
 
 // Flags are the bits of an event.

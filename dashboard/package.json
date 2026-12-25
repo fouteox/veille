@@ -1,6 +1,6 @@
 {
   "name": "veille-dashboard",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,7 @@
   "size-limit": [
     {
       "path": "build/_app/immutable/**/*.{js,css}",
-      "limit": "80 kB"
+      "limit": "82 kB"
     }
   ],
   "devDependencies": {

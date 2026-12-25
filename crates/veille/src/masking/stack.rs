@@ -1,12 +1,14 @@
 //! The calls that led to an error, in the form that every agent gives them, see `docs/protocol.md`.
 use super::Text;
 use std::panic::Location;
-use veille_protocol::MAX_STACK;
+use veille_protocol::{
+    MAX_STACK,
+    stack::{EXTERNAL, INTERNAL, omitted},
+};
 
 const MAX_LINE: usize = 1024;
 /// Room taken by the line that announces omitted calls.
 const OMISSION: usize = 32;
-const INTERNAL: &str = "[internal]";
 
 /// A call: the function in progress, and where it is.
 pub(crate) struct Call {
@@ -34,7 +36,7 @@ pub(crate) fn place(file: &str, line: u32) -> String {
         Some((_, path)) if file.starts_with('/') => format!("src/{path}:{line}"),
         None if file.starts_with('/') => {
             format!(
-                "[external]/{}:{line}",
+                "{EXTERNAL}{}:{line}",
                 file.rsplit('/').next().unwrap_or(file)
             )
         }
@@ -55,9 +57,28 @@ pub(crate) fn is_laravel(line: &str) -> bool {
     line.starts_with("vendor/laravel-rust")
 }
 
+/// The compiler often puts the body of a route in the function of Laravel that calls it.
+fn route(name: &str) -> &str {
+    let route = name.split_once(" as laravel::routing::handler::Handler<");
+    let route = route.and_then(|(route, _)| route.strip_prefix('<'));
+    route.unwrap_or(name)
+}
+
+/// The function that the application named, around a closure. A name without its module starts with `{`.
+pub(crate) fn named_function(name: &str) -> &str {
+    let mut named = route(name);
+    while let Some((parent, _)) = named
+        .strip_suffix('}')
+        .and_then(|name| name.rsplit_once("::{"))
+    {
+        named = parent;
+    }
+    named
+}
+
 /// A function that the application did not name ends with `{closure}`.
 fn function(name: &str) -> String {
-    let mut named = name;
+    let mut named = route(name);
     // The body of an async function is its first closure, which only the compiler knows.
     while let Some(parent) = named.strip_suffix("::{closure#0}") {
         named = parent;
@@ -110,8 +131,7 @@ fn join(lines: &[String]) -> Text {
     for run in calls.chunk_by(|(_, first), (_, next)| *first && *next) {
         let line = match run {
             [(line, false)] => line.as_str(),
-            [_] => "[1 frame omitted]",
-            _ => &format!("[{} frames omitted]", run.len()),
+            _ => &omitted(run.len()),
         };
         if stack.len() + line.len() + 1 > MAX_STACK {
             return Text {
@@ -195,6 +215,14 @@ mod tests {
             ("shop::routes::{closure#4}", "shop::routes::{closure}"),
             (
                 "shop::routes::{closure#4}::{closure#0}",
+                "shop::routes::{closure}",
+            ),
+            (
+                "<shop::orders::store as laravel::routing::handler::Handler<()>>::into_method_router::{closure#0}",
+                "shop::orders::store",
+            ),
+            (
+                "<shop::routes::{closure#4} as laravel::routing::handler::Handler<()>>::into_method_router::{closure#0}",
                 "shop::routes::{closure}",
             ),
             // With `debug = "line-tables-only"`, a function does not have its path.

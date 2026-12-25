@@ -1,6 +1,6 @@
 use super::{launch, running::Running, schedule};
 use crate::{
-    entry::Entry,
+    entry::{Entry, Site},
     masking::{self, readable_message},
     trace::Trace,
     worker::Queue,
@@ -312,10 +312,13 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
             return;
         }
         // The crate `log` gives its place in fields.
-        let file = metadata.file().map(str::to_owned);
-        let file = file.or_else(|| field("log.file")).unwrap_or_default();
+        let known = |known: Option<&str>, name| known.map(str::to_owned).or_else(|| field(name));
+        let file = known(metadata.file(), "log.file").unwrap_or_default();
+        let module = known(metadata.module_path(), "log.module_path").unwrap_or_default();
         let line = metadata.line().or_else(|| field("log.line")?.parse().ok());
-        running.update(|entry| entry.log_error(message.clone(), file, line.unwrap_or(0)));
+        // Before the entry is locked too: it can wait for the names of the first error of the process.
+        let site = Site::new(file, line.unwrap_or(0), module);
+        running.update(|entry| entry.log_error(message.clone(), site));
         running.log(level::ERROR, message);
     }
 

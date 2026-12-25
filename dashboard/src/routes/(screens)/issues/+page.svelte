@@ -1,7 +1,7 @@
 <script lang="ts">
   import {afterNavigate, invalidate} from '$app/navigation'
   import {page} from '$app/state'
-  import {IssueState, type Issue} from '#lib/api/schemas.ts'
+  import {IssueState, type ListedIssue} from '#lib/api/schemas.ts'
   import IssueActions from '#lib/components/IssueActions.svelte'
   import IssueType from '#lib/components/IssueType.svelte'
   import List from '#lib/components/List.svelte'
@@ -11,24 +11,23 @@
   import {decisions} from '#lib/decisions.svelte.ts'
   import {number, users} from '#lib/format.ts'
   import {line, states, title} from '#lib/issues.ts'
-  import {LIST_LIMIT, USERS_LIMIT} from '#lib/limits.ts'
+  import {USERS_LIMIT} from '#lib/limits.ts'
   import {appOf, link} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
-  import {ISSUE_PERIOD, periodOf} from '#lib/period.ts'
+  import {ISSUE_PERIOD} from '#lib/period.ts'
   import type {PageProps} from './$types'
 
   let {data}: PageProps = $props()
-  let period = $derived(periodOf(page.url))
 
   // Without any data, "nothing to do" would wrongly reassure.
   let unheard = $derived(data.applications.some(({id, received}) => String(id) === appOf(page.url) && !received))
 
   // The issues that appeared since the list was read. It does not move by itself under the mouse.
   let news = $derived.by(() => {
-    const {state, issues, readAt, traffic, trafficReadAt} = data
+    const {state, issues, more, readAt, traffic, trafficReadAt} = data
     const app = appOf(page.url)
     // An issue missing from a list cut by the server is not always new.
-    if (state !== 'todo' || !traffic || trafficReadAt < readAt || issues.length === LIST_LIMIT) return 0
+    if (state !== 'todo' || !traffic || trafficReadAt < readAt || more) return 0
     // An issue decided here before the traffic was read, and still counted in it, came back: it is a new one.
     const known = issues.filter(
       issue => decisions.stateOf(app, issue, readAt) === decisions.stateOf(app, issue, trafficReadAt)
@@ -53,7 +52,7 @@
 </script>
 
 {#snippet release(name: string)}{#if name}<small>{m.origin_release({release: name})}</small>{/if}{/snippet}
-{#snippet cells(issue: Issue)}
+{#snippet cells(issue: ListedIssue)}
   <td class="text">
     <a href={link(page.url, `/issues/${issue.id}`, {period: ISSUE_PERIOD})}>
       {#if issue.exception_class}<strong>{title(issue)}</strong>{:else}<code>
@@ -69,7 +68,7 @@
   <td><TimeAgo at={issue.first_seen} />{@render release(issue.first_release)}</td>
   <td>
     {#if issue.trace_id === null}<TimeAgo at={issue.last_seen} />{:else}<a
-        href={link(page.url, `/traces/${issue.trace_id}`, {period})}
+        href={link(page.url, `/traces/${issue.trace_id}`, {period: ISSUE_PERIOD})}
       >
         <span class="hidden">{m.issue_trace()}</span>
         <TimeAgo at={issue.last_seen} />
@@ -95,6 +94,7 @@
     heading={m.issues_all()}
     rows={data.issues}
     key={({id}) => id}
+    limit={data.more ? data.issues.length : Infinity}
     columns={[m.issue(), m.issue_type(), m.issue_hits(), m.issue_first(), m.issue_last(), m.issues_state()]}
     empty={unheard ? m.issues_none_received() : states[data.state].empty()}
     texts={issue => [issue.label, issue.query, issue.query_location, issue.exception_class, issue.message]}

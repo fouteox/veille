@@ -12,4 +12,4 @@ export const USERS_LIMIT = 100
 export const LEAST_PEAK = 50
 
 /** Lines drawn at once. The rest comes while scrolling. */
-export const PAGE_SIZE = 200
+export const PAGE_SIZE = 100

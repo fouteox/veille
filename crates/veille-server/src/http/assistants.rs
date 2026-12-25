@@ -183,6 +183,7 @@ impl From<LogLine> for Logged {
 #[derive(Deserialize, Serialize)]
 struct IssueRow {
     id: u32,
+    state: String,
     r#type: String,
     label: String,
     exception_class: String,
@@ -384,12 +385,13 @@ impl Assistant {
     }
 
     /// List the issues of the application: errors, failed jobs, slow requests, repeated queries (N+1) and missed
-    /// scheduled tasks. Errors come first, then the latest ones.
+    /// scheduled tasks. Errors come first, then the latest ones. A resolved issue in the state `next_deployment` still
+    /// happens, until a new release of the application is deployed.
     #[tool(annotations(read_only_hint = true))]
     async fn list_issues(&self, Parameters(asked): Parameters<Issues>) -> Answer {
         let storage = self.storage(asked.application)?;
-        let issues = storage.issues(asked.state).await;
-        page::<IssueRow>(read(issues.and_then(|rows| parse(&rows)))?)
+        let list = storage.issues(asked.state).await;
+        page::<IssueRow>(read(list.and_then(|list| parse(&list.issues)))?)
     }
 
     /// Read an issue: its stack trace or its query, the last lines that the application logged before the error, the
@@ -414,7 +416,8 @@ impl Assistant {
         let storage = self.storage(asked.application)?;
         let id = asked.id.parse();
         let id = id.map_err(|_| "Expected the trace_id of another answer.")?;
-        let trace = read(storage.trace(id).await)?;
+        // The whole log could fill the answer, and hide the lines that explain an error.
+        let trace = read(storage.trace(id, false).await)?;
         if trace.is_empty() {
             return Err("This trace does not exist, or no longer.".into());
         }

@@ -1,4 +1,4 @@
-<!-- Translated from docs/docker.md, git blob 392569e6df66e7344c778492e336a86c88432bcb -->
+<!-- Translated from docs/docker.md, git blob dbdffc9c6587cf58f8979ce8d46d51c4fcf80673 -->
 
 # Docker
 
@@ -28,9 +28,9 @@ docker compose exec veille veille url
 
 La seconde commande affiche l'adresse du tableau de bord.
 
-Sur un serveur, [ouvrez le tableau de bord par un tunnel SSH ou un nom de
-domaine](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur). Avec Coolify ou Dokploy, retirez `ports` et
-donnez au service `veille` un domaine sur le port 8345.
+Sur un serveur, [ouvrez le tableau de bord depuis votre ordinateur ou votre
+téléphone](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur), avec ou sans nom de domaine. Avec Coolify
+ou Dokploy, vous pouvez à la place retirer `ports` et donner au service `veille` un domaine sur le port 8345.
 
 Ajoutez ensuite le paquet de votre framework : [Laravel for PHP](laravel.md), [Laravel for Go](laravel-go.md) ou
 [Laravel for Rust](laravel-rust.md).

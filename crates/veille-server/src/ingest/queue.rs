@@ -87,6 +87,10 @@ impl Queue {
         (queue, waiting)
     }
 
+    pub(super) fn is_half_full(&self) -> bool {
+        self.room.available_permits() < self.capacity as usize / 2
+    }
+
     /// Gives the batch back when it does not fit.
     pub(super) fn push(&self, envelope: Envelope) -> Result<(), Envelope> {
         let room = self.room.clone();

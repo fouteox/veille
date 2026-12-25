@@ -7,5 +7,5 @@ export const load: PageLoad = async event => {
   event.depends('app:issues')
   const state = parse(fallback(IssueState, 'todo'), event.url.searchParams.get('state'))
   const readAt = performance.now()
-  return {state, readAt, issues: await read(event, Issues, 'issues', {state})}
+  return {state, readAt, ...(await read(event, Issues, 'issues', {state}))}
 }

@@ -13,6 +13,8 @@ enum EntryKind: int
     case Query = 4;
     case Http = 5;
     case Task = 6;
-    /** A line of the log. */
+    /** One of the last lines of the log before an error. */
     case Log = 7;
+    /** A line of the log, sent whatever happens to its entry. */
+    case Line = 8;
 }

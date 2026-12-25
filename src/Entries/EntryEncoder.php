@@ -42,7 +42,15 @@ final readonly class EntryEncoder
 
     public function __construct(private Entry $entry)
     {
-        $this->ids = "\xcf".pack('J', $entry->trace->id)."\xcf".pack('J', $entry->id);
+        $this->ids = self::ids($entry->trace->id, $entry->id);
+    }
+
+    /** A line of the log on its own: always kept, whatever the sampling of its entry. */
+    public static function line(int $traceId, int $entryId, string $level, int $timeUs, Label $label): string
+    {
+        return self::withLength(self::DETAIL
+            .self::header(self::ids($traceId, $entryId), EntryKind::Line, $label->key, self::level($level), $timeUs, 0, 100, Flag::KEPT | Flag::DETAIL | $label->flags)
+            .self::text($label->text));
     }
 
     /** @param list<array{string, string, int}> $log level, message and time of the lines that precede the error */
@@ -63,7 +71,7 @@ final readonly class EntryEncoder
             | ($entry->counted ? Flag::COUNTED : 0);
         $location = new StackFormatter($entry->origin->root)->template($repeated->location ?? '');
         $frame = self::ENTRY
-            .$this->header($entry->kind, $label->key, $status, $entry->startUs, $durationUs, $flags)
+            .self::header($this->ids, $entry->kind, $label->key, $status, $entry->startUs, $durationUs, $entry->trace->samplePercent, $flags)
             .self::text($label->text === '' ? '[unknown]' : $label->text)
             .pack(
                 'CNCJCNCa8CNCJCnCJCJ',
@@ -100,7 +108,7 @@ final readonly class EntryEncoder
         $known = [];
         foreach ($log as [$level, $message, $timeUs]) {
             $label = Label::of(MessageMasker::message($message, $this->entry->origin->root), MessageMasker::MAX_SENT_BYTES);
-            $frames .= $this->detail(EntryKind::Log, $label, Entry::LEVELS[$level] ?? Entry::LEVELS['info'], $timeUs, 0, $known);
+            $frames .= $this->detail(EntryKind::Log, $label, self::level($level), $timeUs, 0, $known);
         }
 
         return [$frames, count($log)];
@@ -134,7 +142,7 @@ final readonly class EntryEncoder
         $known[$label->key] = true;
 
         return self::withLength(self::DETAIL
-            .$this->header($kind, $label->key, $status, $startUs, $durationUs, Flag::KEPT | Flag::DETAIL | $label->flags)
+            .self::header($this->ids, $kind, $label->key, $status, $startUs, $durationUs, $this->entry->trace->samplePercent, Flag::KEPT | Flag::DETAIL | $label->flags)
             .self::text($text));
     }
 
@@ -157,20 +165,31 @@ final readonly class EntryEncoder
     }
 
     /** The values that entries and details have in common, from "status" to "flags". */
-    private function header(EntryKind $kind, string $key, int $status, int $startUs, int $durationUs, int $flags): string
+    private static function header(string $ids, EntryKind $kind, string $key, int $status, int $startUs, int $durationUs, int $samplePercent, int $flags): string
     {
         return pack(
             'CnCNa18CJCCa8C',
             0xCD, $status,
             0xCE, min(self::MAX_UINT32, max(0, $durationUs)),
-            $this->ids,
+            $ids,
             0xCF, $startUs,
             $kind->value,
             0xCF, $key,
-            $this->entry->trace->samplePercent,
+            $samplePercent,
         )
             // From 128, MessagePack needs one more byte.
             .($flags < 128 ? '' : "\xcc").chr($flags);
+    }
+
+    private static function ids(int $traceId, int $entryId): string
+    {
+        return "\xcf".pack('J', $traceId)."\xcf".pack('J', $entryId);
+    }
+
+    /** An application may add levels to its log. */
+    private static function level(string $level): int
+    {
+        return Entry::LEVELS[$level] ?? Entry::LEVELS['info'];
     }
 
     /** A text of the protocol, as MessagePack writes one: its length on two bytes, whatever it is. */

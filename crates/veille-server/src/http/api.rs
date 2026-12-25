@@ -1,10 +1,13 @@
 //! What the dashboard reads, and its only action: telling where an issue stands.
-use super::{at_most, repositories::Repositories};
+use super::{
+    at_most,
+    repositories::{Repositories, Repository},
+};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
-        Application, Applications, Chart, Curve, IssuePage, List, Order, Period, Rows, RunKind,
-        State as IssueState, Storage, TraceEvent, Traffic,
+        Application, Applications, Chart, Choice, Curve, IssueList, IssuePage, List, LogPage,
+        Order, Period, Rows, RunKind, Search, State as IssueState, Storage, TraceEvent, Traffic,
     },
 };
 use anyhow::Result;
@@ -65,6 +68,7 @@ pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Ro
     let reads = Router::new()
         .route("/issues", get(issues))
         .route("/issues/{id}", get(issue).merge(choice))
+        .route("/log", get(log))
         .route("/runs/{kind}/{key}", get(runs))
         .route("/charts/{curve}", get(chart))
         .route("/traces/{id}", get(trace))
@@ -104,8 +108,8 @@ struct Filter {
 }
 
 #[derive(Deserialize)]
-struct Choice {
-    state: IssueState,
+struct Chosen {
+    state: Choice,
 }
 
 #[derive(Deserialize)]
@@ -127,8 +131,8 @@ struct Subject {
 struct Followed {
     #[serde(flatten)]
     application: Application,
-    /// Empty when nobody told where its code is.
-    repository: String,
+    /// None when nobody told where its code is.
+    repository: Option<Repository>,
 }
 
 async fn list_applications(
@@ -136,13 +140,13 @@ async fn list_applications(
 ) -> Json<Vec<Followed>> {
     let list = applications.list().await.into_iter();
     let list = list.map(|application| Followed {
-        repository: repositories.of(&application).to_owned(),
+        repository: repositories.of(&application).cloned(),
         application,
     });
     Json(list.collect())
 }
 
-async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {
+async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<IssueList> {
     stored(storage.issues(filter.state).await).map(Json)
 }
 
@@ -158,9 +162,9 @@ async fn issue(
 async fn choose(
     Store(storage): Store,
     Path(id): Path<u32>,
-    Json(choice): Json<Choice>,
+    Json(chosen): Json<Chosen>,
 ) -> StatusCode {
-    match stored(storage.choose(id, choice.state).await) {
+    match stored(storage.choose(id, chosen.state).await) {
         Ok(true) => StatusCode::NO_CONTENT,
         Ok(false) => StatusCode::NOT_FOUND,
         Err(status) => status,
@@ -203,7 +207,11 @@ async fn chart(
 }
 
 async fn trace(Store(storage): Store, Path(id): Path<u64>) -> Answer<Vec<TraceEvent>> {
-    stored(storage.trace(id).await).map(Json)
+    stored(storage.trace(id, true).await).map(Json)
+}
+
+async fn log(Store(storage): Store, Query(search): Query<Search>) -> Answer<LogPage> {
+    stored(storage.log(search).await).map(Json)
 }
 
 async fn traffic(Store(storage): Store) -> Answer<Traffic> {

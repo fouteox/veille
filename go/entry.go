@@ -82,7 +82,7 @@ type line struct {
 }
 
 // failedQuery is the status of a query that failed.
-const failedQuery = 500
+const failedQuery = protocol.Failed
 
 type queryText struct{ dialect, sql string }
 
@@ -316,18 +316,18 @@ func (e *entry) finish() {
 	if e.status == 0 {
 		e.status = 200
 		if e.failed {
-			e.status = 500
+			e.status = protocol.Failed
 		}
 	}
-	if e.onlyFailure && e.status < 500 && len(e.errors) == 0 {
+	if e.onlyFailure && e.status < protocol.Failed && len(e.errors) == 0 {
 		return
 	}
-	if len(e.errors) > 0 || e.status >= 500 || e.duration > protocol.SlowUS*time.Microsecond {
+	if len(e.errors) > 0 || e.status >= protocol.Failed || e.duration > protocol.SlowUS*time.Microsecond {
 		e.trace.samplePercent, e.trace.kept = 100, true
 	}
 	if len(e.errors) > 0 {
 		e.lines = e.errors[len(e.errors)-1].lines
-	} else if e.status >= 500 {
+	} else if e.status >= protocol.Failed {
 		e.lines = e.log
 	}
 	last := max(len(e.errors)-1, 0)

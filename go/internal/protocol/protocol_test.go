@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,10 +14,12 @@ import (
 
 	"github.com/fouteox/veille/go/internal/mask"
 	"github.com/fouteox/veille/go/internal/protocol"
+	"github.com/fouteox/veille/go/internal/stack"
 )
 
 type schema struct {
 	Version  int                        `json:"version"`
+	Stream   map[string]any             `json:"stream"`
 	Trace    map[string]int             `json:"trace"`
 	Statuses map[string]int             `json:"statuses"`
 	Limits   map[string]int             `json:"thresholds"`
@@ -24,6 +27,7 @@ type schema struct {
 	Fields   map[string]json.RawMessage `json:"fields"`
 	Kinds    map[string]int             `json:"kinds"`
 	Levels   map[string]int             `json:"levels"`
+	Stack    map[string]string          `json:"stack"`
 	Bits     map[string]int             `json:"bits"`
 	Vectors  map[string]string          `json:"stream_vectors"`
 }
@@ -47,7 +51,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 	kinds := map[string]int{
 		"request": int(protocol.Request), "job": int(protocol.Job), "command": int(protocol.Command),
 		"query": int(protocol.Query), "http": int(protocol.HTTP), "task": int(protocol.Task),
-		"log": int(protocol.Log),
+		"log": int(protocol.Log), "line": int(protocol.Line),
 	}
 	bits := map[string]int{
 		"kept": int(protocol.Kept), "detail": int(protocol.IsDetail), "exception": int(protocol.Exception),
@@ -71,8 +75,12 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 		"bits":       {s.Bits, bits},
 		"trace":      {s.Trace, trace},
 		"statuses":   {s.Statuses, map[string]int{"error_only": protocol.ErrorOnly, "no_answer": protocol.NoAnswer}},
-		"thresholds": {s.Limits, map[string]int{"slow_us": protocol.SlowUS, "repeats": protocol.Repeats}},
-		"labels":     {s.Labels, map[string]string{"unmatched_route": protocol.UnmatchedRoute, "masked_message": mask.Masked}},
+		"thresholds": {s.Limits, map[string]int{"slow_us": protocol.SlowUS, "repeats": protocol.Repeats, "failed_status": protocol.Failed}},
+		"labels": {s.Labels, map[string]string{
+			"unmatched_route": protocol.UnmatchedRoute, "masked_message": mask.Masked, "logged_error": protocol.LoggedError,
+		}},
+		"socket": {s.Stream["default_socket"], protocol.DefaultSocket},
+		"losses": {"." + s.Stream["losses_extension"].(string), protocol.LossesSuffix},
 	} {
 		if diff := cmp.Diff(sides[0], sides[1]); diff != "" {
 			t.Errorf("%s (-protocol +package):\n%s", name, diff)
@@ -88,6 +96,26 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 		}
 		if got := int(bounds[2].(float64)); got != limit {
 			t.Errorf("%s: %d bytes in the protocol, %d here", field, got, limit)
+		}
+	}
+}
+
+func TestTheWordsOfAStackAreThoseOfTheProtocol(t *testing.T) {
+	words := readSchema(t).Stack
+	own := stack.Frame{Function: "app.F" + strings.Repeat("f", 1000), File: "/srv/app/run.go", Line: 7}
+	inside := stack.Frame{Function: "net/http.Get", File: "/usr/local/go/src/net/http/client.go", Line: 1}
+	outside := stack.Frame{Function: "main.main", File: "/home/dev/tool/run.go", Line: 4}
+	long := slices.Repeat([]stack.Frame{own}, 9)
+	for word, frames := range map[string][]stack.Frame{
+		"internal": {own, inside},
+		"external": {own, outside},
+		// The function of the last call has a line too.
+		"one_omitted": long,
+		"omitted":     append(slices.Clone(long), inside),
+	} {
+		got, _ := stack.New("/srv/app", "app").Format(frames)
+		if words[word] == "" || !strings.Contains(got, "\n"+words[word]) {
+			t.Errorf("%s: %q is missing from %.60q…", word, words[word], got)
 		}
 	}
 }

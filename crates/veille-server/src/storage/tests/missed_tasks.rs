@@ -68,7 +68,7 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     assert_eq!(store.todo(), [json!(["missed_task", "night", 2, false])]);
 
     // Resolved, then missed again. But not while Veille was stopped.
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     store.now = later + DAY;
     let twice = [("night", later + DAY), ("night", later + DAY + 60)];
     store.schedule(&[(later + 600, &twice)]);

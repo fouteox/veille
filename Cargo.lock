@@ -4135,8 +4135,9 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "veille"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
+ "backtrace",
  "fancy-regex",
  "gethostname",
  "getrandom 0.4.4",
@@ -4156,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "veille-protocol"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rmp",
  "rmp-serde",
@@ -4167,7 +4168,7 @@ dependencies = [
 
 [[package]]
 name = "veille-server"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -4179,6 +4180,7 @@ dependencies = [
  "hyper-util",
  "integer-encoding",
  "lettre",
+ "memchr",
  "nix",
  "percent-encoding",
  "rcgen",
@@ -4205,6 +4207,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "twox-hash",
  "veille-protocol",
  "webpki-roots",
  "zstd",

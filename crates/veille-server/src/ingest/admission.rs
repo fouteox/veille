@@ -66,7 +66,12 @@ impl Intake {
     }
 
     /// Counts a batch and queues it, or gives it back when the queue is full.
-    pub(super) fn accept(&self, envelope: Envelope) -> Result<(), Envelope> {
+    pub(super) fn accept(&self, mut envelope: Envelope) -> Result<(), Envelope> {
+        // An application that logs without end must hide neither its errors nor those of the others.
+        let is_short = || self.queue.is_half_full() || !self.store.has_room_for_lines();
+        if envelope.has_lines() && is_short() {
+            envelope.drop_lines();
+        }
         let events = envelope.event_count() as u64;
         let losses = envelope.losses.iter().map(|(_, n)| *n);
         let lost = losses.fold(0, u64::saturating_add);
@@ -121,9 +126,9 @@ mod tests {
     use crate::{
         ingest::{
             queue::weight,
-            testing::{intake, numbered, sample},
+            testing::{FragileStore, envelope, intake, numbered, sample},
         },
-        protocol::Loss,
+        protocol::{Kind, Loss, testing::sample_event},
     };
 
     #[tokio::test]
@@ -140,6 +145,34 @@ mod tests {
         assert_eq!(intake.admit(sample()), Err(Unavailable));
         drop(first);
         assert_eq!(intake.admit(sample()), Ok(Admission::Admitted));
+    }
+
+    #[tokio::test]
+    async fn the_log_leaves_the_last_room_to_the_rest() {
+        let mut line = sample_event(200, 0);
+        line.kind = Kind::Line;
+        let logged = || envelope(vec![sample_event(503, 1), line.clone(), line.clone()]);
+        let accepted = |intake: &Intake| {
+            intake.accept(logged()).unwrap();
+            let counters = *intake.counters.borrow();
+            (counters.accepted, counters.lost)
+        };
+        let (queue, _waiting) = Queue::bounded(3 * weight(&logged()));
+        let calm = intake(queue);
+        assert_eq!(accepted(&calm), (3, 0));
+        assert_eq!(accepted(&calm), (6, 0));
+        // Half of the queue is taken.
+        assert_eq!(accepted(&calm), (7, 2));
+        let (queue, mut waiting) = Queue::new();
+        assert_eq!(
+            accepted(&Intake::new(FragileStore::filling(), queue)),
+            (1, 2)
+        );
+        let written = waiting.recv().await.unwrap().envelope;
+        assert_eq!(written.losses, [(Loss::Storage, 2)]);
+        assert!(!written.has_lines());
+        // Its weight in the queue only counts what is left.
+        assert_eq!(written.shares[0].events.capacity(), 1);
     }
 
     #[tokio::test]

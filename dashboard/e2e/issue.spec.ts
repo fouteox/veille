@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test'
-import {issues, occurrence} from './data.ts'
+import {issues, listed, occurrence} from './data.ts'
 import {expect, settled, test, texts} from './fixtures.ts'
 
 const panel = (page: Page) => page.locator('.issue')
@@ -83,13 +83,13 @@ test('the copied report can be read on its own', async ({page, baseURL}) => {
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(panel(page).getByRole('status').filter({hasText: 'Copied'})).toBeVisible()
   const report = await copied(page)
-  expect(report).toMatch(/^Refusal\nbalance\n\nError, 1,234 times/)
+  expect(report).toMatch(/^```\nRefusal\nbalance\n\nError, 1,234 times/)
   expect(report).toContain('vendor/a.php:2')
   expect(report).toContain('App\\Jobs\\Send · Failed for good')
   expect(report).toContain('Recent occurrences per 2 hours')
   expect(report.endsWith(`\n\n${baseURL}/issues/3?period=7d`)).toBe(true)
   // What was just decided is in the next copy.
-  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await panel(page).getByRole('button', {name: 'Resolve', exact: true}).click()
   await expect(panel(page).getByRole('status').filter({hasText: 'Resolved'})).toBeVisible()
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect.poll(() => copied(page)).toMatch(/^Error, 1,234 times, .*, resolved$/m)
@@ -101,8 +101,8 @@ test('without a clipboard, the text is ready to be copied by hand', async ({page
   await clipboard(page, false)
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(page.getByRole('textbox')).toBeFocused()
-  expect(await page.evaluate(() => String(getSelection()))).toMatch(/^Refusal\nbalance/)
-  await expect(page.getByRole('textbox')).toHaveValue(/^Refusal\nbalance/)
+  expect(await page.evaluate(() => String(getSelection()))).toMatch(/^```\nRefusal\nbalance/)
+  await expect(page.getByRole('textbox')).toHaveValue(/^```\nRefusal\nbalance/)
 })
 
 test('a trace goes back to the issue, the issue to its list, and the menu to its own period', async ({page}) => {
@@ -125,7 +125,7 @@ test('what is said about an issue does not follow to another one', async ({page,
   await rows(page).nth(1).getByRole('link').first().click()
   await expect(panel(page)).toContainText('Failure')
   api.failures['issues/4'] = 403
-  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await panel(page).getByRole('button', {name: 'Resolve', exact: true}).click()
   await expect(panel(page)).toContainText('Refused.')
   await page.evaluate(() => history.go(-2))
   await expect(panel(page)).toContainText('balance')
@@ -171,6 +171,7 @@ test('the other issues say what they are about', async ({page, api}) => {
 test('an issue that is no longer to do says so', async ({page, api}) => {
   for (const [state, text] of [
     ['resolved', 'Resolved'],
+    ['next_deployment', 'Waiting for a version after v3'],
     ['ignored', 'Ignored']
   ] as const) {
     api.answers['issues/3'] = {issue: {...issues.exception, state}, occurrences: [], log: []}
@@ -179,17 +180,40 @@ test('an issue that is no longer to do says so', async ({page, api}) => {
   }
 })
 
-test('with a repository, an issue leads to its code and to a form on GitHub', async ({page, api}) => {
+test('an issue can be resolved at the next deployment, once its version is known', async ({page, api}) => {
+  const buttons = panel(page).locator('.actions').getByRole('button')
+  await page.goto('/issues/3?period=7d')
+  await expect(buttons).toHaveText(['Resolve', 'Resolve at next deployment', 'Ignore'])
+  await buttons.nth(1).click()
+  await expect(buttons).toHaveText(['Reopen'])
+  await expect(buttons).toBeFocused()
+  await expect(panel(page).locator('.actions').getByRole('status')).toHaveText('Waiting for a version after v3')
+  expect(api.changes).toEqual([{id: '3', state: {state: 'next_deployment'}}])
+
+  // The list of the resolved ones tells those that wait.
+  api.answers['issues?state=resolved'] = listed([
+    {...issues.exception, state: 'next_deployment'},
+    {...issues.failure, state: 'resolved'}
+  ])
+  await page.goto('/issues?state=resolved')
+  await expect(rows(page).getByRole('status')).toHaveText(['Waiting for a version after v3', ''])
+
+  api.answers['issues/3'] = {issue: {...issues.exception, last_release: ''}, occurrences: [], log: []}
+  await page.goto('/issues/3?period=7d')
+  await expect(buttons).toHaveText(['Resolve', 'Ignore'])
+})
+
+test('with a repository, an issue leads to its code and to the form of a new issue', async ({page, api}) => {
   const link = panel(page).getByRole('link', {name: 'Create a GitHub issue'})
   await page.goto('/issues/3?period=7d')
   await settled(page)
   await expect(link).toHaveCount(0)
   await expect(panel(page).locator('.stack a')).toHaveCount(0)
 
-  api.answers['applications'] = [
-    {id: 2, name: 'Blog', todo: 0, received: true, repository: 'https://github.com/acme/blog'},
-    {id: 1, name: 'Shop', todo: 5, received: true, repository: 'https://github.com/acme/shop'}
-  ]
+  const shop = {service: 'github', address: 'https://github.com/acme/shop', folder: ''}
+  const application = {id: 1, name: 'Shop', todo: 5, received: true, repository: shop}
+  const other = {...application, id: 2, name: 'Blog', repository: {...shop, address: 'https://github.com/acme/blog'}}
+  api.answers['applications'] = [other, application]
   await page.goto('/issues/3?period=7d')
   await expect(panel(page).locator('.stack a')).toHaveAttribute(
     'href',
@@ -202,4 +226,11 @@ test('with a repository, an issue leads to its code and to a form on GitHub', as
   expect(form.origin + form.pathname).toBe('https://github.com/acme/shop/issues/new')
   expect(form.searchParams.get('title')).toBe('Refusal: balance')
   expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:.*\/issues\/3\?period=7d$/)
+
+  // Bitbucket has no issues.
+  const bitbucket = {...shop, service: 'bitbucket', address: 'https://bitbucket.org/acme/shop'}
+  api.answers['applications'] = [{...application, repository: bitbucket}]
+  await page.reload()
+  await expect(panel(page).locator('.stack a')).toHaveAttribute('href', `${bitbucket.address}/src/v2/app/A.php#lines-1`)
+  await expect(link).toHaveCount(0)
 })

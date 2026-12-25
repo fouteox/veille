@@ -2,11 +2,13 @@
 mod alerts;
 mod applications;
 mod charts;
+mod deployments;
 mod files;
 mod issue_pages;
 mod issues;
 mod launch;
 mod lists;
+mod log;
 mod missed_tasks;
 mod traces;
 mod traffic;
@@ -16,8 +18,9 @@ use super::{
     chart::Curve,
     files::Files,
     hours,
-    issues::State,
+    issues::{Choice, State},
     lists::{List, Order, RunKind},
+    log::{LogPage, Search},
     period::Period,
     window::Reader,
     writer::{Part, Writer},
@@ -31,6 +34,7 @@ use crate::{
     },
 };
 use anyhow::Result;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{iter, sync::Arc, time::Duration};
 use tempfile::TempDir;
@@ -83,6 +87,21 @@ impl Store {
             closed: 0,
             sequence: 0,
         }
+    }
+
+    /// Gives the durable file back to an older Veille, which had applied this many migrations.
+    fn downgrade(&self, migrations: u32) {
+        let old = Connection::open(self.folder.path().join("veille.db")).unwrap();
+        let undo = [
+            "DROP TABLE application",
+            "DROP INDEX issue_waiting; DROP INDEX issue_last; DROP TABLE deployment;
+             ALTER TABLE issue DROP COLUMN counted_us; ALTER TABLE issue DROP COLUMN after_deployment;
+             ALTER TABLE tracked DROP COLUMN source",
+        ];
+        for undo in &undo[migrations as usize - 2..] {
+            old.execute_batch(undo).unwrap();
+        }
+        old.pragma_update(None, "user_version", migrations).unwrap();
     }
 
     fn insert(&mut self, events: Vec<Event>) {
@@ -175,11 +194,11 @@ impl Store {
     }
 
     fn trace(&self, id: u64) -> Vec<Value> {
-        to_rows(self.reader().trace(id).unwrap())
+        to_rows(self.reader().trace(id, true).unwrap())
     }
 
     fn issues(&self, state: State) -> Vec<Value> {
-        to_rows(self.reader().issues(state).unwrap())
+        to_rows(self.reader().issues(state).unwrap().issues)
     }
 
     /// The hours kept for this route, and those of each of its 4xx statuses.
@@ -261,6 +280,14 @@ fn line(at: u64, trace_id: u64, status: u16, text: &str) -> Event {
     }
 }
 
+/// The same line, for an application that sends all of them.
+fn logged(at: u64, trace_id: u64, status: u16, text: &str) -> Event {
+    Event {
+        kind: Kind::Line,
+        ..line(at, trace_id, status, text)
+    }
+}
+
 /// Its trace has the number of its second.
 fn error(at: u64, [class, message, stack]: [&str; 3]) -> Event {
     Event {
@@ -276,6 +303,11 @@ fn error(at: u64, [class, message, stack]: [&str; 3]) -> Event {
 
 fn refusal(at: u64) -> Event {
     error(at, ["Refused", "no", "app/A.php:1"])
+}
+
+/// From this version of the application, empty when unknown.
+fn released(release: &str, event: Event) -> Event {
+    from_source(event, ["", "web-1", release])
 }
 
 fn slow(at: u64) -> Event {

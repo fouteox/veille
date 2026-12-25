@@ -133,10 +133,7 @@ async fn the_data_of_a_version_that_followed_one_application_is_kept() {
     store.now = now();
     store.insert(vec![refusal(now() - 1)]);
     store.track();
-    let old = Connection::open(store.folder.path().join("veille.db")).unwrap();
-    old.execute_batch("DROP TABLE application; PRAGMA user_version = 2;")
-        .unwrap();
-    drop(old);
+    store.downgrade(2);
     let from = store.folder.path().to_owned();
     fs::create_dir(folder.path().join("days")).unwrap();
     let day = format!("days/{}.db", now() / DAY);
@@ -151,7 +148,7 @@ async fn the_data_of_a_version_that_followed_one_application_is_kept() {
     applications.first().track_issues().await.unwrap();
     assert_eq!(received(&applications).await, expected(&[(1, "Shop", 2)]));
     let issues = applications.first().issues(State::Todo).await.unwrap();
-    assert_eq!(pick_all(&to_rows(issues), ["hits"]), [json!([2])]);
+    assert_eq!(pick_all(&to_rows(issues.issues), ["hits"]), [json!([2])]);
 }
 
 #[tokio::test]

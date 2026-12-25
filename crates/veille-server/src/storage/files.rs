@@ -18,12 +18,15 @@ use tracing::error;
 
 const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
 const FAILED_COMMAND: M = M::up(include_str!("../../migrations/day/002_failed_command.sql"));
+const LINES: M = M::up(include_str!("../../migrations/day/003_lines.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
 const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
+const DEPLOYMENTS: M = M::up(include_str!("../../migrations/durable/003_deployments.sql"));
 
-static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND] });
+static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND, LINES] });
 /// The durable file has the tables of a day too, so that one query reads them all.
-static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION] });
+static DURABLE_FILE: Migrations =
+    Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION, DEPLOYMENTS] });
 
 const DAYS: &str = "days";
 
@@ -64,6 +67,11 @@ impl Files {
             );
         }
         Ok(())
+    }
+
+    /// The log stops first: it must not take the room of the errors. An unreadable volume is for the write to tell.
+    pub fn has_room_for_lines(&self) -> bool {
+        volume(&self.folder).map_or(true, |(_, free)| free / 2 >= self.kept_free)
     }
 
     /// Since when a missing entry says something about the application. Before its start, or on a full disk, Veille
@@ -122,7 +130,12 @@ impl Files {
 
     pub fn write_day(&self, day: u64) -> Result<Connection> {
         create(&self.day(day), &DAY_FILE)?;
-        write(&self.day(day))
+        let mut db = write(&self.day(day))?;
+        // Without its tables, a file is damaged. The migration would make an empty day of it.
+        db.prepare("SELECT 1 FROM entry")?;
+        // An older Veille may have begun this day. The other days are never changed.
+        DAY_FILE.to_latest(&mut db)?;
+        Ok(db)
     }
 
     pub fn write_durable(&self) -> Result<Connection> {
@@ -151,9 +164,12 @@ impl Files {
 
     /// Adds the file of an existing day to an open connection.
     pub fn attach(&self, db: &Connection, day: u64, name: &str) -> Result<()> {
-        let path = self.day(day);
-        db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
-        Ok(())
+        attach(db, &self.day(day), name)
+    }
+
+    /// Adds the durable file to the open file of a day, as `durable`.
+    pub fn attach_durable(&self, db: &Connection) -> Result<()> {
+        attach(db, &self.durable(), "durable")
     }
 
     /// The existing days, oldest first.
@@ -286,6 +302,11 @@ fn write(path: &Path) -> Result<Connection> {
     db.pragma_update(None, "synchronous", "FULL")
         .with_context(|| path.display().to_string())?;
     Ok(db)
+}
+
+fn attach(db: &Connection, path: &Path, name: &str) -> Result<()> {
+    db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
+    Ok(())
 }
 
 fn read_only(path: &Path) -> Result<Connection> {

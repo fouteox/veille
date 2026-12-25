@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob 578e763936a38fa313648b9ee2e533830a16fe68 -->
+<!-- Translated from docs/maintenance.md, git blob ef9f47ad88809363419378fe46675a0b89440c0f -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -31,12 +31,14 @@ qu'envoie un relais plus récent.
 Pour une nouvelle version mineure, utilisez `composer require` : `composer update` l'ignore. Après le redémarrage, le
 tableau de bord peut signaler des événements perdus : l'application les a envoyés pendant que Veille était arrêtée.
 
-### Depuis la 0.2 ou avant
+### Depuis la 0.4 ou avant
 
-L'historique est conservé, et revient à la première application qui donne son nom. Pour [en surveiller une
-deuxième](installation.md#plusieurs-applications), mettez d'abord à jour le paquet de celle que Veille surveille déjà.
-Une fois mises à jour, les données ne s'ouvrent plus avec une Veille plus ancienne : [sauvegardez-les](#sauvegarder) si
-vous pensez revenir en arrière.
+L'historique est conservé. Une fois mises à jour, les données ne s'ouvrent plus avec une Veille plus ancienne :
+[sauvegardez-les](#sauvegarder) si vous pensez revenir en arrière.
+
+Si vous venez de la 0.2 ou d'une version antérieure, l'historique revient à la première application qui donne son nom.
+Pour [en surveiller une deuxième](installation.md#plusieurs-applications), mettez d'abord à jour le paquet de celle que
+Veille surveille déjà.
 
 ## Sauvegarder
 

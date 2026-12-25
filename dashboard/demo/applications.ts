@@ -58,6 +58,8 @@ export interface Application {
   servers: string[]
   /** The version of today, and the one before. */
   releases: [string, string]
+  /** It sends its whole log, which only the package of Laravel for PHP does yet. */
+  logs?: boolean
   entries: Entry[]
 }
 
@@ -74,11 +76,16 @@ const detail = (kind: Detail['kind'], label: string, after: number, ms: number, 
 const query = (after: number, ms: number, sql: string, more: Partial<Detail> = {}) =>
   detail('query', sql, after, ms, more)
 const call = (after: number, ms: number, host: string, status = 200) => detail('http', host, after, ms, {status})
-const log = (after: number, level: keyof typeof levels, text: string) =>
+export const log = (after: number, level: keyof typeof levels, text: string): Detail =>
   detail('log', text, after, 0, {status: levels[level]})
 
 const stack = (...lines: string[]) => lines.join('\n')
 const FRAMEWORK = 'vendor/laravel/framework/src/Illuminate'
+
+/** Orders have a number, which this stands for in the lines of the log. */
+export const ORDER = '{order}'
+const paymentStarted = log(16, 'info', `Order ${ORDER}: payment started`)
+const reservationAsked = log(10, 'info', `Order ${ORDER}: reservation asked`)
 
 // What a run that fails still does is written once: two texts would make two lines in the list of the queries.
 const session = query(1, 0.6, 'select * from "sessions" where "id" = ? limit ?')
@@ -102,6 +109,7 @@ const bookshop: Application = {
   name: 'Bookshop',
   servers: ['web-1', 'web-2'],
   releases: ['9e0d311', '4f1cab2'],
+  logs: true,
   entries: [
     {
       kind: 'request',
@@ -177,7 +185,9 @@ const bookshop: Application = {
         user,
         cart,
         newOrder,
+        paymentStarted,
         call(18, 520, 'payments.example'),
+        log(541, 'info', `Order ${ORDER}: paid`),
         query(545, 2, 'update "orders" set "status" = ?, "updated_at" = ? where "id" = ?'),
         query(552, 2, 'insert into "jobs" ("queue", "attempts", "reserved_at", "available_at", "payload") values (?)', {
           times: 2
@@ -193,9 +203,9 @@ const bookshop: Application = {
           user,
           cart,
           newOrder,
-          log(16, 'info', 'Payment started'),
+          paymentStarted,
           call(18, 540, 'payments.example', 503),
-          log(560, 'warning', 'The payment service is busy, the order stays open'),
+          log(560, 'warning', `Order ${ORDER}: the payment service is busy, it stays open`),
           query(566, 2, 'update "orders" set "status" = ?, "updated_at" = ? where "id" = ?')
         ]
       }
@@ -213,7 +223,7 @@ const bookshop: Application = {
         since: 2.2,
         error: {
           name: 'ErrorException',
-          message: 'Attempt to read property "title" on null',
+          message: 'Attempt to read property ? on null',
           stack: stack(
             'app/Http/Resources/OrderLineResource.php:18',
             `${FRAMEWORK}/Http/Resources/Json/JsonResource.php:128 App\\Http\\Resources\\OrderLineResource->toArray`,
@@ -255,7 +265,8 @@ const bookshop: Application = {
       details: [
         session,
         query(4, 0.9, 'select * from "users" where "email" = ? limit ?'),
-        query(252, 1.4, 'update "users" set "last_login_at" = ? where "id" = ?')
+        query(252, 1.4, 'update "users" set "last_login_at" = ? where "id" = ?'),
+        log(256, 'info', 'A customer signed in')
       ],
       refused: {422: 9}
     },
@@ -277,7 +288,8 @@ const bookshop: Application = {
       details: [
         order,
         query(6, 0.5, 'select * from "users" where "id" = ? limit ?'),
-        call(24, 270, 'mail.example', 202)
+        call(24, 270, 'mail.example', 202),
+        log(296, 'info', `Order ${ORDER}: confirmation sent`)
       ]
     },
     {
@@ -286,7 +298,7 @@ const bookshop: Application = {
       when: {after: 'POST /checkout', wait: 40},
       queue: 'default',
       ms: 82,
-      details: [order, orderLines, call(12, 58, 'warehouse.example', 201)],
+      details: [order, orderLines, reservationAsked, call(12, 58, 'warehouse.example', 201)],
       failure: {
         oneIn: 95,
         since: 5.4,
@@ -304,9 +316,9 @@ const bookshop: Application = {
         details: [
           order,
           orderLines,
-          log(10, 'info', 'Reservation asked'),
+          reservationAsked,
           call(12, 58, 'warehouse.example', 409),
-          log(72, 'warning', 'Stock is low, no copy left')
+          log(72, 'warning', `Order ${ORDER}: no copy left`)
         ]
       }
     },
@@ -316,6 +328,7 @@ const bookshop: Application = {
       when: schedule(HOUR, 20 * MINUTE),
       ms: 38_000,
       details: [
+        log(20, 'info', 'Catalog import started'),
         call(40, 2_900, 'publishers.example'),
         query(
           3_100,
@@ -325,7 +338,9 @@ const bookshop: Application = {
             times: 180,
             line: 'app/Console/Commands/ImportCatalog.php:58'
           }
-        )
+        ),
+        log(37_400, 'notice', 'Books without a price were left out'),
+        log(37_600, 'info', 'Catalog import finished')
       ],
       issue: {state: 'ignored'}
     },
@@ -334,7 +349,7 @@ const bookshop: Application = {
       label: 'artisan carts:prune',
       when: schedule(10 * MINUTE),
       ms: 420,
-      details: [query(12, 390, 'delete from "carts" where "updated_at" < ?')],
+      details: [query(12, 390, 'delete from "carts" where "updated_at" < ?'), log(410, 'info', 'Old carts deleted')],
       issue: {state: 'resolved'},
       failure: {
         oneIn: 6,

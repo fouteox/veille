@@ -32,6 +32,20 @@ type vectors struct {
 		Raw     [][2]any
 		Masked  string
 	} `json:"long_sql"`
+	LongMessages []struct {
+		Raw    [][2]any
+		Masked string
+	} `json:"long_messages"`
+}
+
+// repeated is a long text, of which the file only says how many times each part comes.
+func repeated(parts [][2]any) string {
+	var text strings.Builder
+	for _, part := range parts {
+		text.WriteString(strings.Repeat(part[0].(string), int(part[1].(float64))))
+	}
+
+	return text.String()
 }
 
 // readVectors returns what every package must mask, whatever its language.
@@ -61,6 +75,15 @@ func TestMessage(t *testing.T) {
 	for _, v := range messages.Common {
 		got, _ := mask.Message(v.Raw, messages.Root)
 		check(t, v.Raw, got, v.Masked)
+	}
+}
+
+func TestTheEndOfALongMessageShowsNoValue(t *testing.T) {
+	for _, v := range readVectors(t).LongMessages {
+		got, cut := mask.Message(repeated(v.Raw), "")
+		if got != v.Masked || !cut {
+			t.Errorf("got %q, cut %v, want %q", got, cut, v.Masked)
+		}
 	}
 }
 
@@ -131,7 +154,7 @@ func TestALongMessageIsCut(t *testing.T) {
 	}
 	// A value takes no room once it is masked, but nobody knows what followed.
 	for length, want := range map[int]bool{8192: false, 8193: true} {
-		if got, cut := mask.Message("'"+strings.Repeat("a", length-2)+"'", ""); cut != want || len(got) > 1 {
+		if got, cut := mask.Message("'"+strings.Repeat("a", length-4)+" a'", ""); cut != want || len(got) > 1 {
 			t.Errorf("%d bytes between quotes: cut %v, %q left", length, cut, got)
 		}
 	}

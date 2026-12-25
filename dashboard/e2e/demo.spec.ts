@@ -84,3 +84,21 @@ test('the banner takes nothing from the menu, whose lamp stays in sight', async 
   await expect(page.getByRole('complementary', {name: 'About this demo'})).toBeInViewport({ratio: 1})
   await expect(lamp).toBeInViewport({ratio: 1})
 })
+
+test('the log finds an order, whose trace goes back to the search', async ({page}) => {
+  await page.goto('log')
+  const box = page.getByRole('searchbox')
+  const lines = page.locator('tbody tr')
+  await box.fill('confirmation sent')
+  await box.press('Enter')
+  await expect(page).toHaveURL(/\/demo\/log\?q=/)
+  const number = /\d{6}/.exec((await lines.first().textContent()) ?? '')?.[0] ?? ''
+  await box.fill(number)
+  await box.press('Enter')
+  await expect(lines).toHaveCount(4)
+  await lines.first().getByRole('link').click()
+  await expect(page.getByRole('heading', {name: 'POST /checkout'})).toBeVisible()
+  await expect(page.getByRole('link', {name: 'Log', exact: true})).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('link', {name: /Back/}).click()
+  await expect(page).toHaveURL(new RegExp(`/demo/log\\?q=${number}$`))
+})

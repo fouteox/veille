@@ -16,7 +16,7 @@
 
 {#snippet cells(repeated: PageProps['data']['rows'][number])}
   <td class="text">
-    <Sql text={repeated.query ?? m.sql_missing()} />
+    <Sql text={repeated.query ?? m.sql_missing()} issue={repeated.issue} />
     <div><em>{kindName[repeated.kind]()}</em> {repeated.label}</div>
     {#if repeated.query_location}<Stack text={repeated.query_location} />{/if}
   </td>

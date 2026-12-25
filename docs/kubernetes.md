@@ -58,7 +58,7 @@ pod](#a-relay-in-each-pod). Without it, the command waits for the relays and fai
 
 | Value | What it sets |
 |---|---|
-| `settings` | Password of the user `veille`, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers, `VEILLE_RETENTION_DAYS: "30"`, or use `--set-string` |
+| `settings` | Password of the user `veille`, retention and alerts, as in [Configuration](configuration.md#veille). Quote numbers, `VEILLE_RETENTION_DAYS: "30"`, or use `--set-string`. The program receives them as written: `$$` and `$(NAME)` mean nothing special |
 | `envFrom` | Secrets that contain these settings, such as the password or the webhook. `VEILLE_KEY`, `VEILLE_CA_KEY` and `VEILLE_ASSISTANT_KEY` are only accepted here |
 | `persistence` | Size and class of the volume, 10 GiB by default. A local disk or a block volume, not NFS |
 | `ingress` | Domain name of the dashboard. Fill `ingress.tls` too, or the password travels in clear text |

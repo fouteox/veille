@@ -1,5 +1,5 @@
 import type {Route} from '@playwright/test'
-import {issue, issues, total, traffic} from './data.ts'
+import {issue, issues, listed, total, traffic} from './data.ts'
 import {checkAccessibility, expect, settled, test} from './fixtures.ts'
 
 const menu = 'complementary'
@@ -14,12 +14,12 @@ test('an application alone has no choice to offer', async ({page}) => {
 test.describe('with several applications', () => {
   test.beforeEach(({api}) => {
     api.answers['applications'] = [
-      {id: 1, name: 'Shop', todo: 5, received: true, repository: ''},
-      {id: 2, name: 'Blog', todo: 1200, received: true, repository: ''},
-      {id: 3, name: '', todo: 0, received: true, repository: ''}
+      {id: 1, name: 'Shop', todo: 5, received: true, repository: null},
+      {id: 2, name: 'Blog', todo: 1200, received: true, repository: null},
+      {id: 3, name: '', todo: 0, received: true, repository: null}
     ]
     // The first parameter chooses the answer: the application.
-    api.answers['issues?app=2'] = [issue(3, 'exception', {exception_class: 'Unreadable'})]
+    api.answers['issues?app=2'] = listed([issue(3, 'exception', {exception_class: 'Unreadable'})])
     api.answers['issues/3?app=2'] = {
       issue: issue(3, 'exception', {exception_class: 'Unreadable'}),
       occurrences: [],
@@ -57,6 +57,9 @@ test.describe('with several applications', () => {
     expect(api.changes).toEqual([{id: '3?app=2', state: {state: 'resolved'}}])
     // The list of the applications is the same for all.
     expect(api.asked.filter(path => !path.includes('app=2'))).toEqual([])
+    await page.getByRole('link', {name: 'Back'}).click()
+    await page.getByRole('link', {name: 'Errors'}).click()
+    await expect(page.getByRole('link', {name: 'Alpha'})).toHaveAttribute('href', '/issues/3?app=2&period=7d')
   })
 
   test('an issue leads to the list of the other application, where the same number is another issue', async ({

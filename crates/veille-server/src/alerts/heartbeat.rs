@@ -22,7 +22,7 @@ impl Heartbeat {
         };
         // As good as a password, like that of the webhook: it appears in no error.
         let address = web_address(address).context(
-            "VEILLE_HEARTBEAT_URL: expected an https address, given by a monitoring service",
+            "VEILLE_HEARTBEAT_URL: expected an address that starts with https:// or http://, given by a monitoring service",
         )?;
         let client = public_client()?;
         Ok(Some(Self { client, address }))

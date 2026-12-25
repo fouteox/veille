@@ -28,6 +28,22 @@ test('exceptions show their dates and their stack', async ({page}) => {
   await expect(rows(page).locator('.stack span')).toHaveCount(2)
 })
 
+test('an error and a repeated query lead to their issue, when they have one', async ({page, api}) => {
+  await page.goto('/exceptions?period=30d')
+  await rows(page).first().getByRole('link', {name: 'Alpha'}).click()
+  await expect(page).toHaveURL('/issues/3?period=30d')
+  await expect(page.getByRole('heading', {name: 'Refusal', level: 1})).toBeVisible()
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/exceptions?period=30d')
+  await view(page, 'N+1').click()
+  await expect(rows(page).first().getByRole('link', {name: 'select 9'})).toHaveAttribute('href', '/issues/6?period=30d')
+  // Not often enough, or not examined yet: only its trace.
+  await expect(rows(page).last().getByRole('link')).toHaveText(['View →'])
+  api.answers['exceptions'] = [exception('Alpha', {issue: null})]
+  await view(page, 'Errors').click()
+  await expect(rows(page).getByRole('link')).toHaveText(['View →'])
+})
+
 test('an error whose type says nothing has its message for a name', async ({page, api}) => {
   api.answers['exceptions'] = [exception('core::io::error::Error', {message: 'no disk', distinct_messages: 1})]
   await page.goto('/exceptions')
@@ -426,7 +442,7 @@ test('a page open during an update of Veille loads the new one', async ({page}) 
 })
 
 test('a long list goes on, even on a busy machine that gives several changes at once', async ({page, api}) => {
-  api.answers['routes'] = Array.from({length: 400}, (_, index) =>
+  api.answers['routes'] = Array.from({length: 200}, (_, index) =>
     total('request', String(index), `GET /r${index}`, 1, 0)
   )
   await page.addInitScript(() => {
@@ -442,10 +458,10 @@ test('a long list goes on, even on a busy machine that gives several changes at 
     }
   })
   await page.goto('/routes')
-  await expect(rows(page)).toHaveCount(200)
+  await expect(rows(page)).toHaveCount(100)
   await settled(page)
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
-  await expect(rows(page)).toHaveCount(400)
+  await expect(rows(page)).toHaveCount(200)
 })
 
 test('a long list comes in parts, but its total and its filter cover it all', async ({page, api}) => {
@@ -453,14 +469,14 @@ test('a long list comes in parts, but its total and its filter cover it all', as
     total('request', String(index), `GET /r${index}`, 1, 0)
   )
   await page.goto('/routes')
-  await expect(rows(page)).toHaveCount(200)
+  await expect(rows(page)).toHaveCount(100)
   await expect(page.getByText('1,000 rows')).toBeVisible()
   await expect(page.getByText('results only')).toHaveCount(0)
   const filter = page.getByLabel('Filter')
   await filter.fill('/r999')
   await expect(rows(page)).toHaveCount(1)
   await filter.fill('')
-  await expect(rows(page)).toHaveCount(200)
+  await expect(rows(page)).toHaveCount(100)
   // Held at its end, the list goes on: each part arrives before the browser sees the end move away.
   await page.locator('tbody').evaluate(body => {
     const end = () => scrollTo(0, document.body.scrollHeight)
@@ -472,21 +488,21 @@ test('a long list comes in parts, but its total and its filter cover it all', as
 })
 
 test('a long list stays where it is when the traffic is read again, and after a trace', async ({page, api}) => {
-  api.answers['routes'] = Array.from({length: 400}, (_, index) =>
-    total('request', String(index), `GET /r${index}`, 1, 400 - index)
+  api.answers['routes'] = Array.from({length: 200}, (_, index) =>
+    total('request', String(index), `GET /r${index}`, 1, 200 - index)
   )
   await page.goto('/routes?order=errors')
   await page.getByLabel('Filter').fill('/r')
   await rows(page).last().scrollIntoViewIfNeeded()
-  await expect(rows(page)).toHaveCount(400)
-  const row = rows(page).nth(350)
+  await expect(rows(page)).toHaveCount(200)
+  const row = rows(page).nth(150)
   await row.getByRole('link', {name: 'View →'}).focus()
   await expect(row).toBeInViewport()
   const read = page.waitForResponse('**/api/traffic')
   await page.clock.runFor(60_000)
   await read
   await settled(page)
-  await expect(rows(page)).toHaveCount(400)
+  await expect(rows(page)).toHaveCount(200)
   await expect(row.getByRole('link', {name: 'View →'})).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', {name: 'Timeline'})).toBeVisible()

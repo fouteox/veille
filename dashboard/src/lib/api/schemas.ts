@@ -28,6 +28,10 @@ export type RunKind = v.InferOutput<typeof RunKind>
 export const IssueState = v.picklist(['todo', 'resolved', 'ignored'])
 export type IssueState = v.InferOutput<typeof IssueState>
 
+/** What was decided about an issue. One that waits for the next deployment is in the list of the resolved ones. */
+export const Decision = v.picklist([...IssueState.options, 'next_deployment'])
+export type Decision = v.InferOutput<typeof Decision>
+
 /** Where an entry comes from. Empty or zero: unknown, or without object. */
 const origin = {
   attempt: count,
@@ -37,17 +41,22 @@ const origin = {
   release: v.string()
 }
 
-const Issue = v.object({
+/** The number of an issue, null when there is none. */
+const issueId = v.nullable(v.number())
+const IssueType = v.picklist(['exception', 'failure', 'slow_request', 'n_plus_one', 'missed_task'])
+
+const ListedIssue = v.object({
   id: v.number(),
-  type: v.picklist(['exception', 'failure', 'slow_request', 'n_plus_one', 'missed_task']),
-  state: IssueState,
+  type: IssueType,
+  state: Decision,
+  /** The last version of the application that Veille met, in any issue or none. Empty when unknown. */
+  newest_release: v.string(),
   /** Resolved, then seen again. */
   reopened: v.boolean(),
   entry_kind: v.nullable(EventKind),
   label: Label,
   exception_class: v.string(),
   message: v.string(),
-  stack: v.string(),
   query: v.string(),
   /** The line of the application that repeats a query. */
   query_location: v.string(),
@@ -70,8 +79,13 @@ const Issue = v.object({
   scheduled_at: v.nullable(v.string()),
   next_run_at: v.nullable(v.string())
 })
+export type ListedIssue = v.InferOutput<typeof ListedIssue>
+/** `more`: the server left the last ones out, only when their texts are too long for one answer. */
+export const Issues = v.object({issues: v.array(ListedIssue), more: v.boolean()})
+
+/** The stack is long: only the page of an issue has it. */
+const Issue = v.object({...ListedIssue.entries, stack: v.string()})
 export type Issue = v.InferOutput<typeof Issue>
-export const Issues = v.array(Issue)
 
 /** The request, job or command where an issue happened. */
 const Occurrence = v.object({
@@ -97,6 +111,19 @@ const LogLine = v.object({
   cut: v.boolean()
 })
 export type LogLine = v.InferOutput<typeof LogLine>
+
+/** Lines found by a search, the last ones first. */
+export const LogPage = v.object({
+  lines: v.array(v.object({...LogLine.entries, trace_id: traceId})),
+  /** Where to go on. Null once the whole period was read. */
+  next: v.nullable(v.string()),
+  /** The time of the oldest line looked at. */
+  reached_us: v.nullable(v.number()),
+  /** False as long as the application sends no line. */
+  any: v.boolean()
+})
+export type LogPage = v.InferOutput<typeof LogPage>
+
 export const IssueDetails = v.object({
   issue: Issue,
   occurrences: v.array(Occurrence),
@@ -113,7 +140,8 @@ export const Exceptions = v.array(
     users: count,
     distinct_messages: count,
     last_seen: v.string(),
-    trace_id: traceId
+    trace_id: traceId,
+    issue: issueId
   })
 )
 
@@ -127,7 +155,8 @@ export const RepeatedQueries = v.array(
     median: count,
     max: count,
     total: count,
-    trace_id: traceId
+    trace_id: traceId,
+    issue: issueId
   })
 )
 
@@ -216,10 +245,20 @@ const TraceEvent = v.object({
   exception_class: v.string(),
   label: Label,
   message: v.string(),
-  stack: v.string()
+  stack: v.string(),
+  /** The issues it belongs to. None for a detail. */
+  issues: v.array(v.object({id: v.number(), type: IssueType}))
 })
 export type TraceEvent = v.InferOutput<typeof TraceEvent>
 export const Trace = v.array(TraceEvent)
+
+const Repository = v.object({
+  service: v.picklist(['github', 'gitlab', 'bitbucket', 'bitbucket_data_center']),
+  address: v.string(),
+  /** Where the application is in the repository. Empty at the root. */
+  folder: v.string()
+})
+export type Repository = v.InferOutput<typeof Repository>
 
 export const Applications = v.array(
   v.object({
@@ -230,8 +269,8 @@ export const Applications = v.array(
     todo: count,
     /** False as long as nothing arrived from it. */
     received: v.boolean(),
-    /** The address of its code on GitHub. Empty when nobody told. */
-    repository: v.string()
+    /** Where its code is. Null when nobody told. */
+    repository: v.nullable(Repository)
   })
 )
 export type Application = v.InferOutput<typeof Applications>[number]

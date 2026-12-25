@@ -1,11 +1,11 @@
 <script lang="ts">
   import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point'
-  import type {Issue} from '#lib/api/schemas.ts'
+  import type {ListedIssue} from '#lib/api/schemas.ts'
   import {isSlowdown, typeName} from '#lib/issues.ts'
   import {m} from '#lib/paraglide/messages.js'
   import ErrorIcon from './ErrorIcon.svelte'
 
-  let {issue}: {issue: Issue} = $props()
+  let {issue}: {issue: ListedIssue} = $props()
   let slowdown = $derived(isSlowdown(issue))
 </script>
 

@@ -2,6 +2,7 @@
 use super::{
     details::Block,
     files::{Files, damaged},
+    log,
     minutes::{INSERT_LABEL, Minutes, is_counted, name_key},
     stack::location,
 };
@@ -31,6 +32,11 @@ pub struct Part {
 
 /// The last batch of each relay in a file.
 type Senders = HashMap<i64, i64>;
+
+/// The error that Laravel makes from the last words of PHP.
+const FATAL_ERROR: &str = "Symfony\\Component\\ErrorHandler\\Error\\FatalError";
+
+const EXHAUSTED: [&str; 2] = ["Allowed memory size", "Maximum execution time"];
 
 /// The file of the day, kept open.
 pub struct Writer {
@@ -113,6 +119,7 @@ fn save(
     part: &Part,
 ) -> Result<()> {
     let mut minutes = Minutes::default();
+    let mut lines = Vec::new();
     let tx = db.transaction()?;
     for batch in batches.iter().map(|batch| &batch.envelope) {
         // A write whose confirmation got lost is tried again: its batches are known.
@@ -145,11 +152,13 @@ fn save(
             for share in shares {
                 save_schedules(&tx, &share.schedules)?;
                 save_events(&tx, &share.events)?;
+                lines.extend(log::lines(&share.events));
                 share.events.iter().for_each(|event| minutes.count(event));
             }
         }
     }
     minutes.save(&tx)?;
+    log::save(&tx, &lines)?;
     Ok(tx.commit()?)
 }
 
@@ -211,7 +220,7 @@ fn save_events(tx: &Transaction, events: &[Event]) -> Result<()> {
     let mut insert = Insert::prepare(tx)?;
     let mut sources = HashMap::new();
     let mut open: Option<Block> = None;
-    for event in events {
+    for event in events.iter().filter(|event| event.kind != Kind::Line) {
         if event.is_detail() {
             if let Some(complete) = open.take_if(|block| !block.accepts(event)) {
                 insert.details(&complete)?;
@@ -233,6 +242,16 @@ fn save_events(tx: &Transaction, events: &[Event]) -> Result<()> {
         insert.details(&last)?;
     }
     Ok(())
+}
+
+/// Out of memory or of time, PHP says where it stopped, not what led there. The line is often one of Laravel, the same for
+/// every route. For any other fatal error, the line is the mistake.
+fn is_exhausted(event: &Event) -> bool {
+    event.exception_class == FATAL_ERROR
+        && !event.stack.contains('\n')
+        && EXHAUSTED
+            .iter()
+            .any(|start| event.message.starts_with(start))
 }
 
 /// The statements of a batch, looked for once and not for each event.
@@ -290,17 +309,18 @@ impl<'a> Insert<'a> {
         if event.exception_class.is_empty() {
             return Ok(None);
         }
+        let mut location = location(&event.stack);
+        if is_exhausted(event) {
+            // On a line of its own: the list of the errors leaves it out.
+            location = format!("{location}\n{}", event.label);
+        }
+        let (class, message, stack) = (&event.exception_class, &event.message, &event.stack);
         // It may change with the version of Rust: at worst, one more row.
         let mut hasher = DefaultHasher::new();
-        (&event.exception_class, &event.message, &event.stack).hash(&mut hasher);
+        (class, &location, message, stack).hash(&mut hasher);
         let id = hasher.finish().cast_signed();
-        self.failure.execute(params![
-            id,
-            event.exception_class,
-            location(&event.stack),
-            event.message,
-            event.stack
-        ])?;
+        self.failure
+            .execute(params![id, class, location, message, stack])?;
         Ok(Some(id))
     }
 

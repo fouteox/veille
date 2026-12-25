@@ -18,6 +18,8 @@ use twox_hash::XxHash3_64;
 
 /// Where Veille listens, unless the application and Veille both say otherwise.
 pub const DEFAULT_SOCKET: &str = "/run/veille/events.sock";
+/// Added to the path of the socket, it gives the file where the agents count what they could not send.
+pub const LOSSES_EXTENSION: &str = "lost";
 /// Largest frame on the Unix stream, after its length on two bytes in network order.
 pub const MAX_EVENT: usize = 16 << 10;
 pub const MAX_LABEL: usize = 4096;
@@ -39,10 +41,34 @@ pub const MAX_ENTRY: usize = 128 << 10;
 pub const SLOW: Duration = Duration::from_secs(1);
 /// From this many executions in an entry, a query is repeated.
 pub const REPEATED: u32 = 5;
+/// From this status, an entry failed.
+pub const FAILED: u16 = 500;
 /// Label of a request that no route answers.
 pub const UNMATCHED_ROUTE: &str = "HTTP (unmatched route)";
 /// Message of an error that must not be read.
 pub const MASKED_MESSAGE: &str = "[masked]";
+
+/// Class of an error that the application logs without reporting it.
+pub const LOGGED_ERROR: &str = "Log::error";
+
+/// What an agent writes in a stack in place of a call.
+pub mod stack {
+    /// Before the class and the place of a cause, or its first call in the application.
+    pub const CAUSE: &str = "caused by: ";
+    /// A call without a file.
+    pub const INTERNAL: &str = "[internal]";
+    /// Before the name of a file outside the application and its dependencies.
+    pub const EXTERNAL: &str = "[external]/";
+
+    /// The calls removed from a stack that is too long.
+    #[must_use]
+    pub fn omitted(count: usize) -> String {
+        match count {
+            1 => "[1 frame omitted]".to_owned(),
+            _ => format!("[{count} frames omitted]"),
+        }
+    }
+}
 
 /// Status of an outgoing request without an answer. No server sends it.
 pub const NO_ANSWER: u16 = 599;
@@ -116,12 +142,14 @@ pub enum Kind {
     Http = 5,
     /// A scheduled task.
     Task = 6,
-    /// A line that the application wrote to its log. Its status is its [`level`].
+    /// One of the last lines of the log before an error. Its status is its [`level`].
     Log = 7,
+    /// A line of the log, sent whatever happens to its entry. Its status is its [`level`].
+    Line = 8,
 }
 
 impl Kind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Request,
         Self::Job,
         Self::Command,
@@ -129,6 +157,7 @@ impl Kind {
         Self::Http,
         Self::Task,
         Self::Log,
+        Self::Line,
     ];
 
     #[must_use]
@@ -141,7 +170,14 @@ impl Kind {
             Self::Http => "http",
             Self::Task => "task",
             Self::Log => "log",
+            Self::Line => "line",
         }
+    }
+
+    /// Whether the status is a [`level`], which never tells a failure.
+    #[must_use]
+    pub const fn is_of_log(self) -> bool {
+        matches!(self, Self::Log | Self::Line)
     }
 }
 

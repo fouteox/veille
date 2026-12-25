@@ -18,7 +18,7 @@ final class MessageMasker
     public const int MAX_SENT_BYTES = 1024;
 
     /** Key words that announce a secret, in English and in French. */
-    private const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
+    public const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
 
     /**
      * A database copies a value between quotes without escaping those that it holds. PostgreSQL ends its message with
@@ -29,11 +29,14 @@ final class MessageMasker
     private const string DATABASE_QUOTES = '~(?:SQLSTATE\[08.*+|^.*?(?=SQLSTATE\[))(*SKIP)(*F)'
         .'|(?<=:\s)["«»“„].*+|(?<![\pL\pN])\'(?:(?>[^(]*\'(?![\pL\pN]))(?!.*\'(?![\pL\pN]))|.*+)~su';
 
-    /** In this order: each pattern reads what the previous ones left. */
-    private const array PATTERNS = [
-        // Quotes. An apostrophe inside a word does not open one, except after the scripts that have neither upper nor lower
-        // case: they put no space there. Without an end, everything that follows is masked.
-        '~(["`])(?:\\\\.|[^\\\\])*?(?:\1(?![\pL\pN])|\\\\?\z)|(?<![\p{Lu}\p{Ll}\pN])\'(?:\\\\.|[^\\\\])*?(?:\'(?![\pL\pN])|\\\\?\z)|[«“„‘].*?(?:[»”“’](?![\pL\pN])|\z)|「.*?(?:」|\z)|『.*?(?:』|\z)~su' => '?',
+    /**
+     * Without an end, everything that follows is masked. An apostrophe inside a word does not open a quote, except after
+     * the scripts that have neither upper nor lower case: they put no space there.
+     */
+    private const string QUOTES = '(["`])(?:\\\\.|[^\\\\])*?(?:\1(?![\pL\pN])|\\\\?\z)|(?<![\p{Lu}\p{Ll}\pN])\'(?:\\\\.|[^\\\\])*?(?:\'(?![\pL\pN])|\\\\?\z)|[«“„‘].*?(?:[»”“’](?![\pL\pN])|\z)|「.*?(?:」|\z)|『.*?(?:』|\z)';
+
+    /** What the errors and the lines of the log hide in the same way, once the quotes are gone. */
+    private const array ADDRESSES_AND_SECRETS = [
         // An address with an account, then the path and the parameters of any other. Some languages put no space before it.
         '~(?<![a-z\d+.-])([a-z\d+.-]++://)\S*@\S*~iu' => '$1'.self::MASKED,
         '~(?<![a-z\d+.-])([a-z\d+.-]++://[^\s/?#]++)[/?#]\S*~iu' => '$1/?',
@@ -51,19 +54,72 @@ final class MessageMasker
         // JSON Web Tokens, then base64, whose end looks like the next pattern. A folder with an ordinary name is a path.
         '~\beyJ[\w-]+\.[\w.-]+~' => '[token]',
         '~(?<![\w+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])[A-Za-z\d+/]{32,}+={0,2}~' => '[token]',
+    ];
+
+    /** Mixes of letters and digits, from this length. */
+    private const string LONG_MIXES = '(?<![\w\\\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?!\\\\)';
+
+    /** IPv6, known by its "::" or its eight groups. A time or Class::method is not one. */
+    private const string IPV6 = '~(?<![a-z\d_:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?~iu';
+
+    /** In this order: each pattern reads what the previous ones left. */
+    private const array ERROR = [
+        '~'.self::QUOTES.'~su' => '?',
+        ...self::ADDRESSES_AND_SECRETS,
         '~(?<=[\pL\pN_\]])(\s*+=)(?![=>])\s*+[^\s,;&)]++~u' => '$1?',
-        // Long mixes of letters and digits.
-        '~(?<![\w\\\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?!\\\\)~iu' => '[token]',
-        // IPv6, known by its "::" or its eight groups. A time or Class::method is not one.
-        '~(?<![a-z\d_:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?~iu' => '?',
+        '~'.self::LONG_MIXES.'~iu' => '[token]',
+        self::IPV6 => '?',
         // IPv4, phone numbers and long numbers, but not a SQL state nor the memory that PHP counts.
         '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}|\d{5,}~u' => '?',
+    ];
+
+    /** What a line of the log keeps after "=". */
+    private const string PLAIN_VALUE = '-?\d{1,8}(?:\.\d{1,4})?|true|false|null';
+
+    private const string DATE = '(?<!\d)20\d{2}-\d{2}-\d{2}(?:[T\h]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?(?!\d)';
+
+    /** The number of an order or of an invoice: "ORD-290255" or "INV-2026-000123". */
+    private const string REFERENCE = '(?<![\w-])[A-Z]{2,10}-(?:20\d{2}-)?\d{1,8}(?![\w-])';
+
+    /** Alone in a text, what a line of the log keeps of it. */
+    public const string PLAIN_TEXT = '~\A(?:-?\d{1,8}(?:\.\d{1,4})?|'.self::DATE.'|'.self::REFERENCE.')\z~';
+
+    /** Key words that announce a private number, even a short one, also at the end of "userPhone". That of a record stays: "card_id". */
+    public const string PRIVATE_NUMBERS = '(?:(?<![\pL\d])(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z]))?|(?<=%5B))(?:(?:t?otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)(?:[ _-]digits)?|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
+        .'|(?:verif(?:ication|y)|validation|activation|recovery|backup|sms|confirmation|security|login|access|auth|reset|one[ _-]?time|two[ _-]?factor|2fa|mfa)[ _-]?code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
+        .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?ids?(?!\pL))';
+
+    /** What a form adds to the name of a field: "user[phone]", "otp[]", "phones.0", even encoded. */
+    private const string INDEX = '(?:\]|%5D|\[\w{0,64}\]|%5B\w{0,64}%5D|\.\d{1,3}(?=\s*+[:=]))*+';
+
+    /** A list or an object, up to its end: in JSON, or as PHP exports, prints or serializes it. */
+    private const string GROUP = '(?<group>(?:array\s*+)?[\[{(](?:[^\[\](){}"\']++|"(?:\\\\.|[^"\\\\])*+"|\'(?:\\\\.|[^\'\\\\])*+\'|["\']|(?&group))*+(?:[\])}]|\z))';
+
+    /** A line of the log is read to follow an order or a user: numbers up to eight digits stay. */
+    private const array LINE = [
+        // Several secrets under one name.
+        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_-](?!ids?\b)[\w-]{0,64}+)?[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
+        // The name of a secret is about to disappear with its quotes, and its number would stay.
+        '~(["\'`])[\w.\h-]{0,64}?(?:'.self::SECRETS.'|'.self::PRIVATE_NUMBERS.')[\w.\h-]{0,64}\1\]?\s*+(?:=>|[:=;])\s*+(?:int\(|i:|s:\d+:)?["\']?\K\d[\d.]*+~iu' => '?',
+        '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',
+        ...self::ADDRESSES_AND_SECRETS,
+        '~(?-i:'.self::REFERENCE.')(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?:(?<!\pL)|(?<=%5B))(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\(?\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        // "OTP for user 5: 482913", then an element of XML, then the end of a card.
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')(?!\pL))\s++(?:for|to|of|sent|generated|pour|de|envoyé)\s[^:=\r\n]{0,80}?[\d?\])]\s?[:=]\s*+\K\d{3,8}(?!\d)~iu' => '?',
+        '~<(?:[\w.-]{1,64}:)?'.self::PRIVATE_NUMBERS.'[^<>]*+>\s*+\K[^<\s][^<]*+~iu' => '?',
+        '~(?:(?<![*•])[*•]{2,}+|(?<!\pL)[xX]{4,}+)[\h-]?\K\d{4}(?!\d)~u' => '?',
+        '~(?<=[\pL\pN_\]?])(\s*+=)(?![=>])(?!\s*+(?:'.self::PLAIN_VALUE.')(?:[\s,;&)]|\.?(?:\s|\z)))\s*+[^\s,;&)]++~u' => '$1?',
+        self::IPV6 => '?',
+        // As in an error, except for what is short, and joined to no other number: the end of a phone number is short too.
+        '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?:'.self::DATE.'|'.self::REFERENCE.'|(?<![\d+])\d{1,8}(?:\.\d{1,4})?(?!\d|[\h./-]\d))(*SKIP)(*F)'
+        .'|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}~u' => '?',
     ];
 
     /** @param string $text in UTF-8 */
     public static function mask(string $text): string
     {
-        return preg_replace(array_keys(self::PATTERNS), array_values(self::PATTERNS), $text) ?? self::MASKED;
+        return self::replace(self::ERROR, $text);
     }
 
     /**
@@ -73,7 +129,26 @@ final class MessageMasker
      */
     public static function message(string $raw, string $root = ''): Text
     {
-        $text = mb_scrub(substr($raw, 0, self::MAX_BYTES), 'UTF-8');
+        return self::read(self::ERROR, $raw, $root);
+    }
+
+    /** A line of the log, which keeps the short numbers. */
+    public static function logLine(string $raw, string $root = ''): Text
+    {
+        return self::read(self::LINE, $raw, $root);
+    }
+
+    /** The name of a queue, which may come from a customer. With Amazon SQS, it ends an address. */
+    public static function queue(string $name): string
+    {
+        return self::mask(mb_scrub(basename($name), 'UTF-8'));
+    }
+
+    /** @param array<non-empty-string, string> $patterns */
+    private static function read(array $patterns, string $raw, string $root): Text
+    {
+        $truncated = strlen($raw) > self::MAX_BYTES;
+        $text = mb_scrub($truncated ? self::withoutCutWord($raw) : $raw, 'UTF-8');
         // An exception written as a text brings its stack, with arguments.
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
         // The application may have copied the message of Laravel in its own exception.
@@ -102,14 +177,23 @@ final class MessageMasker
         ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1(?)', '$1?', '[code]'], $text) ?? self::MASKED;
         $folder = rtrim($root, '/');
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
-        $line = Text::line(self::mask($text), self::MAX_SENT_BYTES);
+        $line = Text::line(self::replace($patterns, $text), self::MAX_SENT_BYTES);
 
-        return new Text(trim($line->value), $line->truncated || strlen($raw) > self::MAX_BYTES);
+        return new Text(trim($line->value), $line->truncated || $truncated);
     }
 
-    /** The name of a queue, which may come from a customer. With Amazon SQS, it ends an address. */
-    public static function queue(string $name): string
+    /**
+     * What is read of a long message, without its last word, which the cut may have left unrecognizable: half of an
+     * email looks like a name.
+     */
+    private static function withoutCutWord(string $raw): string
     {
-        return self::mask(mb_scrub(basename($name), 'UTF-8'));
+        return preg_match('~^.*[ \t\r\n]~s', substr($raw, 0, self::MAX_BYTES), $read) === 1 ? $read[0] : self::MASKED;
+    }
+
+    /** @param array<non-empty-string, string> $patterns */
+    private static function replace(array $patterns, string $text): string
+    {
+        return preg_replace(array_keys($patterns), array_values($patterns), $text) ?? self::MASKED;
     }
 }

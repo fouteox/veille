@@ -1,5 +1,14 @@
 import {fallback, object, parse, type InferInput} from 'valibot'
-import {IssueState, RunKind, type Applications, type Issue, type LiveCounts, type Traffic} from '#lib/api/schemas.ts'
+import {
+  Decision,
+  IssueState,
+  RunKind,
+  type Applications,
+  type Issue,
+  type Issues,
+  type LiveCounts,
+  type Traffic
+} from '#lib/api/schemas.ts'
 import {isSlowdown} from '#lib/issues.ts'
 import {LEAST_PEAK} from '#lib/limits.ts'
 import {FIRST_APP} from '#lib/links.ts'
@@ -7,6 +16,7 @@ import {periodOf} from '#lib/period.ts'
 import {applications, type Application, type Detail} from './applications.ts'
 import {chart, costs, queues, runsOf, timeOf, totals, troublesOf, type Measure} from './figures.ts'
 import {detailsOfIssue, exceptions, issueOf, repeatedQueries, runs, slowRequests} from './issues.ts'
+import {log} from './log.ts'
 import {AGE, Source, type Span} from './model.ts'
 import {DAY, HOUR, MINUTE, spanOf} from './time.ts'
 import {trace} from './trace.ts'
@@ -19,7 +29,7 @@ const USUAL = 0.3
 /** The traffic of the moment is measured over these minutes. */
 const LATELY = 20
 
-const Choice = object({state: IssueState})
+const Choice = object({state: Decision})
 /** Days since Veille started. */
 const STARTED = 6
 
@@ -33,7 +43,7 @@ class Followed {
   /** The texts of the queries and the hosts: each one has a number. */
   readonly #texts: string[]
   /** What the visitor chose for each issue, until the page is closed. */
-  readonly #choices = new Map<number, IssueState>()
+  readonly #choices = new Map<number, Decision>()
 
   constructor(application: Application, now: number) {
     this.name = application.name
@@ -43,16 +53,16 @@ class Followed {
     this.#texts = [...new Set(all.map(({label}) => label))]
   }
 
-  issues(now: number, state: IssueState): Issue[] {
+  issues(now: number, wanted: IssueState): Issue[] {
     return this.#sources
       .flatMap(source => this.#issue(source, now) ?? [])
-      .filter(issue => issue.state === state)
+      .filter(({state}) => (state === 'next_deployment' ? 'resolved' : state) === wanted)
       .toSorted((a, b) => Number(isSlowdown(a)) - Number(isSlowdown(b)) || b.first_seen.localeCompare(a.first_seen))
   }
   #issue = (source: Source, now: number) => issueOf(source, now, this.#choices.get(source.id))
 
   /** Takes note of a choice. False when there is no such issue. */
-  choose(id: string | undefined, state: IssueState): boolean {
+  choose(id: string | undefined, state: Decision): boolean {
     const source = this.#sources[numbered(id)]
     if (source) this.#choices.set(source.id, state)
     return source !== undefined
@@ -126,11 +136,16 @@ class Followed {
     const sources = this.#sources
     switch (name) {
       case 'issues': {
-        if (id === undefined) return this.issues(now, parse(fallback(IssueState, 'todo'), query.get('state')))
+        if (id === undefined) {
+          const state = parse(fallback(IssueState, 'todo'), query.get('state'))
+          return {issues: this.issues(now, state), more: false} satisfies InferInput<typeof Issues>
+        }
         const source = sources[numbered(id)]
         const issue = source && this.#issue(source, now)
         return issue && detailsOfIssue(source, issue, span)
       }
+      case 'log':
+        return log(sources, span, query)
       case 'traces':
         return trace(sources, id ?? '', now)
       case 'runs': {
@@ -200,7 +215,8 @@ export class Api {
       name: followed.name,
       todo: followed.issues(now, 'todo').length,
       received: true,
-      repository: ''
+      // A link to the code would lead nowhere.
+      repository: null
     }))
 
   /** The counters of the live screen: the last events are not stored yet. */

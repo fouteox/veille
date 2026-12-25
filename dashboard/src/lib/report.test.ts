@@ -1,7 +1,7 @@
-import {afterEach, expect, test} from 'vite-plus/test'
+import {afterEach, assert, expect, test} from 'vite-plus/test'
 import {bits} from '../../../protocol/v1.json' with {type: 'json'}
-import type {Issue} from './api/schemas.ts'
-import {codeLinks} from './github.ts'
+import type {Issue, Repository} from './api/schemas.ts'
+import {codeLinks} from './code.ts'
 import {baseLocale, overwriteGetLocale} from './paraglide/runtime.js'
 import {newIssue, report} from './report.ts'
 import {chart, issue, line, occurrence, plain} from './testing.ts'
@@ -39,10 +39,11 @@ afterEach(() => overwriteGetLocale(() => baseLocale))
 
 test('a copied issue can be read on its own, without Veille', () => {
   const [head, facts, stack, lines, steps, latest, last] = report(whole).split('\n\n')
-  expect(head).toBe('App\\Refusal\nCard "..." refused\napi.test answered 503')
+  expect(head).toBe('```\nApp\\Refusal\nCard "..." refused\napi.test answered 503')
   expect(plain(facts ?? '')).toBe(`Error, 1,234 times, more than 100 users, came back
 First time: December 20, 2026 at 09:00:00 GMT+1, version v1
-Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
+Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment
+\`\`\``)
   expect(stack).toBe(`Stack:\n\`\`\`\n${refusal.stack}\n\`\`\``)
   expect(lines).toBe(
     'Log before the last error:\n```\n00:12:09.000 info Order received\n00:12:09.000 warning Stock is low, one left…\n```'
@@ -52,8 +53,10 @@ Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
   expect(steps).toMatch(/^Recent occurrences per 2 hours, .*:\nDec 15, 16:00: 9\n/)
   expect(steps).toMatch(/Dec 16, 14:00: 20$/)
   expect(latest?.split('\n').slice(1)).toEqual([
+    '```',
     'Dec 22, 00:12:09 · POST /payment · 500 · 1.5ms · web-1 · version v2',
-    'Dec 22, 00:12:09 · App\\Jobs\\Pay · Failed for good · 1.5ms · Refused · attempt 2 · web-1 · version v2'
+    'Dec 22, 00:12:09 · App\\Jobs\\Pay · Failed for good · 1.5ms · Refused · attempt 2 · web-1 · version v2',
+    '```'
   ])
   expect(last).toBe(address)
 })
@@ -79,7 +82,9 @@ test('it only says what is about the issue', () => {
     state: 'ignored'
   } as const
   const text = report({...alone, issue: repeated})
-  expect(text).toMatch(/^N\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/)
+  expect(text).toMatch(
+    /^```\nN\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/
+  )
   // A logged error can have none.
   expect(report({...alone, issue: {...refusal, stack: ''}})).not.toContain('Stack:')
   // The stack is that of an exception that happened in the same request.
@@ -87,15 +92,28 @@ test('it only says what is about the issue', () => {
   expect(text).toMatch(/\n\nRepeated SQL query:\n````\nselect ```9```\n````\n\nhttp:.*$/)
 })
 
+test('it says that an issue waits for a deployment', () => {
+  const waiting = {...refusal, state: 'next_deployment'} as const
+  expect(report({...alone, issue: waiting})).toMatch(/^Error, .*, resolved at next deployment$/m)
+})
+
 test('an unknown duration is not shown as zero', () => {
   const background = {...seen, kind: 'task', label: 'app:send', flags: bits.background, duration_us: 0} as const
   expect(report({...alone, occurrences: [background]})).toContain('app:send · Failed · — · web-1')
 })
 
+const linkOf = (content: Issue, service: Repository['service']) => {
+  const {lineOf, issues} = codeLinks(
+    {service, address: `https://${service}.com/a/shop`, folder: ''},
+    content.last_release
+  )
+  assert(issues)
+  return new URL(newIssue({issue: content, address, lineOf, issues}))
+}
+
 const form = (content: Issue) => {
-  const code = codeLinks('https://github.com/acme/shop', content.last_release)
-  const link = new URL(newIssue({issue: content, address, code}))
-  return {length: link.href.length, title: link.searchParams.get('title'), body: link.searchParams.get('body') ?? ''}
+  const {href, searchParams} = linkOf(content, 'github')
+  return {length: href.length, title: searchParams.get('title'), body: searchParams.get('body') ?? ''}
 }
 
 test('an issue on GitHub is filled in, without what only concerns the team', () => {
@@ -117,11 +135,11 @@ Stack:
 ${refusal.stack}
 \`\`\`
 
-https://github.com/acme/shop/blob/v2/app/Payment.php#L14
+https://github.com/a/shop/blob/v2/app/Payment.php#L14
 ${address}`)
 })
 
-test('GitHub accepts its address, however long the issue', () => {
+test('GitHub and GitLab accept its address, however long the issue', () => {
   const query = `select "\`\`\`${'é'.repeat(9000)}"`
   const repeated = {
     ...refusal,
@@ -139,10 +157,31 @@ test('GitHub accepts its address, however long the issue', () => {
   expect(Array.from(long.title ?? '')).toHaveLength(200)
   expect(long.length).toBeLessThanOrEqual(6000)
   expect(long.body).toMatch(/😀\n…\n```\n\nhttps:.*#L14\nhttp:.*$/)
+  // The fence that closes a block is as long as the one that opens it.
+  for (const run of [4, 400, 3000]) {
+    const fenced = form({...refusal, message: `${'`'.repeat(run)}${'x'.repeat(9000)}`})
+    expect(fenced.length).toBeLessThanOrEqual(6000)
+    const fences = fenced.body.split('\n').filter(text => /^`+$/.test(text))
+    expect(fences[0]).toBe(fences[1])
+  }
   // A line that is no path does not take all the room.
   const odd = form({...refusal, stack: `${'é'.repeat(4000)}.php:3`})
   expect(odd.length).toBeLessThanOrEqual(6000)
   expect(odd.body.endsWith(`\n\n${address}`)).toBe(true)
+  // GitLab accepts half of it. The longest title and the longest path leave room for the rest.
+  const wide = {...refusal, message: '😀'.repeat(300)}
+  for (const [content, hasFile] of [
+    [repeated, true],
+    // GitLab writes these stars in three characters.
+    [{...refusal, message: '*'.repeat(300), stack: `app/a.php:3\n${'*'.repeat(3000)}`}, true],
+    [{...wide, stack: `${'é'.repeat(70)}.php:3`}, true],
+    [{...wide, stack: `${'é'.repeat(230)}.php:3`}, false]
+  ] as const) {
+    const link = linkOf(content, 'gitlab')
+    expect(link.href.length).toBeGreaterThan(2900)
+    expect(link.href.length).toBeLessThanOrEqual(3000)
+    expect(link.searchParams.get('issue[description]')?.includes('/-/blob/')).toBe(hasFile)
+  }
 })
 
 test('a text hides nothing from who copies it or opens a ticket', () => {
@@ -150,8 +189,8 @@ test('a text hides nothing from who copies it or opens a ticket', () => {
   const texts = {...whole, issue: {...refusal, message: hidden, stack: hidden}}
   expect(report(texts)).toContain('ab 👩‍💻 ❤️')
   expect(report(texts)).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
-  const ticket = newIssue({...texts, code: codeLinks('https://github.com/acme/shop', '')})
-  expect(decodeURIComponent(ticket)).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
+  const {title, body} = form(texts.issue)
+  expect(title + body).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
   // Once joined again, these backticks do not close the block.
   const split = {...alone, issue: {...refusal, stack: 'a\n``\u200b`\n@name'}}
   expect(report(split)).toContain('````\na\n```\n@name\n````')

@@ -1,9 +1,9 @@
 import type {InferInput} from 'valibot'
 import type {
+  Decision,
   Exceptions,
   IssueDetails,
-  IssueState,
-  Issues,
+  Issue,
   RepeatedQueries,
   RunKind,
   Runs,
@@ -11,29 +11,25 @@ import type {
 } from '#lib/api/schemas.ts'
 import {LIST_LIMIT, USERS_LIMIT} from '#lib/limits.ts'
 import {thresholds} from '../../protocol/v1.json' with {type: 'json'}
+import {ORDER, type Detail} from './applications.ts'
 import type {Source, Span} from './model.ts'
 import {date, micro} from './time.ts'
-import {countOf, detailsOf, origin, result, traceId} from './trace.ts'
+import {countOf, detailsOf, lineOf, origin, result, traceId} from './trace.ts'
 
-type Issue = InferInput<typeof Issues>[number]
 /** The occurrences shown on the page of an issue. */
 const OCCURRENCES = 20
 
-/** What is wrong with an entry. In these applications, it is one thing at most. */
-export function troubleOf(source: Source): Issue['type'] | undefined {
-  const {failure, missed} = source.entry
-  if (failure) return failure.error ? 'exception' : 'failure'
-  if (missed === true) return 'missed_task'
-  if (source.slow) return 'slow_request'
-  return source.repeated && 'n_plus_one'
-}
+const isLog = ({kind}: Detail) => kind === 'log'
+
+/** The lines before an error are masked like its message, long numbers included. */
+const masked = (line: Detail): Detail => ({...line, label: line.label.replace(ORDER, '?')})
 
 /** The users are counted up to a limit, and one more says that there are others. */
 const usersOf = ({entry}: Source, hits: number) =>
   entry.signedIn === true ? Math.min(USERS_LIMIT + 1, Math.ceil(hits * 0.7)) : 0
 
-export function issueOf(source: Source, now: number, choice?: IssueState): Issue | undefined {
-  const type = troubleOf(source)
+export function issueOf(source: Source, now: number, choice?: Decision): Issue | undefined {
+  const type = source.trouble
   if (!type) return undefined
   const {entry, repeated, troubled} = source
   const {failure, issue = {}} = entry
@@ -48,6 +44,7 @@ export function issueOf(source: Source, now: number, choice?: IssueState): Issue
     id: source.id,
     type,
     state: choice ?? issue.state ?? 'todo',
+    newest_release: source.application.releases[0],
     reopened: choice === undefined && issue.reopened === true,
     entry_kind: entry.kind,
     label: entry.label,
@@ -91,14 +88,12 @@ export function detailsOfIssue(source: Source, issue: Issue, span: Span): InferI
       repeats: issue.repeats,
       trace_id: traceId(run)
     })),
-    log: (last ? detailsOf(last) : [])
-      .filter(({kind}) => kind === 'log')
-      .map(line => ({
-        start_us: Math.round((last?.start ?? 0) * 1e6) + micro(line.after * (last?.scale ?? 1)),
-        level: line.status,
-        message: line.label,
-        cut: false
-      }))
+    log:
+      last?.failed === true
+        ? detailsOf(last)
+            .filter(isLog)
+            .map(line => lineOf(last, masked(line)))
+        : []
   }
 }
 
@@ -117,7 +112,8 @@ export const exceptions = (sources: Source[], span: Span): InferInput<typeof Exc
         users: usersOf(source, hits),
         distinct_messages: 1,
         last_seen: date(last.start),
-        trace_id: traceId(last)
+        trace_id: traceId(last),
+        issue: source.id
       }
     })
     .toSorted((a, b) => b.hits - a.hits)
@@ -138,7 +134,8 @@ export const repeatedQueries = (sources: Source[], span: Span): InferInput<typeo
         median: repeated.times,
         max: repeated.times,
         total: hits * repeated.times,
-        trace_id: traceId(last)
+        trace_id: traceId(last),
+        issue: source.id
       }
     })
     .toSorted((a, b) => b.total - a.total)

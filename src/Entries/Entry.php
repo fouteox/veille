@@ -65,6 +65,9 @@ final class Entry
 
     public readonly int $id;
 
+    /** The entry to which the lines of the log belong: this one, or the one that it follows. */
+    public private(set) int $logId;
+
     /** Process that opened this entry. */
     public readonly int $pid;
 
@@ -146,7 +149,7 @@ final class Entry
         $this->startUs = $now - $elapsed;
         $this->clock = hrtime(true) - 1000 * $elapsed;
         $this->pid = (int) getmypid();
-        $this->id = random_int(1, PHP_INT_MAX);
+        $this->logId = $this->id = random_int(1, PHP_INT_MAX);
         $this->user = $trace->user;
         $this->attempt = $kind === EntryKind::Job ? 1 : 0;
     }
@@ -242,14 +245,21 @@ final class Entry
         $this->loggedError = [$report, $this->log];
     }
 
-    /** Any line of the log, once its own error is known: it does not precede itself. */
-    public function log(string $level, string $message): void
+    /**
+     * Any line of the log, once its own error is known: it does not precede itself.
+     *
+     * @return int its time, in Unix microseconds
+     */
+    public function log(string $level, string $message): int
     {
         if (count($this->log) === self::MAX_LOG_LINES) {
             array_shift($this->log);
         }
+        $timeUs = (int) (microtime(true) * 1e6);
         // One byte too many tells the masker that the text is truncated.
-        $this->log[] = [$level, substr($message, 0, MessageMasker::MAX_BYTES + 1), $this->startUs + $this->elapsedUs()];
+        $this->log[] = [$level, substr($message, 0, MessageMasker::MAX_BYTES + 1), $timeUs];
+
+        return $timeUs;
     }
 
     public function hasException(): bool
@@ -314,6 +324,7 @@ final class Entry
         $next->queue = $this->queue;
         $next->attempt = $this->attempt;
         $next->log = $this->log;
+        $next->logId = $this->logId;
 
         return $next;
     }

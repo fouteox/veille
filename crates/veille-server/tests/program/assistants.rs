@@ -119,7 +119,12 @@ fn an_assistant_enters_with_its_own_token_only() {
     let revoke = || veille.print(&["mcp", "--revoke"]);
     assert_eq!(revoke(), "The assistants no longer have access.\n");
     assert_eq!(list(Some(&token)).status(), refused);
-    assert_eq!(revoke(), "No assistant had access.\n");
+    let nothing = revoke();
+    assert!(
+        nothing.starts_with("No assistant had access here."),
+        "{nothing}"
+    );
+    assert!(nothing.contains("VEILLE_ASSISTANT_KEY"), "{nothing}");
     assert_ne!(Assistant::of(&veille).authorization, token);
 }
 
@@ -231,6 +236,7 @@ fn an_assistant_goes_from_an_issue_to_its_trace() {
     assert_eq!(issues["more"], false);
     let issue = &issues["rows"][0];
     assert_eq!(issue["label"], "ImportOrders");
+    assert_eq!(issue["state"], "todo");
     let resolved = assistant.rows("list_issues", &json!({"state": "resolved"}));
     assert!(resolved.is_empty(), "{resolved:?}");
     let page = assistant.read("get_issue", &json!({"id": issue["id"]}));
@@ -259,6 +265,9 @@ fn an_error_keeps_its_text_and_the_log_before_it() {
     let line = json!({"trace_id": 7, "entry_id": 8, "start_us": now + 1,
         "label": "Stock is low, one left"});
     veille.agent().send_logged("GET /broken", &values, &line);
+    // The rest of the log would hide it.
+    let after = json!({"trace_id": 7, "entry_id": 8, "label": "Page rendered"});
+    veille.agent().log(&after);
     wait("the route is not stored", 15, || {
         veille.hits("GET /broken") == 1
     });

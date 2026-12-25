@@ -219,6 +219,10 @@ impl BatchStore for Applications {
     fn last_batch(&self, sender: u64) -> BoxFuture<'_, Result<u64>> {
         self.first.last_batch(sender).boxed()
     }
+
+    fn has_room_for_lines(&self) -> bool {
+        self.first.has_room_for_lines()
+    }
 }
 
 impl Outbox for Applications {

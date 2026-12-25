@@ -61,6 +61,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Logs
+    |--------------------------------------------------------------------------
+    |
+    | Sends every line of the log to Veille, which can then search them. They
+    | are masked like the message of an error, except that numbers up to eight
+    | digits stay: they lead to an order or a user. The texts of the context
+    | become "?". A name without quotes in a message is sent as it is.
+    |
+    */
+
+    'logs' => env('VEILLE_LOGS', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application
     |--------------------------------------------------------------------------
     |

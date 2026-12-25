@@ -3,7 +3,7 @@
   import More from '#lib/components/More.svelte'
   import Note from '#lib/components/Note.svelte'
   import Screen from '#lib/components/Screen.svelte'
-  import {has, outcome, spent} from '#lib/entries.ts'
+  import {has, hasFailed, outcome, spent} from '#lib/entries.ts'
   import {duration, number} from '#lib/format.ts'
   import {PAGE_SIZE, TRACE_LIMIT} from '#lib/limits.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -21,12 +21,12 @@
   let shown = $state(PAGE_SIZE)
 </script>
 
-<Screen title={main?.label ?? m.trace_title()} back={trail.screen}>
+<Screen title={main?.label ?? m.trace_title()} back={trail.back}>
   {#if main}
     <div class="panel">
       <dl class="figures">
         <Figure title={m.column_duration()}>{spent(main)}</Figure>
-        <Figure title={main.kind === 'request' ? m.column_status() : m.column_outcome()} red={main.status >= 500}>
+        <Figure title={main.kind === 'request' ? m.column_status() : m.column_outcome()} red={hasFailed(main)}>
           {outcome(main)}
         </Figure>
         <Figure title={m.trace_queries()}>
@@ -44,9 +44,12 @@
     <h2>{m.trace_timeline()} <span>{m.date_full({at: began / 1000})}</span></h2>
     {#if events.length > TRACE_LIMIT}<p class="warning">{m.trace_cut({count: TRACE_LIMIT})}</p>{/if}
     {#each list.slice(0, shown) as entry (entry.id)}
-      {const {summary, missing, received} = $derived(entry)}
+      {const {summary, lines, missing, received} = $derived(entry)}
+      <!-- Lines written outside any request or job have a trace of their own, and nothing else is missing. -->
       {#if !summary}
-        <p class="warning">{m.trace_no_summary()}</p>
+        {#if list.length > 1 || lines.some(({first}) => first.kind !== 'log')}<p class="warning">
+            {m.trace_no_summary()}
+          </p>{/if}
       {:else if missing}
         <p class="warning">
           {summary === main

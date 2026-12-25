@@ -1,5 +1,5 @@
 import type {Page, Route} from '@playwright/test'
-import {issue, traffic} from './data.ts'
+import {issue, listed, traffic} from './data.ts'
 import {expect, hide, settled, test, texts} from './fixtures.ts'
 
 const rows = (page: Page) => page.locator('tbody tr')
@@ -185,7 +185,7 @@ test('new issues are announced without moving the list', async ({page, api}) => 
   await expect(news).toHaveText('3 new issues, refresh')
   await expect(rows(page)).toHaveCount(5)
   // Somebody else resolved the last one meanwhile: the list knows it before the menu.
-  api.answers['issues?state=todo'] = [3, 4, 5, 6, 7, 8].map(id => issue(id, 'failure', {label: `GET /${id}`}))
+  api.answers['issues?state=todo'] = listed([3, 4, 5, 6, 7, 8].map(id => issue(id, 'failure', {label: `GET /${id}`})))
   await news.focus()
   await page.keyboard.press('Enter')
   await expect(rows(page)).toHaveCount(6)
@@ -212,9 +212,30 @@ test('an issue just decided is not a new one, while the menu counts again', asyn
   await expect(page.getByText('1 new issue, refresh')).toBeVisible()
 })
 
+test('every issue can be read, searched and announced, however many there are', async ({page, api}) => {
+  const ids = Array.from({length: 450}, (_, index) => index + 1)
+  api.answers['issues?state=todo'] = listed(ids.map(id => issue(id, 'failure', {label: `GET /${id}`})))
+  api.answers['traffic'] = {...traffic, todo: ids}
+  await page.goto('/issues')
+  await expect(page.getByText('450 rows', {exact: true})).toBeVisible()
+  // They are drawn while scrolling.
+  await expect(rows(page)).toHaveCount(100)
+  await rows(page).last().scrollIntoViewIfNeeded()
+  await expect(rows(page)).toHaveCount(200)
+  await page.getByLabel('Filter').fill('/449')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.getByText('1 row', {exact: true})).toBeVisible()
+  api.answers['traffic'] = {...traffic, todo: [...ids, 451]}
+  await page.clock.runFor(minute)
+  await expect(page.getByRole('button', {name: '1 new issue, refresh'})).toBeVisible()
+})
+
 test('an issue missing from a list is not always a new one', async ({page, api}) => {
   const ids = Array.from({length: 101}, (_, index) => index + 1)
-  api.answers['issues?state=todo'] = ids.slice(1).map(id => issue(id, 'failure'))
+  api.answers['issues?state=todo'] = listed(
+    ids.slice(1).map(id => issue(id, 'failure')),
+    true
+  )
   api.answers['traffic'] = {...traffic, todo: ids}
   await page.goto('/issues')
   await expect(page.getByText('First 100 results only')).toBeVisible()
@@ -228,7 +249,7 @@ test('an issue missing from a list is not always a new one', async ({page, api})
   await page.getByLabel('Filter').fill('get')
   await expect(page.getByText('100 rows among the first 100', {exact: true})).toBeVisible()
   // Nor are the issues to do, in the list of the ignored ones.
-  api.answers['issues?state=ignored'] = [issue(9, 'failure', {state: 'ignored'})]
+  api.answers['issues?state=ignored'] = listed([issue(9, 'failure', {state: 'ignored'})])
   await page.getByRole('link', {name: 'Ignored'}).click()
   await expect(rows(page)).toHaveCount(1)
   api.answers['traffic'] = {...traffic, todo: [3, 4]}
@@ -238,8 +259,8 @@ test('an issue missing from a list is not always a new one', async ({page, api})
 })
 
 test('a list is only good news once something was received', async ({page, api}) => {
-  const shop = {id: 1, name: '', todo: 0, repository: ''}
-  api.answers['issues?state=todo'] = []
+  const shop = {id: 1, name: '', todo: 0, repository: null}
+  api.answers['issues?state=todo'] = listed([])
   api.answers['traffic'] = {...traffic, todo: []}
   api.answers['applications'] = [{...shop, received: false}]
   await page.goto('/issues')
@@ -261,12 +282,12 @@ test('without its list, the screen does not offer a period, which it does not ha
 })
 
 test('an empty list fills itself, except in a hidden tab', async ({page, api}) => {
-  api.answers['issues?state=todo'] = []
+  api.answers['issues?state=todo'] = listed([])
   api.answers['traffic'] = {...traffic, todo: []}
   await page.goto('/issues')
   await expect(page.getByText('Nothing to do.')).toBeVisible()
   await hide(page, true)
-  api.answers['issues?state=todo'] = [issue(8, 'failure')]
+  api.answers['issues?state=todo'] = listed([issue(8, 'failure')])
   api.answers['traffic'] = {...traffic, todo: [8]}
   const asked = api.asked.length
   await page.clock.runFor(2 * minute)

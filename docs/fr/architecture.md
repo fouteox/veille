@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 1ddf24805172d7bc9efec73f542a3a209582bc87 -->
+<!-- Translated from docs/architecture.md, git blob 66500f17d3d3b57fef76f86834f0c92aa699df3f -->
 
 # Architecture
 
@@ -39,11 +39,14 @@ La première entrée d'une trace, qui est une requête, un job, une commande ou 
 du reste de la trace.
 
 Le paquet garde en mémoire les 20 dernières lignes du journal, et ne les masque et ne les envoie que si [une erreur
-suit](configuration.md#le-journal-avant-une-erreur).
+suit](configuration.md#le-journal-avant-une-erreur). Quand il envoie [tout le journal](laravel.md#tout-le-journal), il
+masque les lignes à la fin de l'entrée, ou environ toutes les secondes dans une entrée longue.
 
 Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
 classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un
-job, une commande ou une tâche en échec est aussi regroupé par son nom.
+job, une commande ou une tâche en échec est aussi regroupé par son nom. Quand PHP manque de mémoire ou de temps, il
+ne dit pas quels appels y ont mené : chaque route a son propre problème, sauf si
+`VEILLE_MASK_MESSAGES` cache la raison de l'arrêt.
 
 ### Laravel for Go
 
@@ -77,6 +80,11 @@ processus s'arrête, le thread a cinq secondes pour envoyer ce qui reste.
 Veille stocke les événements dans SQLite, avec un fichier par jour. Elle regroupe les événements de chaque seconde en
 une écriture, ou écrit plus tôt quand il y en a plus de 3 000. Supprimer un ancien jour revient à supprimer son fichier,
 et un fichier abîmé ne touche que son propre jour.
+
+Les lignes de tout le journal sont gardées dans des blocs compressés de 256 Kio de texte. Chaque bloc a un [filtre de
+Bloom](https://fr.wikipedia.org/wiki/Filtre_de_Bloom), qui connaît ses nombres, et les lettres de ses mots trois par
+trois. Une recherche n'ouvre que les blocs qui peuvent contenir ce qu'elle cherche, les plus récents d'abord. Après
+300 ms, Veille répond avec ce qu'elle a trouvé, et le tableau de bord demande la suite.
 
 Chaque application a son propre dossier, avec les mêmes fichiers : aucun écran ni aucun calcul n'a donc à les séparer.
 La première est directement dans le dossier des données. Il contient aussi ce qui n'appartient à aucune application :

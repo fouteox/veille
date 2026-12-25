@@ -22,7 +22,7 @@
   })
   // Read again, or found again with the button "back" of the browser, a trace still knows where it was opened from.
   snapshot({
-    capture: () => ({app: trail.app, screen: trail.screen, issues: trail.issues, period: trail.period}),
+    capture: () => ({app: trail.app, steps: trail.steps, period: trail.period}),
     restore: left => {
       Object.assign(trail, left)
     }

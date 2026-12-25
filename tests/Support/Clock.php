@@ -57,8 +57,11 @@ final class Clock
     /** @return list<Mock> */
     private static function mocks(): array
     {
-        $mocks = [new Mock('Veille\Entries', 'random_int', static fn (int $min, int $max): int => self::$identifier ?? \random_int($min, $max))];
-        foreach (['Veille', 'Veille\Entries'] as $namespace) {
+        $mocks = array_map(
+            static fn (string $namespace): Mock => new Mock($namespace, 'random_int', static fn (int $min, int $max): int => self::$identifier ?? \random_int($min, $max)),
+            ['Veille\Entries', 'Veille\Recorders'],
+        );
+        foreach (['Veille', 'Veille\Entries', 'Veille\Recorders'] as $namespace) {
             $mocks[] = new Mock($namespace, 'microtime', static fn (): float => self::$now / 1e6);
             // Both clocks go at the same pace, without the same origin.
             $mocks[] = new Mock($namespace, 'hrtime', static fn (): int => (self::$now - 1_600_000_000_000_000) * 1000);

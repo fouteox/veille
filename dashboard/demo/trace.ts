@@ -1,8 +1,8 @@
 import type {InferInput} from 'valibot'
-import type {Occurrence, Trace, TraceEvent} from '#lib/api/schemas.ts'
+import type {LogLine, Occurrence, Trace, TraceEvent} from '#lib/api/schemas.ts'
 import {event} from '#lib/testing.ts'
 import {bits, thresholds} from '../../protocol/v1.json' with {type: 'json'}
-import type {Detail} from './applications.ts'
+import {ORDER, log, type Detail} from './applications.ts'
 import type {Run, Source} from './model.ts'
 import {micro} from './time.ts'
 
@@ -34,8 +34,32 @@ export const origin = ({source: {entry}, waited, server, release}: Run): Origin 
   release
 })
 
-export const detailsOf = ({source: {entry}, failed}: Run): Detail[] =>
+/** What its details depend on. */
+type Outcome = Pick<Run, 'source' | 'failed'>
+export const detailsOf = ({source: {entry}, failed}: Outcome): Detail[] =>
   failed ? (entry.failure?.details ?? []) : entry.details
+
+/** A line of the log in a run. The jobs of a request are about the same order. */
+export const textOf = ({label}: Detail, index: number): string =>
+  label.replace(ORDER, String(100_000 + (index % 900_000)))
+
+export const lineOf = (run: Run, line: Detail): LogLine => ({
+  start_us: Math.round(run.start * 1e6) + micro(line.after * run.scale),
+  level: line.status,
+  message: textOf(line, run.index),
+  cut: false
+})
+
+/** What a run writes to the log, the line of Laravel about its error included. */
+export function linesOf(run: Outcome): Detail[] {
+  const {failed, source} = run
+  const {application, entry} = source
+  const lines = detailsOf(run).filter(({kind}) => kind === 'log')
+  // Without the whole log, only the lines before an error are sent.
+  if (application.logs !== true) return failed ? lines : []
+  const error = failed ? entry.failure?.error : undefined
+  return error ? [...lines, log(entry.ms, 'error', error.message)] : lines
+}
 
 export const countOf = (run: Run, kind: Detail['kind']): {count: number; us: number} => {
   const details = detailsOf(run).filter(detail => detail.kind === kind)
@@ -44,6 +68,10 @@ export const countOf = (run: Run, kind: Detail['kind']): {count: number; us: num
     us: micro(details.reduce((total, {times, ms}) => total + times * ms, 0) * run.scale)
   }
 }
+
+/** The issue that a run belongs to. The runs of a task that was missed once went well. */
+const issuesOf = ({source: {id, trouble, entry}, failed}: Run): TraceEvent['issues'] =>
+  trouble && trouble !== 'missed_task' && (failed || !entry.failure) ? [{id, type: trouble}] : []
 
 /** A run, then each of its queries, outgoing requests and lines of log. */
 function eventsOf(run: Run): TraceEvent[] {
@@ -73,9 +101,11 @@ function eventsOf(run: Run): TraceEvent[] {
     exception_class: error?.name ?? '',
     label,
     message: error?.message ?? '',
-    stack: error?.stack ?? ''
+    stack: error?.stack ?? '',
+    issues: issuesOf(run)
   }
-  const details = detailsOf(run).flatMap(detail =>
+  const done = [...detailsOf(run).filter(detail => detail.kind !== 'log'), ...linesOf(run)]
+  const details = done.flatMap(detail =>
     Array.from({length: detail.times}, (_, turn) =>
       event({
         entry_id,
@@ -85,7 +115,7 @@ function eventsOf(run: Run): TraceEvent[] {
         status: detail.status,
         duration_us: micro(detail.ms * scale),
         flags: bits.kept | bits.detail,
-        label: detail.label
+        label: textOf(detail, index)
       })
     )
   )

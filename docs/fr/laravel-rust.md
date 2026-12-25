@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob 523784e4e84b9bde99f2f5d30777d6635388ff5c -->
+<!-- Translated from docs/laravel-rust.md, git blob 29dd6249be676e3297c711bbc11eaac63b01a7ca -->
 
 # Laravel for Rust
 
@@ -55,15 +55,18 @@ dans votre code, ajoutez les informations de débogage au profil release, sans c
 ```toml
 # Cargo.toml
 [profile.release]
-debug = "line-tables-only"
+debug = "limited"
 
 [profile.release.package."*"]
 debug = false
 ```
 
+Avec `"line-tables-only"`, les fonctions asynchrones perdent leur nom, et leurs erreurs semblent nouvelles chaque fois
+que leur ligne change.
+
 À sa première erreur, le processus charge de quoi nommer les fonctions, et le garde. Une nouvelle application passe
-alors d'environ 60 à 70 Mo de mémoire, et à 80 Mo avec ce profil. Les lignes des dépendances ajouteraient plus de
-250 Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
+alors d'environ 60 à 70 Mo de mémoire, et à environ 85 Mo avec ce profil. Les lignes des dépendances
+ajouteraient plus de 250 Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
 
 ## Réglages
 

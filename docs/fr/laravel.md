@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 32a79275d67284de11d9de81941cf16240cb08eb -->
+<!-- Translated from docs/laravel.md, git blob 6505983015e54db5d61bf3e4085cf31bfe73e233 -->
 
 # Laravel for PHP
 
@@ -47,8 +47,8 @@ RestartSec=1
 WantedBy=multi-user.target
 ```
 
-- Le tableau de bord n'écoute que sur le serveur. Depuis votre ordinateur, ouvrez-le [par un tunnel SSH ou un nom de
-  domaine](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur).
+- Le tableau de bord n'écoute que sur le serveur. [Ouvrez-le depuis votre ordinateur ou votre
+  téléphone](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur), avec ou sans nom de domaine.
 - Lancez toutes les commandes de Veille avec l'utilisateur de ce service, même la première fois :
   `sudo -u www-data php artisan veille`. Si un autre utilisateur l'a démarrée d'abord, arrêtez-la puis lancez
   `sudo chown -R www-data storage/veille`.
@@ -86,13 +86,34 @@ liaison avec le relais. Le journal du relais dit s'il joint Veille.
 Placez-les dans le fichier `.env` de l'application, ou publiez `config/veille.php` avec
 `php artisan vendor:publish --tag=veille-config`. Les [réglages communs à tous les paquets](configuration.md#paquets)
 s'appliquent. Un `VEILLE_SOCKET` vide désactive le paquet, et `VEILLE_RELEASE` vaut par défaut le commit vu par le
-dernier `composer install` : donnez-lui une valeur vide pour n'en afficher aucun. Laravel for PHP a deux réglages de
+dernier `composer install` : donnez-lui une valeur vide pour n'en afficher aucun. Laravel for PHP a trois réglages de
 plus :
 
 | Réglage | Par défaut | Effet |
 |---|---|---|
 | `VEILLE_FPM_PERSISTENT` | `false` | Garde la connexion à Veille ouverte entre deux requêtes de PHP-FPM. Chaque processus en tient alors une |
+| `VEILLE_LOGS` | `false` | `true` envoie toutes les lignes du journal. Voir [Tout le journal](#tout-le-journal) |
 | `VEILLE_BINARY` | téléchargé | Chemin d'un programme que vous avez compilé, pour `php artisan veille` |
+
+## Tout le journal
+
+Avec `VEILLE_LOGS=true`, Veille garde toutes les lignes que votre application écrit dans son journal. L'écran Journal les
+recherche, et chaque ligne mène à sa trace, qui montre les lignes de la même requête, du même job ou de la même commande.
+Mettez à jour Veille et ses relais avant d'activer ce réglage : une version plus ancienne refuse ces lignes.
+
+- Seul ce que garde votre journal est envoyé, avec son contexte : `LOG_LEVEL` s'applique. Les données de la façade
+  `Context` ne sont pas envoyées.
+- Les nombres jusqu'à huit chiffres restent visibles : ils mènent à une commande ou à un utilisateur. Le reste est
+  [masqué](configuration.md#le-masquage-des-messages) comme le message d'une erreur. Dans le contexte, tout autre texte
+  devient `?`, mais les noms de ses clés restent.
+- Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
+  `['otp' => 482913]`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets ou un mot de passe écrit dans
+  une phrase : placez ces valeurs dans le contexte.
+- Les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes, quand il en
+  écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont perdues.
+- Un million de lignes prend de 10 à 40 Mo selon leur longueur. Elles sont supprimées avec leur jour, après
+  `VEILLE_RETENTION_DAYS`.
+- Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.
 
 ## Les paquets qui utilisent Guzzle
 

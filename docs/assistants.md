@@ -35,9 +35,9 @@ Copy them to your personal MCP settings, not to a file of the project: the token
 Many assistants read this format as it is. Cline needs `"type": "streamableHttp"`. Codex, OpenCode and Zed have a format
 of their own: give them the same address and the same `Authorization` header.
 
-The address must be the one where you open the dashboard. Change it if you use another published port or your [domain
-name in HTTPS](network.md#open-the-dashboard-from-another-computer). With an SSH tunnel or `kubectl port-forward`, keep
-it open while the assistant works.
+The address must be the one where you open the dashboard. Change it if you use another published port,
+[Tailscale or a domain name](network.md#open-the-dashboard-from-another-computer). With an SSH tunnel or `kubectl
+port-forward`, keep it open while the assistant works.
 
 If your secrets are managed elsewhere, choose the token yourself with
 [`VEILLE_ASSISTANT_KEY`](configuration.md#veille), and write these settings with it. `veille mcp` is then not needed.
@@ -70,7 +70,8 @@ unless you set `VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the
 
 An error message, or a line of the log, can repeat what a visitor typed, including orders written for an assistant.
 Veille tells the assistant to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille,
-approve yourself each command that it wants to run.
+approve yourself each command that it wants to run. To let it work while nobody watches, follow the [recipe of the
+nightly fixes](nightly.md), which limits what it can do.
 
 ## Close access
 

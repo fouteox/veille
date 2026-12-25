@@ -76,9 +76,10 @@ test('the levels are those of the protocol', function () {
 
 // The server judges a slow request and an N+1 the same way: crates/veille-server/src/storage/tests/issues.rs.
 test('the thresholds are those of the protocol', function () {
-    ['slow_us' => $slow, 'repeats' => $repeats] = Protocol::read()->thresholds;
-    $flags = static fn (int $durationUs): int => Frame::first(entry(kept: false)->finish(200, $durationUs)->bytes)->int('flags');
-    expect([$flags($slow), $flags($slow + 1)])->toBe([0, Flag::KEPT]);
+    ['slow_us' => $slow, 'repeats' => $repeats, 'failed_status' => $failed] = Protocol::read()->thresholds;
+    $flags = static fn (int $status, int $durationUs): int => Frame::first(entry(kept: false)->finish($status, $durationUs)->bytes)->int('flags');
+    expect([$flags(200, $slow), $flags(200, $slow + 1)])->toBe([0, Flag::KEPT]);
+    expect([$flags($failed - 1, 100), $flags($failed, 100)])->toBe([0, Flag::KEPT]);
     $location = static function (int $times): string {
         $entry = entry(origin: here());
         for ($i = 0; $i < $times; $i++) {
@@ -219,7 +220,7 @@ test('a logged error keeps the trace and says where it comes from', function () 
 
 test('a logged error says that it was cut, even if the mask makes it short', function () {
     $entry = entry();
-    $entry->logError('error', 'Refused "'.str_repeat('a', 9000).'"');
+    $entry->logError('error', 'Refused "'.str_repeat('a ', 4500).'"');
     $frame = Frame::first($entry->finish(200, 100)->bytes);
     expect($frame->text('message'))->toBe('Refused ?');
     expect($frame->has(Flag::CUT_TEXT))->toBeTrue();
@@ -320,7 +321,7 @@ test('a line keeps its level, loses its values and the folder of the application
     $entry = entry(origin: here());
     $entry->log('warning', 'Read '.dirname(__DIR__).'/data/a.json');
     $entry->log('verbose', 'Not a level of Laravel');
-    $entry->log('info', 'Refused "'.str_repeat('a', 9000).'"');
+    $entry->log('info', 'Refused "'.str_repeat('a ', 4500).'"');
     $encoded = $entry->finish(500, 100);
     expect(sentLines($encoded))->toBe([[300, 'Read data/a.json'], [200, 'Not a level of Laravel'], [200, 'Refused ?']]);
     expect(Frame::all($encoded->bytes)[3]->has(Flag::CUT_TEXT))->toBeTrue();

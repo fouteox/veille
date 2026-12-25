@@ -70,7 +70,8 @@ unless you set `VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the
 
 An error message, or a line of the log, can repeat what a visitor typed, including orders written for an assistant.
 Veille tells the assistant to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille,
-approve yourself each command that it wants to run.
+approve yourself each command that it wants to run. To let it work while nobody watches, follow the [recipe of the
+nightly fixes](nightly.md), which limits what it can do.
 
 ## Close access
 

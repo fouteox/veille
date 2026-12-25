@@ -13,7 +13,7 @@ export const sidebar: StarlightUserConfig['sidebar'] = [
   {
     label: 'Customize',
     translations: {fr: 'Personnaliser'},
-    items: ['docs/configuration', 'docs/alerts', 'docs/assistants']
+    items: ['docs/configuration', 'docs/alerts', 'docs/assistants', 'docs/nightly']
   },
   {
     label: 'Internals',

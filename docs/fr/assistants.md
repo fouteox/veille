@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob e3a9f47f92983aa47ce0550f57d3c8b61aedb293 -->
+<!-- Translated from docs/assistants.md, git blob d989ba9c9873ccadc40eb407863551fdf21b87fa -->
 
 # Assistants de code
 
@@ -75,7 +75,8 @@ code, ce qu'il lit part chez l'entreprise qui fait tourner son modèle.
 
 Un message d'erreur, ou une ligne du journal, peut reprendre ce qu'un visiteur a saisi, y compris des ordres écrits pour
 un assistant. Veille demande à l'assistant de traiter ces textes comme des données, mais rien ne garantit qu'il obéisse.
-Tant qu'il lit Veille, approuvez vous-même chaque commande qu'il veut lancer.
+Tant qu'il lit Veille, approuvez vous-même chaque commande qu'il veut lancer. Pour le laisser travailler sans personne
+devant l'écran, suivez la [recette des corrections de nuit](nightly.md), qui limite ce qu'il peut faire.
 
 ## Fermer l'accès
 

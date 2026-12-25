@@ -22,7 +22,7 @@ mod storage;
 
 use anyhow::{Result, ensure};
 use cli::{Cli, Command, Settings};
-use std::{io::Write, time::Duration};
+use std::io::Write;
 
 /// A single thread serves the connections. SQLite has its own.
 fn block_on(work: impl Future<Output = Result<()>>) -> Result<()> {
@@ -30,8 +30,8 @@ fn block_on(work: impl Future<Output = Result<()>>) -> Result<()> {
         .enable_all()
         .build()?;
     let done = runtime.block_on(work);
-    // Dropped, it would wait without any limit for what SQLite is doing. Docker kills two seconds after the drain.
-    runtime.shutdown_timeout(Duration::from_secs(1));
+    // Dropped, it would wait without any limit for what SQLite is doing. An unfinished write is undone.
+    runtime.shutdown_background();
     done
 }
 
@@ -85,8 +85,10 @@ async fn serve(settings: Settings) -> Result<()> {
     }
     let socket = privileges::open_socket(&settings.socket)?;
     if relay {
+        // It has no data: its folder does not matter.
         relay::run(settings, socket, stop).await
     } else {
+        privileges::reach_data_folder()?;
         server::run(settings, socket, stop).await
     }
 }

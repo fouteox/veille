@@ -4,14 +4,17 @@
 //! The published crates store the settings and the totals of each sketch, for about 50 bytes. Here, one duration
 //! takes 3 bytes, and ten of them 20.
 use integer_encoding::VarInt;
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::sync::LazyLock;
 
 const GAMMA: f64 = 1.01 / 0.99;
 static WIDTH: LazyLock<f64> = LazyLock::new(|| GAMMA.ln());
 
-/// Number of durations in each slot. Slot 0 counts the zero durations.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Sketch(BTreeMap<u32, u64>);
+/// The slot of the longest duration that 64 bits hold.
+const LAST_SLOT: usize = 2219;
+
+/// Number of durations in each slot, up to the last one in use. Slot 0 counts the zero durations.
+#[derive(Default)]
+pub struct Sketch(Vec<u64>);
 
 pub fn push_int(out: &mut Vec<u8>, value: impl VarInt) {
     // The longest one takes ten bytes.
@@ -36,6 +39,19 @@ pub fn real(n: u64) -> f64 {
 }
 
 impl Sketch {
+    fn count(&mut self, slot: usize, durations: u64) {
+        // Only a damaged file goes beyond.
+        if slot > LAST_SLOT {
+            return;
+        }
+        if slot >= self.0.len() {
+            self.0.resize(slot + 1, 0);
+        }
+        if let Some(known) = self.0.get_mut(slot) {
+            *known += durations;
+        }
+    }
+
     pub fn add(&mut self, duration_us: u64) {
         #[expect(
             clippy::cast_possible_truncation,
@@ -44,45 +60,51 @@ impl Sketch {
         )]
         let slot = match duration_us {
             0 => 0,
-            us => (real(us).ln() / *WIDTH).ceil() as u32 + 1,
+            us => (real(us).ln() / *WIDTH).ceil() as usize + 1,
         };
-        *self.0.entry(slot).or_default() += 1;
+        self.count(slot, 1);
+    }
+
+    /// The slots in use, and their number of durations.
+    fn slots(&self) -> impl Iterator<Item = (usize, u64)> {
+        let slots = self.0.iter().copied().enumerate();
+        slots.filter(|(_, durations)| *durations > 0)
     }
 
     /// Gap with the previous slot, then count: usually two bytes for each slot.
     pub fn pack(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(2 * self.0.len());
+        let mut out = Vec::new();
         let mut last = 0;
-        for (&slot, &count) in &self.0 {
+        for (slot, durations) in self.slots() {
             push_int(&mut out, slot - last);
-            push_int(&mut out, count);
+            push_int(&mut out, durations);
             last = slot;
         }
         out
     }
 
     pub fn merge(&mut self, mut packed: &[u8]) {
-        let mut slot = 0_u32;
-        while let Some(gap) = read_int::<u32>(&mut packed)
-            && let Some(count) = read_int::<u64>(&mut packed)
+        let mut slot = 0_usize;
+        while let Some(gap) = read_int::<usize>(&mut packed)
+            && let Some(durations) = read_int(&mut packed)
         {
             slot = slot.saturating_add(gap);
-            *self.0.entry(slot).or_default() += count;
+            self.count(slot, durations);
         }
     }
 
     /// The smallest duration that this share of the durations does not exceed. With few of them, the 95th
     /// percentile is the longest one.
     pub fn percentile(&self, share: f64) -> Option<f64> {
-        let rank = share * real(self.0.values().sum());
+        let rank = share * real(self.0.iter().sum());
         let mut seen = 0;
-        let (&slot, _) = self.0.iter().find(|&(_, count)| {
-            seen += count;
+        let (slot, _) = self.slots().find(|(_, durations)| {
+            seen += durations;
             real(seen) >= rank
         })?;
         // The middle of the slot, in terms of relative error.
-        let middle = |slot: u32| 2.0 * (f64::from(slot - 1) * *WIDTH).exp() / (1.0 + GAMMA);
-        Some(if slot == 0 { 0.0 } else { middle(slot) })
+        let middle = |slot| 2.0 * (real(slot) * *WIDTH).exp() / (1.0 + GAMMA);
+        Some((slot as u64).checked_sub(1).map_or(0.0, middle))
     }
 }
 
@@ -144,10 +166,16 @@ mod tests {
         sketch.add(u32::MAX.into());
         let highest = sketch.percentile(1.0).unwrap();
         assert!((highest / f64::from(u32::MAX) - 1.0).abs() < 0.0101);
+        sketch.add(u64::MAX);
+        assert_eq!(sketch.0.len(), LAST_SLOT + 1);
         // Cut bytes keep their complete slots.
         let packed = sketch.pack();
         let mut cut = Sketch::default();
-        cut.merge(&packed[..packed.len() - 1]);
+        cut.merge(&packed[..3]);
         assert_eq!(cut.percentile(1.0), Some(0.0));
+        // A slot that no duration reaches takes no memory.
+        let mut damaged = Sketch::default();
+        damaged.merge(&[255, 255, 255, 255, 15, 1]);
+        assert!(damaged.0.is_empty());
     }
 }

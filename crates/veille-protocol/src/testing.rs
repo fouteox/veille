@@ -1,6 +1,14 @@
 //! What the tests of an agent or of the server need to act as the other one.
 use super::{Event, Frame, Kind, flag, parse_frame};
 
+/// The bytes of a vector of the schema.
+#[must_use]
+pub fn unhex(digits: &str) -> Option<Vec<u8>> {
+    let pairs = digits.as_bytes().chunks(2);
+    let byte = |pair| u8::from_str_radix(str::from_utf8(pair).ok()?, 16).ok();
+    pairs.map(byte).collect()
+}
+
 #[must_use]
 pub fn parse_event(data: &[u8]) -> Option<Event> {
     match parse_frame(data)? {

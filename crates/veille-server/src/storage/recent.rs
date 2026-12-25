@@ -59,7 +59,9 @@ impl Recent {
     /// End of the last minute when an entry started, zero without any since yesterday.
     pub fn last(&self, kind: Kind) -> Result<u64> {
         let last = self.db.query_row(
-            "SELECT coalesce(max(start) + 60, 0) FROM minutes WHERE kind = ?1 AND start <= ?2",
+            // Neither max() nor "start + 60" inside: SQLite would read every minute of the view.
+            "SELECT coalesce((SELECT start FROM minutes WHERE kind = ?1 AND start <= ?2
+                 ORDER BY start DESC LIMIT 1) + 60, 0)",
             params![u8::from(kind), self.now],
             |row| row.get(0),
         )?;

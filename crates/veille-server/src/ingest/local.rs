@@ -77,9 +77,12 @@ impl Sink<DecodedBatch> for LocalAgents<'_> {
         self.send(batch.envelope);
     }
 
-    /// The regular call without any loss sends those that wait.
+    /// Waits for the next batch: a stream can break the protocol a million times a second.
     fn lose(&self, loss: Loss, events: u64) {
         self.losses.lose(loss, events);
+    }
+
+    fn flush(&self) {
         if !self.losses.is_empty() {
             self.send(Envelope::default());
         }
@@ -131,6 +134,7 @@ mod tests {
         // Too large for the room that is left.
         agents.offer(batch(20));
         agents.lose(Loss::Agent, 5);
+        agents.flush();
         let mut next = || waiting.try_recv().unwrap().envelope;
         assert_eq!((next().sequence, intake.counters.borrow().accepted), (1, 2));
         let report = next();
@@ -138,7 +142,11 @@ mod tests {
         assert_eq!(report.losses, [(Loss::Storage, 20), (Loss::Agent, 5)]);
         assert_eq!(intake.counters.borrow().lost, 25);
         // Without any loss, nothing leaves.
-        agents.lose(Loss::Agent, 0);
+        agents.flush();
+        assert!(waiting.try_recv().is_err());
+        // A loss alone does not make a batch.
+        agents.lose(Loss::Invalid, 1);
+        agents.lose(Loss::Invalid, 1);
         assert!(waiting.try_recv().is_err());
         // The numbers start again after a restart: the same identity would make them known batches.
         let mut started = || {
@@ -146,5 +154,11 @@ mod tests {
             waiting.try_recv().unwrap().envelope.sender
         };
         assert_ne!(started(), started());
+        agents.offer(batch(1));
+        let next = waiting.try_recv().unwrap().envelope;
+        assert_eq!(
+            (next.event_count(), next.losses),
+            (1, vec![(Loss::Invalid, 2)])
+        );
     }
 }

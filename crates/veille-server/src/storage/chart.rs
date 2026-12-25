@@ -85,26 +85,34 @@ impl Reader<'_> {
             Source::Sums(kinds) => {
                 // A step shorter than an hour is read in the minutes: the hour would fall into its first step.
                 let closed = if period.step() < HOUR { 0 } else { self.closed };
-                let window = self.sums(period, closed)?;
                 retained_since = oldest;
-                let (value, errors, durations) = match (curve, key) {
-                    // The 95th percentile of all queries or all hosts means nothing, and triples the read.
-                    (Curve::Queries | Curve::OutgoingRequests, None) => ("est_us", "0", "NULL"),
-                    (Curve::Queries | Curve::OutgoingRequests, _) => ("est_us", "0", "durations"),
-                    _ => ("calls", "errors", "durations"),
+                let (value, errors, durations, group) = match (curve, key) {
+                    // The 95th percentile of all queries or all hosts means nothing, and triples the read. Each table
+                    // is sorted by kind and start: added up there, its many rows need no other sort.
+                    (Curve::Queries | Curve::OutgoingRequests, None) => {
+                        ("sum(est_us)", "0", "NULL", "GROUP BY kind, start")
+                    }
+                    (Curve::Queries | Curve::OutgoingRequests, _) => {
+                        ("est_us", "0", "durations", "")
+                    }
+                    _ => ("calls", "errors", "durations", ""),
                 };
-                let mut only = String::new();
-                if let Some(key) = key.map(u64::cast_signed) {
+                let key = key.map(u64::cast_signed);
+                let only = key.map_or_else(String::new, |key| format!("AND key = {key}"));
+                let window = self.sums(
+                    period,
+                    closed,
+                    &format!(
+                        "start AS at, {value} AS value, {errors} AS errors, {durations} AS durations"
+                    ),
+                    &format!("AND kind IN ({kinds}) {only} {group}"),
+                )?;
+                if let Some(key) = key {
                     let name = "SELECT text FROM label WHERE key = ?1 LIMIT 1";
                     let name = window.db.query_row(name, [key], |row| row.get(0));
                     label = name.optional()?;
-                    only = format!("AND key = {key}");
                 }
-                let source = format!(
-                    "SELECT start AS at, {value} AS value, {errors} AS errors, {durations} AS durations
-                     FROM recent WHERE kind IN ({kinds}) {only}"
-                );
-                (window, source)
+                (window, "recent".to_owned())
             }
             Source::Entries(view) => {
                 let window = match key {
@@ -112,7 +120,7 @@ impl Reader<'_> {
                     None => self.entries(period)?,
                 };
                 let source = format!(
-                    "SELECT start_us / 1000000 AS at, 1 AS value, 0 AS errors, NULL AS durations FROM {view}"
+                    "(SELECT start_us / 1000000 AS at, 1 AS value, 0 AS errors, NULL AS durations FROM {view})"
                 );
                 (window, source)
             }
@@ -121,7 +129,7 @@ impl Reader<'_> {
         let mut query = window.db.prepare(&format!(
             "SELECT at / {step} * {step}, CAST(round(sum(value)) AS INTEGER), sum(errors),
                  CAST(round(sketch_percentile(durations, 0.95)) AS INTEGER)
-             FROM ({source}) GROUP BY 1 ORDER BY 1"
+             FROM {source} GROUP BY 1 ORDER BY 1"
         ))?;
         let points = query.query_map([], |row| {
             Ok(Point(row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))

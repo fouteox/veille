@@ -107,6 +107,16 @@ pub fn open_socket(path: &Path) -> Result<AgentSocket> {
     socket
 }
 
+/// SQLite opens its files from the root of the disk: the present account has to go through each folder.
+pub fn reach_data_folder() -> Result<()> {
+    let data = env::current_dir()?;
+    fs::metadata(&data).with_context(|| {
+        let (account, data) = (geteuid(), data.display());
+        format!("VEILLE_DATA: the account {account} must go through the folders of {data}")
+    })?;
+    Ok(())
+}
+
 /// Any account of the machine can write to the socket and to its loss file, as to `/dev/log`, and read
 /// neither. None can write to their folder, nor slip a link to the data of Veille into it.
 fn share(path: &Path) -> io::Result<AgentSocket> {
@@ -184,6 +194,9 @@ fn become_service_account() -> nix::Result<()> {
     // macOS, where Veille has no reason to run as root, cannot empty this list.
     #[cfg(not(target_os = "macos"))]
     nix::unistd::setgroups(&[])?;
+    // No program that it could start gives them back, as those of root with the setuid bit would.
+    #[cfg(target_os = "linux")]
+    nix::sys::prctl::set_no_new_privs()?;
     setgid(Gid::from_raw(SERVICE_ACCOUNT))?;
     setuid(Uid::from_raw(SERVICE_ACCOUNT))
 }

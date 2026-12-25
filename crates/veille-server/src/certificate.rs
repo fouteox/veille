@@ -1,7 +1,7 @@
 //! A certificate authority of this installation, and the certificate it signs at each start for the relays. No
 //! browser sees them.
 use crate::{protocol::SERVER_NAME, secret_file};
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose,
     GeneralSubtree, IsCa, Issuer, KeyPair, KeyUsagePurpose, NameConstraints,
@@ -84,7 +84,7 @@ impl Authority {
         } else {
             let key = secret_file::read_text(Path::new(AUTHORITY_KEY), MAX_BYTES)?;
             let pem = secret_file::read_text(Path::new(AUTHORITY), MAX_BYTES)?;
-            (KeyPair::from_pem(&key)?, pem)
+            (KeyPair::from_pem(&key).context(AUTHORITY_KEY)?, pem)
         };
         let issuer = Issuer::new(params, key);
         Ok(Self { pem, issuer })

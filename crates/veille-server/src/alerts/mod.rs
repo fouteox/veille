@@ -10,11 +10,11 @@ use crate::{
     cli::Settings,
     clock::{DAY, now},
 };
-use anyhow::{Chain, Context, Result, bail};
+use anyhow::{Chain, Context, Result, anyhow, bail, ensure};
 use futures_util::future::BoxFuture;
 pub use heartbeat::Heartbeat;
 use mail::Mail;
-use reqwest::Url;
+use reqwest::{RequestBuilder, Url};
 use secrecy::{ExposeSecret, SecretString};
 use std::{error::Error, sync::Arc, time::Duration};
 use tokio::{
@@ -109,6 +109,15 @@ fn origin(error: &(dyn Error + 'static)) -> String {
     text
 }
 
+/// Sends a request. A service that does not answer with a success has not taken it.
+async fn call(request: RequestBuilder) -> Result<()> {
+    let response = request.send().await;
+    let response = response.map_err(|error| anyhow!(origin(&error.without_url())))?;
+    let status = response.status();
+    ensure!(status.is_success(), "HTTP {}", status.as_u16());
+    Ok(())
+}
+
 async fn deliver(channel: &dyn Channel, message: &Message) -> Result<()> {
     match timeout(TIMEOUT, channel.send(message)).await {
         Ok(sent) => sent,
@@ -118,35 +127,41 @@ async fn deliver(channel: &dyn Channel, message: &Message) -> Result<()> {
 
 /// Sends the messages of a channel, oldest first. Never ends.
 pub async fn drain(channel: Arc<dyn Channel>, outbox: Arc<dyn Outbox>, news: Arc<Notify>) {
+    let mut failures = 0_u32;
+    let mut wait = FIRST_WAIT;
     loop {
-        let mut failures = 0_u32;
-        let mut wait = FIRST_WAIT;
-        while let Err(error) = empty(&*channel, &*outbox).await {
-            failures += 1;
-            if failures.is_power_of_two() {
-                warn!(
-                    failures,
-                    channel = channel.name(),
-                    "alert not sent: {error:#}"
-                );
+        match send_next(&*channel, &*outbox).await {
+            // A service that limits the rate of the messages still takes some of them.
+            Ok(true) => (failures, wait) = (0, FIRST_WAIT),
+            Ok(false) => news.notified().await,
+            Err(error) => {
+                failures += 1;
+                if failures.is_power_of_two() {
+                    warn!(
+                        failures,
+                        channel = channel.name(),
+                        "alert not sent: {error:#}"
+                    );
+                }
+                sleep(wait).await;
+                wait = (wait * 2).min(LONGEST_WAIT);
             }
-            sleep(wait).await;
-            wait = (wait * 2).min(LONGEST_WAIT);
         }
-        news.notified().await;
     }
 }
 
-async fn empty(channel: &dyn Channel, outbox: &dyn Outbox) -> Result<()> {
-    while let Some(message) = outbox.next_alert(channel.name()).await? {
-        if message.created_at + TOO_OLD < now() {
-            warn!(channel = channel.name(), "alert too old to be sent");
-        } else {
-            deliver(channel, &message).await?;
-        }
-        outbox.alert_sent(&message).await?;
+/// False when no message waits.
+async fn send_next(channel: &dyn Channel, outbox: &dyn Outbox) -> Result<bool> {
+    let Some(message) = outbox.next_alert(channel.name()).await? else {
+        return Ok(false);
+    };
+    if message.created_at + TOO_OLD < now() {
+        warn!(channel = channel.name(), "alert too old to be sent");
+    } else {
+        deliver(channel, &message).await?;
     }
-    Ok(())
+    outbox.alert_sent(&message).await?;
+    Ok(true)
 }
 
 /// Sends a test message to each channel, and tells how it went. Fails when one of them does not work.

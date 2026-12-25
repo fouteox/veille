@@ -287,9 +287,17 @@ fn entries(trace: Vec<TraceEvent>) -> Result<Vec<Entry>> {
 }
 
 /// Someone who reads the answer does not see these characters, and the assistant does: a text could hide its orders
-/// there. They are the tags of Unicode, and what changes the direction of a text.
+/// there. They are those that Unicode calls default ignorable, except the two that join or separate the letters of some
+/// languages and the two that choose the look of an emoji, then the marks of an annotation.
 fn is_hidden(character: char) -> bool {
-    matches!(character, '\u{e0000}'..='\u{e007f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    matches!(
+        character,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0d}' | '\u{feff}' | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 /// The log has the reason of a failure.
@@ -521,8 +529,8 @@ mod tests {
 
     #[test]
     fn a_text_hides_nothing_from_who_reads_it() {
-        let hidden = "a\u{e0041}\u{202e}\u{2066}b é 👩‍💻";
-        assert_eq!(answer(&hidden).unwrap(), "\"ab é 👩‍💻\"");
+        let hidden = "a\u{e0041}\u{202e}\u{2066}\u{e0101}\u{200b}\u{feff}\u{ad}\u{2063}\u{fe01}b é 👩‍💻 ❤️ می‌خواهم";
+        assert_eq!(answer(&hidden).unwrap(), "\"ab é 👩‍💻 ❤️ می‌خواهم\"");
     }
 
     #[tokio::test(start_paused = true)]

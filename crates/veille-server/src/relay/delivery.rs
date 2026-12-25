@@ -177,7 +177,7 @@ mod tests {
     async fn play(batches: usize, script: &[(u16, u64)]) -> Vec<Seen> {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}{BATCHES_PATH}", server.local_addr().unwrap());
-        let client = direct_client().build().unwrap();
+        let client = direct_client([]).build().unwrap();
         let requests = Requests::new(&client, &endpoint, "key", 9).unwrap();
         let outbox = Outbox::new(9);
         // Full batches: two small ones would merge.

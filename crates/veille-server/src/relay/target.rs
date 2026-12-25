@@ -58,9 +58,8 @@ impl Target {
 
     /// Only trusts the authority of this installation.
     pub fn client(&self) -> ClientBuilder {
-        direct_client()
+        direct_client([self.authority.clone()])
             .https_only(true)
-            .tls_certs_only([self.authority.clone()])
             .dns_resolver(Arc::new(FixedAddress(self.address.clone())))
     }
 }

@@ -1,7 +1,7 @@
 //! The sign of life of Veille, sent to a service outside of its machine. That service tells when it stops.
-use super::{TIMEOUT, origin, web_address};
+use super::{TIMEOUT, call, web_address};
 use crate::{cli::Settings, network::public_client};
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result};
 use reqwest::{Client, Url};
 use std::time::Duration;
 use tokio::{sync::watch, time::sleep};
@@ -49,10 +49,6 @@ impl Heartbeat {
     pub(super) async fn beat(&self) -> Result<()> {
         // Every service accepts this method.
         let request = self.client.get(self.address.clone()).timeout(TIMEOUT);
-        let response = request.send().await;
-        let response = response.map_err(|error| anyhow!(origin(&error.without_url())))?;
-        let status = response.status();
-        ensure!(status.is_success(), "HTTP {}", status.as_u16());
-        Ok(())
+        call(request).await
     }
 }

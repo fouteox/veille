@@ -2,13 +2,21 @@
 use super::*;
 use std::{mem, ops::RangeInclusive};
 
+/// `count` requests to two routes, while a job runs.
+fn visits(at: u64, count: usize) -> Vec<Event> {
+    let requests = [7, 8].into_iter().cycle().map(|key| entry(at, key));
+    let mut events = requests.take(count).collect::<Vec<_>>();
+    events.push(job(entry(at, 5)));
+    events
+}
+
 impl Store {
     /// On each of these days, `count` requests in a single hour, and one more at a quiet hour.
     fn days(&mut self, ago: RangeInclusive<u64>, count: usize) {
         for ago in ago.rev() {
             self.now = NOW - ago * DAY;
             let hour = THIS_HOUR - ago * DAY - 2 * HOUR;
-            let mut events = vec![entry(hour, 7); count];
+            let mut events = visits(hour, count);
             events.push(entry(hour - HOUR, 8));
             self.insert(events);
             self.refresh();
@@ -18,7 +26,7 @@ impl Store {
 
     /// `count` requests in each of the finished minutes between these two ages.
     fn minutes(&mut self, ago: RangeInclusive<u64>, count: usize) {
-        let minutes = ago.map(|ago| vec![entry(self.now - ago * MINUTE, 7); count]);
+        let minutes = ago.map(|ago| visits(self.now - ago * MINUTE, count));
         self.insert(minutes.flatten().collect());
     }
 
@@ -165,6 +173,8 @@ fn a_silence_is_not_a_quiet_moment() {
     }
     store.now = NOW;
     store.minutes(40..=40, 1);
+    // The jobs go on.
+    store.minutes(1..=1, 0);
     assert_eq!(store.traffic()["silent_since"], "2024-10-04T09:51:00Z");
     store.minutes(1..=1, 1);
     assert_eq!(store.traffic()["silent_since"], Value::Null);
@@ -173,8 +183,8 @@ fn a_silence_is_not_a_quiet_moment() {
 #[test]
 fn the_menu_counts_only_what_is_left_to_handle() {
     let mut store = Store::new();
-    store.insert(vec![refusal(NOW)]);
-    store.track();
+    // A single slow request is not an issue yet.
+    store.receive(vec![refusal(NOW), slow(NOW)]);
     assert_eq!(store.traffic()["todo"], json!([1]));
     store.choose(State::Ignored);
     assert_eq!(store.traffic()["todo"], json!([]));

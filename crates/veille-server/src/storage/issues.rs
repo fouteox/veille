@@ -40,19 +40,9 @@ pub struct IssuePage {
 /// The last entry and the last run of the scheduler examined in a file.
 type Examined = (u64, u64);
 
-/// The issues that wait for a decision.
-const TODO: &str = "FROM issue WHERE raised_us > 0 AND state = 0";
-
-pub fn count_todo(files: &Files) -> Result<u64> {
-    let count = format!("SELECT count(*) {TODO}");
-    Ok(files
-        .read_durable()?
-        .query_row(&count, [], |row| row.get(0))?)
-}
-
-/// Their identifiers.
+/// The identifiers of the issues that wait for a decision.
 pub fn todo(db: &Connection) -> Result<Vec<u64>> {
-    let mut todo = db.prepare(&format!("SELECT id {TODO}"))?;
+    let mut todo = db.prepare("SELECT id FROM issue WHERE raised_us > 0 AND state = 0")?;
     let todo = todo.query_map([], |row| row.get(0))?;
     Ok(todo.collect::<rusqlite::Result<_>>()?)
 }

@@ -46,11 +46,16 @@ impl Store {
     fn usual(&mut self, weeks_ago: u64, count: usize, event: fn(u64) -> Event) {
         let now = mem::replace(&mut self.now, NOW - weeks_ago * WEEK);
         // An older hour proves that Veille was already running.
-        self.insert(vec![entry(self.now - DAY / 2, 7)]);
+        self.insert(vec![event(self.now - DAY / 2)]);
         for hour in 0..4 {
             let at = THIS_HOUR - weeks_ago * WEEK - 2 * HOUR + hour * HOUR;
             self.now = at + 3599;
-            self.insert(vec![event(at); count]);
+            let other = Event {
+                key: 8,
+                ..event(at)
+            };
+            let events = [event(at), other].into_iter().cycle();
+            self.insert(events.take(count).collect());
         }
         self.now += 2 * HOUR;
         self.refresh();
@@ -341,15 +346,19 @@ fn an_error_rate_is_told_when_it_starts_and_when_it_ends() {
     );
     assert!(rates(&store).is_empty());
 
-    // One error out of ten.
+    // One error out of ten, on two routes.
     let mut store = Store::new();
-    store.insert(vec![failing(NOW - 60); 10]);
+    let failed = (0..10).map(|n| Event {
+        key: 7 + n % 2,
+        ..failing(NOW - 60)
+    });
+    store.insert(failed.clone().collect());
     store.insert(vec![entry(NOW - 60, 7); 90]);
     assert_eq!(rates(&store).len(), 1);
     // Just below.
     let mut store = Store::new();
-    store.insert(vec![failing(NOW - 60); 10]);
-    store.insert(vec![entry(NOW - 60, 7); 91]);
+    store.insert(failed.collect());
+    store.insert(vec![entry(NOW - 60, 8); 91]);
     assert!(rates(&store).is_empty());
     // The jobs have their own rate.
     store.insert(vec![job(failing(NOW - 60)); 10]);
@@ -505,6 +514,23 @@ fn a_stopped_scheduler_is_told_once_a_task_is_late() {
     assert_eq!(messages[0].subject, "the scheduler is running again");
     let start = "It was stopped for 25 h 05 min.";
     assert!(messages[0].body.starts_with(start), "{}", messages[0].body);
+}
+
+#[test]
+fn an_alert_that_comes_and_goes_starts_once_in_five_minutes() {
+    let mut store = Store::new();
+    let mut told = Vec::new();
+    for turn in 0..60 {
+        store.now = NOW + turn * 10;
+        // Stopped, then running again, at each turn.
+        let run = store.now - HOUR + turn;
+        let due = store.now + if turn % 2 == 0 { 0 } else { HOUR } - HOUR / 2;
+        store.schedule(&[(run, &[("report", due)])]);
+        told.extend(store.alerts());
+    }
+    told.retain(|subject| subject.contains("scheduler"));
+    let (stopped, running) = ("the scheduler is stopped", "the scheduler is running again");
+    assert_eq!(told, [stopped, running, stopped, running]);
 }
 
 #[test]

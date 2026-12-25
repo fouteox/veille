@@ -1,6 +1,6 @@
 use super::{
     batch::LARGEST_ENVELOPE,
-    testing::{largest_event, sample_event},
+    testing::{largest_event, sample_event, unhex},
     *,
 };
 use serde_json::Value;
@@ -169,12 +169,6 @@ fn vectors() -> Value {
     serde_json::from_str(include_str!("../../../../protocol/v1.json")).unwrap()
 }
 
-fn unhex(value: &Value) -> Vec<u8> {
-    let hex = value.as_str().unwrap();
-    let byte = |pair| u8::from_str_radix(str::from_utf8(pair).unwrap(), 16).unwrap();
-    hex.as_bytes().chunks(2).map(byte).collect()
-}
-
 #[test]
 fn the_losses_and_the_limits_are_those_of_the_schema() {
     let schema = vectors();
@@ -222,10 +216,11 @@ fn batches_of_any_size_do_not_depend_on_each_other() {
 #[test]
 fn batches_are_those_of_the_schema() {
     let schema = &vectors()["batch_vectors"];
+    let vector = |name| unhex(schema[name].as_str().unwrap()).unwrap();
     let losses = [(Loss::Agent, 3), (Loss::Refused, 2)];
     let wire = Batch::default().into_wire(8, 1, &losses).unwrap();
-    assert_eq!((wire.body, wire.zstd), (unhex(&schema["losses"]), false));
-    let mut bytes = unhex(&schema["events"]);
+    assert_eq!((wire.body, wire.zstd), (vector("losses"), false));
+    let mut bytes = vector("events");
     let envelope = decode_wire(&bytes, false).unwrap();
     assert_eq!((envelope.sender, envelope.sequence), (8, 9));
     assert_eq!(envelope.event_count(), 1);

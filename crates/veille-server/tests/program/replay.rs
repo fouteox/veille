@@ -142,7 +142,7 @@ fn an_update_loses_nothing_that_it_has_taken() {
 
 /// A copy or a backup holds the file of the day, for example.
 #[test]
-fn a_storage_that_refuses_writes_does_not_hold_the_stop() {
+fn a_storage_that_refuses_writes_neither_holds_the_stop_nor_hides_its_losses() {
     let veille = Installation::new();
     let server = veille.start();
     let files = fs::read_dir(veille.path("data/days")).unwrap();
@@ -162,6 +162,12 @@ fn a_storage_that_refuses_writes_does_not_hold_the_stop() {
         status.success() && elapsed < Duration::from_secs(10),
         "{elapsed:?}"
     );
+    drop(blocked);
+    let _again = veille.start();
+    wait("the losses are not counted", 15, || {
+        veille.losses("agent") == EVENTS
+    });
+    assert_eq!(veille.hits("GET /held"), 0);
 }
 
 #[test]

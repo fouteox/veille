@@ -23,6 +23,7 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     // Three minutes down.
     store.now = minute + 400;
     let missed = [
+        ("night", minute + 150),
         ("night", minute + 180),
         ("every minute", minute + 180),
         ("removed", minute + 180),
@@ -39,10 +40,12 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     ];
     store.receive_schedule(&[(minute + 120, &missed)]);
     store.receive_schedule(&[(minute + 362, &next)]);
-    assert_eq!(store.todo(), [json!(["missed_task", "night", 1, false])]);
+    assert_eq!(store.todo(), [json!(["missed_task", "night", 2, false])]);
     let names = [
         "entry_kind",
         "message",
+        "trace_id",
+        "first_seen",
         "last_seen",
         "scheduled_at",
         "next_run_at",
@@ -52,6 +55,8 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
         json!([
             "task",
             "",
+            null,
+            "2024-10-04T10:32:30Z",
             "2024-10-04T10:33:00Z",
             "2024-10-04T10:33:00Z",
             "2024-10-05T10:30:00Z"
@@ -59,7 +64,8 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     );
     // The same run, seen by another server or received late, changes nothing.
     store.receive_schedule(&[(minute + 361, &next), (minute + 120, &missed)]);
-    assert_eq!(store.todo(), [json!(["missed_task", "night", 1, false])]);
+    store.receive_schedule(&[(minute + 390, &next)]);
+    assert_eq!(store.todo(), [json!(["missed_task", "night", 2, false])]);
 
     // Resolved, then missed again. But not while Veille was stopped.
     store.choose(State::Resolved);
@@ -70,7 +76,19 @@ fn a_task_whose_time_passed_while_the_scheduler_was_down_is_an_issue() {
     assert!(store.todo().is_empty());
     store.now += DAY;
     store.receive_schedule(&[(later + DAY + 600, &[("night", later + 2 * DAY)])]);
-    assert_eq!(store.todo(), [json!(["missed_task", "night", 3, true])]);
+    assert_eq!(store.todo(), [json!(["missed_task", "night", 4, true])]);
+    assert_eq!(
+        pick(&store.issues(State::Todo)[0], names),
+        json!([
+            "task",
+            "",
+            null,
+            "2024-10-04T10:32:30Z",
+            "2024-10-06T10:31:00Z",
+            "2024-10-06T10:31:00Z",
+            "2024-10-07T10:30:00Z"
+        ])
+    );
 }
 
 #[test]

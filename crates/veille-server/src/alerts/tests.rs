@@ -16,7 +16,9 @@ fn message(id: i64, created_at: u64) -> Message {
         id,
         created_at,
         subject: format!("subject {id} é"),
-        body: "Refused <!channel>\n@everyone [here](https://a.test)".into(),
+        body:
+            "Refused <!channel>\n@everyone [here](https://a.test) [there][a]\n[a]: https://a.test"
+                .into(),
     }
 }
 
@@ -35,6 +37,7 @@ impl Outbox for Waiting {
 /// Never answers during its outage, then notes what it sends.
 struct Frozen {
     until: Instant,
+    attempts: Mutex<usize>,
     sent: Mutex<Vec<i64>>,
 }
 
@@ -44,6 +47,7 @@ impl Channel for Frozen {
     }
     fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>> {
         Box::pin(async {
+            *self.attempts.lock().unwrap() += 1;
             if Instant::now() < self.until {
                 pending::<()>().await;
             }
@@ -62,12 +66,15 @@ async fn a_frozen_channel_keeps_its_messages_in_order_and_drops_stale_ones() {
     ])));
     let channel = Arc::new(Frozen {
         until: Instant::now() + Duration::from_hours(1),
+        attempts: Mutex::default(),
         sent: Mutex::default(),
     });
     let news = Arc::new(Notify::new());
     let task = tokio::spawn(drain(channel.clone(), outbox.clone(), news.clone()));
     sleep(Duration::from_secs(3500)).await;
     assert_eq!(outbox.0.lock().unwrap().len(), 2);
+    // Each wait is twice as long as the one before, up to ten minutes.
+    assert_eq!(*channel.attempts.lock().unwrap(), 11);
     // One attempt every ten minutes at least: the channel recovers soon after the end of the outage.
     sleep(Duration::from_secs(800)).await;
     assert_eq!(*channel.sent.lock().unwrap(), [2, 3]);
@@ -77,6 +84,42 @@ async fn a_frozen_channel_keeps_its_messages_in_order_and_drops_stale_ones() {
     news.notify_one();
     sleep(Duration::from_millis(1)).await;
     assert_eq!(*channel.sent.lock().unwrap(), [2, 3, 4]);
+    task.abort();
+}
+
+/// Takes one message every eleven seconds, and refuses the others.
+struct Limited {
+    ready: Mutex<Instant>,
+    sent: Mutex<usize>,
+}
+
+impl Channel for Limited {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+    fn send<'a>(&'a self, _: &'a Message) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async {
+            let mut ready = self.ready.lock().unwrap();
+            anyhow::ensure!(Instant::now() >= *ready, "HTTP 429");
+            *ready = Instant::now() + Duration::from_secs(11);
+            *self.sent.lock().unwrap() += 1;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_limits_the_rate_gets_every_message() {
+    let messages = (0..100).map(|id| message(id, now())).collect();
+    let channel = Arc::new(Limited {
+        ready: Mutex::new(Instant::now()),
+        sent: Mutex::default(),
+    });
+    let outbox = Arc::new(Waiting(Mutex::new(messages)));
+    let task = tokio::spawn(drain(channel.clone(), outbox, Arc::default()));
+    // Ten seconds, then twenty: the second attempt succeeds.
+    sleep(Duration::from_secs(99 * 30 + 1)).await;
+    assert_eq!(*channel.sent.lock().unwrap(), 100);
     task.abort();
 }
 
@@ -109,7 +152,7 @@ async fn a_webhook_gets_plain_text_that_cannot_ping_a_whole_room() {
     let body: Value = serde_json::from_str(body).unwrap();
     assert_eq!(
         body,
-        json!({"text": "Veille: subject 5 é\nRefused ‹!channel›\n＠everyone [here]（https://a.test)"})
+        json!({"text": "Veille: subject 5 é\nRefused ‹!channel›\n＠everyone [here]（https://a.test) [there][a]\n[a]： https://a.test"})
     );
 }
 
@@ -145,6 +188,16 @@ async fn no_error_shows_the_secret_of_a_channel() {
         let error = channel.send(&message(1, now())).await.unwrap_err();
         assert!(!format!("{error:#} {error:?}").contains("secret"));
     }
+    let garbled = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("smtp://{}", garbled.local_addr().unwrap());
+    let mailer = mail(&address, "a@b.test", None).unwrap();
+    let answer = async {
+        let (mut stream, _) = garbled.accept().await.unwrap();
+        stream.write_all(b"secret\r\n").await.unwrap();
+    };
+    let message = message(1, now());
+    let (error, ()) = tokio::join!(mailer.send(&message), answer);
+    assert_eq!(error.unwrap_err().to_string(), "unreadable answer");
     let heartbeat =
         |address: &str| Heartbeat::new(&Settings::from_args(&["--heartbeat-url", address]));
     let closed = heartbeat("http://127.0.0.1:1/secret").unwrap().unwrap();
@@ -262,6 +315,7 @@ async fn a_test_message_tells_how_each_channel_went() {
     let broken = Arc::new(webhook("http://127.0.0.1:1/secret").unwrap());
     let working = Arc::new(Frozen {
         until: Instant::now(),
+        attempts: Mutex::default(),
         sent: Mutex::default(),
     });
     let error = test(&[working, broken], None)

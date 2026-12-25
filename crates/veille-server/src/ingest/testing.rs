@@ -19,6 +19,8 @@ pub const INSTANCE: u64 = 1;
 pub struct FragileStore {
     /// Until this instant, each write is slow, then fails.
     frozen_until: Instant,
+    /// How long each successful write lasts.
+    duration: Duration,
     pub failures: Mutex<u32>,
     pub attempts: Mutex<usize>,
     /// Sender, number, losses and events of each batch.
@@ -37,9 +39,17 @@ impl FragileStore {
         Arc::new(Self::empty(outage))
     }
 
+    pub fn slow(duration: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            duration,
+            ..Self::empty(Duration::ZERO)
+        })
+    }
+
     fn empty(outage: Duration) -> Self {
         Self {
             frozen_until: Instant::now() + outage,
+            duration: Duration::ZERO,
             failures: Mutex::default(),
             attempts: Mutex::default(),
             written: Mutex::default(),
@@ -52,11 +62,14 @@ impl FragileStore {
             bail!("frozen");
         }
         *self.attempts.lock().unwrap() += 1;
-        let mut failures = self.failures.lock().unwrap();
-        if *failures > 0 {
-            *failures -= 1;
-            bail!("unavailable");
+        {
+            let mut failures = self.failures.lock().unwrap();
+            if *failures > 0 {
+                *failures -= 1;
+                bail!("unavailable");
+            }
         }
+        sleep(self.duration).await;
         let rows = batches.iter().map(|batch| {
             let envelope = &batch.envelope;
             let losses = envelope.losses.clone();

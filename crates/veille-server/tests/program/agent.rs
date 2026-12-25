@@ -8,6 +8,7 @@ use std::{
     sync::LazyLock,
     time::{SystemTime, UNIX_EPOCH},
 };
+use veille_protocol::testing::unhex;
 
 /// The queries of one entry.
 pub const QUERIES: u32 = 3;
@@ -17,14 +18,9 @@ static PROTOCOL: LazyLock<Value> =
 
 /// The message pack of a shared vector, without its length.
 pub fn vector(group: &str, name: &str) -> Vec<u8> {
-    let hex = PROTOCOL[group][name].as_str().unwrap().as_bytes();
-    let digit = |byte: u8| u8::try_from(char::from(byte).to_digit(16).unwrap()).unwrap();
-    let bytes = hex.as_chunks().0.iter();
-    let mut bytes = bytes.map(|&[high, low]| digit(high) << 4 | digit(low));
-    if group == "stream_vectors" {
-        bytes.nth(1);
-    }
-    bytes.collect()
+    let bytes = unhex(PROTOCOL[group][name].as_str().unwrap()).unwrap();
+    let length = if group == "stream_vectors" { 2 } else { 0 };
+    bytes[length..].to_vec()
 }
 
 /// A shared vector with other values, after its length.

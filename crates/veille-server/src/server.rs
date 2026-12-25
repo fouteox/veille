@@ -52,6 +52,7 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
         rounds,
     ));
     let agents = LocalAgents::new(&intake)?;
+    let leftovers = socket.leftovers()?;
     let (stopping, stopped) = watch::channel(());
     let mut agents = pin!(socket.read(&agents, stopped));
     tokio::select! {
@@ -62,21 +63,24 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
         () = stop.next() => {}
     }
     drop(stopping);
-    finish(&intake, async { Ok(agents.await?) }).await
+    if finish(&intake, async { Ok(agents.await?) }).await? {
+        return Ok(());
+    }
+    intake.give_up();
+    let events = writer.await?;
+    warn!(events, "stopped before writing everything");
+    Ok(leftovers.leave(events)?)
 }
 
 /// Writes what the agents have handed over and what is admitted, without admitting anything else. The relays
-/// keep the rest and will send it again.
-async fn finish(intake: &Intake, agents: impl Future<Output = Result<()>>) -> Result<()> {
+/// keep the rest and will send it again. False when the time was too short.
+async fn finish(intake: &Intake, agents: impl Future<Output = Result<()>>) -> Result<bool> {
     let written = async {
         agents.await?;
         intake.emptied().await;
-        Ok(())
+        Ok(true)
     };
-    timeout(DRAIN, written).await.unwrap_or_else(|_| {
-        warn!("stopped before writing everything");
-        Ok(())
-    })
+    timeout(DRAIN, written).await.unwrap_or(Ok(false))
 }
 
 async fn refresh(applications: Arc<Applications>) {
@@ -212,7 +216,8 @@ mod tests {
             intake.recognize(3).await.unwrap();
             intake.admit(batch).unwrap();
             let start = Instant::now();
-            finish(&intake, async { Ok(()) }).await.unwrap();
+            let finished = finish(&intake, async { Ok(()) }).await.unwrap();
+            assert_eq!(finished, written > 0);
             assert!(start.elapsed() <= DRAIN + Duration::from_millis(1));
             assert_eq!(store.written.lock().unwrap().len(), written);
             if written > 0 {

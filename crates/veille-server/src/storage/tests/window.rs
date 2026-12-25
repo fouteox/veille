@@ -19,7 +19,7 @@ fn a_read_ends_at_its_time_limit() {
 }
 
 #[test]
-fn an_answer_never_exceeds_two_megabytes() {
+fn an_answer_stops_at_four_megabytes() {
     let store = Store::new();
     let window = store.reader().open(NOW).unwrap();
     let kilobytes = |count: u32| {
@@ -27,8 +27,8 @@ fn an_answer_never_exceeds_two_megabytes() {
             SELECT json_quote(printf('%1022c', 'x')) FROM n";
         rows(&window.db, sql, [count])
     };
-    assert_eq!(kilobytes(2048).unwrap().len(), 2048);
-    assert!(kilobytes(2049).is_err());
+    assert_eq!(kilobytes(4096).unwrap().len(), 4096);
+    assert_eq!(kilobytes(4097).unwrap().len(), 4096);
 }
 
 /// How SQLite reads the files for this query.
@@ -61,12 +61,17 @@ fn no_screen_reads_every_entry_of_a_day() {
         ),
         (
             "SELECT * FROM detail WHERE trace_id = 1",
-            "detail_trace (trace_id=?)",
+            "detail_entry (trace_id=?)",
+        ),
+        (
+            "SELECT * FROM detail WHERE trace_id = 1 AND entry_id = 1",
+            "detail_entry (trace_id=? AND entry_id=?)",
         ),
         (
             "SELECT * FROM entry WHERE kind <> 1 AND kind = 2 AND key = 5 ORDER BY start_us DESC",
             "entry_run (kind=? AND key=?)",
         ),
+        ("SELECT * FROM symptom", "entry_failed_command (trace_id=?)"),
     ] {
         let plan = plan(&db, sql);
         assert!(plan.contains(&format!("INDEX {index}")), "{plan}");

@@ -42,7 +42,7 @@ struct Sum<'a> {
     est_errors: f64,
     est_us: f64,
     trace_id: u64,
-    durations: Sketch,
+    durations: Vec<u64>,
 }
 
 impl Sum<'_> {
@@ -86,7 +86,7 @@ impl<'a> Minutes<'a> {
             if event.waited_us > 0 {
                 queue.est_calls += 1.0;
                 queue.est_us += real(event.waited_us);
-                queue.durations.add(event.waited_us);
+                queue.durations.push(event.waited_us);
             }
         }
     }
@@ -108,11 +108,12 @@ impl<'a> Minutes<'a> {
             if !sum.label.is_empty() {
                 label.execute(params![key, sum.label])?;
             }
-            let mut durations = sum.durations.clone();
+            let mut durations = Sketch::default();
             let mut rows = known.query(params![kind, start, key])?;
             if let Some(row) = rows.next()? {
                 durations.merge(row.get_ref(0)?.as_blob()?);
             }
+            sum.durations.iter().for_each(|us| durations.add(*us));
             minute.execute(params![
                 kind,
                 start,
@@ -147,5 +148,5 @@ fn measure(sum: &mut Sum, event: &Event, failed: bool) {
     sum.est_calls += weight;
     sum.est_errors += if failed { weight } else { 0.0 };
     sum.est_us += weight * f64::from(event.duration_us);
-    sum.durations.add(event.duration_us.into());
+    sum.durations.push(event.duration_us.into());
 }

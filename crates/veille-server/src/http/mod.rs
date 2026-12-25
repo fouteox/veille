@@ -25,12 +25,12 @@ use axum::{
     error_handling::HandleErrorLayer,
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware::map_response,
-    response::{IntoResponse, Response},
+    response::Response,
     routing::get,
 };
-use problem_details::ProblemDetails;
 use repositories::Repositories;
 use secrecy::SecretString;
+use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::watch;
 use tower::{ServiceBuilder, limit::GlobalConcurrencyLimitLayer};
@@ -59,14 +59,14 @@ pub async fn serve(
     );
     let dashboard = listener::accept(address::open(settings).await?, dashboard, None);
     let Some(address) = &settings.relay_listen else {
-        address::announce(settings)?;
+        address::announce(settings).await?;
         return dashboard.await;
     };
     let relays = relays::router(intake, &credentials::relay_key(settings.key.as_ref())?);
     let authority = Authority::open(settings.ca_key.as_ref())?;
     let listener = address::listen("VEILLE_RELAY_LISTEN", address).await?;
     let relays = listener::accept(listener, relays, Some(listener::certificates(authority)?));
-    address::announce(settings)?;
+    address::announce(settings).await?;
     tokio::try_join!(dashboard, relays).map(drop)
 }
 
@@ -117,9 +117,11 @@ async fn describe_error(response: Response) -> Response {
         return response;
     }
     let (mut parts, _) = response.into_parts();
-    parts.headers.remove(header::CONTENT_TYPE);
+    let problem = HeaderValue::from_static("application/problem+json");
+    parts.headers.insert(header::CONTENT_TYPE, problem);
     parts.headers.remove(header::CONTENT_LENGTH);
-    (parts, ProblemDetails::from_status_code(status)).into_response()
+    let body = json!({ "status": status.as_u16(), "title": status.canonical_reason() });
+    Response::from_parts(parts, body.to_string().into())
 }
 
 /// Refuses at once what exceeds this number of requests together.

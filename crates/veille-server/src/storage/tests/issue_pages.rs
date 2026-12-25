@@ -126,3 +126,23 @@ fn the_page_of_an_issue_outlives_its_occurrences() {
     assert_eq!((count(&late), &late["issue"]["hits"]), (0, &json!(25)));
     assert_eq!(late["issue"]["trace_id"], Value::Null);
 }
+
+/// Whoever writes to the socket can send a hundred of them: without the list, nobody could resolve them.
+#[test]
+fn a_hundred_issues_with_the_longest_texts_are_all_listed() {
+    let mut store = Store::new();
+    let quotes = |count| "\"".repeat(count);
+    let huge = |n: u64| Event {
+        label: quotes(4096),
+        ..error(
+            NOW,
+            [
+                &quotes(255),
+                &quotes(1024),
+                &format!("{n}.php:1\n{}", quotes(8000)),
+            ],
+        )
+    };
+    store.receive((0..100).map(huge).collect());
+    assert_eq!(store.issues(State::Todo).len(), 100);
+}

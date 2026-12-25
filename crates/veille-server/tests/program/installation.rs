@@ -15,7 +15,7 @@ use std::{
     iter,
     net::TcpListener,
     os::unix::{fs::PermissionsExt, process::CommandExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Output, Stdio},
     sync::atomic::{AtomicU16, Ordering},
     thread,
@@ -46,7 +46,11 @@ pub fn wait(what: &str, seconds: u64, mut ready: impl FnMut() -> bool) {
 pub fn client() -> ClientBuilder {
     // The first test installs it for all.
     let _ = aws_lc_rs::default_provider().install_default();
-    Client::builder().no_proxy().timeout(Duration::from_secs(8))
+    // Without the authorities of the system: a machine can have none.
+    Client::builder()
+        .tls_certs_only([])
+        .no_proxy()
+        .timeout(Duration::from_secs(8))
 }
 
 pub struct Installation {
@@ -149,6 +153,12 @@ impl Installation {
     /// Ready to receive, and to answer unless it is a relay.
     pub fn start(&self) -> Running {
         self.wait_until_ready(self.launch())
+    }
+
+    pub fn start_in(&self, folder: &Path) -> Running {
+        let mut command = self.command(&[]);
+        command.current_dir(folder);
+        self.wait_until_ready(self.spawn(command))
     }
 
     /// From a session that lets each program open this number of files, unless the program asks for more.

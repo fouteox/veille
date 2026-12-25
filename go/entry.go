@@ -50,10 +50,12 @@ type entry struct {
 	// onlyFailure says that a success teaches nothing and is not worth sending.
 	onlyFailure bool
 	matched     bool
-	status      int
-	failed      bool
-	duration    time.Duration
-	finished    bool
+	// handler is the function of the route.
+	handler  string
+	status   int
+	failed   bool
+	duration time.Duration
+	finished bool
 
 	queryCount, httpCount uint64
 	queryTime, httpTime   time.Duration
@@ -66,6 +68,9 @@ type entry struct {
 	errors    []*report
 	followUps int
 }
+
+// failedQuery is the status of a query that failed.
+const failedQuery = 500
 
 type queryText struct{ dialect, sql string }
 
@@ -220,7 +225,8 @@ func (e *entry) startRequest(host string, startedAt time.Time) *call {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.finished {
-		return nil
+		// Nobody counts it, but its span must still hide Veille from the other service.
+		return &call{}
 	}
 	e.httpCount++
 
@@ -235,8 +241,9 @@ func (e *entry) addCall(c *call) *call {
 	return c
 }
 
+// answer keeps the status of a request, and its duration so far: the application may read the response after the entry.
 func (e *entry) answer(c *call, status int) {
-	e.update(func() { c.status = uint16(status) })
+	e.update(func() { c.status, c.duration = uint16(status), time.Since(c.startedAt) })
 }
 
 // failCall keeps the calls that led to a query or a request that failed: the error of Go will not tell them.
@@ -245,7 +252,18 @@ func (e *entry) failCall(c *call) {
 	e.update(func() {
 		e.failure = callers
 		if c.query != nil {
-			c.status = 500
+			c.status = failedQuery
+		}
+	})
+}
+
+// hideQueries masks as a whole the queries that may be the one that Laravel misread. Nothing tells which one it is.
+func (e *entry) hideQueries(isCandidate func(*call) bool) {
+	e.update(func() {
+		for _, c := range e.calls {
+			if c.query != nil && isCandidate(c) {
+				c.query.sql = ""
+			}
 		}
 	})
 }

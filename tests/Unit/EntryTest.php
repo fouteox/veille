@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Bus\BatchFactory;
+use Illuminate\Bus\DatabaseBatchRepository;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
@@ -89,7 +91,7 @@ test('the most repeated query does not depend on sampling', function (bool $kept
     $entry = entry(kept: $kept);
     foreach (['select a from t' => 1, 'select b from t' => 3, 'select c from t' => 2] as $sql => $times) {
         for ($i = 0; $i < $times; $i++) {
-            $entry->query(10, $sql);
+            $entry->query(10, $sql, 'pgsql');
         }
     }
     $frame = Frame::first($entry->finish(200, 100)->bytes);
@@ -107,14 +109,24 @@ test('queries that differ only by their values are the same query', function () 
     expect(Frame::first($entry->finish(200, 100)->bytes)->int('repeat_max'))->toBe(4);
 });
 
-test('the line that repeats a query is known, whatever its first values', function () {
+test('the same text is read in the dialect of each database', function () {
+    $entry = entry();
+    foreach (['pgsql', 'mysql'] as $driver) {
+        $entry->query(10, 'select "a" from t', $driver);
+    }
+    [, $postgres, $mysql] = Frame::all($entry->finish(200, 100)->bytes);
+    expect([$postgres->text('label'), $mysql->text('label')])->toBe(['select "a" from t', 'select ? from t']);
+});
+
+test('the line that repeats a query is known, whatever its other values', function () {
     $entry = entry(origin: here());
     $entry->query(10, 'select a from t where id = 0');
     $line = __LINE__ + 2;
     for ($i = 0; $i < 5; $i++) {
         $entry->query(10, 'select a from t where id = 1');
     }
-    expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_max', 'repeat_location'))->toBe([6, "Unit/EntryTest.php:$line"]);
+    $entry->query(10, 'select a from t where id = 2');
+    expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_max', 'repeat_location'))->toBe([7, "Unit/EntryTest.php:$line"]);
 });
 
 test('a repeated query says which line runs it', function (bool $kept) {
@@ -160,21 +172,24 @@ test('a failed query without a line of the application does not take that of its
     expect(Frame::first($entry->finish(200, 100)->bytes)->get('repeat_max', 'repeat_location'))->toBe([5, '']);
 });
 
-// A rate limiter reads the cache eight times, and its default store is the database.
-test('a query that Laravel repeats for itself is left out', function (string $root, int $repeats) {
+// A rate limiter reads the cache eight times, and its default store is the database. The jobs of a batch read it again.
+test('a query that Laravel repeats for itself is left out', function (Closure $read, string $root, int $repeats) {
     $entry = entry(origin: new Origin(root: $root));
     $events = new Dispatcher;
     $events->listen(QueryExecuted::class, static fn (QueryExecuted $query) => $entry->query(10, $query->sql));
     $database = new SQLiteConnection(new PDO('sqlite::memory:'));
     $database->statement('create table cache (key, value, expiration)');
+    $database->statement('create table job_batches (id)');
     $database->setEventDispatcher($events);
-    $cache = new DatabaseStore($database, 'cache');
     for ($i = 0; $i < 8; $i++) {
-        $cache->get('attempts');
+        $read($database);
     }
     $entry->query(10, 'select a from t');
     expect(Frame::first($entry->finish(200, 100)->bytes)->get('query_count', 'repeat_max'))->toBe([9, $repeats]);
-})->with(['without a line of the application' => ['/elsewhere', 1], 'called in a loop' => [dirname(__DIR__), 8]]);
+})->with([
+    'cache' => [static fn (SQLiteConnection $database): mixed => new DatabaseStore($database, 'cache')->get('attempts')],
+    'batch' => [static fn (SQLiteConnection $database): mixed => new DatabaseBatchRepository(new ReflectionClass(BatchFactory::class)->newInstanceWithoutConstructor(), $database, 'job_batches')->find('a')],
+])->with(['without a line of the application' => ['/elsewhere', 1], 'called in a loop' => [dirname(__DIR__), 8]]);
 
 test('only the first repeated queries look for a line', function (int $others, bool $found) {
     $entry = entry(origin: here());
@@ -196,6 +211,14 @@ test('a logged error keeps the trace and says where it comes from', function () 
     $frame = Frame::first($entry->finish(200, 100)->bytes);
     expect($frame->get('flags', 'exception_class', 'message'))->toBe([Flag::KEPT | Flag::EXCEPTION, 'Log::error', 'Refused for [email]']);
     expect(explode("\n", $frame->text('stack'))[0])->toBe("Unit/EntryTest.php:$line");
+});
+
+test('a logged error says that it was cut, even if the mask makes it short', function () {
+    $entry = entry();
+    $entry->log('error', 'Refused "'.str_repeat('a', 9000).'"');
+    $frame = Frame::first($entry->finish(200, 100)->bytes);
+    expect($frame->text('message'))->toBe('Refused ?');
+    expect($frame->has(Flag::CUT_TEXT))->toBeTrue();
 });
 
 test('an exception replaces a logged error, never the other way round', function (bool $exceptionFirst) {
@@ -389,6 +412,15 @@ test('a job says where it comes from', function (?int $readyIn, int $waitedUs) {
         ->toBe([Flag::KEPT | Flag::REQUEUED, 65_535, $waitedUs, 7, 'high', 'web 1', str_repeat('é', 127)]);
 })->with([[null, 0], [-2_500_000, 2_500_000], [60_000_000, 1]]);
 
+// Laravel times a query with the clock of the machine, which may be set back meanwhile.
+test('a query never has a negative duration', function () {
+    $entry = entry();
+    $entry->query(-5000, 'select 1');
+    [$summary, $query] = Frame::all($entry->finish(200)->bytes);
+    expect($summary->int('query_us'))->toBe(0);
+    expect($query->get('start_us', 'duration_us'))->toBe([Clock::$now, 0]);
+});
+
 // Outside a worker, a job is at its first attempt. A request has none.
 test('only a job has attempts', function () {
     $job = entry(EntryKind::Job);
@@ -473,6 +505,11 @@ test('every text is cut at the limit of the protocol', function () {
     $request = entry();
     $request->report(new LogicException(str_repeat('word ', 400)));
     expect(Frame::first($request->finish(200)->bytes)->has(Flag::CUT_TEXT))->toBeTrue();
+});
+
+test('two long names that begin in the same way are told apart', function () {
+    $key = static fn (string $end): string => Frame::first(entry(label: str_repeat('a', 5000).$end)->finish(200)->bytes)->id('key');
+    expect($key('b'))->not->toBe($key('c'));
 });
 
 test('labels are repaired', function () {

@@ -56,7 +56,7 @@ test('a schedule gives the expected bytes', function () {
 
 test('a name gives the expected bytes, on one line', function () {
     $expected = Protocol::read()->vectors['application'];
-    foreach (['Shop', " Shop\n"] as $name) {
+    foreach (['Shop', " Shop\n\u{85}"] as $name) {
         expect(bin2hex(ApplicationName::encode($name)))->toBe($expected);
     }
     expect(ApplicationName::encode("\n"))->toBe('');

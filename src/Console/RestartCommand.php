@@ -22,7 +22,7 @@ final class RestartCommand extends Command
             $installation->checkAccount();
             $pid = self::runningPid($installation->pidFile());
             if ($pid === null) {
-                $this->components->info('This application has not started Veille.');
+                $this->components->info('No Veille of this application is running.');
 
                 return self::SUCCESS;
             }

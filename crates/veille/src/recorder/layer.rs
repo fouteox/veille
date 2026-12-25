@@ -1,5 +1,5 @@
 use super::{launch, running::Running, schedule};
-use crate::{entry::Entry, trace::Trace, worker::Queue};
+use crate::{entry::Entry, masking::readable_message, trace::Trace, worker::Queue};
 use std::{
     fmt::{Debug, Write},
     time::Instant,
@@ -75,7 +75,7 @@ where
 {
     let recorder = Recorder {
         queue,
-        sample_percent: sample_percent.min(100),
+        sample_percent,
     };
     // Without this hint, `tracing` and the application would treat every level as enabled.
     recorder.with_filter(filter_fn(is_watched).with_max_level_hint(Level::INFO))
@@ -132,6 +132,9 @@ impl Recorder {
                 Some(Entry::new(Kind::Request, UNMATCHED_ROUTE.to_owned(), trace))
             }
             ("laravel::queue", "job") => {
+                // Run by another job, whose trace is in its context only, until it ends.
+                parent.inspect(|parent| parent.adopt_shared_trace());
+                let trace = parent.map_or(trace, Running::trace);
                 let mut entry = Entry::new(Kind::Job, field("job"), trace);
                 entry.attempt = field("attempt").parse().unwrap_or(u16::MAX);
                 if field("messaging.system") != "sync" {
@@ -199,11 +202,11 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         };
         let kind = entry.kind;
         let running = Running::new(entry, self.queue.clone());
-        let mut extensions = span.extensions_mut();
         if kind == Kind::Request {
-            extensions.insert(Method(field("otel.name").unwrap_or_default()));
+            let method = Method(field("otel.name").unwrap_or_default());
+            span.extensions_mut().insert(method);
         }
-        extensions.insert(running.clone());
+        span.extensions_mut().insert(running.clone());
         // A request does not have its context before its route, and a job still has that of its worker.
         if matches!(kind, Kind::Command | Kind::Task) {
             running.share_trace();
@@ -214,8 +217,8 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         let Some(span) = context.span(id) else {
             return;
         };
+        // Each lock on the span is brief: what the application formats, or an error that is dropped, may log in it.
         let field = |name| read(name, |reader| values.record(reader));
-        let mut extensions = span.extensions_mut();
         if let Some(status) = field("http.response.status_code") {
             // A server may answer more than Veille accepts.
             let status =
@@ -223,26 +226,26 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
                     NO_ANSWER,
                     |status| if status > NO_ANSWER { 500 } else { status },
                 );
-            if let Some(outgoing) = extensions.remove() {
+            let outgoing = span.extensions_mut().remove();
+            if let Some(outgoing) = outgoing {
                 // The one that reads its body may outlive the entry.
                 outgoing_ends(&span, outgoing, status);
-            } else if let Some(request) = extensions.get_mut::<Running>() {
+            } else if let Some(request) = Running::of(&span) {
                 request.finish(status);
             }
         } else if let Some(route) = field("route") {
-            let method = extensions.remove::<Method>();
-            if let (Some(Method(method)), Some(request)) = (method, extensions.get_mut::<Running>())
-            {
+            let method = span.extensions_mut().remove();
+            if let (Some(Method(method)), Some(request)) = (method, Running::of(&span)) {
                 request.update(|entry| entry.label = format!("{method} {route}"));
                 // The jobs that the request dispatches take it with them.
                 request.share_trace();
             }
         } else if let Some(code) = field("process.exit.code") {
-            if let Some(command) = extensions.get_mut::<Running>() {
+            if let Some(command) = Running::of(&span) {
                 command.finish(if code == "0" { 200 } else { 500 });
             }
         } else if field("otel.status_code").is_some() {
-            extensions.replace(Failed);
+            span.extensions_mut().replace(Failed);
         }
     }
 
@@ -260,6 +263,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         if let Some(error) = field("error") {
             let _ = write!(message, ": {error}");
         }
+        let message = readable_message(&message).to_owned();
         // The crate `log` gives its place in fields.
         let metadata = event.metadata();
         let file = metadata.file().map(str::to_owned);
@@ -272,13 +276,14 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         let Some(span) = context.span(&id) else {
             return;
         };
-        let mut extensions = span.extensions_mut();
-        if let Some(outgoing) = extensions.remove() {
+        let outgoing = span.extensions_mut().remove();
+        if let Some(outgoing) = outgoing {
             outgoing_ends(&span, outgoing, NO_ANSWER);
             return;
         }
-        let has_failed = extensions.get_mut::<Failed>().is_some();
-        if let Some(running) = extensions.remove::<Running>() {
+        let has_failed = span.extensions().get::<Failed>().is_some();
+        let running = span.extensions_mut().remove::<Running>();
+        if let Some(running) = running {
             running.finish(match running.kind() {
                 Kind::Request => CLIENT_GONE,
                 _ if has_failed => 500,

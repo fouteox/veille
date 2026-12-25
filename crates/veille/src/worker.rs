@@ -123,7 +123,7 @@ impl Drop for LastEntries {
         let asked = messages.send(Message::Flush(done)).is_ok();
         // Ends its pause.
         thread.iter().for_each(Thread::unpark);
-        if asked && sent.recv_timeout(self.limit).is_err() {
+        if !asked || sent.recv_timeout(self.limit).is_err() {
             let refused = pressure.lost.swap(0, Relaxed);
             let missing = pressure.waiting.load(Relaxed).saturating_add(refused);
             Transport::new(self.socket.clone(), "").lose(missing);
@@ -195,7 +195,11 @@ mod tests {
             start_us: 1,
             tasks: vec![("backup".to_owned(), 1)],
         });
+        let pressure = queue.pressure.clone();
         drop((queue, last_entries));
+        // What is sent leaves its room.
+        assert_eq!(pressure.queued.load(Relaxed), 0);
+        assert_eq!(pressure.waiting.load(Relaxed), 0);
         let (mut client, _) = listener.accept().unwrap();
         let mut read = Vec::new();
         client.read_to_end(&mut read).unwrap();
@@ -223,6 +227,23 @@ mod tests {
         drop(last_entries);
         let lost = std::fs::read(socket.with_added_extension("lost")).unwrap();
         assert_eq!(lost, 5_u32.to_be_bytes());
+    }
+
+    #[test]
+    fn without_a_thread_everything_is_counted() {
+        let folder = tempfile::tempdir().unwrap();
+        let socket = folder.path().join("events.sock");
+        // As when the system refuses to start one.
+        let (messages, _) = mpsc::channel();
+        let queue = Queue {
+            messages,
+            pressure: Arc::default(),
+            thread: None,
+        };
+        queue.send(finished("GET /"));
+        drop(queue.last_entries(socket.clone()));
+        let lost = std::fs::read(socket.with_added_extension("lost")).unwrap();
+        assert_eq!(lost, 1_u32.to_be_bytes());
     }
 
     #[test]

@@ -6,7 +6,7 @@ namespace Veille\Recorders;
 
 use Illuminate\Database\Events\QueryExecuted;
 
-/** The SQL queries of any entry. Those that fail come with their exception, see EntryTracker::report(). */
+/** The SQL queries of any entry. Those that fail come with their exception, see Entry::report(). */
 final readonly class QueryRecorder
 {
     public function __construct(private EntryTracker $tracker) {}

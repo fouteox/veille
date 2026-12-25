@@ -9,15 +9,21 @@ import (
 	"github.com/fouteox/veille/go/internal/protocol"
 )
 
-// maxCachedQueries is how many masked queries a process keeps.
-const maxCachedQueries = 1024
+// maxCachedQueries is how many masked queries a process keeps, and maxCachedBytes the size of their texts.
+const (
+	maxCachedQueries = 1024
+	maxCachedBytes   = 4 << 20
+)
+
+// unknown names what the application left without a name. The protocol refuses an empty one.
+const unknown = "[unknown]"
 
 // encode masks a finished entry and writes its frames, then those of its queries and outgoing requests. It runs in the
 // goroutine that sends.
 func (e *entry) encode() []byte {
 	details, sent := e.encodeCalls()
 	frame := protocol.Entry{
-		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, "[unknown]"), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
+		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, unknown), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
 		QueryCount: e.queryCount, QueryUS: microseconds(e.queryTime),
 		HTTPCount: e.httpCount, HTTPUS: microseconds(e.httpTime),
 		Attempt: e.job.attempt, WaitedUS: microseconds(e.job.waited), User: e.trace.user,
@@ -124,8 +130,9 @@ func (r *recorder) queryLabel(text queryText) protocol.Label {
 	if label, ok := r.queryLabels[text]; ok {
 		return label
 	}
-	if r.queryLabels == nil || len(r.queryLabels) >= maxCachedQueries {
-		r.queryLabels = map[queryText]protocol.Label{}
+	r.cachedBytes += len(text.sql)
+	if r.queryLabels == nil || len(r.queryLabels) >= maxCachedQueries || r.cachedBytes > maxCachedBytes {
+		r.queryLabels, r.cachedBytes = map[queryText]protocol.Label{}, len(text.sql)
 	}
 	masked, cut := mask.SQL(text.sql, text.dialect)
 	label := protocol.NewLabel(masked, protocol.MaxQuery)

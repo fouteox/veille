@@ -152,8 +152,10 @@ it('sends nothing for a worker of Octane that serves no request', function () {
 it('runs next to another Veille, and starts again when the application is deployed', function () {
     $application = freshApplication();
     $binary = (string) getenv('VEILLE_BINARY');
-    // Another application of this machine already has the default port.
-    $this->processes->start(new Process([$binary], env: ['VEILLE_DATA' => "$application->directory/other", 'VEILLE_SOCKET' => "$application->directory/other.sock"]));
+    // Another application of this machine already has the default port. Veille refuses a folder that all can write to, as the
+    // tests of PHP-FPM leave theirs under root.
+    mkdir($other = "$application->directory/other", 0755);
+    $this->processes->start(new Process([$binary], env: ['VEILLE_DATA' => "$other/data", 'VEILLE_SOCKET' => "$other/events.sock"]));
     $this->processes->waitUntil(fn (): bool => Port::isOpen('127.0.0.1:8345'));
 
     // The settings come from the .env file, even when they are cached.

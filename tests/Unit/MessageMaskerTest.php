@@ -25,7 +25,7 @@ test('without a known root, no path is removed', function (string $root) {
 test('a long message is cut between two characters', function (int $times) {
     $message = MessageMasker::message(str_repeat('é ', $times));
     expect($message->truncated)->toBeTrue();
-    expect(strlen($message->value))->toBeLessThanOrEqual(1024);
+    expect(strlen($message->value))->toBeBetween(1020, 1024);
     expect(mb_check_encoding($message->value, 'UTF-8'))->toBeTrue();
 })->with([600, 5000]);
 
@@ -48,6 +48,10 @@ test('the real errors of PHP and of the libraries keep no value', function (Clos
     'the output of a command' => [
         fn () => new PendingProcess(new Factory)->run('echo "John Smith"; echo secret canary >&2; exit 3')->throw(),
         'The command ? failed.  Exit Code: 3',
+    ],
+    'the output of a command, copied by Symfony' => [
+        fn () => Process::fromShellCommandline('echo secret canary; exit 3', '/tmp')->mustRun(),
+        'The command ? failed.  Exit Code: 3(Unknown error)',
     ],
     'a command that is too long' => [
         fn () => throw new ProcessTimedOutException(Process::fromShellCommandline('mysql -e "select 1" -psecret', timeout: 60), ProcessTimedOutException::TYPE_GENERAL),

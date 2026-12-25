@@ -27,6 +27,8 @@ const (
 	retryAfter = 100 * time.Millisecond
 	// maxIdle is how long a silent stream is used. Veille closes it after 60 seconds.
 	maxIdle = 30 * time.Second
+	// maxLock is how long Veille may keep the file of the losses locked: it only reads and empties it.
+	maxLock = 5 * time.Millisecond
 	// maxReportBytes stops the report of the losses: beyond 262,144 failed sends, the count is a minimum.
 	maxReportBytes = 1 << 20
 )
@@ -273,30 +275,41 @@ func (t *Transport) close() {
 	}
 }
 
-// report leaves the count in a file that Veille reads when it is back. The processes of the application share it:
-// appending four bytes is atomic, and Veille locks the file while it empties it. The other accounts may write in the file
-// of Veille but not read it. Before Veille has ever started, the application creates its own.
+// report leaves the count in a file that Veille reads when it is back. What cannot be written waits for the next report.
 func (t *Transport) report() {
 	t.reporting.Lock()
 	defer t.reporting.Unlock()
 	lost := t.takeLost()
-	if lost == 0 {
+	if lost == 0 || t.writeLosses(lost) == nil {
 		return
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.lost += lost
+}
+
+// writeLosses adds a count to the file. The processes of the application share it: appending four bytes is atomic, and
+// Veille locks the file while it empties it. The other accounts may write in the file of Veille but not read it. Before
+// Veille has ever started, the application creates its own.
+func (t *Transport) writeLosses(lost int) error {
 	path := t.path + ".lost"
-	lock := flock.New(path, flock.SetFlag(os.O_CREATE|os.O_WRONLY))
-	ctx, cancel := context.WithTimeout(context.Background(), maxWrite)
+	lock := flock.New(path, flock.SetFlag(os.O_CREATE|os.O_WRONLY|untrusted))
+	ctx, cancel := context.WithTimeout(context.Background(), maxLock)
 	defer cancel()
 	if _, err := lock.TryRLockContext(ctx, time.Millisecond); err != nil {
-		return
+		return err
 	}
 	defer func() { _ = lock.Close() }()
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|untrusted, 0)
 	if err != nil {
-		return
+		return err
 	}
 	defer func() { _ = file.Close() }()
-	if info, err := file.Stat(); err == nil && info.Size() < maxReportBytes {
-		_, _ = file.Write(binary.BigEndian.AppendUint32(nil, uint32(min(uint64(lost), math.MaxUint32))))
+	// Go waits for the room that a full pipe does not have.
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() || info.Size() >= maxReportBytes {
+		return err
 	}
+	_, err = file.Write(binary.BigEndian.AppendUint32(nil, uint32(min(uint64(lost), math.MaxUint32))))
+
+	return err
 }

@@ -49,9 +49,10 @@ return [
     | Messages
     |--------------------------------------------------------------------------
     |
-    | Values, addresses, secrets and long numbers are always masked in the
-    | messages of errors. A name written without quotes is not: enable this
-    | setting to mask the whole message. The class and the stack remain.
+    | In the message of an error, quoted values, addresses, long numbers and
+    | what follows "password:" or "token:" are masked. The rest is not, such
+    | as a name without quotes: enable this setting to mask the whole message.
+    | The class and the stack remain.
     |
     */
 

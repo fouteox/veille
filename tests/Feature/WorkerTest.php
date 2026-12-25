@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -88,11 +89,10 @@ it('still sees the jobs of a worker after those whose failure fails', function (
     ]);
 });
 
-it('goes back to what follows the request that calls a worker after its response', function () {
-    Route::get('/cron', function () {
-        defer(function () {
-            Queue::push(new Nested);
-            emptyQueue();
+it('goes back to what follows the request that runs a job after its response', function (Closure $run) {
+    Route::get('/cron', function () use ($run) {
+        defer(function () use ($run) {
+            $run();
             report(new DomainException('Refused'));
         });
 
@@ -106,7 +106,13 @@ it('goes back to what follows the request that calls a worker after its response
         [Nested::class, 200, ''],
         ['GET /cron', Entry::ERROR_ONLY, DomainException::class],
     ]);
-});
+})->with([
+    'through a worker' => [function (): void {
+        Queue::push(new Nested);
+        emptyQueue();
+    }],
+    'at once' => [fn () => dispatch_sync(new Nested)],
+]);
 
 it('keeps the errors of the tasks out of the request that runs the scheduler', function () {
     app()->instance(Schedule::class, $schedule = new Schedule);
@@ -191,6 +197,22 @@ it('does not take for an entry a command that a worker calls between two jobs', 
     expect($this->frames()->entries())->toBeEmpty();
 });
 
+it('sends a deployment command that fails without an error', function () {
+    event(new CommandStarting('migrate', $input = new ArrayInput([]), $output = new NullOutput));
+    event(new CommandFinished('migrate', $input, $output, 1));
+    app(EntryTracker::class)->processEnded();
+
+    expect($this->frames()->entries()->rows('label', 'status'))->toBe([['artisan migrate', 500]]);
+});
+
+it('leaves out the commands that would teach nothing', function (string $command) {
+    event(new CommandStarting($command, $input = new ArrayInput([]), $output = new NullOutput));
+    event(new CommandFinished($command, $input, $output, 0));
+    app(EntryTracker::class)->processEnded();
+
+    expect($this->frames()->entries())->toBeEmpty();
+})->with(['horizon:supervisor', 'mcp:start', 'octane:start', 'optimize:clear', 'tinker', 'veille']);
+
 it('counts one failure for a job whose model is gone', function () {
     Queue::push(new WelcomesUser(new User()->forceFill(['id' => 1])));
 
@@ -213,6 +235,16 @@ it('counts the wait of a failed job from the moment it is sent again', function 
     $attempts = $this->frames()->entries(EntryKind::Job)->rows('attempt', 'waited_us');
     expect(array_column($attempts, 0))->toBe([1, 2, 1, 2]);
     expect($attempts[2][1])->toBeBetween(1, 499_999);
+});
+
+it('does not guess the wait of a job that Horizon sends again', function () {
+    Queue::push(new Nested);
+    // What its dashboard adds. The date is that of the first dispatch.
+    DB::table('jobs')->update(['payload->retry_of' => 'a']);
+
+    emptyQueue();
+
+    expect($this->frames()->entries()->rows('attempt', 'waited_us'))->toBe([[1, 0]]);
 });
 
 it('names the command that waited in a queue, without its arguments', function () {

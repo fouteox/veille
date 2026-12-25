@@ -15,7 +15,7 @@ final class CommandRecorder
 {
     /** Commands that never end, wait for a person, run tests, or whose work is already recorded as other entries. */
     private const string WORKERS = '~^(queue:(work|listen)|horizon(:work|:supervisor|:listen)?|schedule:(run|work|finish)'
-        .'|octane:.+|reverb:start|pulse:(check|work)|inertia:start-ssr|serve|dev|test|pail|tinker|db|veille(:.+)?)$~D';
+        .'|octane:.+|reverb:start|pulse:(check|work)|inertia:start-ssr|mcp:start|boost:mcp|serve|dev|test|pail|tinker|db|veille(:.+)?)$~D';
 
     /** Commands that prepare the application when it is deployed. A success would only hide the jobs and tasks. */
     private const string DEPLOYMENT = '~^((config|event|route|view):(cache|clear)|optimize(:clear)?|cache:clear|clear-compiled'

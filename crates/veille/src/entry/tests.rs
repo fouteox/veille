@@ -1,6 +1,6 @@
 use super::*;
 use laravel::http::client;
-use std::iter;
+use std::{fmt, iter};
 use veille_protocol::{Event, Frame, parse_frame};
 
 const QUERY: &str = "select * from \"users\" where \"id\" = ?";
@@ -156,6 +156,16 @@ fn a_repeated_query_says_which_line_runs_it() {
 }
 
 #[test]
+fn among_equals_the_first_query_is_the_most_repeated() {
+    let mut entry = request();
+    for name in ["a", "b", "c"] {
+        select(&mut entry, &format!("select {name}"));
+    }
+    let entry = &sent(entry, 200)[0][0];
+    assert_eq!((entry.repeat_max, entry.repeat_key), (1, key("select a")));
+}
+
+#[test]
 fn queries_that_differ_only_by_their_values_are_the_same_query() {
     let mut entry = request();
     for id in 0..6 {
@@ -163,6 +173,26 @@ fn queries_that_differ_only_by_their_values_are_the_same_query() {
     }
     let entry = &sent(entry, 200)[0][0];
     assert_eq!((entry.repeat_max, entry.query_count), (6, 6));
+}
+
+#[test]
+fn a_query_seen_before_keeps_the_label_of_its_driver() {
+    const SQL: &str = r#"select "name" from "users""#;
+    let mut entry = request();
+    entry.query(SQL, Driver::Postgres, Location::caller(), 200, MS);
+    entry.query(SQL, Driver::MySql, Location::caller(), 200, MS);
+    for index in 0..encoder::MAX_KNOWN_QUERIES {
+        select(&mut entry, &format!("select c{index}"));
+    }
+    let mut known = encoder::KnownQueries::default();
+    for query in &entry.queries {
+        known.label(query);
+        assert!(known.0.len() <= encoder::MAX_KNOWN_QUERIES);
+    }
+    for _ in 0..2 {
+        assert_eq!(known.label(&entry.queries[0]).text, SQL);
+        assert_eq!(known.label(&entry.queries[1]).text, "select ? from ?");
+    }
 }
 
 #[test]
@@ -196,7 +226,7 @@ fn long_queries_fill_neither_the_memory_nor_a_send() {
 }
 
 /// The error keeps the whole body.
-fn refused_by_a_server(body: String) -> laravel::Error {
+fn refused_by_a_server(body: String) -> client::Error {
     let app = laravel::Application::configure().create();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let request = app.scope(async || {
@@ -204,7 +234,23 @@ fn refused_by_a_server(body: String) -> laravel::Error {
         let request = client::get("https://api.test").ensure_successful();
         request.await.unwrap_err()
     });
-    runtime.block_on(request).into()
+    runtime.block_on(request)
+}
+
+/// An error of the application, with its cause.
+#[derive(Debug)]
+struct NotPaid(client::Error);
+
+impl fmt::Display for NotPaid {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("not paid")
+    }
+}
+
+impl std::error::Error for NotPaid {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.0)
+    }
 }
 
 #[test]
@@ -215,9 +261,12 @@ fn an_error_weighs_what_it_holds() {
     let mut logged = request();
     logged.log("a".repeat(20_000), "src/a.rs".to_owned(), 1);
     assert!(weight(reported) > weight(request()) + 5_000);
-    let mut refused = request();
-    refused.report(refused_by_a_server("a".repeat(50_000)), "b".repeat(20_000));
-    assert!(weight(refused) > weight(request()) + 70_000);
+    let refused = refused_by_a_server("a".repeat(50_000));
+    for error in [refused.clone().into(), NotPaid(refused).into()] {
+        let mut refused = request();
+        refused.report(error, "b".repeat(20_000));
+        assert!(weight(refused) > weight(request()) + 70_000);
+    }
     assert!(weight(logged) > weight(request()) + 19_000);
 }
 
@@ -327,6 +376,8 @@ fn each_reported_error_is_sent_and_a_loop_counts_once() {
         entry.report(laravel::Error::msg("again"), "again".to_owned());
     }
     entry.report(laravel::Error::msg("last"), "last".to_owned());
+    // The memory of the others is not kept.
+    assert_eq!(entry.failures.len(), 3);
     let sends = sent(entry, 500);
     let read = sends
         .iter()
@@ -339,6 +390,50 @@ fn each_reported_error_is_sent_and_a_loop_counts_once() {
     let earlier = &sends[1][0];
     assert_eq!(earlier.trace_id, sends[0][0].trace_id);
     assert!(earlier.has(flag::COUNTED));
+}
+
+#[test]
+fn an_entry_keeps_its_first_errors_and_the_last_one() {
+    use laravel::Error;
+    // Each has its own line.
+    let errors = [
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+        Error::msg("refused"),
+    ];
+    let mut entry = request();
+    for (index, error) in errors.into_iter().enumerate() {
+        entry.report(error, index.to_string());
+    }
+    let sends = sent(entry, 500);
+    let messages = sends.iter().map(|events| &*events[0].message);
+    let expected = ["12", "9", "8", "7", "6", "5", "4", "3", "2", "1", "0"];
+    assert_eq!(messages.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn an_error_of_laravel_that_comes_again_is_sent_once() {
+    let app = laravel::Application::configure().create();
+    let mut entry = request();
+    for name in ["first", "last", "last"] {
+        // Laravel makes them all on the same line of its own.
+        let error = app.scope(async || laravel::cache::store(name).map(drop).unwrap_err());
+        let error = tokio::runtime::Runtime::new().unwrap().block_on(error);
+        entry.report(error, name.to_owned());
+    }
+    let sends = sent(entry, 500);
+    let messages = sends.iter().map(|events| &*events[0].message);
+    assert_eq!(messages.collect::<Vec<_>>(), ["last", "first"]);
 }
 
 #[test]

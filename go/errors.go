@@ -38,8 +38,16 @@ type report struct {
 
 // same tells an error that comes again: alone, inside another one, or with the same calls as in a loop.
 func (r *report) same(other *report) bool {
-	return r.err != nil && other.err != nil && errors.Is(r.err, other.err) ||
+	return r.err != nil && other.err != nil && contains(r.err, other.err) ||
 		r.class == other.class && slices.Equal(r.frames, other.frames)
+}
+
+// contains is [errors.Is] for any error of the application. Comparing two errors panics when they hold a map or a slice in
+// an interface.
+func contains(err, target error) (found bool) {
+	defer func() { _ = recover() }()
+
+	return errors.Is(err, target)
 }
 
 // report adds an error to the entry. The last one is its own, and the others are sent apart.
@@ -85,20 +93,24 @@ func (r *recorder) report(ctx context.Context, err error) {
 	if e == nil {
 		return
 	}
-	function := ""
 	if request, ok := ctx.(*web.Request); ok {
-		function = request.Route().Handler
+		// The error may come from a middleware that runs before that of Veille.
+		e.handledBy(request)
 	}
-	e.report(e.describe(err, function))
+	e.report(e.describe(err))
 }
 
 // describe finds where an error comes from. An error of Go does not know it: the calls are those of a panic, of the query
 // or request that failed, or of the function that reports it. Otherwise, only the line that Laravel knows is left.
-func (e *entry) describe(err error, function string) *report {
+// The error of a query also gives its SQL as written, which tells whether Laravel misread it.
+func (e *entry) describe(err error) *report {
+	if failed, ok := errors.AsType[*db.QueryError](err); ok {
+		e.hideQueries(func(c *call) bool { return c.status == failedQuery && mask.Misread(failed.SQL, c.query.dialect) })
+	}
 	r := &report{at: time.Now(), err: err, class: errorType(err), message: err.Error()}
 	e.mu.Lock()
 	failure := e.failure.Frames()
-	returned := stack.At(e.locations[r.message], cmp.Or(function, e.label))
+	returned := stack.At(e.locations[r.message], cmp.Or(e.handler, e.label))
 	if e.kind == protocol.Job {
 		// Laravel tells the line of a job only for its last attempt: all of them must be one problem.
 		returned = cmp.Or(e.recorder.handlers[e.label], stack.Frame{Function: e.label + ".Handle"})
@@ -234,8 +246,9 @@ func (e *entry) handle(record slog.Record) {
 		case "location":
 			location = a.Value.String()
 		}
-		if cause, ok := a.Value.Any().(error); ok {
-			message += ": " + cause.Error()
+		if cause, ok := a.Value.Resolve().Any().(error); ok {
+			// Unlike its Error method, it accepts a nil pointer, as the logs do.
+			message += ": " + fmt.Sprint(cause)
 		}
 
 		return true

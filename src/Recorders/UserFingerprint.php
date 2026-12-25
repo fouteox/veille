@@ -14,7 +14,7 @@ use Throwable;
 final class UserFingerprint
 {
     /** @return int 0 when there is no user, or when the application has not loaded it */
-    public function current(): int
+    public static function current(): int
     {
         try {
             // Octane serves each request with a copy of the application: this one.

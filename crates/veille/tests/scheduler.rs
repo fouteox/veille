@@ -32,6 +32,7 @@ fn application() -> ExitCode {
         .with_schedule(|schedule, _| {
             schedule.command("reports:send --key='a b'");
             schedule.command("reports:send --key=c");
+            schedule.call(async || {}).name("");
         })
         .create()
         .run()
@@ -62,6 +63,9 @@ fn run(folder: &Path, key: &str, arguments: &[&str]) -> Received {
             ("APP_ENV", "local"),
             ("APP_KEY", key),
             ("CACHE_STORE", "memory"),
+            // As in a container. The list of the tasks goes there too.
+            ("LOG_CHANNEL", "stdout"),
+            ("LOG_LEVEL", "debug"),
         ])
         .env(SOCKET, &socket)
         .status()
@@ -93,7 +97,7 @@ fn a_scheduled_command_belongs_to_the_trace_of_its_task(key: &str) {
         Frame::Application(_) | Frame::Event(_) => None,
     });
     let names: Vec<_> = tasks.iter().map(|(name, _)| &**name).collect();
-    assert_eq!(names, ["reports:send", "reports:send"]);
+    assert_eq!(names, ["reports:send", "reports:send", "unnamed task"]);
     assert_eq!(
         traces[0] == traces[1],
         key.is_empty() && cfg!(target_os = "linux")

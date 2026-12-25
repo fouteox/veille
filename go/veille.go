@@ -32,6 +32,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/fouteox/veille/go/internal/mask"
@@ -50,9 +51,10 @@ const (
 // Laravel gives its spans to one tracer provider only. Monitor takes this place, and still passes the spans to
 // [laravel.Options.TracerProvider], or to the OTLP exporter that the OTEL_* variables configure.
 func Monitor(options laravel.Options) laravel.Options {
-	r := &recorder{stacks: newFormatter(), handlers: newHandlers(options.Jobs), jobs: map[string][]*entry{}}
+	r := &recorder{stacks: newFormatter(), handlers: newHandlers(options.Jobs)}
 	provider := &tracerProvider{recorder: r, next: options.TracerProvider}
 	options.TracerProvider = provider
+	options.QueryListener = queryListener(options.QueryListener)
 	options.Packages = append(slices.Clip(options.Packages), &installation{r, provider})
 	middleware := options.Middleware
 	options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
@@ -65,6 +67,21 @@ func Monitor(options laravel.Options) laravel.Options {
 	}
 
 	return options
+}
+
+// queryListener hides the queries that Laravel misreads, then calls next. Laravel calls it before the span of the query
+// ends, with the SQL as written, but only for a query that succeeds: see [entry.describe] for the others.
+func queryListener(next db.Listener) db.Listener {
+	return func(ctx context.Context, q db.ExecutedQuery) {
+		if mask.Misread(q.SQL, q.Dialect.String()) {
+			if e := entryOf(ctx); e != nil {
+				e.hideQueries(func(c *call) bool { return c.duration == 0 })
+			}
+		}
+		if next != nil {
+			next(ctx, q)
+		}
+	}
 }
 
 // installation is the part of Veille that Laravel calls while the application starts.
@@ -134,6 +151,7 @@ type recorder struct {
 
 	// queryLabels keeps the masked queries, which come again and again. Only the goroutine that sends uses it.
 	queryLabels map[queryText]protocol.Label
+	cachedBytes int
 }
 
 func (r *recorder) shutdown(ctx context.Context) error {
@@ -167,9 +185,8 @@ func newFormatter() *stack.Formatter {
 		module, main = cmp.Or(info.Main.Path, module), info.Path
 	}
 	pc, file, _, _ := runtime.Caller(2)
-	pkg, _, _ := strings.Cut(path.Base(runtime.FuncForPC(pc).Name()), ".")
-	if folder := path.Dir(runtime.FuncForPC(pc).Name()); pkg != "main" {
-		main = path.Join(folder, pkg)
+	if caller := stack.Package(runtime.FuncForPC(pc).Name()); caller != "main" {
+		main = caller
 	}
 	root := strings.TrimSuffix(path.Dir(file), strings.TrimPrefix(main, module))
 

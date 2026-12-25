@@ -26,6 +26,7 @@ pub struct VeilleServiceProvider {
 }
 
 impl VeilleServiceProvider {
+    /// Everything is read from the settings of the application: see [`Veille`].
     #[must_use]
     pub fn new() -> Self {
         Self::default()

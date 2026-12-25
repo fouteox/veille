@@ -19,6 +19,8 @@ impl Trace {
 
     /// The whole trace is kept or not: its number decides, which is drawn at random.
     pub fn new(id: u64, sample_percent: u8) -> Self {
+        // Veille refuses more.
+        let sample_percent = sample_percent.min(100);
         Self {
             id,
             sample_percent,
@@ -48,9 +50,15 @@ mod tests {
 
     #[test]
     fn the_share_of_the_traces_that_are_kept_is_the_one_asked_for() {
-        for (percent, expected) in [(0, 0..=0), (100, 1000..=1000), (30, 200..=400)] {
+        for (percent, expected) in [
+            (0, 0..=0),
+            (30, 200..=400),
+            (100, 1000..=1000),
+            (200, 1000..=1000),
+        ] {
             let kept = (0..1000).filter(|_| Trace::start(percent).kept).count();
             assert!(expected.contains(&kept), "{percent}: {kept}");
         }
+        assert_eq!(Trace::start(200).sample_percent, 100);
     }
 }

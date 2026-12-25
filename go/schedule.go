@@ -1,6 +1,7 @@
 package veille
 
 import (
+	"cmp"
 	"context"
 	"path"
 	"regexp"
@@ -55,9 +56,7 @@ func (r *recorder) taskFailed(ctx context.Context, event schedule.TaskFailed) er
 func (r *recorder) beginTask(ctx context.Context, task schedule.TaskInfo) {
 	r.announce(ctx)
 	if e := entryOf(ctx); e != nil {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		e.kind, e.label, e.onlyFailure, e.carried = protocol.Task, taskName(task), false, nil
+		e.update(func() { e.kind, e.label, e.onlyFailure, e.carried = protocol.Task, taskName(task), false, nil })
 	}
 }
 
@@ -102,8 +101,10 @@ var commandName = regexp.MustCompile(`^[\w:./-]+(?:\s|$)`)
 // taskName returns the name given by the application, masked as it may come from a loop on its customers. Otherwise it
 // is the command without its arguments: a password may be among them.
 func taskName(task schedule.TaskInfo) string {
-	if task.Command == "" || !strings.HasPrefix(strings.TrimLeft(task.Name, `'"`), task.Command) {
-		return mask.Free(task.Name)
+	// Without a name, a task has that of its command, then its arguments. Laravel puts quotes around both if needed.
+	arguments, ok := strings.CutPrefix(strings.TrimLeft(task.Name, `'"`), task.Command)
+	if task.Command == "" || !ok || arguments != "" && !strings.ContainsAny(arguments[:1], " \t\n'\"") {
+		return cmp.Or(mask.Free(task.Name), "unnamed task")
 	}
 	if name := commandName.FindString(task.Command); name != "" {
 		return path.Base(strings.TrimSpace(name))

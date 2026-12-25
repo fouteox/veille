@@ -1,7 +1,6 @@
 package stack_test
 
 import (
-	"fmt"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -142,6 +141,6 @@ func TestAStackThatIsOnlyApplicationIsCut(t *testing.T) {
 		frames = append(frames, stack.Frame{Function: "app/jobs.Run", File: "/srv/app/jobs/run.go", Line: i})
 	}
 	if got, cut := stack.New("/srv/app", "app").Format(frames); !cut || len(got) > 8192 {
-		t.Error(fmt.Sprint(cut, len(got)))
+		t.Errorf("cut %v, %d bytes", cut, len(got))
 	}
 }

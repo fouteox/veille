@@ -26,6 +26,26 @@ test('the values copied by Laravel are removed', function (string $message, Thro
     ['Array to string conversion', fn () => new ErrorException('Array to string conversion')],
 ]);
 
+// Messages of MySQL, SQL Server and PostgreSQL: none of them escapes the quotes of the value.
+test('a value that holds a quote is masked up to its end, and the rest stays', function (string $message, string $masked) {
+    $error = new PDOException($message." (Connection: mysql, Host: 127.0.0.1, SQL: insert into t values ('".CANARY."'))");
+    expect(ErrorReport::fromException($error)->message)->toBe($masked);
+})->with([
+    ["SQLSTATE[23000]: 1062 Duplicate entry 'James' ".CANARY."' for key 'users.name'", 'SQLSTATE[23000]: 1062 Duplicate entry ?'],
+    ["SQLSTATE[23000]: 1062 Duplicate entry 'James' ".CANARY.' ('.CANARY.")' for key 'users.name'", 'SQLSTATE[23000]: 1062 Duplicate entry ?'],
+    ["SQLSTATE[22018]: converting the nvarchar value 'a '1' ".CANARY."' to data type int.", 'SQLSTATE[22018]: converting the nvarchar value ? to data type int.'],
+    ["SQLSTATE[23000]: duplicate key in object 'dbo.users'. The duplicate key value is (James' ".CANARY.').', 'SQLSTATE[23000]: duplicate key in object ?'],
+    ['SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: "a "b" '.CANARY."\"\nCONTEXT:  unnamed portal parameter $1 = '...'", 'SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: ?'],
+    ['SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: "a "b" '.CANARY."\n\"", 'SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: ?'],
+    ['SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: "a "b" '.CANARY.str_repeat(' ', 8192).'"', 'SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: ?'],
+    ["SQLSTATE[23000]: 1062 Duplicate entry 'a 'b' ".CANARY."\n' for key 'users.name'", 'SQLSTATE[23000]: 1062 Duplicate entry ?'],
+    ['SQLSTATE[22P02]: 7 FEHLER:  ungültige Eingabesyntax für Typ integer: »'.CANARY.'«', 'SQLSTATE[22P02]: 7 FEHLER:  ungültige Eingabesyntax für Typ integer: ?'],
+    ['SQLSTATE[23503]: 7 ERROR:  insert or update on table "orders" violates foreign key constraint "orders_user"', 'SQLSTATE[23503]: 7 ERROR:  insert or update on table ? violates foreign key constraint ?'],
+    ["Import of 'a.csv' failed: SQLSTATE[23000]: 1048 Column 'email' cannot be null", 'Import of ? failed: SQLSTATE[23000]: 1048 Column ? cannot be null'],
+    ['SQLSTATE[08006] [7] connection to server at "10.0.0.1", port 5432 failed: FATAL:  database "shop" does not exist', 'SQLSTATE[08006] [7] connection to server at ?, port 5432 failed: FATAL:  database ? does not exist'],
+    ["SQLSTATE[42P01]: 7 ERREUR:  la relation « missing » n'existe pas\nLINE 1: select '".CANARY."'", "SQLSTATE[42P01]: 7 ERREUR:  la relation ? n'existe pas"],
+]);
+
 // Guzzle writes the answer of the other service in its message, and Laravel does the same in its own way.
 test('the answer of another service is removed', function () {
     $response = new Response(422, body: '<name>'.CANARY.'</name>');

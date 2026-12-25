@@ -1,5 +1,6 @@
 use crate::{
     entry::{Entry, MAX_FOLLOW_UPS},
+    masking::readable_message,
     trace::Trace,
     worker::Queue,
 };
@@ -11,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tracing::Span;
 use tracing_subscriber::{
     Registry,
-    registry::{LookupSpan, Scope},
+    registry::{LookupSpan, Scope, SpanRef},
 };
 use veille_protocol::{ERROR_ONLY, Kind};
 
@@ -28,23 +29,30 @@ const TRANSACTION: [&str; 6] = [
 ];
 
 /// The entry of a span, which all that happens in this span fills.
+///
+/// What an error does when it is dropped belongs to the application, and it may log: no error is dropped while an
+/// entry is locked.
 #[derive(Clone)]
-pub(super) struct Running(Arc<Mutex<State>>);
+pub(super) struct Running(Arc<Shared>);
+
+struct Shared {
+    state: Mutex<State>,
+    queue: Queue,
+}
 
 struct State {
     entry: Entry,
-    queue: Queue,
     /// Once the entry is sent, how many errors may still follow it.
     follow_ups_left: Option<usize>,
 }
 
 impl Running {
     pub fn new(entry: Entry, queue: Queue) -> Self {
-        Self(Arc::new(Mutex::new(State {
+        let state = Mutex::new(State {
             entry,
-            queue,
             follow_ups_left: None,
-        })))
+        });
+        Self(Arc::new(Shared { state, queue }))
     }
 
     pub fn current() -> Option<Self> {
@@ -57,13 +65,15 @@ impl Running {
 
     /// That of the first of these spans which has one.
     pub fn closest<'a, R: LookupSpan<'a>>(scope: Scope<'a, R>) -> Option<Self> {
-        scope
-            .into_iter()
-            .find_map(|span| span.extensions().get::<Self>().cloned())
+        scope.into_iter().find_map(|span| Self::of(&span))
+    }
+
+    pub fn of<'a, R: LookupSpan<'a>>(span: &SpanRef<'a, R>) -> Option<Self> {
+        span.extensions().get().cloned()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn trace(&self) -> Trace {
@@ -92,15 +102,16 @@ impl Running {
         }
     }
 
-    pub fn update(&self, change: impl FnOnce(&mut Entry)) {
+    pub fn update<T>(&self, change: impl FnOnce(&mut Entry) -> T) -> T {
         let mut state = self.state();
-        change(&mut state.entry);
+        let changed = change(&mut state.entry);
         if let Some(left @ 1..) = state.follow_ups_left
             && state.entry.has_failed()
         {
             state.follow_ups_left = Some(left - 1);
-            state.send(ERROR_ONLY);
+            self.send(state, ERROR_ONLY);
         }
+        changed
     }
 
     pub fn query(&self, query: &QueryInfo, status: u16) {
@@ -117,7 +128,8 @@ impl Running {
 
     pub fn report(&self, error: &laravel::Error) {
         let message = format!("{error:#}");
-        self.update(|entry| entry.report(error.clone(), message));
+        let message = readable_message(&message).to_owned();
+        drop(self.update(|entry| entry.report(error.clone(), message)));
     }
 
     /// Only the first end counts: the span may last longer.
@@ -125,17 +137,16 @@ impl Running {
         let mut state = self.state();
         if state.follow_ups_left.is_none() {
             state.follow_ups_left = Some(MAX_FOLLOW_UPS);
-            state.send(status);
+            self.send(state, status);
         }
     }
-}
 
-impl State {
-    fn send(&mut self, status: u16) {
-        let follow_up = self.entry.follow_up();
-        let entry = std::mem::replace(&mut self.entry, follow_up);
+    fn send(&self, mut state: MutexGuard<State>, status: u16) {
+        let follow_up = state.entry.follow_up();
+        let entry = std::mem::replace(&mut state.entry, follow_up);
+        drop(state);
         if let Some(finished) = entry.finish(status) {
-            self.queue.send(finished);
+            self.0.queue.send(finished);
         }
     }
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Foundation\DevCommands;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -12,16 +14,19 @@ use phpmock\Mock;
 use Veille\GuzzleHandler;
 use Veille\Installation\Installation;
 use Veille\Recorders\EntryTracker;
+use Veille\Tests\Support\Listener;
 use Veille\VeilleServiceProvider;
 
-// The tests cannot write to /run, where Docker may run a Veille. PHP remembers the first function it finds: this one must
+// The tests cannot write to /run, where Docker may run a Veille. PHP remembers the first function it finds: these must
 // exist before.
-$docker = static fn (bool $isRunning): Mock => new Mock(
+$listening = static fn (string $socket): Mock => new Mock(
     'Veille\Installation',
     'stream_socket_client',
-    static fn (string $address): mixed => $isRunning && $address === 'unix:///run/veille/events.sock' ? fopen('php://memory', 'r') : false,
+    static fn (string $address): mixed => $address === "unix://$socket" ? fopen('php://memory', 'r') : false,
 );
-$docker(false)->define();
+$listening('')->define();
+$withoutPcntl = new Mock('Veille\Installation', 'function_exists', static fn (): bool => false);
+$withoutPcntl->define();
 
 it('publishes its settings', function () {
     expect(ServiceProvider::pathsToPublish(VeilleServiceProvider::class, 'veille-config'))->toHaveCount(1)
@@ -42,7 +47,7 @@ it('restarts with the application', function () {
     expect(ServiceProvider::$reloadCommands)->toContain('veille:restart');
 });
 
-it('starts Veille with "composer dev", unless something else already runs one', function () use ($docker) {
+it('starts Veille with "composer dev", unless something else already runs one', function () use ($listening, $withoutPcntl) {
     config(['veille.socket' => null]);
     $commands = function (): array {
         new ReflectionClass(DevCommands::class)->setStaticPropertyValue('commands', []);
@@ -52,32 +57,46 @@ it('starts Veille with "composer dev", unless something else already runs one', 
     };
 
     try {
-        $docker(false)->enable();
+        $listening('')->enable();
         expect($commands())->toContain('php artisan veille');
         config(['veille.socket' => '/srv/veille/events.sock']);
         expect($commands())->not->toContain('php artisan veille');
         config(['veille.socket' => null]);
         Mock::disableAll();
 
-        $docker(true)->enable();
+        $listening('/run/veille/events.sock')->enable();
         expect($commands())->not->toContain('php artisan veille');
         // This application already sends to its own, whose socket stays after a stop.
         mkdir(storage_path('veille'), recursive: true);
         touch(new Installation()->pidFile());
         expect($commands())->toContain('php artisan veille');
+        Mock::disableAll();
+
+        // Supervisor may keep it running.
+        $listening(new Installation()->localSocket())->enable();
+        expect($commands())->not->toContain('php artisan veille');
+        Mock::disableAll();
+
+        $listening('')->enable();
+        $withoutPcntl->enable();
+        expect($commands())->not->toContain('php artisan veille');
     } finally {
         Mock::disableAll();
     }
 });
 
 it('never lets its own failure reach the application', function () {
+    Exceptions::fake();
     config(['veille.server_name' => 'test', 'app.key' => null]);
     app()->bind(Dispatcher::class, fn () => throw new LogicException('Broken'));
 
     new VeilleServiceProvider(app())->boot();
-})->throwsNoExceptions();
+
+    Exceptions::assertNothingReported();
+});
 
 it('never lets what it adds to "composer dev" break the commands of the application', function () {
+    Exceptions::fake();
     config(['veille.socket' => null]);
     $broken = new Mock('Veille\Installation', 'stream_socket_client', static fn () => throw new LogicException('Broken'));
     $broken->enable();
@@ -86,7 +105,8 @@ it('never lets what it adds to "composer dev" break the commands of the applicat
     } finally {
         $broken->disable();
     }
-})->throwsNoExceptions();
+    Exceptions::assertNothingReported();
+});
 
 it('never lets a failure during a request reach the application', function () {
     app()->instance('config', new class(config()->all()) extends Repository
@@ -112,6 +132,36 @@ it('leaves the handler of Guzzle as it is when nothing is recorded', function ()
     $handler = fn () => throw new LogicException('Not called');
 
     expect(GuzzleHandler::create([], fn (): Closure => $handler))->toBe($handler);
+});
+
+it('joins the Veille that the application starts after it, unless a setting names another one', function (bool $hasSetting) {
+    app()->detectEnvironment(fn (): string => 'production');
+    config(['veille.socket' => $hasSetting ? config('veille.socket') : null]);
+    new VeilleServiceProvider(app())->boot();
+    mkdir(storage_path('veille'), recursive: true);
+    $local = new Listener(new Installation()->localSocket());
+    touch(new Installation()->pidFile());
+    Route::get('/', fn () => 'ok');
+
+    $this->visit('/');
+
+    expect($local->frames()->entries())->toHaveCount($hasSetting ? 0 : 1);
+    $local->stop();
+})->with(['without a setting' => false, 'with a setting' => true]);
+
+it('counts all that it could not send, with the details', function () {
+    config(['veille.socket' => "$this->directory/absent.sock"]);
+    new VeilleServiceProvider(app())->boot();
+    Route::get('/', function () {
+        DB::select('select 1');
+        DB::select('select 2');
+
+        return 'ok';
+    });
+
+    $this->visit('/');
+
+    expect(file_get_contents("$this->directory/absent.sock.lost"))->toBe(pack('N', 3));
 });
 
 it('names the application that sends, and its server', function (?string $laravel, ?string $veille, string $expected) {

@@ -55,7 +55,6 @@ final class EntryTracker
     public function __construct(
         private readonly Transport $transport,
         private readonly Origin $origin,
-        private readonly UserFingerprint $user,
     ) {
         $this->reported = new WeakMap;
     }
@@ -275,7 +274,7 @@ final class EntryTracker
     private function identifyUser(): void
     {
         if ($this->current?->kind === EntryKind::Request && ! $this->isFollowingUp()) {
-            $this->current->user = $this->user->current();
+            $this->current->user = UserFingerprint::current();
         }
     }
 

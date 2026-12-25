@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Veille\Recorders;
 
 use Illuminate\Console\Application as Artisan;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -59,6 +60,17 @@ final class ScheduleRecorder
         $events->listen(ScheduledTaskFinished::class, $this->finished(...));
         $events->listen(ScheduledTaskFailed::class, $this->failed(...));
         $events->listen(ScheduledBackgroundTaskFinished::class, fn (ScheduledBackgroundTaskFinished $event) => $this->finish($event->task));
+        $events->listen(CommandFinished::class, $this->stopped(...));
+    }
+
+    /** An error between two tasks, like a condition that fails, stops the next ones. Laravel reports it only after this. */
+    private function stopped(CommandFinished $event): void
+    {
+        if ($event->command === 'schedule:run' && $event->exitCode !== 0 && $this->tracker->current === null) {
+            $scheduler = $this->tracker->begin(EntryKind::Command, 'artisan schedule:run');
+            $this->tracker->discard();
+            $this->tracker->follow($scheduler);
+        }
     }
 
     /**

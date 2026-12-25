@@ -13,6 +13,7 @@ use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Veille\Entries\EntryKind;
 
 /** HTTP requests, with PHP-FPM or Octane. */
@@ -68,7 +69,10 @@ final readonly class RequestRecorder
         // A 404, a 401 or a 422 comes with an exception too, but is not an error. Those that the application
         // reports come through its exception handler.
         if ($this->tracker->status >= 500 && isset($event->response->exception)) {
-            $this->tracker->report($event->response->exception);
+            $error = $event->response->exception;
+            $cause = $error->getPrevious();
+            // Laravel puts an error of its start in an HttpException of its own, always thrown at the same place.
+            $this->tracker->report($error::class === HttpException::class && $cause?->getMessage() === $error->getMessage() ? $cause : $error);
         }
     }
 

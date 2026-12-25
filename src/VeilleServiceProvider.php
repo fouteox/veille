@@ -23,7 +23,6 @@ use Veille\Recorders\QueryRecorder;
 use Veille\Recorders\RequestRecorder;
 use Veille\Recorders\SafeDispatcher;
 use Veille\Recorders\ScheduleRecorder;
-use Veille\Recorders\UserFingerprint;
 
 final class VeilleServiceProvider extends ServiceProvider
 {
@@ -64,7 +63,7 @@ final class VeilleServiceProvider extends ServiceProvider
     /** "composer dev" starts Veille too, unless something else already runs it. */
     private function startWithTheRest(): void
     {
-        if (config('veille.socket') === null && Binary::isAvailable() && ! new Installation()->isShared()) {
+        if (config('veille.socket') === null && Binary::isAvailable() && ! new Installation()->isRunning()) {
             DevCommands::artisan('veille');
         }
     }
@@ -86,7 +85,7 @@ final class VeilleServiceProvider extends ServiceProvider
             self::firstFilled(config('veille.release')),
             $this->app->basePath(),
         );
-        $tracker = new EntryTracker($transport, $origin, new UserFingerprint);
+        $tracker = new EntryTracker($transport, $origin);
         $this->app->instance(EntryTracker::class, $tracker);
 
         $events = new SafeDispatcher($this->app->make(Dispatcher::class));

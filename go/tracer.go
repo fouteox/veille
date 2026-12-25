@@ -81,22 +81,24 @@ func (t *tracer) Start(ctx context.Context, name string, options ...trace.SpanSt
 
 			return trace.ContextWithSpan(ctx, started), started
 		}
-	case parent == nil && kind == trace.SpanKindInternal && name != scheduler:
+	case kind == trace.SpanKindInternal && name == scheduler:
+		// Its tasks are entries, even when a request runs it.
+		s.entry = nil
+
+		return trace.ContextWithSpan(ctx, &s), &s
+	case kind == trace.SpanKindInternal && parent == nil:
 		s.entry = t.recorder.beginCommand(name, t.recorder.trace(nil, remote))
 	}
-	switch {
-	case s.entry != parent:
+	if s.entry != parent {
 		if !s.Span.SpanContext().IsValid() {
-			s.Span = trace.SpanFromContext(trace.ContextWithSpanContext(context.Background(), newSpanContext()))
+			s.Span = unexported{context: newSpanContext()}
 		}
-		opened := &entrySpan{span: s}
+		opened := &openedEntry{entrySpan: entrySpan{s}}
 
-		return trace.ContextWithSpan(ctx, opened), opened
-	case parent != nil && t.next != nil:
-		return trace.ContextWithSpan(ctx, &s), &s
+		return context.WithValue(trace.ContextWithSpan(ctx, &opened.entrySpan), entryKey{}, s.entry), opened
 	}
 
-	// Nobody wants this span. What runs inside still finds the entry of ctx.
+	// What runs inside still finds the entry of ctx.
 	return ctx, s.Span
 }
 
@@ -112,8 +114,16 @@ func (r *recorder) trace(parent *entry, remote trace.SpanContext) traceContext {
 	return startTrace(r.samplePercent)
 }
 
-// newSpanContext returns the identity of a span that nobody exports. It lets Laravel pass the trace to the jobs and
-// commands.
+// unexported is a span with only an identity, which lets Laravel pass the trace to the jobs and commands. Its tracer
+// provider keeps the span of the context. That of package trace replaces it by an empty one, in which Laravel records
+// nothing.
+type unexported struct {
+	noop.Span
+	context trace.SpanContext
+}
+
+func (s unexported) SpanContext() trace.SpanContext { return s.context }
+
 func newSpanContext() trace.SpanContext {
 	config := trace.SpanContextConfig{TraceFlags: trace.FlagsSampled}
 	binary.BigEndian.PutUint64(config.TraceID[:8], newID())
@@ -129,10 +139,20 @@ type span struct {
 	entry *entry
 }
 
+type entryKey struct{}
+
 // entryOf returns the entry in progress, or nil.
 func entryOf(ctx context.Context) *entry {
-	if s, ok := trace.SpanFromContext(ctx).(interface{ current() *entry }); ok {
+	current := trace.SpanFromContext(ctx)
+	if s, ok := current.(interface{ current() *entry }); ok {
 		return s.current()
+	}
+	// A span that Veille did not start, by OpenTelemetry itself or in a library, belongs to the entry around it. Laravel
+	// clears the span of what it does for itself, and the span of another process is remote.
+	if c := current.SpanContext(); c.IsValid() && !c.IsRemote() {
+		e, _ := ctx.Value(entryKey{}).(*entry)
+
+		return e
 	}
 
 	return nil
@@ -140,24 +160,28 @@ func entryOf(ctx context.Context) *entry {
 
 func (s *span) current() *entry { return s.entry }
 
-// entrySpan is the span of an entry itself.
-type entrySpan struct {
-	span
-	// ended is needed because an application may end a span twice, and only the first time counts.
-	ended sync.Once
-}
+// entrySpan is the span of an entry itself, as its context holds it. It cannot change the entry: the noop tracer of
+// OpenTelemetry returns the span of the context instead of a new one, and the library that uses it ends this span.
+type entrySpan struct{ span }
 
 // SpanContext carries what the jobs and commands of the entry must know.
 func (s *entrySpan) SpanContext() trace.SpanContext {
 	return s.entry.spanContext(s.Span.SpanContext())
 }
 
-func (s *entrySpan) SetName(name string) {
+// openedEntry is the same span for Laravel, which opened it.
+type openedEntry struct {
+	entrySpan
+	// ended is needed because an application may end a span twice, and only the first time counts.
+	ended sync.Once
+}
+
+func (s *openedEntry) SetName(name string) {
 	s.Span.SetName(name)
 	s.entry.rename(name)
 }
 
-func (s *entrySpan) SetAttributes(attributes ...attribute.KeyValue) {
+func (s *openedEntry) SetAttributes(attributes ...attribute.KeyValue) {
 	s.Span.SetAttributes(attributes...)
 	for _, a := range attributes {
 		switch a.Key {
@@ -169,14 +193,14 @@ func (s *entrySpan) SetAttributes(attributes ...attribute.KeyValue) {
 	}
 }
 
-func (s *entrySpan) SetStatus(code codes.Code, description string) {
+func (s *openedEntry) SetStatus(code codes.Code, description string) {
 	s.Span.SetStatus(code, description)
 	if code == codes.Error {
 		s.entry.fail()
 	}
 }
 
-func (s *entrySpan) End(options ...trace.SpanEndOption) {
+func (s *openedEntry) End(options ...trace.SpanEndOption) {
 	s.Span.End(options...)
 	s.ended.Do(s.entry.end)
 }

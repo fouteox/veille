@@ -71,6 +71,15 @@ it('leaves no part of a binary that it cannot write, and keeps the previous vers
         ->and(File::glob($this->installation->directory.'/*'))->toBe([$previous, $folder]);
 });
 
+it('leaves the temporary file of another process that downloads the same version', function () {
+    publish(CONTENT, hash('sha256', CONTENT));
+    touch($other = $this->installation->directory.'/veille-'.Binary::VERSION.'a1B2c3');
+
+    ($this->path)();
+
+    expect($other)->toBeFile();
+});
+
 it('refuses a release without the checksum of this binary', function () {
     Http::fake(['*' => Http::response(hash('sha256', CONTENT)."  another-file\n")]);
 
@@ -78,11 +87,12 @@ it('refuses a release without the checksum of this binary', function () {
     Http::assertSentCount(1);
 });
 
-it('says which address refuses the download, without its page', function () {
+it('says which address refuses the download three times, without its page', function () {
     Sleep::fake();
     Http::fake(['*' => Http::response('<!DOCTYPE html>', 404)]);
 
     expect($this->path)->toThrow(new RuntimeException(RELEASE.'/SHA256SUMS: HTTP status 404.'));
+    Http::assertSentCount(3);
 });
 
 it('uses the binary of the settings, without downloading anything', function () {

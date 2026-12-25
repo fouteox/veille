@@ -539,6 +539,8 @@ fn an_error_comes_with_what_the_application_logged_before() {
     run(async |app, received| {
         app.get("/restock?token=secret").await.assert_status(500);
         let late = received.event(|event| event.message == "the supplier is away");
+        // Its last line: the frames of an entry are read one by one.
+        received.event(|event| event.entry_id == late.entry_id && event.label == "Restocking");
         let request = received.entry(Kind::Request, "GET /restock");
         let lines = |entry: &Event| {
             let frames = received.0.0.lock().unwrap();

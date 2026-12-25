@@ -10,8 +10,8 @@ a text that you write into a workflow, and limits what the assistant can do in i
 
 - **A private repository on GitHub**, where you are an administrator. Whoever can read it can also read what the
   assistant read in Veille: it stays in the logs of the workflow, for 90 days by default.
-- **Veille [in HTTPS](network.md#open-the-dashboard-from-another-computer)**, at an address that GitHub can reach.
-  Behind an access proxy, add [its two headers](assistants.md#give-access) to the recipe, from two other secrets.
+- **Veille [in HTTPS](network.md#with-a-domain-name)**, at an address that GitHub can reach. Behind an access proxy, add
+  [its two headers](assistants.md#give-access) to the recipe, from two other secrets.
 - **An API key for the assistant.** The recipe stops it at about 3 dollars a night, and the check that follows it at
   about 4. The minutes of GitHub Actions come on top.
 - **The [GitHub CLI](https://cli.github.com)**, signed in with `gh auth login --scopes repo,workflow`.

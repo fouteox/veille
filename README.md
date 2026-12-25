@@ -45,7 +45,8 @@ its queries, its outgoing requests and the jobs that it started.
   you let it.
 - Every setting is optional. Environment variables change the [retention, sampling, masking and
   more](https://veille.fadogen.app/docs/configuration/).
-- The dashboard works on phones, in English or French, with a light and a dark theme.
+- The dashboard works on phones, in English or French, with a light and a dark theme. You can open it from your computer
+  or your phone [without a domain name](https://veille.fadogen.app/docs/network/#open-the-dashboard-from-another-computer).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/trace-dark.png">
@@ -121,8 +122,8 @@ The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/doc
   Rust](https://veille.fadogen.app/docs/laravel-rust/): settings, and what is not recorded
 - [Configuration](https://veille.fadogen.app/docs/configuration/), [alerts](https://veille.fadogen.app/docs/alerts/) and
   [coding assistants](https://veille.fadogen.app/docs/assistants/)
-- [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, a domain name, an application on
-  another machine
+- [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, Tailscale, a domain name, an
+  application on another machine
 - [Update, back up, uninstall](https://veille.fadogen.app/docs/maintenance/) and
   [known limits](https://veille.fadogen.app/docs/limits/)
 - [Architecture](https://veille.fadogen.app/docs/architecture/), [protocol](https://veille.fadogen.app/docs/protocol/)

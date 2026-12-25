@@ -1,4 +1,4 @@
-<!-- Translated from docs/nightly.md, git blob 360a5ead836c4174b25f94643be3cd4ec204b740 -->
+<!-- Translated from docs/nightly.md, git blob 1720a09029d706ff3295046bef0dc3b8f0cdb303 -->
 
 # Corrections de nuit
 
@@ -12,9 +12,8 @@ transforme un texte que vous écrivez en workflow, et limite ce que l'assistant 
 
 - **Un dépôt privé sur GitHub**, dont vous êtes administrateur. Quiconque peut le lire peut aussi lire ce que
   l'assistant a lu dans Veille : cela reste dans les journaux du workflow, 90 jours par défaut.
-- **Veille [en HTTPS](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur)**, à une adresse que GitHub peut
-  joindre. Derrière un proxy d'accès, ajoutez [ses deux en-têtes](assistants.md#donner-accès) à la recette, depuis deux
-  autres secrets.
+- **Veille [en HTTPS](network.md#avec-un-nom-de-domaine)**, à une adresse que GitHub peut joindre. Derrière un proxy
+  d'accès, ajoutez [ses deux en-têtes](assistants.md#donner-accès) à la recette, depuis deux autres secrets.
 - **Une clé d'API pour l'assistant.** La recette l'arrête à environ 3 dollars par nuit, et le contrôle qui le suit à
   environ 4. Les minutes de GitHub Actions s'y ajoutent.
 - **La [CLI de GitHub](https://cli.github.com)**, connectée avec `gh auth login --scopes repo,workflow`.

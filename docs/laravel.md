@@ -43,8 +43,8 @@ RestartSec=1
 WantedBy=multi-user.target
 ```
 
-- The dashboard only listens on the server. From your computer, open it [through an SSH tunnel or a domain
-  name](network.md#open-the-dashboard-from-another-computer).
+- The dashboard only listens on the server. [Open it from your computer or your
+  phone](network.md#open-the-dashboard-from-another-computer), with or without a domain name.
 - Run every Veille command as the user of this service, even the first time: `sudo -u www-data php artisan veille`. If
   another user started it first, stop it and run `sudo chown -R www-data storage/veille`.
 - After installing, run `php artisan reload` and reload PHP-FPM, for example with `sudo systemctl reload php8.4-fpm`, so

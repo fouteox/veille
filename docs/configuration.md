@@ -6,7 +6,7 @@ application. Set those of [Veille](#veille):
 - with `php artisan veille`, in the `.env` file of the application;
 - with [the program alone](installation.md#the-program-alone), in its environment, or in `/etc/veille.env` with systemd;
 - with Docker, in `--env` or `environment`;
-- with Helm, in [`settings` or `envFrom`](kubernetes.md#values).
+- with Helm, in [`settings` or `envFrom`](kubernetes.md#values). Those whose name ends in `_KEY` only go in `envFrom`.
 
 ## Apply a change
 
@@ -28,7 +28,7 @@ For the settings of a package, restart the application. For those of Veille:
 | Setting | Default | What it does |
 |---|---|---|
 | `VEILLE_PASSWORD` | random | Password of the user `veille` of the dashboard, 16 characters or more |
-| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90 |
+| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90. The hourly totals stay for 90 days, and an issue for 90 days after its last occurrence, with its last message and stack trace |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Address of the dashboard. By default, the first free port from 8345. In the image, `0.0.0.0:8345`: change the published port instead |
 | `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](network.md#an-application-on-another-machine). In the image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | random | Key of the relays, 64 hexadecimal characters |
@@ -38,11 +38,11 @@ For the settings of a package, restart the application. For those of Veille:
 | `VEILLE_PUBLIC_URL` | none | Address where you open the dashboard, such as `https://veille.example.com`. [Alerts](alerts.md) then link to it |
 | `VEILLE_REPOSITORY` | none | Address of the code on GitHub. See [Links to GitHub](#links-to-github) |
 | `VEILLE_HEARTBEAT_URL` | none | Address of a monitoring service, called every minute as long as Veille works. See [When Veille itself stops](alerts.md#when-veille-itself-stops) |
-| `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else |
+| `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else. Let Veille create it: it keeps the password and the keys that it finds there |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
 
 Two thresholds are fixed: a request is slow after one second, and an N+1 query is one that runs at least five times in
-the same request, job, command or scheduled task.
+the same request, job, command or scheduled task. [Alerts](alerts.md) says when they become issues.
 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
@@ -68,9 +68,9 @@ Enterprise server works too.
   knows. Without a version, they open the default branch, where the line may have moved. In Rust, set `VEILLE_RELEASE`
   when you deploy.
 - The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
-  times it happened, how many users it affects, and the address of the issue. It leaves out the servers and the latest
-  occurrences. GitHub receives this text when you open the form, and publishes it when you submit it: in a public
-  repository, read it again first.
+  times it happened, how many users it affects, its first and last dates with their versions, and the address of the
+  issue. It leaves out the servers and the latest occurrences. GitHub receives this text when you open the form, and
+  publishes it when you submit it: in a public repository, read it again first.
 
 ## Relay
 
@@ -82,7 +82,7 @@ Enterprise server works too.
 | `VEILLE_KEY` | Key of the relays |
 | `VEILLE_CA` | Certificate authority of Veille, in PEM or on one line |
 
-When a delivery fails, the log of the relay names the server, and `VEILLE_KEY` if the server refuses the key.
+When a delivery fails, the log of the relay names the server, and `VEILLE_KEY` or `VEILLE_CA` if this setting is wrong.
 
 ## Packages
 
@@ -92,7 +92,7 @@ The packages of every framework read these settings from the environment of the 
 |---|---|---|
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel for PHP first tries the one from `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
-| `VEILLE_MASK_MESSAGES` | `false` | Masks the whole message of errors. By default, only quoted values, emails, tokens, passwords, IP addresses, long numbers and what follows the host in a URL are masked: a name without quotes stays visible |
+| `VEILLE_MASK_MESSAGES` | `false` | `true` masks the whole message of errors. See [Masking of messages](#masking-of-messages) |
 | `VEILLE_APP_NAME` | `APP_NAME` | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |
 | `VEILLE_RELEASE` | Git commit, none in Rust | Version of the application, shown with each request, job and issue |
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
@@ -101,3 +101,14 @@ With `APP_ENV=testing`, nothing is recorded unless `VEILLE_SOCKET` is set.
 
 Some settings differ between frameworks: see [Laravel for PHP](laravel.md#settings), [Laravel for
 Go](laravel-go.md#settings) and [Laravel for Rust](laravel-rust.md#settings).
+
+### Masking of messages
+
+SQL values are always masked. In the message of an error, the package masks by default:
+
+- quoted values, emails, IP addresses, long numbers and most tokens of 16 characters or more;
+- the word after `=`, or after `password:`, `token:` and the like;
+- passwords in an address, and what follows the host in a URL.
+
+The rest stays visible, such as a name without quotes, or the end of `password: two words`. With
+`VEILLE_MASK_MESSAGES=true`, nothing of the message is sent. Write `true` or `false`, not `on` or `off`.

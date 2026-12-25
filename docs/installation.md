@@ -55,10 +55,15 @@ starts again without its history, unless `VEILLE_APP_NAME` keeps the old one.
 Everyone who has the password sees every application, and so does a [coding assistant](assistants.md) that has a
 token. To separate them completely, run one Veille for each.
 
+If containers that run as root share the folder of the socket, mount it read-only in each application, with `:ro` in
+Docker or `readOnly: true` in Kubernetes. Otherwise, one of them could receive the events of the others. The events lost
+while Veille is stopped are then no longer counted.
+
 ## The program alone
 
 Download the program from the [latest release](https://github.com/fouteox/veille/releases/latest), here for a Mac. For
-Linux, take `veille-linux-x86_64` or `veille-linux-arm64`.
+Linux, take `veille-linux-x86_64` or `veille-linux-arm64`. To try it, run these commands under your own account, not as
+root:
 
 ```bash
 curl -Lo veille https://github.com/fouteox/veille/releases/latest/download/veille-macos-arm64
@@ -70,18 +75,21 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 It prints the address of the dashboard. Set the same `VEILLE_SOCKET` in the environment of the application, as a full
 path.
 
-On a Linux server, move the program to `/usr/local/bin` and let systemd start it as root:
+You can [check who built it](../SECURITY.md#check-what-you-install). On a Linux server, move the program to
+`/usr/local/bin` and let systemd start it as root:
 
 ```ini
 # /etc/systemd/system/veille.service, then: systemctl enable --now veille
 [Unit]
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/local/bin/veille
 EnvironmentFile=-/etc/veille.env
 Restart=always
+RestartSec=1
 
 [Install]
 WantedBy=multi-user.target
@@ -97,7 +105,8 @@ with its value between single quotes:
 sudo touch /etc/veille.env && sudo chmod 600 /etc/veille.env
 ```
 
-Restart the service. Give the same file to the commands of Veille, which do not know the settings of the service:
+Restart the service. Give the same file to the commands of Veille, which do not know the settings of the service.
+Without it, `veille url` can print a password that the dashboard refuses:
 
 ```bash
 sudo sh -c 'set -a; . /etc/veille.env; veille url'

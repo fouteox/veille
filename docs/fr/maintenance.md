@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob 9b401ba158fbcfb12594ac5f0d3217d1bf3a97db -->
+<!-- Translated from docs/maintenance.md, git blob 578e763936a38fa313648b9ee2e533830a16fe68 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -10,7 +10,7 @@ version](https://github.com/fouteox/veille/releases).
 
 - **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`. Le nouveau programme est
   téléchargé avant l'arrêt de l'ancien. Si le téléchargement échoue, l'ancien continue de tourner, et
-  `php artisan veille:restart` dit pourquoi.
+  `php artisan veille:restart` dit pourquoi. Sans gestionnaire de processus, relancez vous-même `php artisan veille`.
 - **Avec [le programme seul](installation.md#le-programme-seul)** : mettez le paquet à jour, arrêtez Veille, téléchargez
   à nouveau le programme, puis démarrez-le.
 - **Avec Compose** : mettez à jour le paquet, et la version de l'image si vous en avez fixé une, puis
@@ -24,9 +24,9 @@ version](https://github.com/fouteox/veille/releases).
 
 Mettez à jour de la même façon les [relais](network.md#une-application-sur-une-autre-machine) des autres machines.
 
-Si vous ne pouvez pas tout mettre à jour d'un coup, commencez par Veille, puis ses relais, puis les paquets. Un paquet ou
-un relais plus ancien fonctionne avec une Veille plus récente, mais une Veille plus ancienne refuse ce qu'envoie un
-relais plus récent.
+Si vous ne pouvez pas tout mettre à jour d'un coup, commencez par Veille, puis ses relais, puis les paquets. Un paquet
+ou un relais plus ancien fonctionne avec une Veille plus récente, mais une Veille plus ancienne peut refuser ce
+qu'envoie un relais plus récent.
 
 Pour une nouvelle version mineure, utilisez `composer require` : `composer update` l'ignore. Après le redémarrage, le
 tableau de bord peut signaler des événements perdus : l'application les a envoyés pendant que Veille était arrêtée.
@@ -84,7 +84,20 @@ Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres appl
 celle que vous retirez expirent après 90 jours, et elle quitte le tableau de bord au démarrage suivant de Veille. Seule
 la première application que Veille a surveillée reste dans la liste, vide.
 
-Sinon, supprimez Veille **et ses données** :
+Pour la retirer tout de suite, avec son historique, arrêtez Veille, supprimez le dossier `applications/<numéro>` de son
+dossier de données, puis démarrez Veille. Le numéro est la valeur de `app` dans l'adresse du tableau de bord quand il
+affiche cette application. La première application n'y a pas de numéro, et ne peut pas être retirée ainsi.
+
+Avec Docker, supprimez ce dossier avec une autre image, car celle de Veille n'a pas de commande pour cela. Ici pour le
+numéro 2. Avec Compose, `docker compose ps` donne le nom du conteneur :
+
+```bash
+docker stop veille
+docker run --rm --volumes-from veille busybox rm -r /var/lib/veille/applications/2
+docker start veille
+```
+
+Si Veille ne surveille rien d'autre, supprimez-la **avec ses données** :
 
 - **Avec `php artisan veille`** : arrêtez-la et retirez son service, puis supprimez `storage/veille`.
 - **Avec le programme seul** : arrêtez-le et retirez son service, puis supprimez le programme et son dossier de données.

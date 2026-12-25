@@ -6,15 +6,14 @@ anything, not even resolve an issue.
 
 ## Give access
 
-This access is closed until you ask for it:
+This access is closed until you open it with one of these commands:
 
-```bash
-docker exec veille veille mcp                                 # with Docker
-php artisan veille:mcp                                        # with php artisan veille
-sudo veille mcp                                               # the program alone, with systemd
-./veille mcp                                                  # the program alone, with the same settings
-kubectl exec --namespace veille deploy/veille -- veille mcp   # in Kubernetes
-```
+- with Docker, `docker exec veille veille mcp`;
+- with `php artisan veille`, `php artisan veille:mcp`;
+- with the program alone, `veille mcp`, with the same settings, and `sudo` under systemd;
+- in Kubernetes, `kubectl exec --namespace veille deploy/veille -- veille mcp`.
+
+If the settings of Veille are in `/etc/veille.env`, [give this file to the command](installation.md#the-program-alone).
 
 The command prints the settings of the assistant, with a token:
 
@@ -26,7 +25,7 @@ The command prints the settings of the assistant, with a token:
         "Authorization": "Bearer <token>"
       },
       "type": "http",
-      "url": "http://localhost:8345/mcp"
+      "url": "http://127.0.0.1:8345/mcp"
     }
   }
 }
@@ -65,9 +64,9 @@ applications](installation.md#several-applications), the assistant gives the nam
 
 ## Keep control
 
-The assistant receives what the dashboard shows. SQL values, and the emails, tokens and quoted values of error messages,
-are [already masked](configuration.md#packages). A name without quotes is not, unless you set `VEILLE_MASK_MESSAGES`.
-Like your code, what it reads goes to the company that runs its model.
+The assistant receives what the dashboard shows. SQL values, and the emails, most tokens and the quoted values of error
+messages, are [already masked](configuration.md#packages). A name without quotes is not, unless you set
+`VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the company that runs its model.
 
 An error message can repeat what a visitor typed, including orders written for an assistant. Veille tells the assistant
 to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille, approve yourself each command

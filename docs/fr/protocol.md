@@ -21,7 +21,7 @@ acquitté.
 |---|---|---|
 | 1 | Entrée | Une requête, un job, une commande ou une tâche planifiée. Toujours envoyée, même si sa trace n'est pas gardée |
 | 2 | Détail | Une requête SQL ou un appel sortant. Envoyé seulement si son entrée est gardée, dans la même écriture |
-| 3 | Planification | Envoyée à chaque passage du planificateur, avant qu'il ne lance une tâche : l'heure de début, puis le nom et la prochaine date d'exécution de chaque tâche qui peut tourner sur cette machine |
+| 3 | Planification | Envoyée à chaque passage du planificateur, avant qu'il ne lance la première tâche : l'heure de début, puis le nom et la prochaine date d'exécution de chaque tâche qui peut tourner sur cette machine |
 | 4 | Application | Le nom de l'application qui envoie les trames suivantes de cette connexion, jusqu'à un autre nom. Facultative |
 
 Envoyez le nom avant la première entrée d'une connexion. Les entrées sans nom vont à la première application de

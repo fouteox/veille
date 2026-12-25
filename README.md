@@ -16,7 +16,7 @@ Self-hosted monitoring for Laravel, in PHP, Go and Rust
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/issues-dark.png">
-  <img src="docs/images/issues-light.png" alt="The issues of an application">
+  <img src="docs/images/issues-light.png" alt="The issues of an application: an error that came back, a failure, a slow route, an N+1 query and a missed task">
 </picture>
 
 </div>
@@ -35,8 +35,8 @@ ignore. The trace of a request shows its queries, its outgoing requests and the 
   whatever their framework.
 - Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
   scheduler stops or requests stop arriving.
-- SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP addresses
-  and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
+- SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP
+  addresses and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
   message](https://veille.fadogen.app/docs/configuration/#packages).
 - The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
   counted.
@@ -144,4 +144,5 @@ code, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, follow 
 
 ## License
 
-Veille is open source under the [MIT license](LICENSE).
+Veille is open source under the [MIT license](LICENSE). The Linux program contains the GNU C Library, under the
+LGPL-2.1.

@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob 7bdb9cf2cf0f6e33e7da530d180c3543c1b68002 -->
+<!-- Translated from docs/kubernetes.md, git blob f82e47fd8bb5f805e703ebaefc1666fa9dd5afdd -->
 
 # Kubernetes
 
@@ -114,7 +114,7 @@ de bord. Un relais placé dans le pod démarre avant l'application et s'arrête 
    Veille, puis son espace de noms :
 
    ```bash
-   kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env
+   (umask 077 && kubectl exec --namespace veille deploy/veille -- veille relay-env veille.veille > relay.env)
    kubectl create secret generic veille-relay --namespace shop --from-env-file=relay.env
    ```
 
@@ -157,11 +157,14 @@ Veille crée ses clés à son premier démarrage et les garde dans son volume. S
 chiffrés dans Git, générez les clés vous-même :
 
 ```bash
+(
+umask 077
 cat > veille.env <<EOF
 VEILLE_KEY=$(openssl rand -hex 32)
 VEILLE_CA_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl base64 -A)
 EOF
 docker run --rm --env-file veille.env ghcr.io/fouteox/veille relay-env veille.veille > relay.env
+)
 ```
 
 Ajoutez `VEILLE_PASSWORD` à `veille.env` si vous le choisissez aussi, et `VEILLE_ASSISTANT_KEY=$(openssl rand -hex 32)`

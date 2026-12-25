@@ -59,7 +59,7 @@ debug = false
 ```
 
 At its first error, the process loads what it needs to name the functions, and keeps it. A new application then goes
-from about 50 to 120 MB of memory, and to 130 MB with this profile. The lines of the dependencies would add over 100 MB.
+from about 60 to 70 MB of memory, and to 80 MB with this profile. The lines of the dependencies would add over 250 MB.
 Memory grows with the application: allow for it if you set a limit.
 
 ## Settings

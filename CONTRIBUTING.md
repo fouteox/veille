@@ -73,7 +73,8 @@ cargo build
 `composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 
 When a coding agent runs them, [Laravel PAO](https://github.com/laravel/pao) shortens the output of Pest and PHPStan.
-`PAO_DISABLE=1` gives the whole output back, with the seed that replays the random order of the tests.
+`PAO_DISABLE=1` gives the whole output back, with the seed of the random order of the tests. To replay it, add
+`--order-by=random --random-order-seed=<seed>`.
 
 The end-to-end tests send some traffic to a **new** Veille, then read it back. The first command deletes the data of the
 previous one. The last one also stops it, because some tests of the package fail while a Veille listens in

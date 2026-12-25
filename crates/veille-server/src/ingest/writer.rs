@@ -2,15 +2,19 @@
 //! abandoned at its own age limit.
 use super::{
     BatchStore, Counters, Group, QueuedBatch,
-    queue::{Batches, complete},
+    queue::{Batches, gather},
     senders::Senders,
 };
-use crate::protocol::{Envelope, Loss, Losses, STORAGE_RETRY};
+use crate::{
+    protocol::{Envelope, Loss, Losses, STORAGE_RETRY},
+    shutdown::LAST_WRITE,
+};
 use std::{mem, sync::Arc, time::Duration};
 use tokio::{
-    sync::{Notify, watch},
+    sync::watch,
     time::{Instant, sleep, timeout},
 };
+use tokio_util::sync::CancellationToken;
 use tracing::error;
 
 const FIRST_WAIT: Duration = Duration::from_millis(250);
@@ -24,14 +28,14 @@ fn event_count(batches: &[Arc<QueuedBatch>]) -> u64 {
 }
 
 /// `instance`: identity of this start, for the losses counted here. Once `given_up`, stops and gives the number of
-/// events that nobody else will count.
+/// events that nobody else will count. A write still blocked after its last second counts among them.
 pub async fn write_batches(
     mut waiting: Batches,
     store: Arc<dyn BatchStore>,
     counters: watch::Sender<Counters>,
     senders: Arc<Senders>,
     instance: u64,
-    given_up: Arc<Notify>,
+    given_up: CancellationToken,
 ) -> u64 {
     let mut held = Group::new();
     let mut abandoned = Abandoned {
@@ -42,8 +46,11 @@ pub async fn write_batches(
         unreported: Group::new(),
     };
     tokio::select! {
-        () = write(&mut waiting, &mut held, &mut abandoned, &*store) => return 0,
-        () = given_up.notified() => {}
+        () = write(&mut waiting, &mut held, &mut abandoned, &*store, &given_up) => {}
+        () = async {
+            given_up.cancelled().await;
+            sleep(LAST_WRITE).await;
+        } => {}
     }
     held.append(&mut abandoned.unreported);
     while let Ok(batch) = waiting.try_recv() {
@@ -62,21 +69,23 @@ pub async fn write_batches(
     lost.fold(0, u64::saturating_add)
 }
 
-/// `held`: the batches out of the queue that are neither written nor abandoned.
+/// `held`: the batches out of the queue that are neither written nor abandoned. Once `given_up`, only the write in
+/// progress goes on: SQLite would end it anyway.
 async fn write(
     waiting: &mut Batches,
     held: &mut Group,
     abandoned: &mut Abandoned,
     store: &dyn BatchStore,
+    given_up: &CancellationToken,
 ) {
     let mut wait = FIRST_WAIT;
     let mut failures = 0_u64;
     loop {
         if held.is_empty() {
-            match receive(waiting, !abandoned.unreported.is_empty()).await {
-                Some(batches) => *held = batches,
-                None => return,
-            }
+            let next = receive(waiting, held, !abandoned.unreported.is_empty());
+            let Some(Some(())) = given_up.run_until_cancelled(next).await else {
+                return;
+            };
         }
         let before = event_count(held);
         abandoned.keep_young(held, Instant::now());
@@ -111,25 +120,27 @@ async fn write(
                     abandoned.keep_losses(held);
                     continue;
                 }
-                sleep(wait).await;
+                if given_up.run_until_cancelled(sleep(wait)).await.is_none() {
+                    return;
+                }
                 wait = (wait * 2).min(LONGEST_WAIT);
             }
         }
     }
 }
 
-/// The next batches. Empty when losses have waited long enough, nothing when the queue is closed.
-async fn receive(waiting: &mut Batches, losses: bool) -> Option<Group> {
+/// Holds the next batches. None when losses have waited long enough. Gives nothing when the queue is closed.
+async fn receive(waiting: &mut Batches, held: &mut Group, losses: bool) -> Option<()> {
     let first = if losses {
         match timeout(LOSS_WAIT, waiting.recv()).await {
             Ok(first) => first?,
-            Err(_) => return Some(Group::new()),
+            Err(_) => return Some(()),
         }
     } else {
         waiting.recv().await?
     };
-    let batches = complete(first, waiting).await;
-    Some(batches.into_iter().map(Arc::new).collect())
+    gather(first, held, waiting).await;
+    Some(())
 }
 
 /// Tells the relays that these batches, and all those before, are settled: stored or lost.
@@ -231,6 +242,12 @@ mod tests {
             .unwrap();
     }
 
+    async fn wait_for_write(store: &FragileStore) {
+        while *store.attempts.lock().unwrap() == 0 {
+            sleep(Duration::from_millis(1)).await;
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_unknown_sender_learns_what_is_already_stored() {
         let store = FragileStore::new(0);
@@ -316,6 +333,37 @@ mod tests {
         sleep(Duration::from_secs(8)).await;
         intake.give_up();
         assert_eq!(writer.await.unwrap(), 2 + 7 + 3 + 20);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_writer_that_gives_up_counts_the_batches_that_it_was_gathering() {
+        let (intake, writer) = Intake::with_writer(FragileStore::new(0), INSTANCE);
+        let writer = tokio::spawn(writer);
+        assert!(intake.accept(numbered(1, vec![(Loss::Agent, 7)])).is_ok());
+        // Out of the queue, it waits for others.
+        sleep(Duration::from_millis(500)).await;
+        intake.give_up();
+        assert_eq!(writer.await.unwrap(), 2 + 7);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_write_that_ends_just_after_the_limit_is_not_a_loss() {
+        for (left, lost) in [(500, 0), (1500, 2)] {
+            let store = FragileStore::slow(Duration::from_secs(5));
+            let (intake, writer) = Intake::with_writer(store.clone(), INSTANCE);
+            let writer = tokio::spawn(writer);
+            assert!(intake.accept(numbered(1, vec![])).is_ok());
+            wait_for_write(&store).await;
+            sleep(Duration::from_millis(5000 - left)).await;
+            let began = Instant::now();
+            // Behind the write in progress, this one has no time left.
+            assert!(intake.accept(numbered(2, vec![])).is_ok());
+            intake.give_up();
+            assert_eq!(writer.await.unwrap(), lost + 2, "{left} ms");
+            assert!(began.elapsed() <= LAST_WRITE + Duration::from_millis(1));
+            let written = store.written.lock().unwrap().len();
+            assert_eq!(written == 1, lost == 0);
+        }
     }
 
     #[tokio::test(start_paused = true)]

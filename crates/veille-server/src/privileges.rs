@@ -103,16 +103,18 @@ pub fn open_socket(path: &Path) -> Result<AgentSocket> {
     let socket = share(path).with_context(|| format!("VEILLE_SOCKET: {}", path.display()));
     if geteuid().is_root() {
         become_service_account()?;
-        // SQLite opens its files from the root of the disk.
-        let data = env::current_dir()?;
-        fs::metadata(&data).with_context(|| {
-            let data = data.display();
-            format!(
-                "VEILLE_DATA: the account {SERVICE_ACCOUNT} must go through the folders of {data}"
-            )
-        })?;
     }
     socket
+}
+
+/// SQLite opens its files from the root of the disk: the present account has to go through each folder.
+pub fn reach_data_folder() -> Result<()> {
+    let data = env::current_dir()?;
+    fs::metadata(&data).with_context(|| {
+        let (account, data) = (geteuid(), data.display());
+        format!("VEILLE_DATA: the account {account} must go through the folders of {data}")
+    })?;
+    Ok(())
 }
 
 /// Any account of the machine can write to the socket and to its loss file, as to `/dev/log`, and read

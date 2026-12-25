@@ -221,6 +221,21 @@ fn a_folder_that_the_account_of_veille_cannot_reach_is_named() {
 }
 
 #[test]
+fn a_relay_started_as_root_does_not_need_its_folder() {
+    if !getuid().is_root() {
+        return;
+    }
+    let veille = Installation::new();
+    let _server = veille.start();
+    let relay = veille.relay();
+    let closed = relay.path("closed");
+    let project = closed.join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::set_permissions(&closed, Permissions::from_mode(0o700)).unwrap();
+    drop(relay.start_in(&project));
+}
+
+#[test]
 fn a_command_never_creates_the_data_folder() {
     let veille = Installation::bare();
     for arguments in [

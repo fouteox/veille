@@ -8,7 +8,7 @@ use serde_json::json;
 use std::{
     fs,
     io::{self, IsTerminal},
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     ops::RangeInclusive,
     path::Path,
     time::Duration,
@@ -113,11 +113,13 @@ pub async fn assistant_settings(settings: &Settings) -> Result<String> {
     )?)
 }
 
-/// The address for a program of this machine. That of all its networks is not one to connect to.
+/// The address for a program of this machine. That of all its networks is not one to connect to. In IPv6, it may leave
+/// the port of IPv4 to another program.
 async fn local(settings: &Settings) -> io::Result<SocketAddr> {
     let mut address = resolve(&current(settings)?).await?;
     if address.ip().is_unspecified() {
-        address.set_ip(HOST);
+        let ipv6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+        address.set_ip(if address.is_ipv6() { ipv6 } else { HOST });
     }
     Ok(address)
 }
@@ -160,7 +162,7 @@ mod tests {
         for (listen, reached) in [
             ("127.0.0.1:8345", "127.0.0.1:8345"),
             ("0.0.0.0:8345", "127.0.0.1:8345"),
-            ("[::]:8345", "127.0.0.1:8345"),
+            ("[::]:8345", "[::1]:8345"),
             ("[::1]:8345", "[::1]:8345"),
             ("127.0.0.2:8345", "127.0.0.2:8345"),
         ] {

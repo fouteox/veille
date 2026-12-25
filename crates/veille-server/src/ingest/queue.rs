@@ -109,21 +109,21 @@ impl Queue {
     }
 }
 
-/// Adds to the first batch those that fit in the same write.
-pub(super) async fn complete(first: QueuedBatch, waiting: &mut Batches) -> Vec<QueuedBatch> {
+/// Adds to the group the first batch, then those that fit in the same write. Stopped, it leaves in the group all that
+/// it took from the queue.
+pub(super) async fn gather(first: QueuedBatch, group: &mut Group, waiting: &mut Batches) {
     // The time spent in the queue counts in the interval.
     let deadline = first.arrived + WRITE_INTERVAL;
     let mut rows = first.envelope.event_count();
-    let mut batches = vec![first];
+    group.push(Arc::new(first));
     // Leave room for a whole batch: none is ever cut.
     while rows <= MAX_ROWS - MAX_EVENTS {
         // A waiting batch comes first, even after the deadline.
         let batch = timeout_at(deadline, waiting.recv()).await.ok().flatten();
         let Some(batch) = batch else { break };
         rows += batch.envelope.event_count();
-        batches.push(batch);
+        group.push(Arc::new(batch));
     }
-    batches
 }
 
 #[cfg(test)]
@@ -136,7 +136,8 @@ mod tests {
     use tokio::time::advance;
 
     async fn next_rows(waiting: &mut Batches) -> Option<Vec<Event>> {
-        let batches = complete(waiting.recv().await?, waiting).await;
+        let mut batches = Group::new();
+        gather(waiting.recv().await?, &mut batches, waiting).await;
         let events = batches.iter().flat_map(|batch| batch.envelope.events());
         Some(events.cloned().collect())
     }

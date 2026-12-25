@@ -4,7 +4,8 @@ use crate::protocol::Envelope;
 use anyhow::Result;
 use serde::Serialize;
 use std::sync::Arc;
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
 /// The totals of the live screen, since Veille started.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -37,7 +38,7 @@ pub struct Intake {
     pub counters: watch::Sender<Counters>,
     pub(super) senders: Arc<Senders>,
     queue: Queue,
-    given_up: Arc<Notify>,
+    given_up: CancellationToken,
 }
 
 impl Intake {
@@ -60,7 +61,7 @@ impl Intake {
             counters: watch::Sender::default(),
             senders: Arc::default(),
             queue,
-            given_up: Arc::default(),
+            given_up: CancellationToken::new(),
         }
     }
 
@@ -108,9 +109,9 @@ impl Intake {
         self.queue.emptied().await;
     }
 
-    /// The writer stops, and gives the number of events that are lost with it.
+    /// The writer stops after its write in progress, and gives the number of events that are lost with it.
     pub fn give_up(&self) {
-        self.given_up.notify_one();
+        self.given_up.cancel();
     }
 }
 

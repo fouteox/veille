@@ -29,8 +29,15 @@ ten queries makes eleven events. The lost events are counted for all the applica
   it also deletes the hourly totals and the issues.
 - If the file of a day is damaged, the traces and errors of this day disappear from the dashboard. Its hourly totals and
   its issues remain. The file stays in the data folder, and its name ends in `.damaged`: delete it yourself.
-- If a `veille.db` file is damaged, Veille does not start. [Restore a backup](maintenance.md#back-up), or move the
-  folder of this application, `applications/<number>`, elsewhere: it then starts again without its history.
+- If a `veille.db` file is damaged, Veille does not start, and its error says which one. Stop it, then
+  [restore a backup](maintenance.md#back-up). Without a backup, move the damaged files out of the data folder. With
+  Docker, this takes [another image](maintenance.md#uninstall).
+  - `./veille.db` is that of the first application, often the only one. Move this file, with `veille.db-wal` and
+    `veille.db-shm` if they exist, and nothing else. Veille draws the issues and the hourly totals again from the days
+    that `VEILLE_RETENTION_DAYS` keeps. The older ones are lost, and so are your choices on the issues: their alerts are
+    sent again.
+  - `./applications/<number>` is another application. Move this whole folder: the application starts again without its
+    history.
 
 ## Dashboard
 

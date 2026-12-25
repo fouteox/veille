@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 40a6a268f9aa36b43d0e64fb0c3f5a3ba5006183 -->
+<!-- Translated from docs/limits.md, git blob 07e01188cd45672b8fe7c05b82cf179f9f11db6b -->
 
 # Limites connues
 
@@ -35,8 +35,15 @@ comptés pour toutes les applications ensemble.
 - Si le fichier d'un jour est abîmé, les traces et les erreurs de ce jour disparaissent du tableau de bord. Ses totaux
   par heure et ses problèmes restent. Le fichier reste dans le dossier des données, et son nom se termine par
   `.damaged` : supprimez-le vous-même.
-- Si un fichier `veille.db` est abîmé, Veille ne démarre pas. [Restaurez une sauvegarde](maintenance.md#sauvegarder), ou
-  déplacez ailleurs le dossier de cette application, `applications/<numéro>` : elle repart alors sans son historique.
+- Si un fichier `veille.db` est abîmé, Veille ne démarre pas, et son erreur dit lequel. Arrêtez-la, puis
+  [restaurez une sauvegarde](maintenance.md#sauvegarder). Sans sauvegarde, sortez les fichiers abîmés du dossier des
+  données. Avec Docker, il faut pour cela [une autre image](maintenance.md#désinstaller).
+  - `./veille.db` est celui de la première application, souvent la seule. Déplacez ce fichier, avec `veille.db-wal` et
+    `veille.db-shm` s'ils existent, et rien d'autre. Veille retrouve les problèmes et les totaux par heure dans les
+    jours que `VEILLE_RETENTION_DAYS` garde. Les plus anciens sont perdus, comme vos choix sur les problèmes : leurs
+    alertes sont envoyées de nouveau.
+  - `./applications/<numéro>` est une autre application. Déplacez ce dossier entier : l'application repart sans son
+    historique.
 
 ## Tableau de bord
 

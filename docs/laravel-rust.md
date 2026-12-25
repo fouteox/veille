@@ -52,15 +52,17 @@ add debug information to the release profile, without that of the dependencies:
 ```toml
 # Cargo.toml
 [profile.release]
-debug = "line-tables-only"
+debug = "limited"
 
 [profile.release.package."*"]
 debug = false
 ```
 
+With `"line-tables-only"`, the async functions lose their names, and their errors look new each time their line moves.
+
 At its first error, the process loads what it needs to name the functions, and keeps it. A new application then goes
-from about 60 to 70 MB of memory, and to 80 MB with this profile. The lines of the dependencies would add over 250 MB.
-Memory grows with the application: allow for it if you set a limit.
+from about 60 to 70 MB of memory, and to about 85 MB with this profile. The lines of the dependencies would add over
+250 MB. Memory grows with the application: allow for it if you set a limit.
 
 ## Settings
 

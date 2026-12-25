@@ -20,10 +20,12 @@ const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
 const FAILED_COMMAND: M = M::up(include_str!("../../migrations/day/002_failed_command.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
 const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
+const DEPLOYMENTS: M = M::up(include_str!("../../migrations/durable/003_deployments.sql"));
 
 static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND] });
 /// The durable file has the tables of a day too, so that one query reads them all.
-static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION] });
+static DURABLE_FILE: Migrations =
+    Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION, DEPLOYMENTS] });
 
 const DAYS: &str = "days";
 
@@ -151,9 +153,12 @@ impl Files {
 
     /// Adds the file of an existing day to an open connection.
     pub fn attach(&self, db: &Connection, day: u64, name: &str) -> Result<()> {
-        let path = self.day(day);
-        db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
-        Ok(())
+        attach(db, &self.day(day), name)
+    }
+
+    /// Adds the durable file to the open file of a day, as `durable`.
+    pub fn attach_durable(&self, db: &Connection) -> Result<()> {
+        attach(db, &self.durable(), "durable")
     }
 
     /// The existing days, oldest first.
@@ -286,6 +291,11 @@ fn write(path: &Path) -> Result<Connection> {
     db.pragma_update(None, "synchronous", "FULL")
         .with_context(|| path.display().to_string())?;
     Ok(db)
+}
+
+fn attach(db: &Connection, path: &Path, name: &str) -> Result<()> {
+    db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
+    Ok(())
 }
 
 fn read_only(path: &Path) -> Result<Connection> {

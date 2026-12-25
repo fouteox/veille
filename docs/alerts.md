@@ -48,6 +48,19 @@ than 5% of its requests must also take over a second.
 When an issue is fixed, click "Resolve". If it happens again, it comes back to the list, with an alert if it is an error
 or a missed task. "Ignore" stops its alerts for good.
 
+If the fix is not online yet, open the issue and click "Resolve at next deployment". It then comes back only if it
+happens in a version that Veille had not seen before your click. The versions already seen no longer bring it back,
+whether an old server still answers during a gradual deployment or you return to an earlier version. The issue shows the
+version that Veille waits to see replaced, until anything runs in a new one: a request, a job or a command.
+
+If the new version has already run something, wait until it has replaced the old one everywhere, then click "Resolve".
+For a slow route, the 5% count every server: it can come back while old servers still answer.
+
+This button is there when Veille knows the [version of the application](configuration.md#packages), `VEILLE_RELEASE`,
+and never for a missed task. The version must change with each deployment. In Laravel for PHP, it is by default the
+commit seen by the last `composer install`: if you deploy without this command, set `VEILLE_RELEASE` yourself, or the
+issue will never come back. An error without a version always brings the issue back.
+
 A message that could not be sent is tried again for 24 hours.
 
 ## When Veille itself stops

@@ -6,7 +6,7 @@ const server = (path: string) => readFileSync(new URL(`../../../crates/veille-se
 const found = (path: string, pattern: RegExp) => [...server(path).matchAll(pattern)].map(([, value]) => Number(value))
 
 test('the limits shown are those of the server', () => {
-  for (const name of ['costs', 'exceptions', 'issues', 'n_plus_one', 'runs', 'slow_requests'])
+  for (const name of ['costs', 'exceptions', 'n_plus_one', 'runs', 'slow_requests'])
     expect(found(`src/storage/queries/${name}.sql`, /ORDER BY .* LIMIT (\d+)$/gm), name).toEqual([LIST_LIMIT])
   expect(found('src/storage/queries/totals.sql', /ORDER BY .* LIMIT (\d+)$/gm)).toEqual([TOTALS_LIMIT])
   // One more than what is shown: the screen then knows that there are others.

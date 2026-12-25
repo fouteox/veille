@@ -3,8 +3,8 @@ use super::{at_most, repositories::Repositories};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
-        Application, Applications, Chart, Curve, IssuePage, List, Order, Period, Rows, RunKind,
-        State as IssueState, Storage, TraceEvent, Traffic,
+        Application, Applications, Chart, Choice, Curve, IssueList, IssuePage, List, Order, Period,
+        Rows, RunKind, State as IssueState, Storage, TraceEvent, Traffic,
     },
 };
 use anyhow::Result;
@@ -104,8 +104,8 @@ struct Filter {
 }
 
 #[derive(Deserialize)]
-struct Choice {
-    state: IssueState,
+struct Chosen {
+    state: Choice,
 }
 
 #[derive(Deserialize)]
@@ -142,7 +142,7 @@ async fn list_applications(
     Json(list.collect())
 }
 
-async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {
+async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<IssueList> {
     stored(storage.issues(filter.state).await).map(Json)
 }
 
@@ -158,9 +158,9 @@ async fn issue(
 async fn choose(
     Store(storage): Store,
     Path(id): Path<u32>,
-    Json(choice): Json<Choice>,
+    Json(chosen): Json<Chosen>,
 ) -> StatusCode {
-    match stored(storage.choose(id, choice.state).await) {
+    match stored(storage.choose(id, chosen.state).await) {
         Ok(true) => StatusCode::NO_CONTENT,
         Ok(false) => StatusCode::NOT_FOUND,
         Err(status) => status,

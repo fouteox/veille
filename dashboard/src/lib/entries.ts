@@ -1,5 +1,5 @@
 import {m} from '#lib/paraglide/messages.js'
-import {bits, levels, statuses} from '../../../protocol/v1.json' with {type: 'json'}
+import {bits, levels, statuses, thresholds} from '../../../protocol/v1.json' with {type: 'json'}
 import type {EventKind, TraceEvent} from './api/schemas.ts'
 import {duration} from './format.ts'
 
@@ -17,14 +17,16 @@ export const kindName: Record<EventKind, () => string> = {
 
 type Result = Pick<TraceEvent, 'kind' | 'status' | 'flags'>
 
+export const hasFailed = ({status}: Pick<Result, 'status'>): boolean => status >= thresholds.failed_status
+
 /** Failed, or went well with an error reported by the application. */
-export const isRed = ({status, flags}: Omit<Result, 'kind'>): boolean => status >= 500 || has(flags, 'exception')
+export const isRed = (result: Omit<Result, 'kind'>): boolean => hasFailed(result) || has(result.flags, 'exception')
 
 /** Only an HTTP request has a real status. The others went well or failed, and a job can go back to its queue. */
 export function outcome({kind, status, flags}: Result): string {
   if (status === statuses.error_only) return m.outcome_error_only()
   if (kind === 'request') return String(status)
-  if (status >= 500) {
+  if (hasFailed({status})) {
     if (has(flags, 'requeued')) return m.outcome_retry()
     return kind === 'job' ? m.outcome_failed_for_good() : m.outcome_failed()
   }

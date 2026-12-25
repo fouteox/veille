@@ -8,7 +8,8 @@ Only the latest version receives security fixes.
 
 Please do not open a public issue. Send a [private report](https://github.com/fouteox/veille/security/advisories/new)
 with what an attacker can do and how to see it. You will get an answer within a week, and credit in the advisory if you
-want it.
+want it. Please keep it private until a version fixes it, or for 90 days after your report: you can then publish it,
+fixed or not.
 
 ## What Veille protects
 

@@ -532,19 +532,22 @@ fn an_error_becomes_an_issue_and_an_alert() {
     // The only application needs no name.
     assert!(!request.contains("[Shop]"), "{request}");
     assert!(
-        request.contains(r#"\nhttps://veille.test/issues/1"}"#),
+        request.contains(r#"\nhttps://veille.test/issues/1?period=7d"}"#),
         "{request}"
     );
     let key = &veille.json("/api/jobs")[0]["key"];
     let runs = veille.json(&format!("/api/runs/job/{}", key.as_str().unwrap()));
     assert_eq!(runs[0]["status"], 500);
     let issues = veille.json("/api/issues?state=todo");
-    let path = format!("/api/issues/{}", issues[0]["id"]);
+    let path = format!("/api/issues/{}", issues["issues"][0]["id"]);
     assert_eq!(veille.json(&path)["issue"]["label"], "ImportOrders");
     let choice = veille.request(Method::PATCH, &path);
     let answer = choice.json(&json!({"state": "resolved"})).send().unwrap();
     assert_eq!(answer.status(), StatusCode::NO_CONTENT);
-    assert_eq!(veille.json("/api/issues?state=todo"), json!([]));
+    assert_eq!(
+        veille.json("/api/issues?state=todo"),
+        json!({"issues": [], "more": false})
+    );
 }
 
 #[test]

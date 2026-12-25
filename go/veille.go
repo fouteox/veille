@@ -41,10 +41,7 @@ import (
 	"github.com/fouteox/veille/go/internal/transport"
 )
 
-const (
-	defaultSocket = "/run/veille/events.sock"
-	noSocket      = "none"
-)
+const noSocket = "none"
 
 // Monitor returns options with Veille installed. Call it on the final options, right before [laravel.Run].
 //
@@ -100,7 +97,7 @@ func (i *installation) Register(app *laravel.Registrar) error {
 		}
 		i.provider.next = exporter
 	}
-	socket := defaultSocket
+	socket := protocol.DefaultSocket
 	if cfg.App.Env == config.Testing {
 		socket = noSocket
 	}

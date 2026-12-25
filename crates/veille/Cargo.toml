@@ -18,6 +18,8 @@ features = ["laravel/database-sqlite"]
 workspace = true
 
 [dependencies]
+# That of Laravel for Rust, whose errors do not give the addresses of their calls.
+backtrace = "0.3"
 fancy-regex = "0.22"
 gethostname = "1"
 getrandom = "0.4"

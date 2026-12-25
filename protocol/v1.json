@@ -1,13 +1,14 @@
 {
   "version": 1,
   "encoding": "MessagePack",
-  "stream": {"length_prefix": "uint16be", "max_event_bytes": 16384, "default_socket": "/run/veille/events.sock"},
+  "stream": {"length_prefix": "uint16be", "max_event_bytes": 16384, "default_socket": "/run/veille/events.sock", "losses_extension": "lost"},
   "batch": {"max_events": 1024, "max_plain_bytes": 262144, "max_losses": 16},
   "trace": {"max_details": 1000, "max_detail_label_bytes": 12288, "max_bytes": 131072, "max_log_lines": 20},
   "key": {"hash": "XXH3-64", "seed": 0, "order": "big-endian", "zero_becomes": 1, "input": "kind-independent, text before truncation"},
   "statuses": {"error_only": 100, "no_answer": 599},
-  "thresholds": {"slow_us": 1000000, "repeats": 5},
-  "labels": {"unmatched_route": "HTTP (unmatched route)", "masked_message": "[masked]"},
+  "thresholds": {"slow_us": 1000000, "repeats": 5, "failed_status": 500},
+  "labels": {"unmatched_route": "HTTP (unmatched route)", "masked_message": "[masked]", "logged_error": "Log::error"},
+  "stack": {"cause": "caused by: ", "internal": "[internal]", "external": "[external]/", "one_omitted": "[1 frame omitted]", "omitted": "[2 frames omitted]"},
   "vague_errors": ["*errors.errorString", "*errors.joinError", "*fmt.wrapErrors", "*queue.PanicError", "*schedule.PanicError", "*web.PanicError", "Log::alert", "Log::critical", "Log::emergency", "Log::error", "anyhow::Error", "core::io::error::Error", "laravel::error::Message", "laravel::errors::panic::Panic", "std::io::error::Error"],
   "fields": {
     "version": ["uint8", 1, 1],

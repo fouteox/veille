@@ -84,10 +84,13 @@ final class MessageMasker
     /** Alone in a text, what a line of the log keeps of it. */
     public const string PLAIN_TEXT = '~\A(?:-?\d{1,8}(?:\.\d{1,4})?|'.self::DATE.'|'.self::REFERENCE.')\z~';
 
-    /** Key words that announce a private number, even a short one. That of a record stays: "card_id". */
-    public const string PRIVATE_NUMBERS = '(?<![\pL\d])(?:(?:otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
-        .'|(?:verif(?:ication|y)|validation|activation|recovery|sms|confirmation|security|login|access|auth|reset|one[ _-]time|two[ _-]factor|2fa|mfa)[ _-]code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
-        .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?id(?!\pL))';
+    /** Key words that announce a private number, even a short one, also at the end of "userPhone". That of a record stays: "card_id". */
+    public const string PRIVATE_NUMBERS = '(?:(?<![\pL\d])(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z]))?|(?<=%5B))(?:(?:t?otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)(?:[ _-]digits)?|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
+        .'|(?:verif(?:ication|y)|validation|activation|recovery|backup|sms|confirmation|security|login|access|auth|reset|one[ _-]?time|two[ _-]?factor|2fa|mfa)[ _-]?code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
+        .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?ids?(?!\pL))';
+
+    /** What a form adds to the name of a field: "user[phone]", "otp[]", "phones.0", even encoded. */
+    private const string INDEX = '(?:\]|%5D|\[\w{0,64}\]|%5B\w{0,64}%5D|\.\d{1,3}(?=\s*+[:=]))*+';
 
     /** A list or an object, up to its end: in JSON, or as PHP exports, prints or serializes it. */
     private const string GROUP = '(?<group>(?:array\s*+)?[\[{(](?:[^\[\](){}"\']++|"(?:\\\\.|[^"\\\\])*+"|\'(?:\\\\.|[^\'\\\\])*+\'|["\']|(?&group))*+(?:[\])}]|\z))';
@@ -95,13 +98,17 @@ final class MessageMasker
     /** A line of the log is read to follow an order or a user: numbers up to eight digits stay. */
     private const array LINE = [
         // Several secrets under one name.
-        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_.-][\w.-]{0,64}+)?[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
+        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_-](?!ids?\b)[\w-]{0,64}+)?[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
         // The name of a secret is about to disappear with its quotes, and its number would stay.
         '~(["\'`])[\w.\h-]{0,64}?(?:'.self::SECRETS.'|'.self::PRIVATE_NUMBERS.')[\w.\h-]{0,64}\1\]?\s*+(?:=>|[:=;])\s*+(?:int\(|i:|s:\d+:)?["\']?\K\d[\d.]*+~iu' => '?',
         '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',
         ...self::ADDRESSES_AND_SECRETS,
         '~(?-i:'.self::REFERENCE.')(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
-        '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\(?\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?:(?<!\pL)|(?<=%5B))(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\(?\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        // "OTP for user 5: 482913", then an element of XML, then the end of a card.
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')(?!\pL))\s++(?:for|to|of|sent|generated|pour|de|envoyé)\s[^:=\r\n]{0,80}?[\d?\])]\s?[:=]\s*+\K\d{3,8}(?!\d)~iu' => '?',
+        '~<(?:[\w.-]{1,64}:)?'.self::PRIVATE_NUMBERS.'[^<>]*+>\s*+\K[^<\s][^<]*+~iu' => '?',
+        '~(?:(?<![*•])[*•]{2,}+|(?<!\pL)[xX]{4,}+)[\h-]?\K\d{4}(?!\d)~u' => '?',
         '~(?<=[\pL\pN_\]?])(\s*+=)(?![=>])(?!\s*+(?:'.self::PLAIN_VALUE.')(?:[\s,;&)]|\.?(?:\s|\z)))\s*+[^\s,;&)]++~u' => '$1?',
         self::IPV6 => '?',
         // As in an error, except for what is short, and joined to no other number: the end of a phone number is short too.

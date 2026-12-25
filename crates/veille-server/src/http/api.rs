@@ -3,8 +3,8 @@ use super::{at_most, repositories::Repositories};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
-        Application, Applications, Chart, Choice, Curve, IssueList, IssuePage, List, Order, Period,
-        Rows, RunKind, State as IssueState, Storage, TraceEvent, Traffic,
+        Application, Applications, Chart, Choice, Curve, IssueList, IssuePage, List, LogPage,
+        Order, Period, Rows, RunKind, Search, State as IssueState, Storage, TraceEvent, Traffic,
     },
 };
 use anyhow::Result;
@@ -65,6 +65,7 @@ pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Ro
     let reads = Router::new()
         .route("/issues", get(issues))
         .route("/issues/{id}", get(issue).merge(choice))
+        .route("/log", get(log))
         .route("/runs/{kind}/{key}", get(runs))
         .route("/charts/{curve}", get(chart))
         .route("/traces/{id}", get(trace))
@@ -204,6 +205,10 @@ async fn chart(
 
 async fn trace(Store(storage): Store, Path(id): Path<u64>) -> Answer<Vec<TraceEvent>> {
     stored(storage.trace(id).await).map(Json)
+}
+
+async fn log(Store(storage): Store, Query(search): Query<Search>) -> Answer<LogPage> {
+    stored(storage.log(search).await).map(Json)
 }
 
 async fn traffic(Store(storage): Store) -> Answer<Traffic> {

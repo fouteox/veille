@@ -140,18 +140,21 @@ fn a_detail_follows_the_protocol() {
         flags: flag::KEPT | flag::DETAIL,
         ..sample_event(200, 1)
     };
-    let good: [Change; 6] = [
+    let good: [Change; 7] = [
         |_| (),
         |e| (e.kind, e.label) = (Kind::Log, "x".repeat(MAX_MESSAGE)),
+        |e| (e.kind, e.label) = (Kind::Line, "x".repeat(MAX_MESSAGE)),
         |e| e.label.clear(),
         |e| e.kind = Kind::Http,
         |e| (e.status, e.kind, e.sample_percent) = (503, Kind::Http, 10),
         |e| e.label = "x".repeat(MAX_DETAIL_LABEL),
     ];
     check(&sample, &good, true);
-    let bad: [Change; 8] = [
+    let bad: [Change; 10] = [
         |e| e.label = "x".repeat(MAX_DETAIL_LABEL + 1),
         |e| (e.kind, e.label) = (Kind::Log, "x".repeat(MAX_MESSAGE + 1)),
+        |e| (e.kind, e.label) = (Kind::Line, "x".repeat(MAX_MESSAGE + 1)),
+        |e| (e.kind, e.label) = (Kind::Line, String::new()),
         |e| e.kind = Kind::Request,
         |e| e.flags = flag::DETAIL,
         |e| e.flags |= flag::EXCEPTION,
@@ -164,12 +167,14 @@ fn a_detail_follows_the_protocol() {
 
 #[test]
 fn a_line_of_the_log_never_fails_whatever_its_level() {
-    let line = Event {
-        kind: Kind::Log,
-        flags: flag::KEPT | flag::DETAIL,
-        ..sample_event(level::EMERGENCY, 0)
-    };
-    assert!(!line.failed());
+    for kind in [Kind::Log, Kind::Line] {
+        let line = Event {
+            kind,
+            flags: flag::KEPT | flag::DETAIL,
+            ..sample_event(level::EMERGENCY, 0)
+        };
+        assert!(!line.failed());
+    }
 }
 
 #[test]

@@ -52,10 +52,13 @@ final class EntryTracker
 
     private bool $processEnding = false;
 
+    private readonly Journal $journal;
+
     public function __construct(
         private readonly Transport $transport,
         private readonly Origin $origin,
     ) {
+        $this->journal = new Journal($transport, $origin->root);
         $this->reported = new WeakMap;
     }
 
@@ -162,6 +165,7 @@ final class EntryTracker
                 $this->transport->send($encoded->bytes, $encoded->events);
             }
         }
+        $this->journal->flush();
 
         return $entry;
     }
@@ -214,11 +218,19 @@ final class EntryTracker
         $this->current?->logError($level, $message, self::masksMessages());
     }
 
-    /** Entirely masked, a line would say nothing. */
-    public function log(string $level, string $message): void
+    /**
+     * Entirely masked, a line would say nothing.
+     *
+     * @param  array<array-key, mixed>  $context
+     */
+    public function log(string $level, string $message, array $context = []): void
     {
-        if ($this->current !== null && ! self::masksMessages()) {
-            $this->current->log($level, $message);
+        if (self::masksMessages()) {
+            return;
+        }
+        $this->current?->log($level, $message);
+        if (filter_var(config('veille.logs'), FILTER_VALIDATE_BOOL)) {
+            $this->journal->write($this->current, $level, $message, $context);
         }
     }
 
@@ -246,6 +258,8 @@ final class EntryTracker
         $this->closeFollowUps();
         $status = http_response_code();
         $this->finish(is_int($status) && $status >= 100 && $status <= 599 ? $status : $this->status);
+        // Even without any entry in progress.
+        $this->journal->flush();
     }
 
     /**

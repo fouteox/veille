@@ -26,6 +26,7 @@ hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
 integer-encoding = "4"
 lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
+memchr = "2"
 nix = { version = "0.32", default-features = false, features = ["dir", "fs", "process", "resource", "user"] }
 percent-encoding = "2"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

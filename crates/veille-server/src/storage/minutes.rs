@@ -29,10 +29,10 @@ pub fn name_key(name: &str) -> i64 {
 }
 
 /// A scheduled command is already counted by its task, which knows its result even when the system kills it.
-/// What follows a response or a job is neither one more request nor one more attempt. A line of the log only comes
-/// with an error, so a sum would mean nothing.
+/// What follows a response or a job is neither one more request nor one more attempt. The lines of the log are
+/// searched, not summed.
 pub fn is_counted(event: &Event) -> bool {
-    !event.has(flag::COUNTED) && event.kind != Kind::Log
+    !event.has(flag::COUNTED) && !event.kind.is_of_log()
 }
 
 #[derive(Default)]

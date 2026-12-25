@@ -50,7 +50,7 @@ final readonly class ExceptionRecorder
             }
         }
         // After its own error, which it does not precede.
-        $this->tracker->log($level, $event->message);
+        $this->tracker->log($level, $event->message, $event->context);
     }
 
     /**

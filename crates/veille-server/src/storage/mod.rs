@@ -8,6 +8,7 @@ mod functions;
 mod hours;
 mod issues;
 mod lists;
+mod log;
 mod minutes;
 mod outbox;
 mod period;
@@ -25,6 +26,7 @@ pub use applications::{Application, Applications, FIRST};
 pub use chart::{Chart, Curve};
 pub use issues::{Choice, IssueList, IssuePage, LogLine, State};
 pub use lists::{List, Order, RunKind};
+pub use log::{LogPage, Search};
 pub use period::Period;
 pub use trace::TraceEvent;
 pub use traffic::Traffic;
@@ -257,6 +259,11 @@ impl Storage {
 
     pub async fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
         self.read(move |reader| reader.trace(id)).await
+    }
+
+    pub async fn log(&self, search: Search) -> Result<LogPage> {
+        self.read(move |reader| reader.log(&search, log::SEARCH_TIME))
+            .await
     }
 
     #[expect(

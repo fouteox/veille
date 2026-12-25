@@ -18,11 +18,12 @@ use tracing::error;
 
 const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
 const FAILED_COMMAND: M = M::up(include_str!("../../migrations/day/002_failed_command.sql"));
+const LINES: M = M::up(include_str!("../../migrations/day/003_lines.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
 const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
 const DEPLOYMENTS: M = M::up(include_str!("../../migrations/durable/003_deployments.sql"));
 
-static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND] });
+static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND, LINES] });
 /// The durable file has the tables of a day too, so that one query reads them all.
 static DURABLE_FILE: Migrations =
     Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION, DEPLOYMENTS] });
@@ -124,7 +125,10 @@ impl Files {
 
     pub fn write_day(&self, day: u64) -> Result<Connection> {
         create(&self.day(day), &DAY_FILE)?;
-        write(&self.day(day))
+        let mut db = write(&self.day(day))?;
+        // An older Veille may have begun this day. The other days are never changed.
+        DAY_FILE.to_latest(&mut db).map_err(cause)?;
+        Ok(db)
     }
 
     pub fn write_durable(&self) -> Result<Connection> {
@@ -268,6 +272,14 @@ pub fn damaged(error: &anyhow::Error) -> bool {
         code,
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
     ) || error.to_string().starts_with("no such table")
+}
+
+/// The error of SQLite, which says whether the file is damaged.
+fn cause(error: rusqlite_migration::Error) -> anyhow::Error {
+    match error {
+        rusqlite_migration::Error::RusqliteError { err, .. } => err.into(),
+        error => error.into(),
+    }
 }
 
 /// A file only appears under its name once it is complete.

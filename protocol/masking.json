@@ -232,5 +232,42 @@
     {"hex": "61c3a9c3a9", "max_bytes": 5, "line": "aéé", "cut": false},
     {"hex": "61c3a9c3a9", "max_bytes": 4, "line": "aé", "cut": true},
     {"hex": "c3a9e6bca2e5ad97", "max_bytes": 7, "line": "é漢", "cut": true}
-  ]
+  ],
+  "log": {
+    "root": "/srv/app",
+    "messages": [
+      {"raw": "Order 290255 paid by user 4821", "masked": "Order 290255 paid by user 4821"},
+      {"raw": "Order '290255' of \"john smith\"", "masked": "Order '290255' of ?"},
+      {"raw": "Order ORD-290255 then INV-2026-000123 sent", "masked": "Order ORD-290255 then INV-2026-000123 sent"},
+      {"raw": "Paid 40.04 EUR on 2026-12-25 19:41:22 for order 290255", "masked": "Paid 40.04 EUR on 2026-12-25 19:41:22 for order 290255"},
+      {"raw": "Done at 2026-12-25T19:41:22.123456Z in 12.5 ms", "masked": "Done at 2026-12-25T19:41:22.123456Z in 12.5 ms"},
+      {"raw": "order_id=290255 total=40.04, ok=true user=alice", "masked": "order_id=290255 total=40.04, ok=true user=?"},
+      {"raw": "Born on 1985-03-12", "masked": "Born on ?"},
+      {"raw": "Call +33 6 12 34 56 78, 0612345678 or 555-0123", "masked": "Call +?, ? or ?"},
+      {"raw": "Card 4111 1111 1111 1111 or 4111111111111111 refused", "masked": "Card ? or ? refused"},
+      {"raw": "card ending in 4242, tel: 91234567, phone=5550123", "masked": "card ending in ?, tel: ?, phone=?"},
+      {"raw": "Your verification code is 482913, PIN 1234, otp: \"9911\"", "masked": "Your verification code is ?, PIN ?, otp: \"?\""},
+      {"raw": "card_id=4821 phone_id: 12 shipping 12 hotel 34 error code: 500", "masked": "card_id=4821 phone_id: 12 shipping 12 hotel 34 error code: 500"},
+      {"raw": "Sent to john.smith@example.com from 10.0.0.5", "masked": "Sent to [email] from ?"},
+      {"raw": "password: 1234 token=482913", "masked": "password: ? token=?"},
+      {"raw": "Batch 3f2504e0-4f89-11d3-9a0c-0305e82c3301 of 12 rows", "masked": "Batch [token] of 12 rows"},
+      {"raw": "Webhook {\"order_id\":290255,\"customer\":{\"name\":\"Smith\",\"email\":\"a@example.com\"},\"paid\":true} received", "masked": "Webhook {order_id=290255 customer.name=? customer.email=? paid=true} received"},
+      {"raw": "{\"pin\":\"1234\",\"apiKey\":77,\"phoneNumber\":\"91234567\",\"max_tokens\":4096}", "masked": "{pin=? apiKey=? phoneNumber=? max_tokens=4096}"},
+      {"raw": "[{\"id\":1},{\"id\":2}]", "masked": "{0.id=1 1.id=2}"},
+      {"raw": "Cut {\"name\":\"Smith\",\"a\":", "masked": "Cut {?:?,?:"},
+      {"raw": "Payment https://api.example.com/v1/customers/42 answered 404", "masked": "Payment https://api.example.com/? answered 404"},
+      {"raw": "SQLSTATE[23000]: Duplicate entry 'bob' for key 'users.email'", "masked": "SQLSTATE[23000]: Duplicate entry ?"},
+      {"raw": "GET /orders/290255 took 120 ms", "masked": "GET /orders/290255 took 120 ms"}
+    ],
+    "contexts": [
+      {"context": {"order_id": 290255, "total": 40.04, "paid": true, "coupon": null, "status": "paid"}, "line": "order_id=290255 total=40.04 paid=true coupon=null status=?"},
+      {"context": {"order": "290255", "reference": "ORD-290255", "at": "2026-12-25"}, "line": "order=290255 reference=ORD-290255 at=2026-12-25"},
+      {"context": {"user": {"id": 7, "name": "Smith", "tags": []}, "items": [3, 4]}, "line": "user.id=7 user.name=? user.tags=[] items.0=3 items.1=4"},
+      {"context": {"password": 1234, "apiKey": 5, "reset_token": 482913, "cardNumber": 4242, "phone": "91234567", "pin": 1, "lat": 48.85, "zip": 75001}, "line": "password=? apiKey=? reset_token=? cardNumber=? phone=? pin=? lat=? zip=?"},
+      {"context": {"credentials": {"user": 1, "id": 2}}, "line": "credentials=?"},
+      {"context": {"card_id": 12, "shipping": 12, "total_tokens": 4096, "token_count": 9}, "line": "card_id=12 shipping=12 total_tokens=4096 token_count=9"},
+      {"context": {"john@example.com": 1, "two words": 2, "0612345678": 3}, "line": "?=1 ?=2 ?=3"},
+      {"context": {"phone_as_number": 612345678, "sent": 1735155682}, "line": "phone_as_number=? sent=?"}
+    ]
+  }
 }

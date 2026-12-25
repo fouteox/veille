@@ -1,9 +1,9 @@
 //! Every event of a trace.
 use super::{
-    details,
+    details, log,
     window::{Reader, Rows},
 };
-use crate::protocol::{Event, Kind};
+use crate::protocol::{Event, Kind, level};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
@@ -57,7 +57,11 @@ impl From<Event> for TraceEvent {
             failed: event.failed(),
             entry_id: event.entry_id.to_string(),
             start_us: event.start_us,
-            kind: event.kind.name(),
+            // The screens show both in the same way.
+            kind: match event.kind {
+                Kind::Line => Kind::Log.name(),
+                kind => kind.name(),
+            },
             key: event.key.to_string(),
             status: event.status,
             duration_us: event.duration_us,
@@ -95,6 +99,19 @@ struct Found {
     issues: Rows,
 }
 
+impl Found {
+    fn detail(db: &Rc<Connection>, event: Event, named: bool) -> Self {
+        Self {
+            db: db.clone(),
+            event,
+            named,
+            entry: None,
+            failure: None,
+            issues: Rows::new(),
+        }
+    }
+}
+
 /// The first rows of a trace, however many go by.
 #[derive(Default)]
 struct First(Vec<Found>);
@@ -107,12 +124,13 @@ impl First {
         }
     }
 
-    /// The entries first, then the log before their errors, never to lose them at the limit.
+    /// The entries first, then the log before their errors and its warnings, never to lose them at the limit.
     fn cut(&mut self) {
         self.0.sort_by_key(|Found { event, .. }| {
             let rank = match event.kind {
+                Kind::Line if event.status < level::WARNING => 2,
                 Kind::Query | Kind::Http => 2,
-                Kind::Log => 1,
+                Kind::Log | Kind::Line => 1,
                 Kind::Request | Kind::Job | Kind::Command | Kind::Task => 0,
             };
             (rank, event.start_us, event.entry_id)
@@ -131,10 +149,11 @@ impl Reader<'_> {
             self.limit_time(&mut db)?;
             let db = Rc::new(db);
             find(&db, id, &mut first)?;
-            days.push(db);
+            days.push((day, db));
         }
+        find_lines(&days, id, &mut first)?;
         first.cut();
-        for db in days {
+        for (_, db) in days {
             self.find_issues(&db, id, &mut first)?;
         }
         let mut size = 0;
@@ -208,15 +227,30 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
     while let Some(row) = rows.next()? {
         let entry_id = row.get::<_, i64>(0)?.cast_unsigned();
         for (event, named) in details::read(entry_id, row.get_ref(1)?.as_blob()?) {
-            first.push(Found {
-                db: db.clone(),
-                event,
-                named,
-                entry: None,
-                failure: None,
-                issues: Rows::new(),
-            });
+            first.push(Found::detail(db, event, named));
         }
+    }
+    Ok(())
+}
+
+/// Every line of the log, when the application sends them. Those that came with an error are then the same.
+fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
+    // A line leaves with its entry, or before it. Outside any entry, nothing tells its day.
+    let near = |day: u64, db| {
+        let known = first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
+        known.then(|| day.saturating_sub(1)..=day + 1)
+    };
+    let near = days.iter().filter_map(|(day, db)| near(*day, db));
+    let near = near.collect::<Vec<_>>();
+    let mut lines = First::default();
+    for (day, db) in days {
+        if near.is_empty() || near.iter().any(|days| days.contains(day)) {
+            log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
+        }
+    }
+    if !lines.0.is_empty() {
+        first.0.retain(|found| found.event.kind != Kind::Log);
+        first.0.append(&mut lines.0);
     }
     Ok(())
 }
@@ -271,23 +305,17 @@ mod tests {
         let db = Rc::new(Connection::open_in_memory().unwrap());
         let mut first = First::default();
         for n in (0..100_000).rev() {
-            first.push(Found {
-                db: db.clone(),
-                event: Event {
-                    start_us: n,
-                    // One entry and one line every thousand queries.
-                    kind: match n % 1000 {
-                        0 => Kind::Request,
-                        500 => Kind::Log,
-                        _ => Kind::Query,
-                    },
-                    ..Event::default()
+            let event = Event {
+                start_us: n,
+                // One entry and one line every thousand queries.
+                kind: match n % 1000 {
+                    0 => Kind::Request,
+                    500 => Kind::Log,
+                    _ => Kind::Query,
                 },
-                named: false,
-                entry: None,
-                failure: None,
-                issues: Rows::new(),
-            });
+                ..Event::default()
+            };
+            first.push(Found::detail(&db, event, false));
             assert!(first.0.len() < 2 * MAX_ROWS);
         }
         first.cut();

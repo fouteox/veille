@@ -8,6 +8,7 @@ mod issue_pages;
 mod issues;
 mod launch;
 mod lists;
+mod log;
 mod missed_tasks;
 mod traces;
 mod traffic;
@@ -19,6 +20,7 @@ use super::{
     hours,
     issues::{Choice, State},
     lists::{List, Order, RunKind},
+    log::{LogPage, Search},
     period::Period,
     window::Reader,
     writer::{Part, Writer},
@@ -275,6 +277,14 @@ fn line(at: u64, trace_id: u64, status: u16, text: &str) -> Event {
         trace_id,
         label: text.into(),
         ..query(at, key(text))
+    }
+}
+
+/// The same line, for an application that sends all of them.
+fn logged(at: u64, trace_id: u64, status: u16, text: &str) -> Event {
+    Event {
+        kind: Kind::Line,
+        ..line(at, trace_id, status, text)
     }
 }
 

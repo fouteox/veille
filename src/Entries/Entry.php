@@ -65,6 +65,9 @@ final class Entry
 
     public readonly int $id;
 
+    /** The entry to which the lines of the log belong: this one, or the one that it follows. */
+    public private(set) int $logId;
+
     /** Process that opened this entry. */
     public readonly int $pid;
 
@@ -146,7 +149,7 @@ final class Entry
         $this->startUs = $now - $elapsed;
         $this->clock = hrtime(true) - 1000 * $elapsed;
         $this->pid = (int) getmypid();
-        $this->id = random_int(1, PHP_INT_MAX);
+        $this->logId = $this->id = random_int(1, PHP_INT_MAX);
         $this->user = $trace->user;
         $this->attempt = $kind === EntryKind::Job ? 1 : 0;
     }
@@ -314,6 +317,7 @@ final class Entry
         $next->queue = $this->queue;
         $next->attempt = $this->attempt;
         $next->log = $this->log;
+        $next->logId = $this->logId;
 
         return $next;
     }

@@ -2,6 +2,7 @@
 use super::{
     details::Block,
     files::{Files, damaged},
+    log,
     minutes::{INSERT_LABEL, Minutes, is_counted, name_key},
     stack::location,
 };
@@ -118,6 +119,7 @@ fn save(
     part: &Part,
 ) -> Result<()> {
     let mut minutes = Minutes::default();
+    let mut lines = Vec::new();
     let tx = db.transaction()?;
     for batch in batches.iter().map(|batch| &batch.envelope) {
         // A write whose confirmation got lost is tried again: its batches are known.
@@ -150,11 +152,13 @@ fn save(
             for share in shares {
                 save_schedules(&tx, &share.schedules)?;
                 save_events(&tx, &share.events)?;
+                lines.extend(log::lines(&share.events));
                 share.events.iter().for_each(|event| minutes.count(event));
             }
         }
     }
     minutes.save(&tx)?;
+    log::save(&tx, &lines)?;
     Ok(tx.commit()?)
 }
 
@@ -216,7 +220,7 @@ fn save_events(tx: &Transaction, events: &[Event]) -> Result<()> {
     let mut insert = Insert::prepare(tx)?;
     let mut sources = HashMap::new();
     let mut open: Option<Block> = None;
-    for event in events {
+    for event in events.iter().filter(|event| event.kind != Kind::Line) {
         if event.is_detail() {
             if let Some(complete) = open.take_if(|block| !block.accepts(event)) {
                 insert.details(&complete)?;

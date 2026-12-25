@@ -1,0 +1,298 @@
+use super::*;
+
+/// Enough lines for several blocks, with the number of each.
+const MANY: u64 = 15_000;
+
+fn found(page: &LogPage) -> Vec<&str> {
+    let lines = page.lines.iter();
+    lines.map(|found| found.line.message.as_str()).collect()
+}
+
+impl Store {
+    fn search(&self, search: &Search) -> LogPage {
+        self.reader().log(search, Duration::from_mins(1)).unwrap()
+    }
+
+    fn look_for(&self, words: &str) -> LogPage {
+        self.search(&Search {
+            q: words.into(),
+            ..Search::default()
+        })
+    }
+
+    /// Every page of a search, each one from where the previous one stopped, with this time for each.
+    fn pages(&self, mut search: Search, time: Duration) -> Vec<LogPage> {
+        let mut pages = Vec::new();
+        loop {
+            let page = self.reader().log(&search, time).unwrap();
+            search.before = page.next;
+            pages.push(page);
+            if search.before.is_none() {
+                return pages;
+            }
+        }
+    }
+
+    /// As many lines of the last hour, in writes of this size, in the trace of their number.
+    fn log_many(&mut self, by: usize) {
+        let numbers = (1..=MANY).collect::<Vec<_>>();
+        for numbers in numbers.chunks(by) {
+            let line = |n: &u64| {
+                let text = format!("Order {} paid with {n:x}", 100_000 + n);
+                logged(NOW - 3600 + n / 10, *n, level::INFO, &text)
+            };
+            self.insert(numbers.iter().map(line).collect());
+        }
+    }
+
+    /// The lines of each block, and whether it is finished.
+    fn blocks(&self) -> Vec<(u64, bool)> {
+        let db = self.files.read_day(self.now / DAY).unwrap();
+        let mut blocks = db
+            .prepare("SELECT lines, filter IS NOT NULL FROM line ORDER BY id")
+            .unwrap();
+        let blocks = blocks.query_map([], |row| row.try_into()).unwrap();
+        blocks.collect::<rusqlite::Result<_>>().unwrap()
+    }
+}
+
+#[test]
+fn a_search_finds_the_lines_that_hold_its_words() {
+    let mut store = Store::new();
+    assert_eq!(
+        to_json(store.look_for("")),
+        json!({"lines": [], "next": null, "reached_us": null, "any": false})
+    );
+    store.insert(vec![
+        entry(NOW, 7),
+        line(NOW, 9, level::INFO, "Before an error"),
+    ]);
+    assert!(!store.look_for("").any);
+
+    store.insert(vec![
+        logged(NOW - 9, 1, level::INFO, "Order 290255 paid"),
+        Event {
+            flags: DETAIL | flag::CUT_TEXT,
+            ..logged(NOW - 7, u64::MAX, level::ERROR, "ORDER 290255 refused")
+        },
+        logged(NOW - 8, 1, level::WARNING, "Order 1290255 is late"),
+    ]);
+    let page = store.look_for("order 290255");
+    assert_eq!(
+        to_json(&page),
+        json!({"lines": [
+            {"trace_id": u64::MAX.to_string(), "start_us": (NOW - 7) * 1_000_000, "level": 400, "message": "ORDER 290255 refused", "cut": true},
+            {"trace_id": "1", "start_us": (NOW - 9) * 1_000_000, "level": 200, "message": "Order 290255 paid", "cut": false},
+        ], "next": null, "reached_us": (NOW - 9) * 1_000_000, "any": true})
+    );
+    // In the order of their time, whatever that of their arrival.
+    assert_eq!(
+        found(&store.look_for("")),
+        [
+            "ORDER 290255 refused",
+            "Order 1290255 is late",
+            "Order 290255 paid"
+        ]
+    );
+    let severe = store.search(&Search {
+        level: level::WARNING,
+        ..Search::default()
+    });
+    assert_eq!(
+        found(&severe),
+        ["ORDER 290255 refused", "Order 1290255 is late"]
+    );
+    assert!(store.look_for("absent").any);
+    // Neither a sum nor a detail: the application sent a single entry.
+    assert_eq!(store.list(List::Routes).len(), 1);
+}
+
+#[test]
+fn a_search_stays_in_its_period() {
+    let mut store = Store::new();
+    store.now = NOW - 2 * DAY;
+    store.insert(vec![logged(NOW - 2 * DAY, 1, level::INFO, "two days ago")]);
+    store.now = NOW;
+    store.insert(vec![
+        // Received late.
+        logged(NOW - 5 * HOUR, 1, level::INFO, "five hours ago"),
+        logged(NOW, 1, level::INFO, "now"),
+    ]);
+    let during = |period| {
+        let page = store.search(&Search {
+            period,
+            ..Search::default()
+        });
+        found(&page).len()
+    };
+    assert_eq!(
+        [Period::Hour, Period::Day, Period::Week].map(during),
+        [1, 2, 3]
+    );
+    // Older than the period, a line still tells that the application sends its log.
+    store.now = NOW + 3 * DAY;
+    let page = store.look_for("");
+    assert_eq!((page.lines.len(), page.any), (0, true));
+}
+
+#[test]
+fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
+    // One line for each write, then many of them.
+    for by in [7, 5_000] {
+        let mut store = Store::new();
+        store.log_many(by);
+        let blocks = store.blocks();
+        assert_eq!(blocks.iter().map(|(lines, _)| lines).sum::<u64>(), MANY);
+        assert!(blocks.iter().filter(|(_, finished)| *finished).count() >= 2);
+        assert!(blocks.len() < 300, "{}", blocks.len());
+
+        for n in [1, MANY / 2, MANY] {
+            let page = store.look_for(&(100_000 + n).to_string());
+            assert_eq!(
+                found(&page),
+                [format!("Order {} paid with {n:x}", 100_000 + n)]
+            );
+            assert_eq!(store.trace(n).len(), 1);
+        }
+        assert!(store.look_for("paid absent").lines.is_empty());
+    }
+}
+
+#[test]
+fn a_search_goes_on_from_where_it_stopped() {
+    let mut store = Store::new();
+    store.log_many(1000);
+    store.now += DAY;
+    store.insert(vec![logged(store.now - 1, 1, level::INFO, "Order 1 paid")]);
+    let search = |q: &str| Search {
+        q: q.into(),
+        period: Period::Week,
+        ..Search::default()
+    };
+    // Page after page, or block after block when the time is short.
+    for time in [Duration::from_mins(1), Duration::ZERO] {
+        let pages = store.pages(search("paid"), time);
+        assert!(pages.iter().all(|page| page.lines.len() <= 100));
+        let mut traces = pages
+            .iter()
+            .flat_map(|page| &page.lines)
+            .map(|found| found.trace_id.parse::<u64>().unwrap())
+            .collect::<Vec<_>>();
+        traces.sort_unstable();
+        assert_eq!(traces, iter::once(1).chain(1..=MANY).collect::<Vec<_>>());
+    }
+    let pages = store.pages(search("100001"), Duration::ZERO);
+    assert!(pages.len() > 2);
+    assert_eq!(pages.iter().flat_map(found).count(), 1);
+    let reached = pages.iter().map(|page| page.reached_us.unwrap());
+    assert!(reached.is_sorted_by(|later, earlier| later >= earlier));
+}
+
+#[test]
+fn a_place_is_read_from_an_address() {
+    let read = |place: &str| serde_json::from_value::<Search>(json!({"before": place}));
+    let place = read("20000-12").unwrap().before.unwrap();
+    assert_eq!(to_json(place), "20000-12");
+    for wrong in ["", "12", "a-1", "1-a", "-1-1"] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn a_damaged_block_only_hides_its_own_lines() {
+    let mut store = Store::new();
+    store.insert(vec![logged(NOW, 1, level::INFO, "first")]);
+    store.insert(vec![logged(NOW, 1, level::INFO, "second")]);
+    let day = store.files.write_day(NOW / DAY).unwrap();
+    day.execute("UPDATE line SET block = x'00' WHERE id = 1", [])
+        .unwrap();
+    assert_eq!(found(&store.look_for("")), ["second"]);
+    assert_eq!(store.trace(1).len(), 1);
+    store.log_many(5000);
+    assert_eq!(found(&store.look_for("second")), ["second"]);
+}
+
+/// The file of today may come from an older Veille, and those of the days before always stay as they are.
+#[test]
+fn the_files_of_an_older_version_are_read_without_their_lines() {
+    let mut store = Store::new();
+    let forget = |store: &Store| {
+        let day = store.files.write_day(store.now / DAY).unwrap();
+        day.execute_batch("DROP TABLE line").unwrap();
+        day.pragma_update(None, "user_version", 2).unwrap();
+    };
+    store.insert(vec![entry(NOW, 7)]);
+    forget(&store);
+    store.now += DAY;
+    store.writer = Writer::open(&store.files, store.now).unwrap();
+    forget(&store);
+    assert!(!store.look_for("").any);
+    assert_eq!(store.trace(9).len(), 1);
+
+    store.writer = Writer::open(&store.files, store.now).unwrap();
+    store.insert(vec![logged(store.now, 9, level::INFO, "after the update")]);
+    assert_eq!(found(&store.look_for("")), ["after the update"]);
+    assert_eq!(
+        pick_all(&store.trace(9), ["kind", "label"]),
+        [
+            json!(["request", "GET /7"]),
+            json!(["log", "after the update"])
+        ]
+    );
+}
+
+#[test]
+fn a_trace_shows_every_line_of_its_log_once() {
+    let mut store = Store::new();
+    let sent = |event| Event {
+        trace_id: 9,
+        ..event
+    };
+    store.insert(vec![
+        sent(refusal(NOW)),
+        line(NOW - 1, 9, level::INFO, "Order ? received"),
+        sent(query(NOW, 9)),
+        logged(NOW - 1, 9, level::INFO, "Order 290255 received"),
+        logged(NOW - 2, 9, level::ERROR, "No stock"),
+        logged(NOW, 8, level::INFO, "Another trace"),
+    ]);
+    assert_eq!(
+        pick_all(&store.trace(9), ["kind", "entry_id", "status", "label"]),
+        [
+            json!(["request", "7", 500, "GET /1"]),
+            json!(["log", "7", 400, "No stock"]),
+            json!(["log", "7", 200, "Order 290255 received"]),
+            json!(["query", "7", 200, "select 9"]),
+        ]
+    );
+    // Without any entry, whatever the day.
+    store.now += 3 * DAY;
+    assert_eq!(
+        pick_all(&store.trace(8), ["kind", "label"]),
+        [json!(["log", "Another trace"])]
+    );
+}
+
+#[test]
+fn a_talkative_trace_keeps_its_entries_and_its_warnings() {
+    let mut store = Store::new();
+    let lines = (0..3000).map(|n| {
+        logged(
+            NOW,
+            9,
+            if n == 2999 {
+                level::WARNING
+            } else {
+                level::DEBUG
+            },
+            &format!("line {n}"),
+        )
+    });
+    store.insert(lines.chain([entry(NOW + 60, 7)]).collect());
+    let events = store.trace(9);
+    assert_eq!(events.len(), 2001);
+    assert_eq!(
+        pick_all(&events[..2], ["label"]),
+        [json!(["GET /7"]), json!(["line 2999"])]
+    );
+}

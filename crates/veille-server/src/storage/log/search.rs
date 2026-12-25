@@ -15,13 +15,12 @@ impl Word {
         Self(Finder::new(text).into_owned())
     }
 
-    /// Whether this text holds this word. A number is not found inside another one.
-    fn is_in(&self, text: &str) -> bool {
-        let (text, word) = (text.as_bytes(), self.0.needle());
+    /// The first place of this word from there. A number is not found inside another one.
+    fn find(&self, text: &[u8], mut from: usize) -> Option<usize> {
+        let word = self.0.needle();
         let is_digit = |byte: Option<&u8>| byte.is_some_and(u8::is_ascii_digit);
-        let mut from = 0;
-        while let Some(place) = text.get(from..).and_then(|rest| self.0.find(rest)) {
-            let place = from + place;
+        loop {
+            let place = from + self.0.find(text.get(from..)?)?;
             let before = place.checked_sub(1).and_then(|before| text.get(before));
             let after = text.get(place + word.len());
             let ends = [(word.first(), before), (word.last(), after)];
@@ -29,11 +28,10 @@ impl Word {
                 .iter()
                 .any(|(end, next)| is_digit(*end) && is_digit(*next))
             {
-                return true;
+                return Some(place);
             }
             from = place + 1;
         }
-        false
     }
 }
 
@@ -59,20 +57,35 @@ impl Words {
         filter::may_hold(filter, &self.tokens)
     }
 
-    fn are_in(&self, text: &str) -> bool {
-        self.words.iter().all(|word| word.is_in(text))
-    }
-
     /// The lines of this block that hold every word, each with its place.
-    pub fn lines<'a>(&self, block: &'a Block) -> Vec<(i64, Line<'a>)> {
+    pub fn lines<'a>(&self, block: &'a Block) -> Vec<(usize, Line<'a>)> {
+        let lines = block.lines().enumerate();
+        let Some((first, others)) = self.words.split_first() else {
+            return lines.collect();
+        };
         let texts = filter::fold(block.texts());
-        // A block read for nothing is known at once: line by line, it would take four times longer.
-        if !self.are_in(&texts) {
-            return Vec::new();
+        let texts = texts.as_bytes();
+        let mut places = Vec::new();
+        // From one line with the first word to the next: one by one, the lines would take three times longer.
+        let (mut start, mut line) = (0, 0);
+        while let Some(found) = first.find(texts, start) {
+            let passed = texts.get(start..found).unwrap_or_default();
+            line += memchr::memchr_iter(b'\n', passed).count();
+            start += memchr::memrchr(b'\n', passed).map_or(0, |end| end + 1);
+            let rest = texts.get(found..).unwrap_or_default();
+            let end = memchr::memchr(b'\n', rest).map_or(texts.len(), |end| found + end);
+            let text = texts.get(start..end).unwrap_or_default();
+            if others.iter().all(|word| word.find(text, 0).is_some()) {
+                places.push(line);
+            }
+            start = end + 1;
+            line += 1;
         }
-        let lines = (0..).zip(block.lines()).zip(texts.lines());
-        let held = lines.filter(|(_, text)| self.are_in(text));
-        held.map(|(line, _)| line).collect()
+        let count = places.len();
+        let mut places = places.into_iter().peekable();
+        let held = lines.filter(|(line, _)| places.next_if_eq(line).is_some());
+        // Nothing is read after the last one, which is often in no block at all.
+        held.take(count).collect()
     }
 }
 
@@ -80,7 +93,7 @@ impl Words {
 mod tests {
     use super::{super::block::write, *};
 
-    fn search(query: &str) -> Vec<i64> {
+    fn search(query: &str) -> Vec<usize> {
         let texts = [
             "Order 290255 paid by user 4821",
             "ÉTÉ: order 1290255 REFUSED, 290255x",
@@ -113,7 +126,7 @@ mod tests {
         assert_eq!(search("imeou"), [2]);
         assert_eq!(search("İstanbul"), [4]);
         assert_eq!(search("τυπος"), [5]);
-        assert_eq!(search("order missing"), [] as [i64; 0]);
+        assert_eq!(search("order missing"), [] as [usize; 0]);
         // Too many words: the last ones are left out.
         assert_eq!(search(&("paid ".repeat(15) + "4821 missing")), [0]);
     }
@@ -123,10 +136,10 @@ mod tests {
         assert_eq!(search("290255"), [0, 1, 4]);
         assert_eq!(search("29025"), [3]);
         assert_eq!(search("user 4821"), [0]);
-        assert_eq!(search("482"), [] as [i64; 0]);
+        assert_eq!(search("482"), [] as [usize; 0]);
         assert_eq!(search("30s"), [2]);
-        assert_eq!(search("0s"), [] as [i64; 0]);
+        assert_eq!(search("0s"), [] as [usize; 0]);
         assert_eq!(search("v12"), [2]);
-        assert_eq!(search("v1"), [] as [i64; 0]);
+        assert_eq!(search("v1"), [] as [usize; 0]);
     }
 }

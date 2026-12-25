@@ -277,7 +277,8 @@ impl Reader<'_> {
                 };
                 if let Some(block) = block {
                     let lines = words.lines(&block).into_iter();
-                    let lines = lines.map(|(place, found)| (line.saturating_add(place), found));
+                    let lines = lines
+                        .map(|(place, found)| (line.saturating_add_unsigned(place as u64), found));
                     let wanted = lines.filter(|(number, line)| {
                         *number < before && line.start_us >= start_us && line.level >= search.level
                     });

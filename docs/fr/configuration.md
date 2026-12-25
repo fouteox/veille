@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 5d21847313138c29947adbccc610ce258e244787 -->
+<!-- Translated from docs/configuration.md, git blob 1d5700c258fd0f69c4a36c40fb97c1f753362092 -->
 
 # Configuration
 
@@ -133,3 +133,5 @@ montrent. Sans erreur, aucune ligne n'est envoyée.
   accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go ou en Rust, qui termine son
   texte.
 - Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.
+
+Laravel for PHP peut aussi envoyer [tout le journal](laravel.md#tout-le-journal).

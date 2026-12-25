@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob e861895215483fdb29b5dca254ceaec39bff34ed -->
+<!-- Translated from docs/protocol.md, git blob 3eb2da0f49417eb1b680993149c163e0c049a6e7 -->
 
 # Protocole
 
@@ -20,7 +20,7 @@ acquitté.
 | Type | Trame | Contenu |
 |---|---|---|
 | 1 | Entrée | Une requête, un job, une commande ou une tâche planifiée. Toujours envoyée, même si sa trace n'est pas gardée |
-| 2 | Détail | Une requête SQL, un appel sortant, ou une ligne du journal qui précède une erreur. Envoyé seulement si son entrée est gardée, dans la même écriture |
+| 2 | Détail | Une requête SQL, un appel sortant, ou une ligne du journal. Envoyé seulement si son entrée est gardée, dans la même écriture, sauf une ligne de [tout le journal](#tout-le-journal) |
 | 3 | Planification | Envoyée à chaque passage du planificateur, avant qu'il ne lance la première tâche : l'heure de début, puis le nom et la prochaine date d'exécution de chaque tâche qui peut tourner sur cette machine |
 | 4 | Application | Le nom de l'application qui envoie les trames suivantes de cette connexion, jusqu'à un autre nom. Facultative |
 
@@ -59,7 +59,8 @@ l'installation, comme celles des paquets jusqu'à la version 0.2.0, qui n'ont pa
 
 Veille refuse une trame qui enfreint une de ces règles, et la compte comme perdue :
 
-- `trace_id`, `entry_id` et `key` ne valent jamais 0, et le libellé d'une entrée n'est jamais vide.
+- `trace_id`, `entry_id` et `key` ne valent jamais 0, et le libellé d'une entrée, ou d'une ligne de tout le journal,
+  n'est jamais vide.
 - Un texte ne contient aucun caractère de contrôle, sauf les retours à la ligne de la pile.
 - La classe, le message et la pile sont vides sans le drapeau 4.
 - `sample_percent` vaut 100 pour une entrée dont le statut est de 500 ou plus, ou avec le drapeau 4. À 100, le drapeau 1
@@ -76,6 +77,13 @@ dépendances commencent par `vendor/`, ceux de tout autre fichier hors de l'appl
 langage s'écrivent `[internal]`. Le nom d'une fonction anonyme se termine par `{closure}`. Veille regroupe les erreurs
 par la première ligne qui appartient à l'application.
 
+### Tout le journal
+
+Les lignes qui précèdent une erreur sont des détails de type `log`. Quand l'application demande tout son journal, chaque
+ligne est aussi envoyée comme un détail de type `line`, toujours avec son texte. Elle peut partir avant son entrée, ou
+sans aucune : les lignes écrites hors d'une entrée partagent un `trace_id` et un `entry_id` qui leur sont propres. Elle
+est envoyée quel que soit l'échantillonnage, avec un `sample_percent` de 100.
+
 ### Vie privée
 
 Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'elles ne quittent l'application :
@@ -85,10 +93,13 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
 - Une erreur est envoyée avec sa classe, son message et sa pile. Dans le message, les valeurs entre guillemets, les
   e-mails, les adresses IP, les jetons, les longs nombres et tout ce qui suit l'hôte dans une URL sont masqués, et la
   pile n'a pas d'arguments.
-- Une ligne du journal n'est envoyée qu'avec une erreur qui la suit, et elle est masquée comme le message d'une erreur.
+- Une ligne du journal qui précède une erreur est masquée comme le message d'une erreur.
   Les données qui l'accompagnent ne sont pas lues, sauf l'erreur qu'elle porte. Les lignes d'une erreur qui revient dans
   son entrée sont celles qui précèdent sa dernière fois. En PHP, la même exception signalée de nouveau n'est pas une
   autre fois.
+- Une ligne de tout le journal garde ses nombres jusqu'à huit chiffres, sauf après un mot qui annonce un secret, un
+  téléphone ou une carte. Les données qui l'accompagnent suivent son texte sous la forme `nom=valeur`, et tout texte y
+  devient `?`.
 - Pour un appel sortant, seul l'hôte est envoyé, avec son port s'il est inhabituel (jamais en Rust). Une partie de l'hôte
   qui ressemble à un numéro de compte ou à un jeton devient `*`.
 - Pour un utilisateur, seuls sont envoyés les huit premiers octets d'un HMAC-SHA256 de son type et de son identifiant,
@@ -110,6 +121,7 @@ et n'est alors pas masquée. Laravel n'écrit jamais ses valeurs ainsi.
 | Libellé d'un détail | 12 288 octets | Tronqué, drapeau 16 |
 | Détails d'une entrée | 1 000 détails, et 128 Kio pour toute l'écriture | Le reste est abandonné, drapeau 8. `query_count` reste exact |
 | Lignes du journal | Les 20 dernières avant chaque erreur, de 1 024 octets chacune | Les plus anciennes ne sont pas envoyées. Une ligne trop longue est tronquée, drapeau 16 |
+| Ligne de tout le journal | 1 024 octets, avec ses données | Tronquée, drapeau 16 |
 | Lot | 1 024 événements, et 256 Kio avant compression | Un nouveau lot commence |
 
 ### Pertes

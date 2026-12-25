@@ -81,22 +81,24 @@ test('what is typed stays when the traffic is read again', async ({page}) => {
   await expect(field).toHaveValue('order 29')
 })
 
-test('the button back finds the older lines, and another search forgets a failure', async ({page, api}) => {
+test('the button back finds the older lines', async ({page, api}) => {
   const last = {lines: [logged('The first of all', 'debug', 0)], next: null, reached_us: 0, any: true}
   api.answers['log?before=20000-101'] = last
   await page.goto('/log')
   const rows = page.locator('tbody tr')
-  const older = page.getByRole('button', {name: 'Show older lines'})
-  await older.click()
+  await page.getByRole('button', {name: 'Show older lines'}).click()
   await expect(rows).toHaveCount(4)
   await rows.last().getByRole('link').click()
   await expect(page.getByRole('heading', {name: 'GET /blog', level: 1})).toBeVisible()
   await page.goBack()
   await expect(rows).toHaveCount(4)
+})
 
-  await page.goto('/log?q=order')
+test('another search forgets a failure', async ({page, api}) => {
+  await page.goto('/log')
+  await expect(page.locator('tbody tr')).toHaveCount(3)
   api.failures['log'] = 429
-  await older.click()
+  await page.getByRole('button', {name: 'Show older lines'}).click()
   await expect(page.getByText('Too many reads at the same time.')).toBeVisible()
   delete api.failures['log']
   api.answers['log'] = {lines: [], next: null, reached_us: null, any: true}

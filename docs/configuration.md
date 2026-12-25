@@ -124,3 +124,5 @@ sent.
 - A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
   with the text stays in the application, except the error that a line of Go or Rust holds, which ends its text.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.
+
+Laravel for PHP can also send [the whole log](laravel.md#the-whole-log).

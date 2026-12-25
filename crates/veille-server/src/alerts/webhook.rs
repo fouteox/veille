@@ -16,8 +16,9 @@ pub struct Webhook {
 impl Webhook {
     pub fn new(address: &SecretString) -> Result<Self> {
         // The address is as good as a password: it appears in no error.
-        let address =
-            web_address(address).context("VEILLE_ALERT_WEBHOOK: expected an https address")?;
+        let address = web_address(address).context(
+            "VEILLE_ALERT_WEBHOOK: expected an address that starts with https:// or http://",
+        )?;
         let client = public_client()?;
         Ok(Self { client, address })
     }

@@ -61,7 +61,8 @@ fn main() -> Result<()> {
             if credentials::revoke_assistants(settings.assistant_key.as_ref())? {
                 "The assistants no longer have access."
             } else {
-                "No assistant had access."
+                "No assistant had access here. If the settings of Veille have VEILLE_ASSISTANT_KEY, remove or change it, \
+                 then restart Veille."
             },
         ),
         Command::Mcp { revoke: false } => {

@@ -125,18 +125,23 @@ fn track_day(
         // Neither "IMMEDIATE" nor a read first: the first write only locks the durable file, and the reception
         // keeps that of the day.
         let tx = db.transaction()?;
-        // Each source is only read once: whoever invents versions does not slow this down.
-        tx.execute(
-            "INSERT OR IGNORE INTO deployment (release, first_us)
-             SELECT release, min(?1, coalesce(min(start_us), ?1))
-             FROM day.source LEFT JOIN day.entry ON entry.source = source.id AND entry.id > ?2
-             WHERE source.id > ?3 AND release <> '' GROUP BY release ORDER BY max(source.id) DESC LIMIT ?4",
-            [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
-        )?;
-        tx.execute(
-            "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
-            [MAX_DEPLOYMENTS],
-        )?;
+        if last.2 != known.2 {
+            // Each source is only read once: whoever invents versions does not slow this down. The new entries come
+            // first, or SQLite would index those of the whole day.
+            tx.execute(
+                "WITH start AS MATERIALIZED (
+                     SELECT source AS id, min(start_us) AS first_us FROM day.entry WHERE id > ?2 GROUP BY source
+                 )
+                 INSERT OR IGNORE INTO deployment (release, first_us)
+                 SELECT release, min(?1, coalesce(min(first_us), ?1)) FROM day.source LEFT JOIN start USING (id)
+                 WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY max(id) DESC LIMIT ?4",
+                [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
+            )?;
+            tx.execute(
+                "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
+                [MAX_DEPLOYMENTS],
+            )?;
+        }
         tx.execute(
             include_str!("queries/track_issues.sql"),
             params![known.0, last.0, now * SECOND, day],

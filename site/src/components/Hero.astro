@@ -3,6 +3,7 @@ import {Code} from '@astrojs/starlight/components'
 import Default from '@astrojs/starlight/components/Hero.astro'
 import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro'
 import {getRelativeLocaleUrl} from 'astro:i18n'
+import {demo} from '../links.ts'
 import {packages} from '../packages.ts'
 import {textsIn} from '../texts.ts'
 import Lamp from './Lamp.astro'
@@ -32,9 +33,12 @@ const {title, hero} = textsIn(lang)
           </li>
         ))}
       </ul>
-      <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
-        {hero.guide}
-      </a>
+      <div class="start">
+        <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
+          {hero.guide}
+        </a>
+        <a href={demo}>{hero.demo}</a>
+      </div>
     </div>
     <Lamp />
   </div>
@@ -76,14 +80,20 @@ const {title, hero} = textsIn(lang)
     gap: 0.375rem 1rem;
     align-items: center;
   }
-  li a {
+  li a,
+  .start a:not(.button) {
     font-weight: 600;
     color: var(--text);
     text-underline-offset: 0.2em;
   }
-  .button {
-    display: inline-block;
+  .start {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    align-items: center;
     margin-top: 1.5rem;
+  }
+  .button {
     padding: 0.625rem 1.125rem;
     border-radius: 8px;
     font-weight: 600;

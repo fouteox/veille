@@ -1,5 +1,8 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "demo_label": "About this demo",
+  "demo_notice": "Demo with imaginary applications. Your changes last until you reload the page.",
+  "demo_install": "Install Veille",
   "nav_label": "Screens",
   "nav_views": "Views",
   "nav_skip": "Skip to content",

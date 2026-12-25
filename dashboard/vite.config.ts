@@ -24,7 +24,14 @@ const paraglideLicense: Plugin = {
 // The running Veille whose data the development server shows: the link that it prints, with its password.
 const veille = new URL(process.env['VEILLE_URL'] ?? 'http://127.0.0.1:8345')
 
-export default defineConfig({
+/** `vp build --mode demo`: the demo of the site, with its own answers in place of a server. */
+const demo = {
+  adapter: adapter({fallback: 'index.html', pages: 'build-demo', precompress: true}),
+  paths: {base: '/demo', relative: false},
+  files: {hooks: {client: 'demo/hooks.client.ts'}}
+} as const
+
+export default defineConfig(({mode}) => ({
   fmt: {
     printWidth: 120,
     semi: false,
@@ -34,10 +41,10 @@ export default defineConfig({
     trailingComma: 'none',
     sortPackageJson: false,
     svelte: {},
-    ignorePatterns: ['build', 'src/lib/paraglide']
+    ignorePatterns: ['build', 'build-demo', 'src/lib/paraglide']
   },
   lint: {
-    ignorePatterns: ['build', 'src/lib/paraglide'],
+    ignorePatterns: ['build', 'build-demo', 'src/lib/paraglide'],
     categories: {correctness: 'error', suspicious: 'error'},
     rules: {
       // A small function is easier to read next to its only use.
@@ -71,13 +78,16 @@ export default defineConfig({
       // What an application sends to Veille is only text: nothing else than our own files may run here.
       // The one style attribute is that of SvelteKit, on the text it reads aloud after a change of screen.
       csp: {directives: {'default-src': ['self'], 'style-src-attr': ['unsafe-inline']}},
+      // The code then knows where the dashboard is served: see links.ts.
+      paths: {relative: false},
       // A page open since an older version finds the new one when the reader comes back to it: see +layout.svelte.
-      version: {name: version}
+      version: {name: version},
+      ...(mode === 'demo' && demo)
     }),
     paraglideLicense
   ],
   build: {license: {fileName: LICENSES}},
   server: {proxy: {'/api': {target: veille.origin, auth: `${veille.username}:${veille.password}`}}},
   // The clocks change in this time zone: UTC+1 in winter, UTC+2 in summer.
-  test: {include: ['src/**/*.test.ts'], env: {TZ: 'Europe/Paris'}}
-})
+  test: {include: ['{demo,src}/**/*.test.ts'], env: {TZ: 'Europe/Paris'}}
+}))

@@ -69,7 +69,7 @@
       {#each views as view (view.path)}
         <a
           href={link(page.url, view.path, {period})}
-          aria-current={view.path === page.url.pathname ? 'page' : undefined}
+          aria-current={page.route.id?.endsWith(view.path) ? 'page' : undefined}
         >
           {view.title()}
         </a>

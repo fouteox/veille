@@ -3,7 +3,7 @@
   import {navigating, page} from '$app/state'
   import type {Application} from '#lib/api/schemas.ts'
   import {number} from '#lib/format.ts'
-  import {appOf, link} from '#lib/links.ts'
+  import {appOf, link, pathOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import {sectionOf} from '#lib/screens.ts'
   import {trail} from '#lib/trail.svelte.ts'
@@ -20,8 +20,7 @@
   }
   /** The same screen of the other application. It has neither this issue nor this trace: the list, then. */
   async function open(app: string) {
-    const {pathname} = page.url
-    const path = Object.keys(page.params).length ? sectionOf(trail.screen)?.path : pathname
+    const path = Object.keys(page.params).length ? sectionOf(trail.screen)?.path : pathOf(page.url.pathname)
     await goto(link(page.url, path ?? '/issues', {app, period: trail.period}))
     // A new screen starts from its top. The keyboard stays on the choice, which it may be going through.
     if (appOf(page.url) === app) choice?.focus()

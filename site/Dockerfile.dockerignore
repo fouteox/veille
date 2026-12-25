@@ -1,6 +1,16 @@
 *
-!dashboard/static/favicon.svg
+!dashboard
+dashboard/.env*
+dashboard/.svelte-kit
+dashboard/build
+dashboard/build-demo
+dashboard/e2e
+dashboard/node_modules
+dashboard/playwright-report
+dashboard/src/lib/paraglide
+dashboard/test-results
 !docs
+!protocol
 !site
 site/.astro
 site/dist

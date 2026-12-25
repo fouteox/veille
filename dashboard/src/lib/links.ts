@@ -5,6 +5,12 @@ import {DEFAULT_PERIOD, type Period} from './period.ts'
 type Search = {period?: Period} & {[name in 'app' | 'key' | 'order' | 'state']?: string}
 type Asked = {searchParams: Pick<URLSearchParams, 'get'>}
 
+/** Where the dashboard is served: "/", or the folder of the demo. */
+export const ROOT = import.meta.env.BASE_URL
+
+/** An address without the folder where the dashboard is served. */
+export const pathOf = (whole: string): string => `/${whole.slice(ROOT.length)}`
+
 /** The application of an address that names none. */
 export const FIRST_APP = '1'
 const App = fallback(pipe(string(), regex(/^[1-9]\d{0,9}$/)), FIRST_APP)
@@ -23,7 +29,7 @@ function address(path: string, changes: Search, from: string = ''): string {
 
 /** Another screen, about the same application unless the changes say otherwise. */
 export const link = (url: Asked, path: string, changes: Search = {}): string =>
-  address(path, {app: appOf(url), ...changes})
+  address(ROOT + path.slice(1), {app: appOf(url), ...changes})
 
 /** The same screen, with another period, order, line or state. */
 export const change = (url: Pick<URL, 'pathname' | 'search'>, changes: Search): string =>

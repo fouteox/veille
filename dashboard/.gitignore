@@ -1,6 +1,7 @@
 /node_modules
 /.svelte-kit
 /build
+/build-demo
 /src/lib/paraglide
 /test-results
 /playwright-report

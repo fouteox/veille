@@ -13,6 +13,7 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
+    "build:demo": "vp build --mode demo",
     "preview": "vp preview",
     "prepare": "paraglide-js compile --silent && svelte-kit sync",
     "check": "npm run prepare && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",

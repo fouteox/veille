@@ -1,6 +1,7 @@
 import {AxeBuilder} from '@axe-core/playwright'
 import {expect, test} from '@playwright/test'
 import {existsSync, readdirSync} from 'node:fs'
+import {demo} from '../src/links.ts'
 
 const english = {
   home: '/',
@@ -127,12 +128,12 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
       expect(existsSync(`..${source?.split('/edit/main')[1]}`), source ?? '').toBe(true)
     })
 
-    // The build checks the links of the documentation only.
+    // The build checks the links of the documentation only, and image.spec.ts opens the demo.
     test('the links of the home page lead to a page of its language', async ({page, request}) => {
       await page.goto(home)
       const links = await page.locator('.home a, .hero a, header a, footer a').all()
       const targets = await Promise.all(links.map(async link => (await link.getAttribute('href')) ?? ''))
-      const internal = targets.filter(target => target.startsWith('/'))
+      const internal = targets.filter(target => target.startsWith('/') && target !== demo)
       expect(internal.length).toBeGreaterThan(10)
       for (const target of internal) {
         const [address = '', anchor = ''] = target.split('#')

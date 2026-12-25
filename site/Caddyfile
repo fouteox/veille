@@ -19,9 +19,19 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Content-Type-Options nosniff
 	}
-	@hashed path /_astro/* /pagefind/fragment/* /pagefind/index/*
+	@hashed path /_astro/* /demo/_app/immutable/* /pagefind/fragment/* /pagefind/index/*
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
-	file_server
+	# The page of the demo draws all of its screens by itself.
+	@screens {
+		path /demo/*
+		not path /demo/_app/*
+		not file
+	}
+	rewrite @screens /demo/index.html
+	file_server {
+		# The demo comes compressed, better than at each request.
+		precompressed br gzip
+	}
 
 	handle_errors {
 		header Cache-Control "no-store, no-transform"

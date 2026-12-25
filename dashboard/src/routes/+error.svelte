@@ -8,7 +8,7 @@
   // An issue was opened from its list, a trace from any screen.
   let back = $derived.by(() => {
     if (page.params.id === undefined) return undefined
-    return page.url.pathname.startsWith('/traces/') ? trail.screen : trail.issues
+    return page.route.id?.includes('/traces/') ? trail.screen : trail.issues
   })
 </script>
 

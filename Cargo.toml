@@ -5,7 +5,7 @@ members = ["crates/*"]
 default-members = ["crates/veille-server"]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -13,7 +13,7 @@ repository = "https://github.com/fouteox/veille"
 
 [workspace.dependencies]
 # The exact version: the protocol and those who speak it change together.
-veille-protocol = { path = "crates/veille-protocol", version = "=0.3.1" } # x-release-please-version
+veille-protocol = { path = "crates/veille-protocol", version = "=0.4.0" } # x-release-please-version
 
 # An exception is written where it applies, with its reason: #[expect(..., reason = "...")].
 [workspace.lints.rust]

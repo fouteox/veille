@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/fouteox/veille/compare/v0.3.1...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* link each alert to its issue, and name vague errors by their message ([#48](https://github.com/fouteox/veille/issues/48)) ([5166471](https://github.com/fouteox/veille/commit/516647131c9ae436f28c3abb425aacd448dfabe1))
+* open the faulty line on GitHub, and a new issue already filled in ([#51](https://github.com/fouteox/veille/issues/51)) ([ee0c92f](https://github.com/fouteox/veille/commit/ee0c92f67d48cac34eb577df80f6d27b30dd6709))
+* tell a monitoring service that Veille works, so that it warns when Veille stops ([#50](https://github.com/fouteox/veille/issues/50)) ([e81bb02](https://github.com/fouteox/veille/commit/e81bb027aefb360efaad7f905b1426f35f476ac2))
+
+
+### Bug Fixes
+
+* **dashboard:** keep every screen readable with a finger, a keyboard and a screen reader ([#56](https://github.com/fouteox/veille/issues/56)) ([2dec733](https://github.com/fouteox/veille/commit/2dec733d29d417a7479f3f7878d8f31b10f0e596))
+* **dashboard:** keep the actions in view in a narrow window, and go back to the list as it was ([#64](https://github.com/fouteox/veille/issues/64)) ([a7d1fa6](https://github.com/fouteox/veille/commit/a7d1fa6820a88d8d63b5ab43693a0a4be7be8fa5))
+* give new settings to applications that published the configuration, and record late timeouts ([#55](https://github.com/fouteox/veille/issues/55)) ([dd49b05](https://github.com/fouteox/veille/commit/dd49b056f71a04bdc136b3c0bf1f71336bb430ba))
+* record what the Go and Rust packages missed, and limit the memory of what waits ([#58](https://github.com/fouteox/veille/issues/58)) ([d24c69a](https://github.com/fouteox/veille/commit/d24c69a9503ca49c519e6e4b567f3a55232f4bc0))
+* report startup and scheduler errors under their own name, and align masking in the PHP, Go and Rust packages ([#63](https://github.com/fouteox/veille/issues/63)) ([08f476d](https://github.com/fouteox/veille/commit/08f476dce172a0626f8b8c11d1e4d618665634bd))
+* **server:** count what a full disk kept from being written, and use less memory with several applications ([#62](https://github.com/fouteox/veille/issues/62)) ([d14d00e](https://github.com/fouteox/veille/commit/d14d00efcc1069248e125af08166addabdcd698c))
+* **server:** keep every application working when one file is damaged, and count each event once ([#60](https://github.com/fouteox/veille/issues/60)) ([2b25d29](https://github.com/fouteox/veille/commit/2b25d29f78067171bd13219ce867283d5b2dbbe6))
+* **site:** say in both languages that a page is missing, and translate the search ([#57](https://github.com/fouteox/veille/issues/57)) ([151916e](https://github.com/fouteox/veille/commit/151916e58e22ae34420b269ff6207e229b6b6cea))
+
 ## [0.3.1](https://github.com/fouteox/veille/compare/v0.3.0...v0.3.1) (2026-12-24)
 
 

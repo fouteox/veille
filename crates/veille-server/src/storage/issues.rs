@@ -134,19 +134,29 @@ fn track_day(
         // keeps that of the day.
         let tx = db.transaction()?;
         if last.2 != known.2 {
+            // After an update from Veille 0.4, the days tell the order of the versions better than the issues do.
+            let known_version = match known {
+                (1.., _, None) => "REPLACE",
+                _ => "IGNORE",
+            };
             // Each source is only read once: whoever invents versions does not slow this down. The new entries come
             // first, or SQLite would index those of the whole day.
             tx.execute(
-                "WITH start AS MATERIALIZED (
-                     SELECT source AS id, min(start_us) AS first_us FROM day.entry WHERE id > ?2 GROUP BY source
-                 )
-                 INSERT OR IGNORE INTO deployment (release, first_us)
-                 SELECT release, min(?1, coalesce(min(first_us), ?1)) FROM day.source LEFT JOIN start USING (id)
-                 WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY max(id) DESC LIMIT ?4",
+                &format!(
+                    "WITH start AS MATERIALIZED (
+                         SELECT source AS id, min(start_us) AS first_us FROM day.entry WHERE id > ?2 GROUP BY source
+                     ), met AS (
+                         SELECT release, min(?1, coalesce(min(first_us), ?1)) AS first_us, max(id) AS last
+                         FROM day.source LEFT JOIN start USING (id)
+                         WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY last DESC LIMIT ?4
+                     )
+                     INSERT OR {known_version} INTO deployment (release, first_us)
+                     SELECT release, first_us FROM met ORDER BY last"
+                ),
                 [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
             )?;
             tx.execute(
-                "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
+                "DELETE FROM deployment WHERE id <= (SELECT id FROM deployment ORDER BY id DESC LIMIT 1 OFFSET ?1)",
                 [MAX_DEPLOYMENTS],
             )?;
         }

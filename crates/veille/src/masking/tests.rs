@@ -10,6 +10,7 @@ struct Vectors {
     sql: Vec<Query>,
     sql_values: Vec<Value>,
     long_sql: Vec<LongQuery>,
+    long_messages: Vec<LongMessage>,
     messages: Messages,
     queues: Vec<Case>,
     hosts: Vec<Case>,
@@ -35,6 +36,18 @@ struct LongQuery {
     raw: Vec<(String, usize)>,
     masked: String,
     cut: bool,
+}
+
+#[derive(Deserialize)]
+struct LongMessage {
+    raw: Vec<(String, usize)>,
+    masked: String,
+}
+
+/// A long text, of which the file only says how many times each part comes.
+fn repeated(parts: &[(String, usize)]) -> String {
+    let parts = parts.iter().map(|(text, times)| text.repeat(*times));
+    parts.collect()
 }
 
 #[derive(Deserialize)]
@@ -150,8 +163,7 @@ fn a_cut_shows_no_value() {
 #[test]
 fn a_long_query_is_cut_without_showing_a_value() {
     for query in vectors().long_sql {
-        let parts = query.raw.iter().map(|(text, times)| text.repeat(*times));
-        let masked = sql(&parts.collect::<String>(), driver(&query.dialect).unwrap());
+        let masked = sql(&repeated(&query.raw), driver(&query.dialect).unwrap());
         assert_eq!((masked.value, masked.is_cut), (query.masked, query.cut));
     }
 }
@@ -161,6 +173,14 @@ fn a_message_loses_what_looks_like_data() {
     let Messages { root, common } = vectors().messages;
     for case in common {
         assert_eq!(message(&case.raw, &root).value, case.masked, "{}", case.raw);
+    }
+}
+
+#[test]
+fn the_end_of_a_long_message_shows_no_value() {
+    for case in vectors().long_messages {
+        let masked = message(&repeated(&case.raw), "");
+        assert_eq!((masked.value, masked.is_cut), (case.masked, true));
     }
 }
 

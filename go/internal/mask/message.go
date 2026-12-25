@@ -16,6 +16,7 @@ const (
 	MaxMessage = 1024
 	// MaxMessageRead is how much of a message is read.
 	MaxMessageRead = 8 * MaxMessage
+	maxCutWord     = 256
 )
 
 // secrets are the key words that announce a secret, in English and in French.
@@ -102,10 +103,21 @@ func Free(text string) string {
 	return apply(rules, strings.ToValidUTF8(text, "?"))
 }
 
+// withoutCutWord removes the last word, which the cut may have left unrecognizable: half of an email looks like a name.
+// A text without spaces only loses its last bytes.
+func withoutCutWord(text string) string {
+	end := len(text) - maxCutWord
+
+	return text[:end+strings.LastIndexAny(text[end:], " \t\r\n")+1]
+}
+
 // Message returns the message of an error on one line, without the folder of the application, and whether it was cut.
 func Message(raw, root string) (string, bool) {
-	read := strings.ToValidUTF8(raw[:min(len(raw), MaxMessageRead)], "?")
 	isCut := len(raw) > MaxMessageRead
+	if isCut {
+		raw = withoutCutWord(raw[:MaxMessageRead])
+	}
+	read := strings.ToValidUTF8(raw, "?")
 	// First, as the copy of another message may hold a query too.
 	text := apply(frameworkRules, read)
 	if query := failedQuery.FindStringIndex(text); query != nil {

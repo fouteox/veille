@@ -13,6 +13,8 @@ final class MessageMasker
     /** Bytes of a message that are read, far more than what is sent. */
     public const int MAX_BYTES = 8192;
 
+    private const int MAX_CUT_WORD = 256;
+
     public const string MASKED = '[masked]';
 
     public const int MAX_SENT_BYTES = 1024;
@@ -73,7 +75,8 @@ final class MessageMasker
      */
     public static function message(string $raw, string $root = ''): Text
     {
-        $text = mb_scrub(substr($raw, 0, self::MAX_BYTES), 'UTF-8');
+        $truncated = strlen($raw) > self::MAX_BYTES;
+        $text = mb_scrub($truncated ? self::withoutCutWord($raw) : $raw, 'UTF-8');
         // An exception written as a text brings its stack, with arguments.
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
         // The application may have copied the message of Laravel in its own exception.
@@ -104,7 +107,18 @@ final class MessageMasker
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
         $line = Text::line(self::mask($text), self::MAX_SENT_BYTES);
 
-        return new Text(trim($line->value), $line->truncated || strlen($raw) > self::MAX_BYTES);
+        return new Text(trim($line->value), $line->truncated || $truncated);
+    }
+
+    /**
+     * What is read of a long message, without its last word, which the cut may have left unrecognizable: half of an
+     * email looks like a name. A text without spaces only loses its last bytes.
+     */
+    private static function withoutCutWord(string $raw): string
+    {
+        $end = substr($raw, self::MAX_BYTES - self::MAX_CUT_WORD, self::MAX_CUT_WORD);
+
+        return substr($raw, 0, self::MAX_BYTES - strcspn(strrev($end), " \t\r\n"));
     }
 
     /** The name of a queue, which may come from a customer. With Amazon SQS, it ends an address. */

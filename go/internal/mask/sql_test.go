@@ -73,15 +73,12 @@ func TestSQLNeverHoldsAValue(t *testing.T) {
 func TestLongSQL(t *testing.T) {
 	sanitize := newSanitizer(t)
 	for _, v := range readVectors(t).Long {
-		var raw strings.Builder
-		for _, part := range v.Raw {
-			raw.WriteString(strings.Repeat(part[0].(string), int(part[1].(float64))))
-		}
-		text, _ := sanitize(v.Dialect, raw.String())
+		raw := repeated(v.Raw)
+		text, _ := sanitize(v.Dialect, raw)
 		got, cut := mask.SQL(text, systems[v.Dialect])
-		check(t, raw.String()[:60], got, v.Masked)
+		check(t, raw[:60], got, v.Masked)
 		if want := len(text) > 16_384; cut != want {
-			t.Errorf("%q: cut %v, want %v", raw.String()[:60], cut, want)
+			t.Errorf("%q: cut %v, want %v", raw[:60], cut, want)
 		}
 	}
 }

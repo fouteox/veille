@@ -204,7 +204,7 @@
   "reason_repeats_run": "{count: number} fois dans la dernière exécution",
   "reason_missed": "Prévue le {date}, planificateur arrêté",
   "reason_next": "prochaine fois le {date}",
-  "github_issue": "Créer une issue",
+  "new_issue": "Créer une issue",
   "copy": "Copier",
   "copy_done": "Copié",
   "copy_refused": "Le navigateur refuse la copie sans HTTPS. Le texte est sélectionné, copiez-le au clavier.",

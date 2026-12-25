@@ -1,5 +1,8 @@
 //! What the dashboard reads, and its only action: telling where an issue stands.
-use super::{at_most, repositories::Repositories};
+use super::{
+    at_most,
+    repositories::{Repositories, Repository},
+};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
@@ -127,8 +130,8 @@ struct Subject {
 struct Followed {
     #[serde(flatten)]
     application: Application,
-    /// Empty when nobody told where its code is.
-    repository: String,
+    /// None when nobody told where its code is.
+    repository: Option<Repository>,
 }
 
 async fn list_applications(
@@ -136,7 +139,7 @@ async fn list_applications(
 ) -> Json<Vec<Followed>> {
     let list = applications.list().await.into_iter();
     let list = list.map(|application| Followed {
-        repository: repositories.of(&application).to_owned(),
+        repository: repositories.of(&application).cloned(),
         application,
     });
     Json(list.collect())

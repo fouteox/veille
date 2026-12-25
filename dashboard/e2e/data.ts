@@ -252,7 +252,7 @@ export const answers = (): Record<string, unknown> => ({
     detail('query', 2_000_000, {entry_id: '2', key: '24', label: 'delete from "queue"', flags: 3 | 16})
   ],
   traffic,
-  applications: [{id: 1, name: 'Shop', todo: 5, received: true, repository: ''}],
+  applications: [{id: 1, name: 'Shop', todo: 5, received: true, repository: null}],
   // From the middle of the second step.
   'charts/exceptions?period=30d': {...chart, retained_since: START + 90, events_since: START + 90},
   'charts/routes?key=5': {...chart, label: 'GET /a'},

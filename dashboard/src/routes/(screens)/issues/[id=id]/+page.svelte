@@ -2,6 +2,7 @@
   import CircleDot from '@lucide/svelte/icons/circle-dot'
   import {page} from '$app/state'
   import type {Occurrence} from '#lib/api/schemas.ts'
+  import {codeLinks} from '#lib/code.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import CopyButton from '#lib/components/CopyButton.svelte'
   import Figure from '#lib/components/Figure.svelte'
@@ -18,7 +19,6 @@
   import {decisions} from '#lib/decisions.svelte.ts'
   import {SEPARATOR, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
   import {number, users} from '#lib/format.ts'
-  import {codeLinks} from '#lib/github.ts'
   import {reason, summary, title} from '#lib/issues.ts'
   import {USERS_LIMIT} from '#lib/limits.ts'
   import {appOf, link} from '#lib/links.ts'
@@ -37,9 +37,11 @@
   // The line to fix has its own place, below the query.
   let said = $derived(summary({...issue, query_location: ''}))
 
+  // Read again every minute: as long as these values stay the same, so do the links and the form.
   let repository = $derived(data.applications.find(({id}) => String(id) === app)?.repository)
+  let {service, address: root, folder} = $derived(repository ?? {service: null, address: '', folder: ''})
   // What is shown of the code comes from the last occurrence.
-  let code = $derived(repository ? codeLinks(repository, issue.last_release) : null)
+  let code = $derived(service ? codeLinks({service, address: root, folder}, issue.last_release) : null)
 </script>
 
 {#snippet seen(name: string, at: string, release: string)}
@@ -68,9 +70,13 @@
     <div>
       <IssueType {issue} />
       <CopyButton {text} />
-      {#if code}
-        <a class="button plain" href={newIssue({issue: current, address, code})} target="_blank">
-          <CircleDot />{m.github_issue()}
+      {#if code?.issues}
+        <a
+          class="button plain"
+          href={newIssue({issue: current, address, ...code, issues: code.issues})}
+          target="_blank"
+        >
+          <CircleDot />{m.new_issue({service: code.issues.service})}
         </a>
       {/if}
       <IssueActions {issue} {readAt} alone />

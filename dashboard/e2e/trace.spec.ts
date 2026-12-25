@@ -61,6 +61,38 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   expect(place).toBeCloseTo(50, 3)
 })
 
+test('an entry leads to its issues, which go back to its trace', async ({page}) => {
+  await page.goto('/exceptions?period=30d')
+  await page.goto('/traces/8?period=30d')
+  const issues = page.locator('.entry').getByRole('link')
+  await expect(issues).toHaveText(['Issue: Slow route', 'Issue: N+1', 'Issue: Error'])
+  await issues.last().click()
+  await expect(page).toHaveURL('/issues/3?period=30d')
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/traces/8?period=30d')
+  await expect(issues).toHaveCount(3)
+})
+
+test('an issue and its trace do not lead to each other for ever', async ({page}) => {
+  await page.goto('/slow-requests')
+  await page.getByRole('link', {name: 'View →'}).last().click()
+  await page.locator('.entry').getByRole('link').last().click()
+  await page.getByRole('link', {name: '30 days'}).click()
+  await expect(page).toHaveURL('/issues/3?period=30d')
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/traces/8')
+  await page.getByRole('link', {name: '← Back'}).click()
+  await expect(page).toHaveURL('/slow-requests')
+})
+
+test('an old issue still shows its occurrences when it is opened from its trace', async ({page, api}) => {
+  api.answers['traces/7'] = api.answers['traces/8']
+  await page.goto('/issues')
+  await page.locator('tbody a[href^="/traces/"]').first().click()
+  await page.getByRole('link', {name: 'Issue: Error'}).click()
+  await expect(page).toHaveURL('/issues/3?period=7d')
+})
+
 test('what is unfolded stays open, and keeps the keyboard, when the traffic is read again', async ({page}) => {
   await page.goto('/traces/8')
   const rows = page.getByRole('table').first().locator('tbody tr')
@@ -106,11 +138,13 @@ test('what is missing from a trace is said', async ({page, api}) => {
       label: 'artisan report',
       flags: 1 | 4 | 8,
       start_us: 1_766_000_002_000_000,
-      exception_class: 'Log::error'
+      exception_class: 'Log::error',
+      issues: [{id: 4, type: 'exception'}]
     }),
     event('job', {entry_id: '4', label: 'App\\Jobs\\Send', query_count: 3, start_us: 1_766_000_003_000_000})
   ]
   await page.goto('/traces/9')
+  await expect(page.getByRole('link', {name: 'Issue: Logged error'})).toHaveAttribute('href', '/issues/4')
   await expect(page.locator('.warning')).toHaveText([
     'Truncated trace: 11 of 1,201 SQL queries shown. Others, repeated or not, may be missing below.',
     'No summary received for one request or job. Its details may be incomplete.',
@@ -133,9 +167,9 @@ test('an endless trace is cut, and says so', async ({page, api}) => {
   await page.goto('/traces/9')
   await expect(page.getByText('Only the first 2,000 events are shown. The trace has more.')).toBeVisible()
   // Its jobs come in parts, like the rows of a list.
-  await expect(page.getByRole('table')).toHaveCount(200)
+  await expect(page.getByRole('table')).toHaveCount(100)
   await page.getByRole('table').last().scrollIntoViewIfNeeded()
-  await expect(page.getByRole('table')).toHaveCount(400)
+  await expect(page.getByRole('table')).toHaveCount(200)
 
   // So do the lines of a single one.
   api.answers['traces/9'] = [
@@ -143,7 +177,7 @@ test('an endless trace is cut, and says so', async ({page, api}) => {
     ...Array.from({length: 250}, (_, index) => detail('http', index, {key: String(index)}))
   ]
   await page.goto('/traces/9')
-  await expect(page.locator('tbody tr')).toHaveCount(201)
+  await expect(page.locator('tbody tr')).toHaveCount(101)
   await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
   await expect(page.locator('tbody tr')).toHaveCount(251)
 })

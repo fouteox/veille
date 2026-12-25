@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test'
-import {issues, occurrence} from './data.ts'
+import {issues, listed, occurrence} from './data.ts'
 import {expect, settled, test, texts} from './fixtures.ts'
 
 const panel = (page: Page) => page.locator('.issue')
@@ -191,10 +191,10 @@ test('an issue can be resolved at the next deployment, once its version is known
   expect(api.changes).toEqual([{id: '3', state: {state: 'next_deployment'}}])
 
   // The list of the resolved ones tells those that wait.
-  api.answers['issues?state=resolved'] = [
+  api.answers['issues?state=resolved'] = listed([
     {...issues.exception, state: 'next_deployment'},
     {...issues.failure, state: 'resolved'}
-  ]
+  ])
   await page.goto('/issues?state=resolved')
   await expect(rows(page).getByRole('status')).toHaveText(['Waiting for a version after v3', ''])
 

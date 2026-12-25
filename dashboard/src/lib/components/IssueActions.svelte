@@ -4,13 +4,13 @@
   import {page} from '$app/state'
   import {advice} from '#lib/api/advice.ts'
   import {decide} from '#lib/api/client.ts'
-  import type {Decision, Issue} from '#lib/api/schemas.ts'
+  import type {Decision, ListedIssue} from '#lib/api/schemas.ts'
   import {decisions} from '#lib/decisions.svelte.ts'
   import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
 
   // `alone`: no list around says the state of this issue.
-  let {issue, readAt, alone = false}: {issue: Issue; readAt: number; alone?: boolean} = $props()
+  let {issue, readAt, alone = false}: {issue: ListedIssue; readAt: number; alone?: boolean} = $props()
   let current = $derived(decisions.stateOf(appOf(page.url), issue, readAt))
   let group = $state<HTMLElement>()
   // The list of the resolved issues does not say that this one waits.

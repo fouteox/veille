@@ -196,7 +196,7 @@ impl Store {
     }
 
     fn issues(&self, state: State) -> Vec<Value> {
-        to_rows(self.reader().issues(state).unwrap())
+        to_rows(self.reader().issues(state).unwrap().issues)
     }
 
     /// The hours kept for this route, and those of each of its 4xx statuses.

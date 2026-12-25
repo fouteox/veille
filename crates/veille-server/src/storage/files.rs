@@ -153,9 +153,12 @@ impl Files {
 
     /// Adds the file of an existing day to an open connection.
     pub fn attach(&self, db: &Connection, day: u64, name: &str) -> Result<()> {
-        let path = self.day(day);
-        db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
-        Ok(())
+        attach(db, &self.day(day), name)
+    }
+
+    /// Adds the durable file to the open file of a day, as `durable`.
+    pub fn attach_durable(&self, db: &Connection) -> Result<()> {
+        attach(db, &self.durable(), "durable")
     }
 
     /// The existing days, oldest first.
@@ -288,6 +291,11 @@ fn write(path: &Path) -> Result<Connection> {
     db.pragma_update(None, "synchronous", "FULL")
         .with_context(|| path.display().to_string())?;
     Ok(db)
+}
+
+fn attach(db: &Connection, path: &Path, name: &str) -> Result<()> {
+    db.execute(&format!("ATTACH ?1 AS {name}"), [path.to_string_lossy()])?;
+    Ok(())
 }
 
 fn read_only(path: &Path) -> Result<Connection> {

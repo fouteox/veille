@@ -156,7 +156,10 @@ fn every_list_starts_empty() {
     let lists = lists.map(|list| format!("/api/{list}"));
     let states = ["todo", "resolved", "ignored"].map(|state| format!("/api/issues?state={state}"));
     let others = ["/api/traces/1".into(), "/api/runs/job/1".into()];
-    for path in lists.iter().chain(&states).chain(&others) {
+    let none = json!([]);
+    let no_issue = json!({"issues": [], "more": false});
+    let rows = lists.iter().chain(&others).map(|path| (path, &none));
+    for (path, empty) in rows.chain(states.iter().map(|path| (path, &no_issue))) {
         let response = veille.get(path);
         assert_eq!(
             header(&response, CONTENT_TYPE),
@@ -164,7 +167,7 @@ fn every_list_starts_empty() {
             "{path}"
         );
         assert_eq!(header(&response, CACHE_CONTROL), "no-store");
-        assert_eq!(response.json::<Value>().unwrap(), json!([]));
+        assert_eq!(&response.json::<Value>().unwrap(), empty, "{path}");
     }
     assert!(veille.json("/api/charts/routes")["points"].is_array());
     assert!(veille.json("/api/traffic")["todo"].is_array());

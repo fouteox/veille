@@ -5,11 +5,8 @@
   import {sectionOf} from '#lib/screens.ts'
   import {trail} from '#lib/trail.svelte.ts'
 
-  // An issue was opened from its list, a trace from any screen.
-  let back = $derived.by(() => {
-    if (page.params.id === undefined) return undefined
-    return page.url.pathname.startsWith('/traces/') ? trail.screen : trail.issues
-  })
+  // Only an issue and a trace are opened from another screen.
+  let back = $derived(page.params.id === undefined ? undefined : trail.back)
 </script>
 
 <Screen

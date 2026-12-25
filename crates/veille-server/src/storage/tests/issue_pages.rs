@@ -60,8 +60,11 @@ fn the_page_of_an_issue_shows_its_own_occurrences_and_no_other() {
 
     let refused = id("exception", "App\\Jobs\\Send");
     let found = page(refused);
-    // The same issue as in the list.
-    assert!(store.issues(State::Todo).contains(&found["issue"]));
+    // The same issue as in the list, which leaves the stacks out.
+    let mut listed = found["issue"].clone();
+    assert_eq!(listed["stack"], "app/A.php:9");
+    listed["stack"] = "".into();
+    assert!(store.issues(State::Todo).contains(&listed));
     assert_eq!(
         occurrences(refused, ["label", "message", "release"]),
         [
@@ -235,9 +238,17 @@ fn an_issue_without_an_error_has_no_log() {
     assert_eq!(logs, [json!(["failure", 1]), json!(["n_plus_one", 0])]);
 }
 
-/// Whoever writes to the socket can send a hundred of them: without the list, nobody could resolve them.
 #[test]
-fn a_hundred_issues_with_the_longest_texts_are_all_listed() {
+fn every_ordinary_issue_is_listed() {
+    let mut store = Store::new();
+    let other = |n: u64| error(NOW, ["Refused", "no", &format!("app/{n}.php:1")]);
+    store.receive((0..1500).map(other).collect());
+    assert_eq!(store.issues(State::Todo).len(), 1500);
+}
+
+/// Whoever writes to the socket can send many of them: without the list, nobody could resolve them.
+#[test]
+fn a_list_of_issues_with_the_longest_texts_is_cut_and_says_so() {
     let mut store = Store::new();
     let quotes = |count| "\"".repeat(count);
     let huge = |n: u64| Event {
@@ -251,6 +262,13 @@ fn a_hundred_issues_with_the_longest_texts_are_all_listed() {
             ],
         )
     };
-    store.receive((0..100).map(huge).collect());
-    assert_eq!(store.issues(State::Todo).len(), 100);
+    let list = |store: &Store| {
+        let list = store.reader().issues(State::Todo).unwrap();
+        (list.issues.len(), list.more)
+    };
+    store.receive((0..200).map(huge).collect());
+    assert_eq!(list(&store), (200, false));
+    store.receive((200..600).map(huge).collect());
+    let (shown, more) = list(&store);
+    assert!(shown > 300 && more, "{shown}");
 }

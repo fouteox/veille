@@ -86,7 +86,7 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
         issues,
         [json!({
             "id": 1, "type": "exception", "state": "todo", "newest_release": "", "reopened": false, "entry_kind": null,
-            "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "app/A.php:9",
+            "label": "GET /3", "exception_class": "Refused", "message": "still no", "stack": "",
             "query": "", "query_location": "", "hits": 5, "users": 0,
             "first_seen": "2024-10-04T10:28:40Z", "last_seen": "2024-10-04T10:29:30Z",
             "first_release": "", "last_release": "", "status": 502, "duration_us": 8, "repeats": 3,

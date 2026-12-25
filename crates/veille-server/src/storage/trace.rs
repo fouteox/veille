@@ -1,10 +1,14 @@
 //! Every event of a trace.
-use super::{details, window::Reader};
+use super::{
+    details,
+    window::{Reader, Rows},
+};
 use crate::protocol::{Event, Kind};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
-use std::rc::Rc;
+use serde_json::value::RawValue;
+use std::{collections::HashMap, rc::Rc};
 
 /// Beyond, the next texts of a trace are empty, to bound the answer. In bytes.
 const MAX_TEXTS: usize = 700_000;
@@ -37,6 +41,8 @@ pub struct TraceEvent {
     pub queue: String,
     pub server: String,
     pub release: String,
+    /// The issues that this entry reports.
+    pub issues: Rows,
     #[serde(skip)]
     pub is_detail: bool,
     #[serde(skip)]
@@ -72,6 +78,7 @@ impl From<Event> for TraceEvent {
             queue: event.queue,
             server: event.server,
             release: event.release,
+            issues: Rows::new(),
         }
     }
 }
@@ -82,7 +89,10 @@ struct Found {
     db: Rc<Connection>,
     event: Event,
     named: bool,
+    /// Its row, unless it is a detail.
+    entry: Option<i64>,
     failure: Option<i64>,
+    issues: Rows,
 }
 
 /// The first rows of a trace, however many go by.
@@ -115,16 +125,25 @@ impl Reader<'_> {
     /// A job can follow its request by several days: search every file.
     pub fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
         let mut first = First::default();
+        let mut days = Vec::new();
         for day in self.files.days()? {
             let mut db = self.files.read_day(day)?;
             self.limit_time(&mut db)?;
-            find(&Rc::new(db), id, &mut first)?;
+            let db = Rc::new(db);
+            find(&db, id, &mut first)?;
+            days.push(db);
         }
         first.cut();
+        for db in days {
+            self.find_issues(&db, id, &mut first)?;
+        }
         let mut size = 0;
         let events = first.0.into_iter().map(|mut found| {
             read_texts(&mut found)?;
-            let mut event = TraceEvent::from(found.event);
+            let mut event = TraceEvent {
+                issues: found.issues,
+                ..TraceEvent::from(found.event)
+            };
             // The class of an exception is short, and says the most.
             let texts = [
                 &mut event.label,
@@ -143,6 +162,29 @@ impl Reader<'_> {
         });
         events.collect()
     }
+
+    /// Adds the issues of the shown entries of this file.
+    fn find_issues(&self, db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
+        let shown = first.0.iter_mut().filter(|found| Rc::ptr_eq(&found.db, db));
+        let mut shown = shown
+            .filter_map(|found| Some((found.entry?, &mut found.issues)))
+            .collect::<HashMap<_, _>>();
+        let id = id.cast_signed();
+        let any = "SELECT EXISTS (SELECT 1 FROM symptom WHERE trace_id = ?1)";
+        // Most traces have none. Opening the durable file for them would double their time.
+        if shown.is_empty() || !db.query_row(any, [id], |row| row.get(0))? {
+            return Ok(());
+        }
+        self.files.attach_durable(db)?;
+        let mut issues = db.prepare(include_str!("queries/issues_of_trace.sql"))?;
+        let mut rows = issues.query([id])?;
+        while let Some(row) = rows.next()? {
+            if let Some(issues) = shown.get_mut(&row.get(0)?) {
+                issues.push(RawValue::from_string(row.get(1)?)?);
+            }
+        }
+        Ok(())
+    }
 }
 
 fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
@@ -156,7 +198,9 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
             db: db.clone(),
             event: read_entry(row)?,
             named: true,
+            entry: Some(row.get("id")?),
             failure: row.get("failure")?,
+            issues: Rows::new(),
         });
     }
     let mut blocks = db.prepare("SELECT entry_id, block FROM detail WHERE trace_id = ?1")?;
@@ -168,7 +212,9 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
                 db: db.clone(),
                 event,
                 named,
+                entry: None,
                 failure: None,
+                issues: Rows::new(),
             });
         }
     }
@@ -238,7 +284,9 @@ mod tests {
                     ..Event::default()
                 },
                 named: false,
+                entry: None,
                 failure: None,
+                issues: Rows::new(),
             });
             assert!(first.0.len() < 2 * MAX_ROWS);
         }

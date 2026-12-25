@@ -1,5 +1,5 @@
 import {m} from '#lib/paraglide/messages.js'
-import type {Issue, IssueState} from './api/schemas.ts'
+import type {Issue, IssueState, ListedIssue} from './api/schemas.ts'
 import {statuses} from '../../../protocol/v1.json' with {type: 'json'}
 import {SEPARATOR} from './entries.ts'
 import {nameAndRest} from './errors.ts'
@@ -72,7 +72,7 @@ export const faultyLine = (issue: Issue): string =>
   issue.exception_class ? firstCall(issue.stack) : issue.query_location
 
 /** What happened, in one sentence. */
-export function summary(issue: Issue): string {
+export function summary(issue: ListedIssue): string {
   if (issue.exception_class) return nameAndRest(issue)[1]
   if (issue.type !== 'missed_task') return reason(issue)
   const missed = m.reason_missed({date: m.date_second({at: issue.scheduled_at ?? issue.last_seen})})
@@ -82,7 +82,7 @@ export function summary(issue: Issue): string {
 }
 
 /** What the list says below an issue: where it happened, unless its name already says it, then what happened. */
-export function line(issue: Issue): string {
+export function line(issue: ListedIssue): string {
   const place = issue.exception_class || issue.type === 'n_plus_one' ? issue.label : ''
   return [place, summary(issue)].filter(Boolean).join(SEPARATOR)
 }

@@ -1,4 +1,4 @@
-import {issues, total} from './data.ts'
+import {issues, listed, total} from './data.ts'
 import {expect, firstRow, settled, test} from './fixtures.ts'
 
 // The first row of each list: every number differs from the others, so that none can take the place of another.
@@ -25,7 +25,7 @@ const lists: List[] = [
       'Last seen': '12h ago',
       Trace: 'View →'
     },
-    links: ['/traces/7?period=7d'],
+    links: ['/issues/3?period=7d', '/traces/7?period=7d'],
     asked: ['charts/exceptions?period=7d', 'exceptions?period=7d']
   },
   {
@@ -38,7 +38,7 @@ const lists: List[] = [
       Total: '19',
       Trace: 'View →'
     },
-    links: ['/traces/7?period=7d'],
+    links: ['/issues/6?period=7d', '/traces/7?period=7d'],
     asked: ['charts/n-plus-one?period=7d', 'n-plus-one?period=7d']
   },
   {
@@ -133,7 +133,7 @@ for (const {path, cells, red = [], links, asked, scale = '10'} of lists)
   })
 
 test('each column of the issues, of the queues and of a trace says what its title announces', async ({page, api}) => {
-  api.answers['issues?state=todo'] = [issues.exception]
+  api.answers['issues?state=todo'] = listed([issues.exception])
   await page.goto('/issues')
   expect(await firstRow(page.getByRole('table'))).toEqual({
     Issue: 'Refusal GET /a · balance',

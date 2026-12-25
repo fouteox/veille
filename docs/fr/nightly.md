@@ -1,4 +1,4 @@
-<!-- Translated from docs/nightly.md, git blob d5783a9539cf3a9075a3e0b2a46ae87f77c2a60f -->
+<!-- Translated from docs/nightly.md, git blob 360a5ead836c4174b25f94643be3cd4ec204b740 -->
 
 # Corrections de nuit
 
@@ -126,7 +126,8 @@ secrets de votre CI. Choisissez ensuite « Approve workflows to run » sur la 
 tests](https://github.blog/changelog/2026-05-21-bot-created-pull-requests-can-run-workflows-if-approved) s'ils tournent
 sur `pull_request`.
 
-- **Fusionnez-la** si la cause est la bonne. Après le déploiement, résolvez le problème dans Veille.
+- **Fusionnez-la** si la cause est la bonne. Avant de la déployer, cliquez sur [« Résoudre au prochain
+  déploiement »](alerts.md) dans la page du problème.
 - **Fermez-la** sinon.
 - **Rien n'est venu ?** Ouvrez l'exécution dans l'onglet « Actions » : son résumé dit pourquoi. Dans Veille, ignorez les
   problèmes qu'il ne peut pas corriger : sinon, il relit les trois mêmes chaque nuit. Une exécution qui échoue ouvre une

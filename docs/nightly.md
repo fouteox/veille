@@ -121,7 +121,8 @@ of your CI. Then choose "Approve workflows to run" on the pull request, which [s
 tests](https://github.blog/changelog/2026-05-21-bot-created-pull-requests-can-run-workflows-if-approved) if they run on
 `pull_request`.
 
-- **Merge it** if the cause is the right one. After the deployment, resolve the issue in Veille.
+- **Merge it** if the cause is the right one. Before you deploy it, click ["Resolve at next deployment"](alerts.md) on
+  the issue in Veille.
 - **Close it** otherwise.
 - **Nothing came?** Open the run in the "Actions" tab: its summary says why. In Veille, ignore the issues that it cannot
   fix: otherwise, it reads the same three every night. A run that fails opens a GitHub issue whose title starts with

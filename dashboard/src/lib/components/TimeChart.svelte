@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {Chart} from '#lib/api/schemas.ts'
-  import {ceiling, instant, marks, steps} from '#lib/chart.ts'
+  import {ceiling, instant, longest, marks, steps} from '#lib/chart.ts'
   import {SEPARATOR} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -26,7 +26,7 @@
   let measured = $derived(values.some(({p95}) => p95 !== null))
   let failed = $derived(values.some(({errors}) => errors > 0))
   let top = $derived(ceiling(values.map(({value}) => value)))
-  let slowest = $derived(ceiling(values.map(({p95}) => p95)))
+  let slowest = $derived(longest(values.map(({p95}) => p95)))
   let bottom = $derived(measured ? DELAY.y + DELAY.height : VOLUME.y + VOLUME.height)
   // In percent of the width.
   let unknown = $derived(((chart.retained_since - chart.start) / chart.step) * width)

@@ -178,7 +178,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo check --locked --package veille --features laravel/database-sqlite
+      # The oldest version of Rust that the crate accepts: its "rust-version".
+      - run: cargo +1.99.0 check --locked --package veille --features laravel/database-sqlite
 
   php:
     needs: rust
@@ -210,8 +211,6 @@ jobs:
           name: veille-${{ matrix.os }}
           path: bin
       - name: Install what the tests start
-        env:
-          PHP_VERSION: ${{ matrix.php }}
         run: |
           chmod +x bin/veille
           if [ "$RUNNER_OS" = macOS ]; then
@@ -219,7 +218,6 @@ jobs:
           else
               sudo apt-get update
               sudo apt-get install --yes --no-install-recommends redis-server
-              echo "PHP_FPM=$(command -v "php-fpm$PHP_VERSION")" >> "$GITHUB_ENV"
           fi
       # On Linux everything is installed: a skipped test would be one that nobody runs.
       - run: composer test:integration -- ${{ runner.os == 'Linux' && '--fail-on-skipped' || '' }}
@@ -288,6 +286,9 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          # This folder, as with "docker compose build": by default, the action clones the repository instead, and does not
+          # read .dockerignore.
+          context: .
           load: true
           tags: ghcr.io/fouteox/veille:latest
           cache-from: type=gha

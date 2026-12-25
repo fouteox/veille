@@ -36,6 +36,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && install -Dm644 LICENSE /image/usr/share/licenses/veille/LICENSE \
     && install -Dm644 dashboard/build/licenses.md /image/usr/share/licenses/veille/dashboard.md \
     && install -Dm644 /usr/share/doc/libc6-dev/copyright /image/usr/share/licenses/veille/glibc \
+    && install -Dm644 /usr/share/common-licenses/LGPL-2.1 /image/usr/share/licenses/veille/LGPL-2.1 \
+    && install -Dm644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /image/usr/share/licenses/veille/rust.html \
     && cargo about generate --manifest-path crates/veille-server/Cargo.toml --locked --fail about.hbs --output-file /image/usr/share/licenses/veille/libraries.md \
     && mkdir -p /image/run/veille /image/var/lib/veille \
     && rm -r target

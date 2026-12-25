@@ -28,6 +28,10 @@
     "global": {
       "$ref": "#/$defs/map"
     },
+    "enabled": {
+      "description": "Read only by a parent chart, as the condition of this dependency",
+      "type": "boolean"
+    },
     "image": {
       "type": "object",
       "additionalProperties": false,

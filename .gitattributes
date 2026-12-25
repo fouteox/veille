@@ -1,5 +1,6 @@
 # Composer downloads the archive of a tag: only the package goes in it, not the server, the dashboard or the tests.
 * export-ignore
+# For "composer archive", "*" does not match a name that starts with a dot.
 /.* export-ignore
 /composer.json -export-ignore
 /LICENSE -export-ignore

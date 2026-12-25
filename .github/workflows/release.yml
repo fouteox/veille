@@ -49,6 +49,10 @@ jobs:
         include:
           - {os: ubuntu-24.04, name: linux-x86_64}
           - {os: ubuntu-24.04-arm, name: linux-arm64}
+    # Outputs rather than files: any job of this run can replace a file, even the one that runs what npm installs.
+    outputs:
+      linux-x86_64: ${{ steps.digest.outputs.linux-x86_64 }}
+      linux-arm64: ${{ steps.digest.outputs.linux-arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,30 +73,20 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
+          # The commit of the release: by default, the action builds the one that started this workflow.
+          context: .
           labels: ${{ steps.metadata.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
-      - name: Start the binary, then take it out of the image
+      - name: Start the program, then give its digest
+        id: digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           NAME: ${{ matrix.name }}
         run: |
-          mkdir -p dist digests
-          touch "digests/${DIGEST#sha256:}"
-          docker run --name veille "$IMAGE@$DIGEST" --version
-          docker cp veille:/usr/local/bin/veille "dist/veille-$NAME"
-          docker cp veille:/usr/share/licenses/veille dist/licenses
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: binary-${{ matrix.name }}
-          path: dist
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: digest-${{ matrix.name }}
-          path: digests
-          if-no-files-found: error
+          docker run --rm "$IMAGE@$DIGEST" --version
+          echo "$NAME=$DIGEST" >> "$GITHUB_OUTPUT"
 
   macos:
     needs: release-please
@@ -145,15 +139,8 @@ jobs:
           ref: ${{ needs.release-please.outputs.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: binary-*
-          path: dist
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: digest-*
-          path: digests
-          merge-multiple: true
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+          name: binary-macos-arm64
+          path: macos
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -169,13 +156,26 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.release-please.outputs.tag }}
       - name: Name the image of both machines
         id: image
-        working-directory: digests
+        env:
+          ARM64: ${{ needs.image.outputs.linux-arm64 }}
+          X86_64: ${{ needs.image.outputs.linux-x86_64 }}
         run: |
           mapfile -t tags < <(jq --raw-output '.tags[] | "--tag", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
-          mapfile -t images < <(printf "$IMAGE@sha256:%s\n" *)
-          docker buildx imagetools create "${tags[@]}" "${images[@]}"
+          docker buildx imagetools create "${tags[@]}" "$IMAGE@$ARM64" "$IMAGE@$X86_64"
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Take the programs out of the image
+        env:
+          ARM64: ${{ needs.image.outputs.linux-arm64 }}
+          X86_64: ${{ needs.image.outputs.linux-x86_64 }}
+        run: |
+          mkdir dist
+          mv macos/veille-macos-arm64 dist
+          docker create --name arm64 --platform linux/arm64 "$IMAGE@$ARM64"
+          docker create --name x86_64 --platform linux/amd64 "$IMAGE@$X86_64"
+          docker cp arm64:/usr/local/bin/veille dist/veille-linux-arm64
+          docker cp x86_64:/usr/local/bin/veille dist/veille-linux-x86_64
+          docker cp x86_64:/usr/share/licenses/veille dist/licenses
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # A second run keeps what the first one published: Helm would give another digest to the same chart.
       - name: Publish the chart
@@ -183,11 +183,17 @@ jobs:
         env:
           CHART: ghcr.io/fouteox/charts/veille
         run: |
-          docker buildx imagetools inspect "$CHART:$VERSION" || {
-              helm package charts/veille --destination chart
+          digest() { docker buildx imagetools inspect "$CHART:$VERSION" --format '{{.Manifest.Digest}}'; }
+          helm package charts/veille --destination chart
+          if digest=$(digest); then
+              # What this job signs below must come from this commit.
+              tar --extract --directory chart --file "chart/veille-$VERSION.tgz"
+              helm pull "oci://$CHART@$digest" --untar --untardir published
+              diff --recursive chart/veille published/veille
+          else
               helm push "chart/veille-$VERSION.tgz" "oci://${CHART%/*}"
-          }
-          digest=$(docker buildx imagetools inspect "$CHART:$VERSION" --format '{{.Manifest.Digest}}')
+              digest=$(digest)
+          fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # Anyone can check where a file comes from: gh attestation verify.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2

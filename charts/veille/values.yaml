@@ -14,11 +14,11 @@ serviceAccount:
   # Veille writes the access of its relays in one secret, and can do nothing else in the cluster.
   create: true
   annotations: {}
-  # By default, the full name of the release.
+  # By default, the full name of the release. When "create" is false, name an account that only Veille uses.
   name: ""
 
 # Password of the user "veille", retention and alerts: https://veille.fadogen.app/docs/configuration/
-# The chart decides the others.
+# The chart decides the others. These are written in the Deployment: give those that are secrets in envFrom.
 settings: {}
   # VEILLE_RETENTION_DAYS: "30"
 
@@ -37,6 +37,8 @@ persistence:
   existingClaim: ""
 
 service:
+  # NodePort and LoadBalancer open the dashboard too, without HTTPS. For relays outside the cluster, write a Service with
+  # the port "relay" alone.
   type: ClusterIP
   port: 8345
   # Where the relays send their events, over HTTPS.

@@ -60,27 +60,29 @@ const joined = (parts: Lines[]): string =>
     .replace(HIDDEN, '')
 
 /** What happened, how often, and what shows it. */
-function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]} {
+function describe(issue: Issue): Lines[] {
   const facts = [
     typeName(issue),
     m.times({count: issue.hits}),
     issue.users ? users(issue.users, USERS_LIMIT) : '',
     issue.state === 'todo' && issue.reopened ? m.report_came_back() : states[issue.state]()
   ]
-  return {
+  const happened = joined([
     // An exception says what happened, the reason why this entry is an issue.
-    event: [title(issue), summary(issue), issue.exception_class && reason(issue)],
-    facts: [
+    [title(issue), summary(issue), issue.exception_class && reason(issue)],
+    [
       facts.filter(Boolean).join(', '),
       m.report_first({date: seen(issue.first_seen, issue.first_release)}),
       m.report_last({date: seen(issue.last_seen, issue.last_release), label: issue.label})
-    ],
-    evidence: [
-      issue.query ? [m.report_query(), quoted(issue.query)] : [],
-      // The stack of the last occurrence explains neither a slow route nor an N+1.
-      issue.exception_class && issue.stack ? [m.report_stack(), quoted(issue.stack)] : []
     ]
-  }
+  ])
+  return [
+    // A visitor may have typed a part of it: a code block shows where it ends, and an `@name` calls nobody there.
+    [quoted(happened)],
+    issue.query ? [m.report_query(), quoted(issue.query)] : [],
+    // The stack of the last occurrence explains neither a slow route nor an N+1.
+    issue.exception_class && issue.stack ? [m.report_stack(), quoted(issue.stack)] : []
+  ]
 }
 
 /**
@@ -88,7 +90,6 @@ function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]}
  * the values are masked in the same way.
  */
 export function report({issue, occurrences, log, chart, period, address}: Report): string {
-  const {event, facts, evidence} = describe(issue)
   const lines = log.map(({start_us, level, message, cut}) =>
     [m.date_clock({at: start_us / 1000}), levelName(level), cut ? `${message}…` : message].join(' ')
   )
@@ -108,12 +109,10 @@ export function report({issue, occurrences, log, chart, period, address}: Report
       .join(SEPARATOR)
   )
   return joined([
-    event,
-    facts,
-    ...evidence,
+    ...describe(issue),
     lines.length ? [m.report_log(), quoted(lines.join('\n'))] : [],
     steps.length ? [m.report_steps({step: stepName[period]()}), ...steps] : [],
-    latest.length ? [m.report_latest(), ...latest] : [],
+    latest.length ? [m.report_latest(), quoted(latest.join('\n'))] : [],
     [address]
   ])
 }
@@ -149,13 +148,11 @@ function fit(text: string, room: number): string {
  * less than the report: a repository can be public, and the address of the issue leads to the rest.
  */
 export function newIssue({issue, address, code}: Pick<Report, 'issue' | 'address'> & {code: CodeLinks}): string {
-  const {event, facts, evidence} = describe(issue)
   // A type says little without its message. A message already in the name needs nothing more.
   const name = [title(issue), title(issue) === issue.exception_class && issue.message].filter(Boolean).join(': ')
   const file = code.lineOf(faultyLine(issue))
   const links = joined([[file.length <= LONGEST_FILE_LINK && file, address]])
-  // In a code block, an `@name` sent by the application calls nobody.
-  const body = joined([[quoted(joined([event, facts]))], ...evidence])
+  const body = joined(describe(issue))
   const [firstLine = ''] = name.replace(HIDDEN, '').split('\n', 1)
   const short = Array.from(firstLine).slice(0, LONGEST_TITLE).join('')
   const form = (content: string) => code.newIssue({title: short, body: content})

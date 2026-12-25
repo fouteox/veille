@@ -1,4 +1,4 @@
-import {has} from './entries.ts'
+import {has, hasFailed} from './entries.ts'
 import type {TraceEvent} from './api/schemas.ts'
 import {thresholds} from '../../../protocol/v1.json' with {type: 'json'}
 
@@ -36,8 +36,8 @@ const byStart = (a: TraceEvent, b: TraceEvent) => a.start_us - b.start_us
 /** The runs of a query repeated enough fit on one line, in place of the first. */
 function fold(details: Shown[], times: Map<string, number>): Line[] {
   // A query rejected by the database keeps a line of its own.
-  const isRepeated = ({kind, status, key}: Shown) =>
-    kind === 'query' && status < 500 && (times.get(key) ?? 0) >= thresholds.repeats
+  const isRepeated = (detail: Shown) =>
+    detail.kind === 'query' && !hasFailed(detail) && (times.get(detail.key) ?? 0) >= thresholds.repeats
   const groups = Map.groupBy(details, detail => (isRepeated(detail) ? detail.key : detail))
   return [...groups.values()].flatMap(runs => (runs[0] ? [{first: runs[0], runs, repeated: isRepeated(runs[0])}] : []))
 }

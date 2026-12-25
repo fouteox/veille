@@ -45,9 +45,10 @@ spec:
           env:
             - name: VEILLE_RELAY_SECRET
               value: {{ include "veille.relayName" . }}
+            {{- /* Kubernetes reads $$ as $, and $(NAME) as the value of another variable. */}}
             {{- range $name, $value := .Values.settings }}
             - name: {{ $name }}
-              value: {{ $value | quote }}
+              value: {{ $value | toString | replace "$" "$$" | quote }}
             {{- end }}
           {{- with .Values.envFrom }}
           envFrom:

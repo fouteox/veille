@@ -532,7 +532,7 @@ fn an_error_becomes_an_issue_and_an_alert() {
     // The only application needs no name.
     assert!(!request.contains("[Shop]"), "{request}");
     assert!(
-        request.contains(r#"\nhttps://veille.test/issues/1"}"#),
+        request.contains(r#"\nhttps://veille.test/issues/1?period=7d"}"#),
         "{request}"
     );
     let key = &veille.json("/api/jobs")[0]["key"];

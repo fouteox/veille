@@ -21,9 +21,6 @@ import (
 	"github.com/fouteox/veille/go/internal/stack"
 )
 
-// loggedError is the class of an error that the application logs without reporting it, whatever the language.
-const loggedError = "Log::error"
-
 // framework is the module of Laravel.
 const framework = "go.laravel.com"
 
@@ -85,7 +82,7 @@ func (e *entry) logError(message string, frames func() []stack.Frame) {
 	known := len(e.errors) > 0 || e.finished && e.followUps >= maxFollowUps
 	e.mu.Unlock()
 	if !known {
-		e.report(&report{at: time.Now(), class: loggedError, message: message, frames: frames()})
+		e.report(&report{at: time.Now(), class: protocol.LoggedError, message: message, frames: frames()})
 	}
 }
 

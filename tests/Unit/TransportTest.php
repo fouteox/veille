@@ -7,6 +7,7 @@ use phpmock\Mock;
 use Veille\Tests\Support\Clock;
 use Veille\Tests\Support\Directory;
 use Veille\Tests\Support\Listener;
+use Veille\Tests\Support\Protocol;
 use Veille\Transport;
 
 // The contract of the Unix stream, with a Veille that is absent, slow, cut or restarted.
@@ -193,7 +194,7 @@ test('a fork opens its own stream', function () {
 test('the losses are left to Veille', function () {
     expect(new Transport($this->path)->send('a', 12))->toBeFalse();
     expect(new Transport($this->path)->send('b', 1001))->toBeFalse();
-    expect(file_get_contents("$this->path.lost"))->toBe(pack('NN', 12, 1001));
+    expect(file_get_contents("$this->path.".Protocol::read()->lossesExtension))->toBe(pack('NN', 12, 1001));
 });
 
 test('the file of the losses has a limit', function () {

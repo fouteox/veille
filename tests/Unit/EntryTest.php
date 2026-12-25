@@ -76,9 +76,10 @@ test('the levels are those of the protocol', function () {
 
 // The server judges a slow request and an N+1 the same way: crates/veille-server/src/storage/tests/issues.rs.
 test('the thresholds are those of the protocol', function () {
-    ['slow_us' => $slow, 'repeats' => $repeats] = Protocol::read()->thresholds;
-    $flags = static fn (int $durationUs): int => Frame::first(entry(kept: false)->finish(200, $durationUs)->bytes)->int('flags');
-    expect([$flags($slow), $flags($slow + 1)])->toBe([0, Flag::KEPT]);
+    ['slow_us' => $slow, 'repeats' => $repeats, 'failed_status' => $failed] = Protocol::read()->thresholds;
+    $flags = static fn (int $status, int $durationUs): int => Frame::first(entry(kept: false)->finish($status, $durationUs)->bytes)->int('flags');
+    expect([$flags(200, $slow), $flags(200, $slow + 1)])->toBe([0, Flag::KEPT]);
+    expect([$flags($failed - 1, 100), $flags($failed, 100)])->toBe([0, Flag::KEPT]);
     $location = static function (int $times): string {
         $entry = entry(origin: here());
         for ($i = 0; $i < $times; $i++) {

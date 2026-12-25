@@ -181,8 +181,8 @@ fn an_alert_leads_to_each_issue_in_the_dashboard() {
         ..Subject::default()
     };
     for (id, end) in [
-        (1, "\nhttps://veille.test/issues/1"),
-        (2, "\nhttps://veille.test/issues/1?app=2"),
+        (1, "\nhttps://veille.test/issues/1?period=7d"),
+        (2, "\nhttps://veille.test/issues/1?period=7d&app=2"),
     ] {
         let mut store = Store::new();
         store.insert(vec![refusal(NOW)]);
@@ -193,9 +193,10 @@ fn an_alert_leads_to_each_issue_in_the_dashboard() {
     store.insert((1..=5).map(|n| numbered(NOW - 9 + n as u64, n)).collect());
     let body = store.messages_about(&about(1), 0).remove(0).body;
     // The last one first.
-    let links = body
-        .lines()
-        .filter_map(|line| line.strip_prefix("https://veille.test/issues/"));
+    let links = body.lines().filter_map(|line| {
+        line.strip_prefix("https://veille.test/issues/")?
+            .strip_suffix("?period=7d")
+    });
     assert!(links.eq(["5", "4", "3", "2", "1"]), "{body}");
     assert!(
         !body.contains("Everything is on the Issues screen"),
@@ -280,8 +281,8 @@ fn a_message_of_long_issues_stays_short_enough_for_discord() {
     let longest = format!("{:a<LONGEST_ADDRESS$}", "https://");
     for (dashboard, shown) in [
         (None, 84),
-        (Some(longest), 17),
-        (Some("https://veille.test".into()), 69),
+        (Some(longest), 13),
+        (Some("https://veille.test".into()), 65),
     ] {
         for _ in 0..9 {
             store.choose(Choice::Resolved);

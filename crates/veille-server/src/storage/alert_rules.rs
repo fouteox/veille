@@ -83,9 +83,10 @@ impl Subject {
     /// A screen of the dashboard, about this application.
     fn link(&self, path: &str) -> Option<String> {
         let dashboard = self.dashboard.as_deref()?;
+        let separator = if path.contains('?') { '&' } else { '?' };
         Some(match self.id {
             FIRST => format!("{dashboard}{path}"),
-            id => format!("{dashboard}{path}?app={id}"),
+            id => format!("{dashboard}{path}{separator}app={id}"),
         })
     }
 }
@@ -194,7 +195,8 @@ fn issues(tx: &Transaction, now: u64, about: &Subject) -> Result<Option<Text>> {
 }
 
 fn describe(tx: &Transaction, row: &Row, about: &Subject) -> Result<String> {
-    let link = about.link(&format!("{ISSUES}/{}", row.get::<_, u32>("id")?));
+    // On seven days, as from the list: a message is not always read the same day.
+    let link = about.link(&format!("{ISSUES}/{}?period=7d", row.get::<_, u32>("id")?));
     // A message holds five links and that of the list: they take their room from its fifteen texts.
     let taken = link
         .as_ref()

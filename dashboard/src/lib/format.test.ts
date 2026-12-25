@@ -19,15 +19,26 @@ test('a duration changes its unit before it shows 1,000', () => {
   expect(plain(m.duration_ms({value: 1.5}, inFrench))).toBe('1,5 ms')
 })
 
-test('a duration has three digits, and whole seconds', () => {
-  expect([584, 1234.5, 16_160, 484_260, 61_234_567, 4_321_400_000].map(duration)).toEqual([
+test('a duration has three digits', () => {
+  expect([584, 1234.5, 16_160, 484_260, 59_949_999].map(duration)).toEqual([
     '584μs',
     '1.23ms',
     '16.2ms',
     '484ms',
-    '61.2s',
-    '4,321s'
+    '59.9s'
   ])
+})
+
+test('beyond a minute, a duration has two units', () => {
+  expect([59_950_000, 61_600_000, 3_599_499_999, 3_599_500_000, 266_700_000_000].map(duration)).toEqual([
+    '1m 0s',
+    '1m 2s',
+    '59m 59s',
+    '1h 0m',
+    '74h 5m'
+  ])
+  expect(plain(m.duration_min({minutes: 1, seconds: 2}, inFrench))).toBe('1 min 2 s')
+  expect(plain(m.duration_h({hours: 1, minutes: 5}, inFrench))).toBe('1 h 5 min')
 })
 
 test('numbers are grouped by thousands', () => {

@@ -371,13 +371,16 @@ func TestTheReportOfTheLossesNeitherFollowsALinkNorWaitsForAPipe(t *testing.T) {
 			if err := syscall.Mkfifo(socket+".lost", 0o622); err != nil {
 				return err
 			}
-			pipe, err := os.OpenFile(socket+".lost", os.O_RDWR, 0)
+			// Without the package os, which waits forever for a full pipe on macOS.
+			pipe, err := syscall.Open(socket+".lost", syscall.O_RDWR|syscall.O_NONBLOCK, 0)
 			if err != nil {
 				return err
 			}
-			t.Cleanup(func() { _ = pipe.Close() })
-			_ = pipe.SetWriteDeadline(time.Now().Add(50 * time.Millisecond))
-			if _, err := pipe.Write(make([]byte, 1<<20)); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Cleanup(func() { _ = syscall.Close(pipe) })
+			for err == nil {
+				_, err = syscall.Write(pipe, make([]byte, 1<<10))
+			}
+			if !errors.Is(err, syscall.EAGAIN) {
 				return fmt.Errorf("the pipe is not full: %w", err)
 			}
 

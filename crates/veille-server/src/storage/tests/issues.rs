@@ -101,44 +101,34 @@ fn an_error_is_one_issue_from_its_first_to_its_last_occurrence() {
 
 #[test]
 fn an_exhausted_memory_is_one_issue_for_each_route() {
-    let fatal = |at, route: &str, message, stack| Event {
-        key: key(route),
-        label: route.into(),
-        ..error(
-            at,
-            [
-                "Symfony\\Component\\ErrorHandler\\Error\\FatalError",
-                message,
-                stack,
-            ],
-        )
-    };
+    let fatal = "Symfony\\Component\\ErrorHandler\\Error\\FatalError";
     let memory = "Allowed memory size of 9 bytes exhausted";
     let time = "Maximum execution time of 9 seconds exceeded";
+    let errors = [
+        [fatal, memory, "vendor/a.php:1"],
+        [fatal, memory, "vendor/b.php:1"],
+        [fatal, time, "vendor/b.php:1"],
+        // Xdebug gives the calls.
+        [fatal, time, "app/A.php:1\napp/B.php:2 slow"],
+        // Whatever the route, the line is the mistake.
+        [fatal, "Cannot redeclare total()", "app/C.php:1"],
+        ["App\\Exhausted", memory, "app/D.php:1"],
+    ];
     let mut store = Store::new();
-    let mut seen = Vec::new();
-    for (ago, route) in [(60, "GET /orders"), (50, "GET /users")] {
-        let seen_with = [
-            (memory, "vendor/a.php:1"),
-            (memory, "vendor/b.php:1"),
-            (time, "vendor/b.php:1"),
-            // Xdebug gives the calls.
-            (time, "app/A.php:1\napp/B.php:2 slow"),
-            // Whatever the route, the line is the mistake.
-            ("Cannot redeclare total()", "app/C.php:1"),
-        ];
-        let start = NOW - ago;
-        seen.extend(
-            (start..)
-                .zip(seen_with)
-                .map(|(at, (message, stack))| fatal(at, route, message, stack)),
-        );
-    }
-    store.receive(seen);
+    let seen = [(NOW - 60, "GET /orders"), (NOW - 50, "GET /users")];
+    let seen = seen.into_iter().flat_map(|(start, route)| {
+        (start..).zip(errors).map(move |(at, said)| Event {
+            key: key(route),
+            label: route.into(),
+            ..error(at, said)
+        })
+    });
+    store.receive(seen.collect());
     let issues = pick_all(&store.issues(State::Todo), ["stack", "label", "hits"]);
     assert_eq!(
         issues,
         [
+            json!(["app/D.php:1", "GET /users", 2]),
             json!(["app/C.php:1", "GET /users", 2]),
             json!(["app/A.php:1\napp/B.php:2 slow", "GET /users", 2]),
             json!(["vendor/b.php:1", "GET /users", 2]),
@@ -153,6 +143,7 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
         errors,
         [
             json!(["vendor/b.php:1", 4]),
+            json!(["app/D.php:1", 2]),
             json!(["app/C.php:1", 2]),
             json!(["app/A.php:1\napp/B.php:2 slow", 2]),
             json!(["vendor/a.php:1", 2]),

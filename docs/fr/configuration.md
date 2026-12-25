@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 8a9befdd20842387cb81c63d4c6794939b370e41 -->
+<!-- Translated from docs/configuration.md, git blob 01f8cb6a0b4cf4daf4cc1440ef9522e41a440903 -->
 
 # Configuration
 
@@ -84,7 +84,7 @@ forme de l'adresse dépend du service :
 - Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une branche
   que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
   `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche dont le nom contient un `/` :
-  donnez le commit.
+  donnez le commit, sinon Veille n'affiche pas de lien.
 - Le formulaire contient l'erreur, sa route ou son job, sa pile ou sa requête SQL, masqués comme tout dans Veille, le
   nombre d'occurrences et d'utilisateurs touchés, sa première et sa dernière date avec leur version, et l'adresse du
   problème. Il laisse de côté les serveurs et les dernières occurrences. Le service reçoit ce texte quand vous ouvrez le

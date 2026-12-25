@@ -19,7 +19,7 @@ export interface Issues {
 
 /** Its addresses start after that of the repository. */
 interface Format {
-  /** A file. `release`: a commit, a tag or a branch, else the default branch. */
+  /** A file. `release`: a commit, a tag or a branch, else the default branch. Empty when the service cannot open it. */
   file: (path: string, release: string) => string
   /** What comes before the number of a line. */
   line: string
@@ -60,7 +60,8 @@ const formats: Record<Repository['service'], Format> = {
   },
   // Bitbucket removed its issues in August 2026.
   bitbucket: {
-    file: (path, release) => `/src/${encodeURIComponent(release || 'HEAD')}/${path}`,
+    // It has no page for a tag or a branch with a `/`, encoded or not.
+    file: (path, release) => (release.includes('/') ? '' : `/src/${encodeURIComponent(release || 'HEAD')}/${path}`),
     line: '#lines-'
   },
   bitbucket_data_center: {
@@ -77,7 +78,8 @@ export function codeLinks({service, address, folder}: Repository, release: strin
       if (!place || DOTS.test(place.path) || DOTS.test(release)) return ''
       // The folder comes from an address: it is already encoded.
       const path = [folder, encoded(place.path)].filter(Boolean).join('/')
-      return address + file(path, release) + (place.line && anchor + place.line)
+      const page = file(path, release)
+      return page && address + page + (place.line && anchor + place.line)
     },
     issues: issues && {...issues, form: (title, body) => address + issues.form(title, body)}
   }

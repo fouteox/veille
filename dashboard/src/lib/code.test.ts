@@ -52,7 +52,7 @@ test.for([
   [
     {service: 'bitbucket', address: 'https://bitbucket.org/acme/shop'},
     '/src/HEAD/apps/my%20api/app/my%20A.php#lines-3',
-    '/src/release%2F1.4%232/app/my%20A.php#lines-3',
+    '',
     undefined
   ],
   [
@@ -66,7 +66,14 @@ test.for([
   const line = 'app/my A.php:3 send'
   const latest = codeLinks({...repository, folder: 'apps/my%20api'}, '')
   expect(latest.lineOf(line)).toBe(address + inFolder)
-  expect(codeLinks({...repository, folder: ''}, 'release/1.4#2').lineOf(line)).toBe(address + inVersion)
+  expect(codeLinks({...repository, folder: ''}, 'release/1.4#2').lineOf(line)).toBe(inVersion && address + inVersion)
   expect(latest.issues?.service).toBe(issues?.service)
   expect(latest.issues?.form('A & B', 'é')).toBe(issues && address + issues.form)
+})
+
+test('Bitbucket opens a commit or a tag, unless its name has a slash', () => {
+  const at = (release: string) =>
+    codeLinks({service: 'bitbucket', address: 'https://bitbucket.org/acme/shop', folder: ''}, release)
+  expect(at('v1#2').lineOf('app/a.php:3')).toBe('https://bitbucket.org/acme/shop/src/v1%232/app/a.php#lines-3')
+  expect(at('release/1.4').lineOf('app/a.php:3')).toBe('')
 })

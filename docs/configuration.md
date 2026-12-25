@@ -76,7 +76,8 @@ the address depends on the service:
 
 - The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that the
   service knows. Without a version, they open the default branch, where the line may have moved. In Rust, set
-  `VEILLE_RELEASE` when you deploy. Bitbucket Cloud cannot open a tag or a branch with a `/` in its name: give the commit.
+  `VEILLE_RELEASE` when you deploy. Bitbucket Cloud cannot open a tag or a branch with a `/` in its name: give the
+  commit, or Veille shows no link.
 - The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
   times it happened, how many users it affects, its first and last dates with their versions, and the address of the
   issue. It leaves out the servers and the latest occurrences. The service receives this text when you open the form, and

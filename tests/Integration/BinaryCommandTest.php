@@ -29,7 +29,7 @@ it('gives the binary its own settings, and none of the secrets of the applicatio
 });
 
 it('keeps the password out of Git, even in a folder that was already there', function () {
-    $application = new Application(['VEILLE_BINARY' => '/bin/true']);
+    $application = new Application(['VEILLE_BINARY' => '/usr/bin/true']);
     $folder = $application->directory.'/storage/veille';
     (new Filesystem)->ensureDirectoryExists($folder);
 

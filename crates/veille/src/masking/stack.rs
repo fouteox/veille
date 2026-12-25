@@ -55,9 +55,28 @@ pub(crate) fn is_laravel(line: &str) -> bool {
     line.starts_with("vendor/laravel-rust")
 }
 
+/// The compiler often puts the body of a route in the function of Laravel that calls it.
+fn route(name: &str) -> &str {
+    let route = name.split_once(" as laravel::routing::handler::Handler<");
+    let route = route.and_then(|(route, _)| route.strip_prefix('<'));
+    route.unwrap_or(name)
+}
+
+/// The function that the application named, around a closure. A name without its module starts with `{`.
+pub(crate) fn named_function(name: &str) -> &str {
+    let mut named = route(name);
+    while let Some((parent, _)) = named
+        .strip_suffix('}')
+        .and_then(|name| name.rsplit_once("::{"))
+    {
+        named = parent;
+    }
+    named
+}
+
 /// A function that the application did not name ends with `{closure}`.
 fn function(name: &str) -> String {
-    let mut named = name;
+    let mut named = route(name);
     // The body of an async function is its first closure, which only the compiler knows.
     while let Some(parent) = named.strip_suffix("::{closure#0}") {
         named = parent;
@@ -195,6 +214,14 @@ mod tests {
             ("shop::routes::{closure#4}", "shop::routes::{closure}"),
             (
                 "shop::routes::{closure#4}::{closure#0}",
+                "shop::routes::{closure}",
+            ),
+            (
+                "<shop::orders::store as laravel::routing::handler::Handler<()>>::into_method_router::{closure#0}",
+                "shop::orders::store",
+            ),
+            (
+                "<shop::routes::{closure#4} as laravel::routing::handler::Handler<()>>::into_method_router::{closure#0}",
                 "shop::routes::{closure}",
             ),
             // With `debug = "line-tables-only"`, a function does not have its path.

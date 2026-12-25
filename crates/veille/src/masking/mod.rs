@@ -11,7 +11,7 @@ mod text;
 pub(crate) use host::host;
 pub(crate) use message::{message, queue, readable_message};
 pub(crate) use sql::{readable_sql, sql};
-pub(crate) use stack::{Call, caller, is_application, is_laravel, place, stack};
+pub(crate) use stack::{Call, caller, is_application, is_laravel, named_function, place, stack};
 pub(crate) use text::Text;
 
 use fancy_regex::Regex;

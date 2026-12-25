@@ -1,12 +1,14 @@
 //! The calls that led to an error, in the form that every agent gives them, see `docs/protocol.md`.
 use super::Text;
 use std::panic::Location;
-use veille_protocol::MAX_STACK;
+use veille_protocol::{
+    MAX_STACK,
+    stack::{EXTERNAL, INTERNAL, omitted},
+};
 
 const MAX_LINE: usize = 1024;
 /// Room taken by the line that announces omitted calls.
 const OMISSION: usize = 32;
-const INTERNAL: &str = "[internal]";
 
 /// A call: the function in progress, and where it is.
 pub(crate) struct Call {
@@ -34,7 +36,7 @@ pub(crate) fn place(file: &str, line: u32) -> String {
         Some((_, path)) if file.starts_with('/') => format!("src/{path}:{line}"),
         None if file.starts_with('/') => {
             format!(
-                "[external]/{}:{line}",
+                "{EXTERNAL}{}:{line}",
                 file.rsplit('/').next().unwrap_or(file)
             )
         }
@@ -129,8 +131,7 @@ fn join(lines: &[String]) -> Text {
     for run in calls.chunk_by(|(_, first), (_, next)| *first && *next) {
         let line = match run {
             [(line, false)] => line.as_str(),
-            [_] => "[1 frame omitted]",
-            _ => &format!("[{} frames omitted]", run.len()),
+            _ => &omitted(run.len()),
         };
         if stack.len() + line.len() + 1 > MAX_STACK {
             return Text {

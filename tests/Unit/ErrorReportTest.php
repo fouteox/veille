@@ -71,7 +71,7 @@ test('a logged error starts where the application calls the log', function (stri
         $frame('App\Pay', 'refund', '/srv/app/Http/Orders.php'),
     ];
     $report = ErrorReport::fromLog('error', 'Refused', $frames, '/srv');
-    expect($report->class)->toBe('Log::error');
+    expect($report->class)->toBe(Protocol::read()->labels['logged_error']);
     expect($report->message)->toBe('Refused');
     expect($report->stack)->toBe("$location\napp/Http/Orders.php:7 App\Pay->refund");
     expect($report->truncated)->toBeFalse();

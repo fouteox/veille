@@ -117,7 +117,7 @@ fn the_page_of_an_issue_outlives_its_occurrences() {
     let count = |page: &Value| page["occurrences"].as_array().unwrap().len();
     let page = |store: &Store, period| store.page(1, period).unwrap();
     assert_eq!(count(&page(&store, Period::Hour)), 20);
-    store.choose(State::Resolved);
+    store.choose(Choice::Resolved);
     let resolved = page(&store, Period::Hour);
     assert_eq!(resolved["issue"]["state"], "resolved");
     store.now += 8 * DAY;

@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 3a4f51b718a14ff8c6cebfb8ae349992e4cf3a32 -->
+<!-- Translated from docs/alerts.md, git blob df2548145f26f3d5e1af6b3bbe8bc1f998917b69 -->
 
 # Alertes
 
@@ -50,6 +50,21 @@ Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problè
 
 Quand un problème est corrigé, cliquez sur « Résoudre ». S'il se reproduit, il revient dans la liste, avec une alerte si
 c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon.
+
+Si la correction n'est pas encore en ligne, ouvrez le problème et cliquez sur « Résoudre au prochain déploiement ».
+Il ne revient alors que s'il se produit dans une version que Veille n'avait pas vue avant votre clic. Les versions déjà
+vues ne le font plus revenir, qu'un ancien serveur réponde encore pendant un déploiement progressif ou que vous reveniez
+à une version antérieure. Le problème affiche la version que Veille attend de voir remplacée, jusqu'à ce que quelque
+chose s'exécute dans une nouvelle : une requête, un job ou une commande.
+
+Si la nouvelle version a déjà exécuté quelque chose, attendez qu'elle ait remplacé l'ancienne partout, puis cliquez sur
+« Résoudre ». Pour une route lente, les 5 % comptent tous les serveurs : elle peut revenir tant que d'anciens
+serveurs répondent.
+
+Ce bouton apparaît quand Veille connaît la [version de l'application](configuration.md#paquets), `VEILLE_RELEASE`, et
+jamais pour une tâche non lancée. La version doit changer à chaque déploiement. Avec Laravel pour PHP, c'est par défaut
+le commit vu par le dernier `composer install` : si vous déployez sans cette commande, réglez `VEILLE_RELEASE`
+vous-même, sinon le problème ne reviendra jamais. Une erreur sans version fait toujours revenir le problème.
 
 Un message qui n'a pas pu partir est retenté pendant 24 heures.
 

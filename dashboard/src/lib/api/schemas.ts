@@ -28,6 +28,10 @@ export type RunKind = v.InferOutput<typeof RunKind>
 export const IssueState = v.picklist(['todo', 'resolved', 'ignored'])
 export type IssueState = v.InferOutput<typeof IssueState>
 
+/** What was decided about an issue. One that waits for the next deployment is in the list of the resolved ones. */
+const Decision = v.picklist([...IssueState.options, 'next_deployment'])
+export type Decision = v.InferOutput<typeof Decision>
+
 /** Where an entry comes from. Empty or zero: unknown, or without object. */
 const origin = {
   attempt: count,
@@ -40,7 +44,9 @@ const origin = {
 const Issue = v.object({
   id: v.number(),
   type: v.picklist(['exception', 'failure', 'slow_request', 'n_plus_one', 'missed_task']),
-  state: IssueState,
+  state: Decision,
+  /** The last version of the application that Veille met, in any issue or none. Empty when unknown. */
+  newest_release: v.string(),
   /** Resolved, then seen again. */
   reopened: v.boolean(),
   entry_kind: v.nullable(EventKind),

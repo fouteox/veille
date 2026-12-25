@@ -21,8 +21,10 @@ use serde_json::value::RawValue;
 const SECOND: u64 = 1_000_000;
 /// Beyond, the oldest ones go. No application has so many different errors.
 const MAX_ISSUES: u64 = 10_000;
+/// Beyond, the oldest ones go: back to one of them, the application would seem to have a new version.
+pub const MAX_DEPLOYMENTS: u64 = 1000;
 
-/// What the user decided about an issue. The numbers are those of the column `choice`.
+/// Where an issue stands. The numbers are those of the column `choice`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 #[schemars(inline)]
@@ -31,6 +33,17 @@ pub enum State {
     Todo = 0,
     Resolved = 1,
     Ignored = 2,
+}
+
+/// What the user decides about an issue.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Choice {
+    Todo,
+    Resolved,
+    /// Resolved, but the versions already met still have it. Without any, it is resolved at once.
+    NextDeployment,
+    Ignored,
 }
 
 /// An issue, and its last occurrences in the period.
@@ -52,8 +65,9 @@ pub struct LogLine {
     pub cut: bool,
 }
 
-/// The last entry and the last run of the scheduler examined in a file.
-type Examined = (u64, u64);
+/// The last entry, the last run of the scheduler and the last source examined in a file. No source: an older Veille
+/// examined it.
+type Examined = (u64, u64, Option<u64>);
 
 /// The identifiers of the issues that wait for a decision.
 pub fn todo(db: &Connection) -> Result<Vec<u64>> {
@@ -70,13 +84,13 @@ pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
         row.get(0)
     })?;
     for day in files.days()? {
-        let known = db
-            .prepare_cached("SELECT entry, schedule FROM tracked WHERE day = ?1")?
+        let known: Option<Examined> = db
+            .prepare_cached("SELECT entry, schedule, source FROM tracked WHERE day = ?1")?
             .query_row([day], |row| row.try_into())
             .optional()?;
         // The other days, already read, receive nothing more. The last one may have been read in part if Veille
         // stopped, and that of yesterday has just finished.
-        if known.is_none() || day >= last_day || day + 1 >= now / DAY {
+        if known.is_none_or(|known| known.2.is_none()) || day >= last_day || day + 1 >= now / DAY {
             track_day(files, &mut db, now, started, day, known.unwrap_or_default())?;
         }
     }
@@ -102,7 +116,8 @@ fn track_day(
 ) -> Result<()> {
     files.attach(db, day, "day")?;
     let last: Examined = db.query_row(
-        "SELECT (SELECT coalesce(max(id), 0) FROM day.entry), (SELECT coalesce(max(id), 0) FROM day.schedule)",
+        "SELECT (SELECT coalesce(max(id), 0) FROM day.entry), (SELECT coalesce(max(id), 0) FROM day.schedule),
+             (SELECT coalesce(max(id), 0) FROM day.source)",
         [],
         |row| row.try_into(),
     )?;
@@ -110,20 +125,37 @@ fn track_day(
         // Neither "IMMEDIATE" nor a read first: the first write only locks the durable file, and the reception
         // keeps that of the day.
         let tx = db.transaction()?;
+        if last.2 != known.2 {
+            // Each source is only read once: whoever invents versions does not slow this down. The new entries come
+            // first, or SQLite would index those of the whole day.
+            tx.execute(
+                "WITH start AS MATERIALIZED (
+                     SELECT source AS id, min(start_us) AS first_us FROM day.entry WHERE id > ?2 GROUP BY source
+                 )
+                 INSERT OR IGNORE INTO deployment (release, first_us)
+                 SELECT release, min(?1, coalesce(min(first_us), ?1)) FROM day.source LEFT JOIN start USING (id)
+                 WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY max(id) DESC LIMIT ?4",
+                [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
+            )?;
+            tx.execute(
+                "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
+                [MAX_DEPLOYMENTS],
+            )?;
+        }
         tx.execute(
             include_str!("queries/track_issues.sql"),
             params![known.0, last.0, now * SECOND, day],
         )?;
         // An error is an issue from the first time, an N+1 from five in a day.
         tx.execute(
-            "UPDATE issue SET raised_us = last_us
-             WHERE raised_us < last_us AND (type <= 2 OR type = 4 AND frequent)",
+            "UPDATE issue SET raised_us = counted_us
+             WHERE raised_us < counted_us AND (type <= 2 OR type = 4 AND frequent)",
             [],
         )?;
         track_missed_tasks(&tx, known.1, now, started)?;
         tx.execute(
-            "INSERT OR REPLACE INTO tracked VALUES (?1, ?2, ?3)",
-            params![day, last.0, last.1],
+            "INSERT OR REPLACE INTO tracked VALUES (?1, ?2, ?3, ?4)",
+            params![day, last.0, last.1, last.2],
         )?;
         tx.commit()?;
     }
@@ -149,13 +181,16 @@ fn track_missed_tasks(tx: &Transaction, known: u64, now: u64, started: u64) -> R
     Ok(())
 }
 
-/// A route is only slow when more than one request out of twenty exceeds a second, over 24 hours or since it was
-/// resolved. Until then, it is examined again.
+/// A route is only slow when more than one request out of twenty exceeds a second, over 24 hours, or since it was
+/// resolved and the deployment that this was waiting for. Until then, it is examined again.
 fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) -> Result<()> {
     let from = now.saturating_sub(DAY) / MINUTE * MINUTE;
     let mut waiting = db.prepare(
-        "SELECT id, entry_key, max(choice_us / 60000000 * 60, ?1) FROM issue
-         WHERE type = 3 AND frequent AND raised_us < last_us AND fifth >= ?1 * 1000000",
+        // "fifth" comes first when the requests that count have no version.
+        "SELECT id, entry_key, max(?1, choice_us / 60000000 * 60, coalesce(min(fifth, (
+             SELECT min(first_us) FROM deployment WHERE deployment.id > after_deployment
+         )) / 60000000 * 60, 0)) FROM issue
+         WHERE type = 3 AND frequent AND raised_us < counted_us AND fifth >= ?1 * 1000000",
     )?;
     let waiting = waiting.query_map([from], |row| row.try_into())?;
     let waiting = waiting.collect::<rusqlite::Result<Vec<(i64, i64, u64)>>>()?;
@@ -182,18 +217,29 @@ fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) ->
     ))?;
     for (id, route, from) in waiting {
         if slow.query_row(params![route, from, now, closed], |row| row.get(0))? {
-            db.execute("UPDATE issue SET raised_us = last_us WHERE id = ?1", [id])?;
+            db.execute(
+                "UPDATE issue SET raised_us = counted_us WHERE id = ?1",
+                [id],
+            )?;
         }
     }
     Ok(())
 }
 
 /// False when this issue does not exist, or no longer.
-pub fn choose(files: &Files, now: u64, id: u32, state: State) -> Result<bool> {
+pub fn choose(files: &Files, now: u64, id: u32, choice: Choice) -> Result<bool> {
+    let (state, waits) = match choice {
+        Choice::Todo => (State::Todo, false),
+        Choice::Resolved => (State::Resolved, false),
+        Choice::NextDeployment => (State::Resolved, true),
+        Choice::Ignored => (State::Ignored, false),
+    };
     let changed = files.write_durable()?.execute(
         // Only the return of a resolved issue is announced: the user knows the one they reopen or ignore.
-        "UPDATE issue SET choice = ?2, choice_us = ?3, announced = ?2 <> 1 WHERE id = ?1",
-        params![id, state as u8, now * SECOND],
+        "UPDATE issue SET choice = ?2, choice_us = ?3, announced = ?2 <> 1,
+             after_deployment = iif(?4, (SELECT max(id) FROM deployment), NULL)
+         WHERE id = ?1",
+        params![id, state as u8, now * SECOND, waits],
     )?;
     Ok(changed != 0)
 }

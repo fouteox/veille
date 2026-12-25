@@ -23,7 +23,7 @@ mod writer;
 
 pub use applications::{Application, Applications, FIRST};
 pub use chart::{Chart, Curve};
-pub use issues::{IssuePage, LogLine, State};
+pub use issues::{Choice, IssuePage, LogLine, State};
 pub use lists::{List, Order, RunKind};
 pub use period::Period;
 pub use trace::TraceEvent;
@@ -222,8 +222,8 @@ impl Storage {
     }
 
     /// False when this issue does not exist.
-    pub async fn choose(&self, id: u32, state: State) -> Result<bool> {
-        self.run(move |inner| issues::choose(&inner.files, now(), id, state))
+    pub async fn choose(&self, id: u32, choice: Choice) -> Result<bool> {
+        self.run(move |inner| issues::choose(&inner.files, now(), id, choice))
             .await
     }
 

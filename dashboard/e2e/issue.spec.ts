@@ -89,7 +89,7 @@ test('the copied report can be read on its own', async ({page, baseURL}) => {
   expect(report).toContain('Recent occurrences per 2 hours')
   expect(report.endsWith(`\n\n${baseURL}/issues/3?period=7d`)).toBe(true)
   // What was just decided is in the next copy.
-  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await panel(page).getByRole('button', {name: 'Resolve', exact: true}).click()
   await expect(panel(page).getByRole('status').filter({hasText: 'Resolved'})).toBeVisible()
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect.poll(() => copied(page)).toMatch(/^Error, 1,234 times, .*, resolved$/m)
@@ -125,7 +125,7 @@ test('what is said about an issue does not follow to another one', async ({page,
   await rows(page).nth(1).getByRole('link').first().click()
   await expect(panel(page)).toContainText('Failure')
   api.failures['issues/4'] = 403
-  await panel(page).getByRole('button', {name: 'Resolve'}).click()
+  await panel(page).getByRole('button', {name: 'Resolve', exact: true}).click()
   await expect(panel(page)).toContainText('Refused.')
   await page.evaluate(() => history.go(-2))
   await expect(panel(page)).toContainText('balance')
@@ -171,12 +171,36 @@ test('the other issues say what they are about', async ({page, api}) => {
 test('an issue that is no longer to do says so', async ({page, api}) => {
   for (const [state, text] of [
     ['resolved', 'Resolved'],
+    ['next_deployment', 'Waiting for a version after v3'],
     ['ignored', 'Ignored']
   ] as const) {
     api.answers['issues/3'] = {issue: {...issues.exception, state}, occurrences: [], log: []}
     await page.goto('/issues/3')
     await expect(panel(page).locator('.actions')).toHaveText(new RegExp(`Reopen\\s*${text}$`))
   }
+})
+
+test('an issue can be resolved at the next deployment, once its version is known', async ({page, api}) => {
+  const buttons = panel(page).locator('.actions').getByRole('button')
+  await page.goto('/issues/3?period=7d')
+  await expect(buttons).toHaveText(['Resolve', 'Resolve at next deployment', 'Ignore'])
+  await buttons.nth(1).click()
+  await expect(buttons).toHaveText(['Reopen'])
+  await expect(buttons).toBeFocused()
+  await expect(panel(page).locator('.actions').getByRole('status')).toHaveText('Waiting for a version after v3')
+  expect(api.changes).toEqual([{id: '3', state: {state: 'next_deployment'}}])
+
+  // The list of the resolved ones tells those that wait.
+  api.answers['issues?state=resolved'] = [
+    {...issues.exception, state: 'next_deployment'},
+    {...issues.failure, state: 'resolved'}
+  ]
+  await page.goto('/issues?state=resolved')
+  await expect(rows(page).getByRole('status')).toHaveText(['Waiting for a version after v3', ''])
+
+  api.answers['issues/3'] = {issue: {...issues.exception, last_release: ''}, occurrences: [], log: []}
+  await page.goto('/issues/3?period=7d')
+  await expect(buttons).toHaveText(['Resolve', 'Ignore'])
 })
 
 test('with a repository, an issue leads to its code and to the form of a new issue', async ({page, api}) => {

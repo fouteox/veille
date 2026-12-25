@@ -87,6 +87,11 @@ test('it only says what is about the issue', () => {
   expect(text).toMatch(/\n\nRepeated SQL query:\n````\nselect ```9```\n````\n\nhttp:.*$/)
 })
 
+test('it says that an issue waits for a deployment', () => {
+  const waiting = {...refusal, state: 'next_deployment'} as const
+  expect(report({...alone, issue: waiting})).toMatch(/^Error, .*, resolved at next deployment$/m)
+})
+
 test('an unknown duration is not shown as zero', () => {
   const background = {...seen, kind: 'task', label: 'app:send', flags: bits.background, duration_us: 0} as const
   expect(report({...alone, occurrences: [background]})).toContain('app:send · Failed · — · web-1')

@@ -133,10 +133,7 @@ async fn the_data_of_a_version_that_followed_one_application_is_kept() {
     store.now = now();
     store.insert(vec![refusal(now() - 1)]);
     store.track();
-    let old = Connection::open(store.folder.path().join("veille.db")).unwrap();
-    old.execute_batch("DROP TABLE application; PRAGMA user_version = 2;")
-        .unwrap();
-    drop(old);
+    store.downgrade(2);
     let from = store.folder.path().to_owned();
     fs::create_dir(folder.path().join("days")).unwrap();
     let day = format!("days/{}.db", now() / DAY);

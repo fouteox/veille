@@ -291,6 +291,7 @@
   "outgoing_note": "Total, part et appels sont estimés à partir des traces conservées et de leur taux d’échantillonnage. Une erreur est un statut 500 ou plus, ou aucune réponse.",
   "trace_title": "Trace",
   "trace_none": "Trace introuvable.",
+  "trace_issue": "Problème : {type}",
   "trace_queries": "Requêtes SQL",
   "trace_calls": "Appels sortants",
   "trace_timeline": "Déroulement",

@@ -607,12 +607,74 @@ fn repeated_queries_are_grouped_by_entry() {
     assert_eq!(
         rows[0],
         json!({"label": "GET /7", "kind": "request", "query": "select 9", "entries": 4, "median": 30,
-            "max": 40, "total": 81, "query_location": "app/Orders.php:4", "trace_id": "4"})
+            "max": 40, "total": 81, "query_location": "app/Orders.php:4", "trace_id": "4", "issue": null})
     );
     // The same route repeats another query, in no entry that was kept.
     assert_eq!(
         pick_all(&rows[1..], ["query", "total", "trace_id"]),
         [json!(["select 10", 5, null])]
+    );
+}
+
+#[test]
+fn an_error_and_a_repeated_query_lead_to_their_issue() {
+    let mut store = Store::new();
+    let repeated = |at, key, repeat_key| Event {
+        repeat_max: 5,
+        repeat_key,
+        ..entry(at, key)
+    };
+    let mut events = vec![
+        refusal(NOW - 90),
+        // The same error, then in a job, which has an issue of its own.
+        job(refusal(NOW - 80)),
+        error(NOW - 70, ["Late", "no", "app/A.php:1"]),
+        job(error(NOW - 60, ["Late", "no", "app/A.php:1"])),
+        // Not often enough.
+        repeated(NOW - 50, 7, 10),
+        query(NOW - 50, 9),
+        query(NOW - 50, 10),
+    ];
+    events.extend((0..5).flat_map(|n| [repeated(NOW - n, 7, 9), repeated(NOW - n, 8, 9)]));
+    // A task and its command can have the same name, thus the same key.
+    let command = Event {
+        kind: Kind::Command,
+        ..repeated(NOW - 50, 7, 9)
+    };
+    events.push(command);
+    // Their last occurrences are not in the order of the issues.
+    events.push(refusal(NOW - 40));
+    store.insert(events);
+    assert_eq!(
+        pick_all(&store.list(List::Exceptions), ["issue"]),
+        [json!([null]), json!([null])]
+    );
+    store.track();
+    let page = |id: &Value| {
+        let id = id.as_u64().unwrap().try_into().unwrap();
+        let page = store.reader().issue(id, Period::Day).unwrap().unwrap();
+        let page = serde_json::from_str::<Value>(page.issue.get()).unwrap();
+        pick(&page, ["type", "exception_class", "label", "query"])
+    };
+    let found = |list| {
+        let rows = store.list(list).into_iter();
+        let rows = rows.filter(|row| row["issue"] != Value::Null);
+        rows.map(|row| page(&row["issue"])).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found(List::Exceptions),
+        [
+            json!(["exception", "Refused", "GET /1", ""]),
+            json!(["failure", "Late", "App\\Jobs\\Send", ""]),
+        ]
+    );
+    assert_eq!(store.list(List::NPlusOne).len(), 4);
+    assert_eq!(
+        found(List::NPlusOne),
+        [
+            json!(["n_plus_one", "", "GET /7", "select 9"]),
+            json!(["n_plus_one", "", "GET /8", "select 9"]),
+        ]
     );
 }
 
@@ -683,7 +745,6 @@ fn a_long_list_keeps_the_hundred_rows_that_matter_most() {
     check(store.list(List::SlowRequests), "label", labels());
     check(store.list(List::NPlusOne), "label", labels());
     check(store.list(List::Exceptions), "exception_class", classes());
-    check(store.issues(State::Todo), "exception_class", classes());
     let runs = store.runs(RunKind::Job, Order::Latest);
     check(runs, "waited_us", [100, 1].map(Value::from));
 }

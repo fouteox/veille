@@ -3,8 +3,8 @@ use super::{at_most, repositories::Repositories};
 use crate::{
     protocol::CLIENT_TIMEOUT,
     storage::{
-        Application, Applications, Chart, Choice, Curve, IssuePage, List, Order, Period, Rows,
-        RunKind, State as IssueState, Storage, TraceEvent, Traffic,
+        Application, Applications, Chart, Choice, Curve, IssueList, IssuePage, List, Order, Period,
+        Rows, RunKind, State as IssueState, Storage, TraceEvent, Traffic,
     },
 };
 use anyhow::Result;
@@ -142,7 +142,7 @@ async fn list_applications(
     Json(list.collect())
 }
 
-async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<Rows> {
+async fn issues(Store(storage): Store, Query(filter): Query<Filter>) -> Answer<IssueList> {
     stored(storage.issues(filter.state).await).map(Json)
 }
 

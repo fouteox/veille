@@ -1,8 +1,10 @@
 <script lang="ts">
+  import IssueLink from '#lib/components/IssueLink.svelte'
   import Level from '#lib/components/Level.svelte'
   import Sql from '#lib/components/Sql.svelte'
   import {SEPARATOR, answer, has, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
+  import {typeName} from '#lib/issues.ts'
   import {m} from '#lib/paraglide/messages.js'
   import type {TraceEvent} from '#lib/api/schemas.ts'
   import type {Entry, Line} from '#lib/trace.ts'
@@ -65,6 +67,15 @@
     {/if}
     {#if !detail}
       <span class={['outcome', {red: isRed(event)}]}>{outcome(event)}</span><small>{about}</small>
+      {#if event.issues.length}
+        <div class="issues">
+          {#each event.issues as { id, type } (id)}
+            <IssueLink {id}>
+              {m.trace_issue({type: typeName({type, exception_class: event.exception_class})})}
+            </IssueLink>
+          {/each}
+        </div>
+      {/if}
     {:else if event.kind === 'log'}
       <span class="outcome"><Level level={event.status} /></span>
     {:else if event.kind === 'http'}
@@ -141,6 +152,13 @@
   }
   .outcome.red {
     color: var(--danger);
+  }
+  .issues {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    font-weight: 600;
+    color: var(--text);
   }
   .times {
     white-space: nowrap;

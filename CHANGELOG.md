@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.5.0](https://github.com/fouteox/veille/compare/v0.4.0...v0.5.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* behind the certificate of a company, `php artisan veille` needs the path of this certificate in the `verify` option of the HTTP client of Laravel. Turning the check off no longer works.
+* **chart:** in the chart, a value of `settings` where each `$` was doubled must now have it once.
+* some issues come back once, as new: in PHP, those of a lack of memory or of time, now one for each route, job or command; in Rust, the logged errors, now one for each function. Resolve the former ones.
+* the data of 0.4 is kept, but once updated, an older Veille can no longer open it: [back it up](https://veille.fadogen.app/docs/maintenance/#back-up) first. Then update Veille, its relays and the packages, in this order: an older Veille refuses what a newer relay sends, and these events are lost.
+
+### Features
+
+* open the issue of a trace, an error or a repeated query in one click, and list every issue ([#73](https://github.com/fouteox/veille/issues/73)) ([4cc109c](https://github.com/fouteox/veille/commit/4cc109c0593177bfaa26e0dbcbd79854ab2d3a00))
+* resolve an issue at the next deployment ([#72](https://github.com/fouteox/veille/issues/72)) ([5746aaf](https://github.com/fouteox/veille/commit/5746aaf103a320eee968001af0dd9a503d8eb703))
+* show the last lines of the log before an error ([#66](https://github.com/fouteox/veille/issues/66)) ([258f963](https://github.com/fouteox/veille/commit/258f963bc600c2a77938cd0eea692019aa7df625))
+
+
+### Bug Fixes
+
+* **chart:** give the settings to Veille as they are written ([#75](https://github.com/fouteox/veille/issues/75)) ([5d16c97](https://github.com/fouteox/veille/commit/5d16c97d8db5339bc7c40d4f138ce4c9d244758f))
+* check the certificate of the program that "php artisan veille" downloads, whatever the HTTP settings of the application ([#75](https://github.com/fouteox/veille/issues/75)) ([5d16c97](https://github.com/fouteox/veille/commit/5d16c97d8db5339bc7c40d4f138ce4c9d244758f))
+* **dashboard:** write long durations in minutes and hours ([#75](https://github.com/fouteox/veille/issues/75)) ([5d16c97](https://github.com/fouteox/veille/commit/5d16c97d8db5339bc7c40d4f138ce4c9d244758f))
+* name the version that an issue waits for, and mask what a long message cuts ([#76](https://github.com/fouteox/veille/issues/76)) ([6707a70](https://github.com/fouteox/veille/commit/6707a704423c02bd64c21504af6bfe6b8be408ba))
+* separate by route what PHP runs out of, and by function what Rust logs ([#74](https://github.com/fouteox/veille/issues/74)) ([4f3c190](https://github.com/fouteox/veille/commit/4f3c1900fd9f45fe01d51907eac4d4defe693549))
+
+
+### Performance Improvements
+
+* **dashboard:** make the script a tenth smaller ([#71](https://github.com/fouteox/veille/issues/71)) ([68f50d1](https://github.com/fouteox/veille/commit/68f50d1ac0b5bd959cc2ea379c1f2311bdfbdc50))
+
 ## [0.4.0](https://github.com/fouteox/veille/compare/v0.3.1...v0.4.0) (2026-12-25)
 
 

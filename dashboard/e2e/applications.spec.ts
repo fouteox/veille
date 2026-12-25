@@ -14,9 +14,9 @@ test('an application alone has no choice to offer', async ({page}) => {
 test.describe('with several applications', () => {
   test.beforeEach(({api}) => {
     api.answers['applications'] = [
-      {id: 1, name: 'Shop', todo: 5, received: true, repository: ''},
-      {id: 2, name: 'Blog', todo: 1200, received: true, repository: ''},
-      {id: 3, name: '', todo: 0, received: true, repository: ''}
+      {id: 1, name: 'Shop', todo: 5, received: true, repository: null},
+      {id: 2, name: 'Blog', todo: 1200, received: true, repository: null},
+      {id: 3, name: '', todo: 0, received: true, repository: null}
     ]
     // The first parameter chooses the answer: the application.
     api.answers['issues?app=2'] = [issue(3, 'exception', {exception_class: 'Unreadable'})]

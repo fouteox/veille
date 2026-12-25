@@ -36,7 +36,7 @@ For the settings of a package, restart the application. For those of Veille:
 | `VEILLE_ASSISTANT_KEY` | none | Token of the [coding assistants](assistants.md), 64 hexadecimal characters. Without it, they have no access until `veille mcp` creates one |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | none | See [Alerts](alerts.md) |
 | `VEILLE_PUBLIC_URL` | none | Address where you open the dashboard, such as `https://veille.example.com`. [Alerts](alerts.md) then link to it |
-| `VEILLE_REPOSITORY` | none | Address of the code on GitHub. See [Links to GitHub](#links-to-github) |
+| `VEILLE_REPOSITORY` | none | Address of the code on GitHub, GitLab or Bitbucket. See [Links to your code](#links-to-your-code) |
 | `VEILLE_HEARTBEAT_URL` | none | Address of a monitoring service, called every minute as long as Veille works. See [When Veille itself stops](alerts.md#when-veille-itself-stops) |
 | `VEILLE_DATA` | `/var/lib/veille` | Data folder. Two Veilles cannot share it, and it must hold nothing else. Let Veille create it: it keeps the password and the keys that it finds there |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
@@ -47,29 +47,39 @@ the same request, job, command or scheduled task. [Alerts](alerts.md) says when 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
 
-## Links to GitHub
+## Links to your code
 
-Tell Veille where the code of the application is. The page of an issue then links each line of your code to GitHub, and
-its "Create a GitHub issue" button opens a form that is already filled in. Veille needs no access to GitHub, and no
-token.
+Tell Veille where the code of the application is, on GitHub, GitLab or Bitbucket. The page of an issue then links each
+line of your code to its file there. On GitHub and GitLab, its "Create a GitHub issue" or "Create a GitLab issue" button
+also opens a form that is already filled in. Bitbucket [no longer has
+issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis):
+copy the text of the issue with its "Copy" button instead. Veille needs no access to these services, and no token.
 
 ```bash
 VEILLE_REPOSITORY=https://github.com/acme/shop
 # The application is in a folder of the repository: add it, without the branch.
 VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
 # Several applications, by the name that Veille shows. In a .env file, a name with a space needs quotes around the value.
-VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog
+VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://gitlab.com/acme/blog
 ```
 
-An address without a name is that of the first application only, the one that the dashboard opens by default. A GitHub
-Enterprise server works too.
+An address without a name is that of the first application only, the one that the dashboard opens by default. The form of
+the address depends on the service:
 
-- The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that GitHub
-  knows. Without a version, they open the default branch, where the line may have moved. In Rust, set `VEILLE_RELEASE`
-  when you deploy.
+| Service | Address, then the folder of the application if it has one |
+|---|---|
+| GitHub, or a GitHub Enterprise server | `https://github.com/acme/shop/apps/api` |
+| GitLab, or a server with `gitlab` in its name | `https://gitlab.com/acme/web/shop/-/apps/api`. The `/-/` ends the name of the project, which can be in several groups |
+| GitLab on a server with another name | `https://git.example.com/acme/shop/-/`. Keep the `/-/`, even without a folder: it tells Veille that this is a GitLab |
+| Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, as the browser shows it. Keep `src/main`, or another branch: Veille leaves it out, and `src/api` alone would be a branch named `api` |
+| Bitbucket Data Center | `https://git.example.com/projects/ACME/repos/shop/browse/apps/api` |
+
+- The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that the
+  service knows. Without a version, they open the default branch, where the line may have moved. In Rust, set
+  `VEILLE_RELEASE` when you deploy. Bitbucket Cloud cannot open a tag or a branch with a `/` in its name: give the commit.
 - The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
   times it happened, how many users it affects, its first and last dates with their versions, and the address of the
-  issue. It leaves out the servers and the latest occurrences. GitHub receives this text when you open the form, and
+  issue. It leaves out the servers and the latest occurrences. The service receives this text when you open the form, and
   publishes it when you submit it: in a public repository, read it again first.
 
 ## Relay

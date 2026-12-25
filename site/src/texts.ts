@@ -48,7 +48,7 @@ const en = {
       },
       {
         name: 'Data',
-        text: 'It stays on your server, except what you choose to send: alerts, what a coding assistant reads and GitHub issues.'
+        text: 'It stays on your server, except what you choose to send: alerts, what a coding assistant reads and the issues you create.'
       }
     ]
   },
@@ -119,7 +119,7 @@ const fr: typeof en = {
       },
       {
         name: 'Données',
-        text: 'Elles restent sur votre serveur, sauf ce que vous choisissez d’envoyer : les alertes, ce que lit un assistant de code et les issues GitHub.'
+        text: 'Elles restent sur votre serveur, sauf ce que vous choisissez d’envoyer : les alertes, ce que lit un assistant de code et les issues que vous créez.'
       }
     ]
   },

@@ -238,7 +238,7 @@ test('an issue missing from a list is not always a new one', async ({page, api})
 })
 
 test('a list is only good news once something was received', async ({page, api}) => {
-  const shop = {id: 1, name: '', todo: 0, repository: ''}
+  const shop = {id: 1, name: '', todo: 0, repository: null}
   api.answers['issues?state=todo'] = []
   api.answers['traffic'] = {...traffic, todo: []}
   api.answers['applications'] = [{...shop, received: false}]

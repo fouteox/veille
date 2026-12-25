@@ -179,17 +179,17 @@ test('an issue that is no longer to do says so', async ({page, api}) => {
   }
 })
 
-test('with a repository, an issue leads to its code and to a form on GitHub', async ({page, api}) => {
+test('with a repository, an issue leads to its code and to the form of a new issue', async ({page, api}) => {
   const link = panel(page).getByRole('link', {name: 'Create a GitHub issue'})
   await page.goto('/issues/3?period=7d')
   await settled(page)
   await expect(link).toHaveCount(0)
   await expect(panel(page).locator('.stack a')).toHaveCount(0)
 
-  api.answers['applications'] = [
-    {id: 2, name: 'Blog', todo: 0, received: true, repository: 'https://github.com/acme/blog'},
-    {id: 1, name: 'Shop', todo: 5, received: true, repository: 'https://github.com/acme/shop'}
-  ]
+  const shop = {service: 'github', address: 'https://github.com/acme/shop', folder: ''}
+  const application = {id: 1, name: 'Shop', todo: 5, received: true, repository: shop}
+  const other = {...application, id: 2, name: 'Blog', repository: {...shop, address: 'https://github.com/acme/blog'}}
+  api.answers['applications'] = [other, application]
   await page.goto('/issues/3?period=7d')
   await expect(panel(page).locator('.stack a')).toHaveAttribute(
     'href',
@@ -202,4 +202,11 @@ test('with a repository, an issue leads to its code and to a form on GitHub', as
   expect(form.origin + form.pathname).toBe('https://github.com/acme/shop/issues/new')
   expect(form.searchParams.get('title')).toBe('Refusal: balance')
   expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:.*\/issues\/3\?period=7d$/)
+
+  // Bitbucket has no issues.
+  const bitbucket = {...shop, service: 'bitbucket', address: 'https://bitbucket.org/acme/shop'}
+  api.answers['applications'] = [{...application, repository: bitbucket}]
+  await page.reload()
+  await expect(panel(page).locator('.stack a')).toHaveAttribute('href', `${bitbucket.address}/src/v2/app/A.php#lines-1`)
+  await expect(link).toHaveCount(0)
 })

@@ -2,7 +2,7 @@
   import IssueLink from '#lib/components/IssueLink.svelte'
   import Level from '#lib/components/Level.svelte'
   import Sql from '#lib/components/Sql.svelte'
-  import {SEPARATOR, answer, has, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
+  import {SEPARATOR, answer, has, hasFailed, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
   import {typeName} from '#lib/issues.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -27,7 +27,7 @@
   let detail = $derived(has(event.flags, 'detail'))
   let clock = $derived(m.date_clock({at: event.start_us / 1000}))
   // Rejected by the database.
-  let rejected = $derived(event.kind === 'query' && event.status >= 500)
+  let rejected = $derived(event.kind === 'query' && hasFailed(event))
   let times = $derived(entry.times.get(event.key) ?? 0)
   let total = $derived(line.runs.reduce((sum, run) => sum + run.duration_us, 0))
   // The user is only an opaque number: it helps to recognize the same person, not to name them.
@@ -79,7 +79,7 @@
     {:else if event.kind === 'log'}
       <span class="outcome"><Level level={event.status} /></span>
     {:else if event.kind === 'http'}
-      <span class={['outcome', {red: event.status >= 400}]}>{answer(event.status)}</span>
+      <span class={['outcome', {red: isRed(event)}]}>{answer(event.status)}</span>
     {/if}
     {#if line.repeated}
       <span class="times">

@@ -11,8 +11,8 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   const tables = page.getByRole('table')
   await expect(tables).toHaveCount(2)
   const rows = tables.first().locator('tbody tr')
-  // The request, a query, the repeated one on one line, the rejected one and two outgoing requests.
-  await expect(rows).toHaveCount(6)
+  // The request, a query, the repeated one on one line, the rejected one and three outgoing requests.
+  await expect(rows).toHaveCount(7)
   await expect(page.locator('mark')).toHaveText(['× 12'])
   expect((await texts(rows.nth(2).getByRole('cell'))).at(-1)).toBe('24ms in total')
   await expect(rows.nth(3)).toContainText('database error')
@@ -20,6 +20,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
     '200',
     '503',
     'No answer',
+    '404',
     'Failed for good',
     'warning',
     'error'
@@ -34,7 +35,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
     'error'
   ])
   await page.getByRole('button', {name: 'Show the 12 runs'}).click()
-  await expect(rows).toHaveCount(6 + 12)
+  await expect(rows).toHaveCount(7 + 12)
   await expect(rows.nth(3)).toContainText('same SQL query')
   // The time for an entry, then the distance of each query from its start.
   const times = await texts(page.locator('.time'))
@@ -97,15 +98,15 @@ test('what is unfolded stays open, and keeps the keyboard, when the traffic is r
   await page.goto('/traces/8')
   const rows = page.getByRole('table').first().locator('tbody tr')
   await page.getByRole('button', {name: 'Show the 12 runs'}).click()
-  await expect(rows).toHaveCount(6 + 12)
+  await expect(rows).toHaveCount(7 + 12)
   const read = page.waitForResponse('**/api/traffic')
   await page.clock.runFor(60_000)
   await read
   await settled(page)
-  await expect(rows).toHaveCount(6 + 12)
+  await expect(rows).toHaveCount(7 + 12)
   await expect(page.getByRole('button', {name: 'Collapse', expanded: true})).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(rows).toHaveCount(6)
+  await expect(rows).toHaveCount(7)
 })
 
 test('a job has a result in place of an HTTP status', async ({page}) => {
@@ -171,15 +172,15 @@ test('an endless trace is cut, and says so', async ({page, api}) => {
   await page.getByRole('table').last().scrollIntoViewIfNeeded()
   await expect(page.getByRole('table')).toHaveCount(200)
 
-  // So do the lines of a single one.
-  api.answers['traces/9'] = [
+  // So do the lines of a single one. The browser would go back to the same place in the same page.
+  api.answers['traces/8'] = [
     event('request'),
     ...Array.from({length: 250}, (_, index) => detail('http', index, {key: String(index)}))
   ]
-  await page.goto('/traces/9')
+  await page.goto('/traces/8')
   await expect(page.locator('tbody tr')).toHaveCount(101)
   await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
-  await expect(page.locator('tbody tr')).toHaveCount(251)
+  await expect(page.locator('tbody tr')).toHaveCount(201)
 })
 
 test('an unknown trace or a wrong address is not an empty page', async ({page, api}) => {

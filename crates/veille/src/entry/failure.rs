@@ -1,7 +1,7 @@
-use super::Origin;
+use super::{Origin, Site};
 use crate::masking::{self, Call, Text};
 use laravel::http::client;
-use veille_protocol::{MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
+use veille_protocol::{LOGGED_ERROR, MASKED_MESSAGE, MAX_EXCEPTION_CLASS};
 
 /// An error that the application reported or logged.
 pub(crate) enum Failure {
@@ -9,8 +9,7 @@ pub(crate) enum Failure {
     Error(laravel::Error, String),
     Log {
         message: String,
-        file: String,
-        line: u32,
+        site: Site,
     },
 }
 
@@ -35,7 +34,7 @@ impl Failure {
                 let responses = responses.map(|response| response.bytes().len());
                 STACK + message.len() + responses.sum::<usize>()
             }
-            Self::Log { message, .. } => message.len(),
+            Self::Log { message, site } => message.len() + site.weight(),
         }
     }
 
@@ -54,14 +53,7 @@ impl Failure {
     pub(super) fn report(&self, origin: &Origin) -> Report {
         let (class, message, stack) = match self {
             Self::Error(error, message) => (error.type_name(), message, stack(error)),
-            Self::Log {
-                message,
-                file,
-                line,
-            } => {
-                let place = masking::place(file, *line);
-                ("Log::error", message, masking::stack(place, &[]))
-            }
+            Self::Log { message, site } => (LOGGED_ERROR, message, site.stack()),
         };
         let class = Text::line(class, MAX_EXCEPTION_CLASS);
         let message = if origin.masks_messages {
@@ -85,7 +77,7 @@ pub(super) fn place(file: &str, line: u32, is_in_app: bool) -> String {
     folder.to_owned() + &masking::place(file, line)
 }
 
-/// Finding the names of the calls is slow, and done only here.
+/// Finding the names of the calls is slow, and never done on a thread of the application.
 fn stack(error: &laravel::Error) -> Text {
     let calls = error.frames().into_iter().map(|frame| Call {
         place: frame

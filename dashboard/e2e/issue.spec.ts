@@ -83,7 +83,7 @@ test('the copied report can be read on its own', async ({page, baseURL}) => {
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(panel(page).getByRole('status').filter({hasText: 'Copied'})).toBeVisible()
   const report = await copied(page)
-  expect(report).toMatch(/^Refusal\nbalance\n\nError, 1,234 times/)
+  expect(report).toMatch(/^```\nRefusal\nbalance\n\nError, 1,234 times/)
   expect(report).toContain('vendor/a.php:2')
   expect(report).toContain('App\\Jobs\\Send · Failed for good')
   expect(report).toContain('Recent occurrences per 2 hours')
@@ -101,8 +101,8 @@ test('without a clipboard, the text is ready to be copied by hand', async ({page
   await clipboard(page, false)
   await panel(page).getByRole('button', {name: 'Copy'}).click()
   await expect(page.getByRole('textbox')).toBeFocused()
-  expect(await page.evaluate(() => String(getSelection()))).toMatch(/^Refusal\nbalance/)
-  await expect(page.getByRole('textbox')).toHaveValue(/^Refusal\nbalance/)
+  expect(await page.evaluate(() => String(getSelection()))).toMatch(/^```\nRefusal\nbalance/)
+  await expect(page.getByRole('textbox')).toHaveValue(/^```\nRefusal\nbalance/)
 })
 
 test('a trace goes back to the issue, the issue to its list, and the menu to its own period', async ({page}) => {

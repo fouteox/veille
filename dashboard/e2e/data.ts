@@ -233,6 +233,7 @@ export const answers = (): Record<string, unknown> => ({
     detail('query', 200_000, {key: '21', label: 'insert into "logs"', status: 500}),
     detail('http', 300_000, {key: '22', label: 'api.test', status: 503}),
     detail('http', 400_000, {key: '23', label: 'stock.test:8443', status: 599}),
+    detail('http', 450_000, {key: '27', label: 'cdn.test', status: 404}),
     event('job', {
       ...origin,
       entry_id: '2',

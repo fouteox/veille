@@ -1,4 +1,5 @@
 //! The files of the socket: its lock, the socket itself, and the losses that the agents note next to it.
+use crate::protocol::LOSSES_EXTENSION;
 use nix::libc;
 use std::{
     fs::{self, File, Permissions, TryLockError},
@@ -51,7 +52,7 @@ pub fn lock(path: &Path) -> io::Result<File> {
 /// The file where an agent counts the events it could not send. It stays open, because Veille changes its
 /// account after that when it starts as root.
 fn open_losses(socket: &Path) -> io::Result<File> {
-    let path = socket.with_added_extension("lost");
+    let path = socket.with_added_extension(LOSSES_EXTENSION);
     create_losses(&path).or_else(|error| {
         if error.kind() != io::ErrorKind::PermissionDenied {
             return Err(error);

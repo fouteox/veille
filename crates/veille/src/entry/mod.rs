@@ -5,11 +5,13 @@ mod encoder;
 mod failure;
 mod label;
 mod log;
+mod site;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use encoder::{Frames, Origin};
 pub(crate) use failure::Failure;
+pub(crate) use site::Site;
 
 use crate::{
     masking,
@@ -23,7 +25,7 @@ use std::{
     ptr,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use veille_protocol::{ERROR_ONLY, Kind, MAX_DETAILS, SLOW, flag, key};
+use veille_protocol::{ERROR_ONLY, FAILED, Kind, MAX_DETAILS, SLOW, flag, key};
 
 /// SQL texts held until the end of the entry.
 const MAX_SQL_BYTES: usize = 1 << 20;
@@ -217,13 +219,9 @@ impl Entry {
 
     /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error
     /// replaces it: it is often the same one, with its real origin.
-    pub fn log_error(&mut self, message: String, file: String, line: u32) {
+    pub fn log_error(&mut self, message: String, site: Site) {
         if self.failures.is_empty() {
-            let failure = Failure::Log {
-                message,
-                file,
-                line,
-            };
+            let failure = Failure::Log { message, site };
             self.failures.push(Reported {
                 failure,
                 at: self.now_us(),
@@ -248,7 +246,7 @@ impl Entry {
     /// `None` when it is not worth sending.
     pub fn finish(mut self, status: u16) -> Option<Finished> {
         let duration = self.clock.elapsed();
-        let has_failed = status >= 500 || self.has_failed();
+        let has_failed = status >= FAILED || self.has_failed();
         if self.only_failure && !has_failed {
             return None;
         }

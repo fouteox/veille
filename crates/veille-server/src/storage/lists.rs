@@ -3,7 +3,7 @@ use super::{
     period::Period,
     window::{Reader, Rows, during, rows},
 };
-use crate::protocol::{Kind, flag};
+use crate::protocol::{FAILED, Kind, flag};
 use anyhow::Result;
 use serde::Deserialize;
 
@@ -89,7 +89,7 @@ impl Reader<'_> {
             Order::Latest => (String::new(), "start_us"),
             // The same rule as the count of the errors, made when writing.
             Order::Errors => (
-                format!("AND (status >= 500 OR flags & {})", flag::EXCEPTION),
+                format!("AND (status >= {FAILED} OR flags & {})", flag::EXCEPTION),
                 "start_us",
             ),
             // The duration of a task in the background is unknown.

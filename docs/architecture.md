@@ -40,7 +40,8 @@ follows](configuration.md#log-before-an-error).
 
 An error is a 5xx response, or an error that the application reports or logs. Veille groups errors by class and by
 function of the application. The message can change each time, and the line at each deployment. A failed job, command or
-task is also grouped by its name.
+task is also grouped by its name. When PHP runs out of memory or of time, it does not say which calls led there: each
+route has its own issue, unless `VEILLE_MASK_MESSAGES` hides why it stopped.
 
 ### Laravel for Go
 

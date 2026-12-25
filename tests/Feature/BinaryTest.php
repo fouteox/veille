@@ -6,8 +6,11 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use Psr\Http\Message\RequestInterface;
 use Veille\Installation\Binary;
+use Veille\Installation\DownloadClient;
 use Veille\Installation\Installation;
+use Veille\Tests\Support\Protocol;
 
 const RELEASE = 'https://github.com/fouteox/veille/releases/download/v'.Binary::VERSION;
 const CONTENT = "#!/bin/sh\necho veille\n";
@@ -16,8 +19,10 @@ beforeEach(function () {
     config(['veille.socket' => null, 'veille.binary' => null]);
     $this->installation = new Installation;
     $this->installation->prepare();
+    $this->client = new DownloadClient;
+    app()->instance(DownloadClient::class, $this->client);
     $this->announced = [];
-    $this->path = fn (): string => new Binary($this->installation)->path(function (string $message): void {
+    $this->path = fn (): string => new Binary($this->installation, $this->client)->path(function (string $message): void {
         $this->announced[] = $message;
     });
 });
@@ -25,7 +30,7 @@ beforeEach(function () {
 /** Takes the place of the release on GitHub. */
 function publish(string $content, string $checksum): void
 {
-    Http::fake(function (Request $request) use ($content, $checksum) {
+    app(DownloadClient::class)->fake(function (Request $request) use ($content, $checksum) {
         $files = array_map(fn (string $name): string => "$checksum  $name", ['veille-linux-x86_64', 'veille-linux-arm64', 'veille-macos-arm64']);
 
         return Http::response(str_ends_with($request->url(), '/SHA256SUMS') ? implode("\n", $files)."\n" : $content);
@@ -45,10 +50,24 @@ it('downloads the binary once, checks it, and removes the previous version', fun
         ->and(File::get($path))->toBe(CONTENT)
         ->and(is_executable($path))->toBeTrue()
         ->and(File::glob($this->installation->directory.'/*'))->toBe([$path]);
-    Http::assertSentCount(2);
-    Http::assertSent(fn (Request $request): bool => $request->url() === RELEASE.'/SHA256SUMS');
-    Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), RELEASE.'/veille-'));
+    $this->client->assertSentCount(2);
+    $this->client->assertSent(fn (Request $request): bool => $request->url() === RELEASE.'/SHA256SUMS');
+    $this->client->assertSent(fn (Request $request): bool => str_starts_with($request->url(), RELEASE.'/veille-'));
 });
+
+it('checks the certificate and sends no token, whatever the application does for its own calls', function (mixed $verify, mixed $used) {
+    Http::globalOptions(['verify' => $verify, 'proxy' => 'http://proxy.test', 'headers' => ['Authorization' => 'Bearer token']]);
+    Http::globalRequestMiddleware(fn (RequestInterface $request): RequestInterface => $request->withHeader('Authorization', 'Bearer token'));
+    $asked = [];
+    $this->client->fake(function (Request $request, array $options) use (&$asked) {
+        $asked[] = [$options['verify'] ?? true, $options['proxy'], $request->hasHeader('Authorization')];
+
+        return Http::response(hash('sha256', CONTENT));
+    });
+
+    expect($this->path)->toThrow(RuntimeException::class)
+        ->and($asked)->toBe([[$used, 'http://proxy.test', false]]);
+})->with([[false, true], ['/etc/ssl/company.pem', '/etc/ssl/company.pem']]);
 
 it('keeps nothing of a binary that does not match its checksum', function () {
     publish('something else', hash('sha256', CONTENT));
@@ -56,7 +75,7 @@ it('keeps nothing of a binary that does not match its checksum', function () {
     expect($this->path)->toThrow(RuntimeException::class, 'does not match its checksum')
         ->and(File::glob($this->installation->directory.'/*'))->toBe([])
         // A failed start does not take the application away from a shared Veille.
-        ->and($this->installation->socket())->toBe('/run/veille/events.sock');
+        ->and($this->installation->socket())->toBe(Protocol::read()->defaultSocket);
 });
 
 it('leaves no part of a binary that it cannot write, and keeps the previous version', function () {
@@ -81,28 +100,28 @@ it('leaves the temporary file of another process that downloads the same version
 });
 
 it('refuses a release without the checksum of this binary', function () {
-    Http::fake(['*' => Http::response(hash('sha256', CONTENT)."  another-file\n")]);
+    $this->client->fake(['*' => Http::response(hash('sha256', CONTENT)."  another-file\n")]);
 
     expect($this->path)->toThrow(RuntimeException::class, 'is missing from the SHA256SUMS file');
-    Http::assertSentCount(1);
+    $this->client->assertSentCount(1);
 });
 
 it('says which address refuses the download three times, without its page', function () {
     Sleep::fake();
-    Http::fake(['*' => Http::response('<!DOCTYPE html>', 404)]);
+    $this->client->fake(['*' => Http::response('<!DOCTYPE html>', 404)]);
 
     expect($this->path)->toThrow(new RuntimeException(RELEASE.'/SHA256SUMS: HTTP status 404.'));
-    Http::assertSentCount(3);
+    $this->client->assertSentCount(3);
 });
 
 it('uses the binary of the settings, without downloading anything', function () {
-    Http::fake();
+    $this->client->fake();
     config(['veille.binary' => '/usr/local/bin/veille']);
 
     expect(($this->path)())->toBe('/usr/local/bin/veille')
         ->and($this->announced)->toBe([])
         ->and(Binary::isAvailable())->toBeTrue();
-    Http::assertNothingSent();
+    $this->client->assertNothingSent();
 });
 
 it('sends to the Veille of the application once it has started', function () {

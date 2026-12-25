@@ -1,7 +1,7 @@
 use super::*;
 use laravel::http::client;
-use std::{fmt, iter};
-use veille_protocol::{Event, Frame, parse_frame};
+use std::{cmp::Ordering::Less, fmt, iter};
+use veille_protocol::{Event, Frame, MAX_ENTRY, MAX_LOG_LINES, level, parse_frame};
 
 const QUERY: &str = "select * from \"users\" where \"id\" = ?";
 const MS: Duration = Duration::from_millis(1);
@@ -127,7 +127,7 @@ fn an_error_or_a_slowness_is_always_kept() {
     let mut reported = entry();
     reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = entry();
-    logged.log("refused".to_owned(), "src/a.rs".to_owned(), 1);
+    logged.log_error("refused".to_owned(), "src/a.rs".to_owned(), 1);
     for (entry, status) in [(entry(), 500), (slow, 200), (reported, 200), (logged, 200)] {
         let entry = &sent(entry, status)[0][0];
         assert_eq!(entry.sample_percent, 100);
@@ -259,7 +259,7 @@ fn an_error_weighs_what_it_holds() {
     let mut reported = request();
     reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = request();
-    logged.log("a".repeat(20_000), "src/a.rs".to_owned(), 1);
+    logged.log_error("a".repeat(20_000), "src/a.rs".to_owned(), 1);
     assert!(weight(reported) > weight(request()) + 5_000);
     let refused = refused_by_a_server("a".repeat(50_000));
     for error in [refused.clone().into(), NotPaid(refused).into()] {
@@ -279,7 +279,9 @@ fn what_would_be_lost_is_what_is_sent() {
         select(&mut light, QUERY);
         let mut failed = Entry::new(Kind::Request, "GET /".to_owned(), trace);
         select(&mut failed, QUERY);
+        failed.log(level::INFO, "before the first".to_owned());
         failed.report(laravel::Error::msg("first"), "first".to_owned());
+        failed.log(level::INFO, "before the last".to_owned());
         failed.report(laravel::Error::msg("last"), "last".to_owned());
         for entry in [light, failed] {
             let finished = entry.finish(200).unwrap();
@@ -289,6 +291,119 @@ fn what_would_be_lost_is_what_is_sent() {
             assert_eq!(count, expected);
         }
     }
+}
+
+/// The level and the text of each line sent with an entry.
+fn lines(events: &[Event]) -> Vec<(u16, &str)> {
+    let lines = events.iter().filter(|event| event.kind == Kind::Log);
+    lines.map(|line| (line.status, &*line.label)).collect()
+}
+
+#[test]
+fn an_error_comes_with_the_last_lines_of_the_log() {
+    let failing = |status| {
+        let mut entry = Entry::new(Kind::Request, "GET /".to_owned(), Trace::start(0));
+        select(&mut entry, QUERY);
+        for index in 1..=21 {
+            entry.log(level::DEBUG, format!("line {index}"));
+        }
+        let last = "/srv/app/data/a.json is missing for ada@example.test,\none left";
+        entry.log(level::WARNING, last.to_owned());
+        sent(entry, status)
+    };
+    let sends = failing(500);
+    let sent = lines(&sends[0]);
+    assert_eq!(sent.len(), MAX_LOG_LINES);
+    assert_eq!(sent[0], (level::DEBUG, "line 3"));
+    assert_eq!(
+        sent[19],
+        (
+            level::WARNING,
+            "data/a.json is missing for [email], one left"
+        )
+    );
+    // They are not counted among the queries.
+    assert_eq!(sends[0][0].flags, flag::KEPT);
+    assert_eq!(sends[0][0].start_us.cmp(&sends[0][1].start_us), Less);
+    for status in [200, 404] {
+        assert_eq!(lines(&failing(status)[0]), []);
+    }
+}
+
+#[test]
+fn each_error_has_the_lines_that_precede_it() {
+    let mut entry = request();
+    entry.log(level::INFO, "first".to_owned());
+    entry.report(laravel::Error::msg("a"), "a".to_owned());
+    entry.log(level::ERROR, "a".to_owned());
+    entry.log_error("b".to_owned(), "src/a.rs".to_owned(), 1);
+    entry.report(laravel::Error::msg("b"), "b".to_owned());
+    entry.log(level::ERROR, "b".to_owned());
+    // What still runs after the response goes on from there.
+    let mut next = entry.follow_up();
+    next.log_error("c".to_owned(), "src/a.rs".to_owned(), 1);
+    let sends = sent(entry, 200);
+    let [first, a, b] = [(200, "first"), (400, "a"), (400, "b")];
+    assert_eq!(lines(&sends[0]), [first, a]);
+    assert_eq!(lines(&sends[1]), [first]);
+    assert_eq!(lines(&sent(next, ERROR_ONLY)[0]), [first, a, b]);
+}
+
+#[test]
+fn the_lines_of_an_error_that_comes_again_precede_its_last_time() {
+    let mut entry = request();
+    for line in ["first", "second"] {
+        entry.log(level::INFO, line.to_owned());
+        entry.report(laravel::Error::msg("a"), "a".to_owned());
+    }
+    entry.log(level::ERROR, "a".to_owned());
+    let sends = sent(entry, 200);
+    assert_eq!(sends.len(), 1);
+    assert_eq!(lines(&sends[0]), [(200, "first"), (200, "second")]);
+}
+
+#[test]
+fn a_line_weighs_once_whatever_the_errors_that_it_precedes() {
+    let weight = |lines: usize| {
+        let mut entry = request();
+        for _ in 0..lines {
+            entry.log(level::INFO, "a".repeat(8000));
+        }
+        entry.report(laravel::Error::msg("a"), "a".to_owned());
+        entry.log(level::INFO, "b".repeat(8000 * lines));
+        entry.report(laravel::Error::msg("b"), "b".to_owned());
+        entry.finish(500).unwrap().weight()
+    };
+    let lines = weight(2) - weight(0);
+    assert!((32_000..34_000).contains(&lines), "{lines}");
+}
+
+#[test]
+fn a_text_that_comes_again_is_sent_once_among_the_lines_and_once_among_the_queries() {
+    let mut entry = request();
+    entry.log(level::INFO, "select ?".to_owned());
+    entry.log(level::INFO, "select ?".to_owned());
+    select(&mut entry, "select 1");
+    let events = &sent(entry, 500)[0];
+    let labels = events.iter().skip(1).map(|event| &*event.label);
+    assert_eq!(labels.collect::<Vec<_>>(), ["select ?", "", "select ?"]);
+    assert_eq!(events[1].key, events[2].key);
+}
+
+#[test]
+fn the_lines_stay_whatever_the_queries_weigh() {
+    let mut entry = request();
+    for index in 0..20 {
+        entry.log(level::INFO, format!("{index} {}", "word ".repeat(1000)));
+        select(
+            &mut entry,
+            &format!("select c{index}, {}", "a".repeat(13_000)),
+        );
+    }
+    let finished = entry.finish(500).unwrap();
+    assert!(finished.weight() > 20 * (13_000 + 5000));
+    let sends = origin().encode(finished);
+    assert!(sends[0].bytes.len() <= MAX_ENTRY);
 }
 
 #[test]
@@ -351,8 +466,8 @@ fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
 #[test]
 fn a_logged_error_gives_way_to_a_reported_one() {
     let mut entry = request();
-    entry.log("first".to_owned(), "src/a.rs".to_owned(), 3);
-    entry.log("again".to_owned(), "src/a.rs".to_owned(), 4);
+    entry.log_error("first".to_owned(), "src/a.rs".to_owned(), 3);
+    entry.log_error("again".to_owned(), "src/a.rs".to_owned(), 4);
     let logged = &sent(entry, 200)[0][0];
     assert_eq!(
         (&*logged.exception_class, &*logged.message),
@@ -361,9 +476,9 @@ fn a_logged_error_gives_way_to_a_reported_one() {
     assert_eq!(logged.stack, "src/a.rs:3");
 
     let mut entry = request();
-    entry.log("first".to_owned(), "src/a.rs".to_owned(), 3);
+    entry.log_error("first".to_owned(), "src/a.rs".to_owned(), 3);
     entry.report(laravel::Error::msg("second"), "second".to_owned());
-    entry.log("third".to_owned(), "src/a.rs".to_owned(), 3);
+    entry.log_error("third".to_owned(), "src/a.rs".to_owned(), 3);
     let sends = sent(entry, 500);
     assert_eq!((sends.len(), &*sends[0][0].message), (1, "second"));
 }

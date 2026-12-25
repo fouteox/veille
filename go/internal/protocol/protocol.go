@@ -26,7 +26,9 @@ const (
 	// MaxEntryBytes is the size of an entry with all its details.
 	MaxEntryBytes = 131_072
 	// MaxDetails is a number of queries and outgoing requests.
-	MaxDetails   = 1000
+	MaxDetails = 1000
+	// MaxLogLines is how many lines of the log precede an error.
+	MaxLogLines  = 20
 	MaxLabel     = 4096
 	MaxQuery     = 12_288
 	MaxShortText = 255
@@ -46,6 +48,14 @@ const (
 	UnmatchedRoute = "HTTP (unmatched route)"
 )
 
+// Levels of a line of the log, sent as its status.
+const (
+	Debug   = 100
+	Info    = 200
+	Warning = 300
+	Error   = 400
+)
+
 // Kind is what an event describes.
 type Kind uint8
 
@@ -58,6 +68,7 @@ const (
 
 	Query Kind = 4
 	HTTP  Kind = 5
+	Log   Kind = 7
 )
 
 // Flags are the bits of an event.
@@ -164,8 +175,8 @@ func (e Entry) Append(b []byte) []byte {
 	})
 }
 
-// A Detail is a query or an outgoing request of an entry. Without the text of its label, it has the one of an
-// earlier detail with the same key.
+// A Detail is a query, an outgoing request or a line of the log of an entry. Without the text of its label, it has the
+// one of an earlier detail with the same key.
 type Detail Header
 
 // Append adds the frame of the detail to b.

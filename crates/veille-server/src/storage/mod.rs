@@ -23,7 +23,7 @@ mod writer;
 
 pub use applications::{Application, Applications, FIRST};
 pub use chart::{Chart, Curve};
-pub use issues::{IssuePage, State};
+pub use issues::{IssuePage, LogLine, State};
 pub use lists::{List, Order, RunKind};
 pub use period::Period;
 pub use trace::TraceEvent;

@@ -242,7 +242,7 @@ fn an_assistant_goes_from_an_issue_to_its_trace() {
 }
 
 #[test]
-fn an_error_keeps_its_text() {
+fn an_error_keeps_its_text_and_the_log_before_it() {
     let veille = Installation::new();
     let _running = veille.start();
     let assistant = Assistant::of(&veille);
@@ -250,9 +250,15 @@ fn an_error_keeps_its_text() {
         "stack": "app/Stock.php:12"});
     let mut values = thrown.clone();
     values["trace_id"] = json!(7);
+    values["entry_id"] = json!(8);
     // Kept, with an exception.
     values["flags"] = json!(1 | 4);
-    veille.agent().send_with("GET /broken", &values);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let now = u64::try_from(now.as_micros()).unwrap();
+    values["start_us"] = json!(now);
+    let line = json!({"trace_id": 7, "entry_id": 8, "start_us": now + 1,
+        "label": "Stock is low, one left"});
+    veille.agent().send_logged("GET /broken", &values, &line);
     wait("the route is not stored", 15, || {
         veille.hits("GET /broken") == 1
     });
@@ -260,6 +266,16 @@ fn an_error_keeps_its_text() {
     for (name, text) in thrown.as_object().unwrap() {
         assert_eq!(trace[0][name], *text);
     }
+    let line =
+        json!({"start_us": now + 1, "level": "warning", "message": "Stock is low, one left"});
+    let log = json!({"rows": [line], "more": false});
+    assert_eq!(trace[0]["log"], log);
+    wait("the issue is not found", 20, || {
+        !assistant.rows("list_issues", &json!({})).is_empty()
+    });
+    let issues = assistant.rows("list_issues", &json!({}));
+    let page = assistant.read("get_issue", &json!({"id": issues[0]["id"]}));
+    assert_eq!(page["log"], log);
 }
 
 #[test]

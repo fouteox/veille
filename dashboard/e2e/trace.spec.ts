@@ -16,14 +16,22 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   await expect(page.locator('mark')).toHaveText(['× 12'])
   expect((await texts(rows.nth(2).getByRole('cell'))).at(-1)).toBe('24ms in total')
   await expect(rows.nth(3)).toContainText('database error')
-  expect(await texts(page.locator('.outcome'))).toEqual(['200', '503', 'No answer', 'Failed for good'])
+  expect(await texts(page.locator('.outcome'))).toEqual([
+    '200',
+    '503',
+    'No answer',
+    'Failed for good',
+    'warning',
+    'error'
+  ])
   // All that failed is in red, and nothing else.
   await expect(page.getByRole('main').locator('.red')).toHaveText([
     'database error',
     '503',
     'No answer',
     'DomainException',
-    'Failed for good'
+    'Failed for good',
+    'error'
   ])
   await page.getByRole('button', {name: 'Show the 12 runs'}).click()
   await expect(rows).toHaveCount(6 + 12)
@@ -32,7 +40,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   const times = await texts(page.locator('.time'))
   expect(times[0]).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/)
   expect(times[1]).toBe('+1ms')
-  expect(times.at(-2)).toMatch(/^\d\d:\d\d:\d\d\.\d{3} \+1\.5s$/)
+  expect(times.at(-4)).toMatch(/^\d\d:\d\d:\d\d\.\d{3} \+1\.5s$/)
   expect(times.at(-1)).toBe('+500ms')
   await expect(page.getByText('Truncated trace')).toHaveCount(0)
   // The exception of the job, above its own table.
@@ -40,11 +48,15 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   await expect(page.getByText('No model')).toBeVisible()
   await expect(page.getByText('app/Jobs/Send.php:12')).toBeVisible()
   await expect(page.getByText('attempt 2 · queue high · web-1 · version 4f1c · waited 1.5ms')).toBeVisible()
+  // The log before it, among its queries, without a duration.
+  const line = tables.last().locator('tbody tr').nth(1)
+  await expect(line.locator('rect title')).toHaveText('+100ms')
+  expect(await texts(line.getByRole('cell'))).toEqual(['+100ms', 'LOG Stock is low, one left warning', '', ''])
   // Its query, cut by the agent, is placed on the length of this job, not of the trace.
   const query = tables.last().locator('tbody tr').last()
   await expect(query.locator('code')).toHaveText('delete from "queue"…')
   // As long as its job, and as short as a bar can be.
-  expect(await attributes(tables.last().locator('rect'), 'width')).toEqual(['100%', '0.4%'])
+  expect(await attributes(tables.last().locator('rect'), 'width')).toEqual(['100%', '0.4%', '0.4%', '0.4%'])
   const place = Number.parseFloat((await query.locator('rect').getAttribute('x')) ?? '')
   expect(place).toBeCloseTo(50, 3)
 })

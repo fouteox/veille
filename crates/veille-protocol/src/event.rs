@@ -29,7 +29,7 @@ const APPLICATION: (u8, u8) = (4, 3);
 /// Microseconds whose seconds fit in 32 bits, until 2106.
 const LIFETIME: RangeInclusive<u64> = 1..=u32::MAX as u64 * 1_000_000;
 
-/// An entry (request, job, command, task) or one of its details (query, outgoing HTTP request).
+/// An entry (request, job, command, task) or one of its details (query, outgoing HTTP request, line of the log).
 /// The fields are in the order of the protocol. A detail only has the first ones, up to its label.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -102,7 +102,8 @@ impl Event {
 
     #[must_use]
     pub fn failed(&self) -> bool {
-        self.status >= 500 || self.has(flag::EXCEPTION)
+        // The status of a line is its level.
+        (self.status >= 500 && self.kind != Kind::Log) || self.has(flag::EXCEPTION)
     }
 
     /// `None` for a text whose length `MessagePack` cannot write.
@@ -140,10 +141,14 @@ impl Event {
     }
 
     fn is_valid_detail(&self) -> bool {
-        // An empty label refers to the first execution of the same query in the entry.
+        let max = match self.kind {
+            Kind::Query | Kind::Http => MAX_DETAIL_LABEL,
+            Kind::Log => MAX_MESSAGE,
+            Kind::Request | Kind::Job | Kind::Command | Kind::Task => return false,
+        };
+        // An empty label refers to the first detail of the entry with the same key.
         self.is_valid()
-            && printable(&self.label, MAX_DETAIL_LABEL)
-            && matches!(self.kind, Kind::Query | Kind::Http)
+            && printable(&self.label, max)
             && self.has(flag::KEPT)
             && self.has(flag::DETAIL)
             && self.flags & !(flag::KEPT | flag::DETAIL | flag::CUT_TEXT) == 0
@@ -160,7 +165,7 @@ impl Event {
         let is_job = self.kind == Kind::Job;
         self.is_valid()
             && !self.has(flag::DETAIL)
-            && !matches!(self.kind, Kind::Query | Kind::Http)
+            && !matches!(self.kind, Kind::Query | Kind::Http | Kind::Log)
             && !self.label.is_empty()
             && printable(&self.label, MAX_LABEL)
             && printable(&self.exception_class, MAX_EXCEPTION_CLASS)

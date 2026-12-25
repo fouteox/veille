@@ -50,6 +50,29 @@ test('an issue shows what it is, its chart over seven days and its occurrences',
   await expect(rows(page).locator('.red')).toHaveText(['500', 'Failed for good'])
 })
 
+test('an error comes with what the log said just before', async ({page}) => {
+  await page.goto('/issues/3')
+  const lines = panel(page).getByRole('listitem')
+  await expect(panel(page).getByRole('heading', {name: 'Log before the last error'})).toBeVisible()
+  expect(await texts(lines)).toEqual([
+    '00:12:09.000 info Order received',
+    '00:12:09.000 info Card read',
+    '00:12:09.000 info Address checked',
+    '00:12:09.000 notice Bank called again',
+    '00:12:09.000 warning Stock is low, one left…'
+  ])
+  await expect(lines.locator('.warned')).toHaveText('warning')
+  await panel(page).getByRole('button', {name: 'Show the 6 lines'}).click()
+  await expect(lines).toHaveCount(6)
+  await expect(lines.first()).toContainText('Cart opened')
+  await panel(page).getByRole('button', {name: 'Show the last lines only'}).press('Enter')
+  await expect(lines).toHaveCount(5)
+
+  await page.goto('/issues/4')
+  await expect(panel(page)).toContainText('api.test answered 503')
+  await expect(panel(page).getByRole('list')).toHaveCount(0)
+})
+
 test('the copied report can be read on its own', async ({page, baseURL}) => {
   await page.goto('/issues/3?period=7d')
   await settled(page)
@@ -128,7 +151,8 @@ test('what is no longer kept leads back to where it was opened', async ({page, a
 test('the other issues say what they are about', async ({page, api}) => {
   api.answers['issues/6'] = {
     issue: issues.repeated,
-    occurrences: [occurrence('', {repeats: 12, status: 200, flags: 1})]
+    occurrences: [occurrence('', {repeats: 12, status: 200, flags: 1})],
+    log: []
   }
   await page.goto('/issues/6')
   await expect(page.getByRole('heading', {name: 'N+1 in GET /a', level: 1})).toBeVisible()
@@ -139,7 +163,7 @@ test('the other issues say what they are about', async ({page, api}) => {
 
   // An exception of an HTTP client: its message, then the service that caused it.
   const refused = {...issues.exception, cause_host: 'api.test', cause_status: 503}
-  api.answers['issues/3'] = {issue: refused, occurrences: []}
+  api.answers['issues/3'] = {issue: refused, occurrences: [], log: []}
   await page.goto('/issues/3')
   await expect(panel(page).locator('p')).toHaveText(['balance', 'api.test answered 503', 'Last seen in GET /a'])
 })
@@ -149,7 +173,7 @@ test('an issue that is no longer to do says so', async ({page, api}) => {
     ['resolved', 'Resolved'],
     ['ignored', 'Ignored']
   ] as const) {
-    api.answers['issues/3'] = {issue: {...issues.exception, state}, occurrences: []}
+    api.answers['issues/3'] = {issue: {...issues.exception, state}, occurrences: [], log: []}
     await page.goto('/issues/3')
     await expect(panel(page).locator('.actions')).toHaveText(new RegExp(`Reopen\\s*${text}$`))
   }

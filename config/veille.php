@@ -52,7 +52,8 @@ return [
     | In the message of an error, quoted values, addresses, long numbers and
     | what follows "password:" or "token:" are masked. The rest is not, such
     | as a name without quotes: enable this setting to mask the whole message.
-    | The class and the stack remain.
+    | The class and the stack remain. The lines of the log before an error are
+    | masked in the same way, and this setting sends none of them.
     |
     */
 

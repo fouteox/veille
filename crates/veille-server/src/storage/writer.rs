@@ -8,7 +8,7 @@ use super::{
 use crate::{
     clock::DAY,
     ingest::QueuedBatch,
-    protocol::{Envelope, Event, Loss, Schedule, Share},
+    protocol::{Envelope, Event, Kind, Loss, Schedule, Share},
 };
 use anyhow::Result;
 use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction, params};
@@ -217,6 +217,9 @@ fn save_events(tx: &Transaction, events: &[Event]) -> Result<()> {
                 insert.details(&complete)?;
             }
             open.get_or_insert_with(|| Block::new(event)).push(event);
+            if event.kind == Kind::Log && !event.label.is_empty() {
+                insert.label(event)?;
+            }
             continue;
         }
         let source = [&event.queue, &event.server, &event.release];
@@ -262,6 +265,13 @@ impl<'a> Insert<'a> {
         })
     }
 
+    /// For an event without a sum: the sums name the others.
+    fn label(&mut self, event: &Event) -> Result<()> {
+        let key = event.key.cast_signed();
+        self.label.execute(params![key, event.label])?;
+        Ok(())
+    }
+
     fn details(&mut self, block: &Block) -> Result<()> {
         self.details.execute(params![
             block.trace_id.cast_signed(),
@@ -296,9 +306,7 @@ impl<'a> Insert<'a> {
 
     fn entry(&mut self, event: &Event, source: i64) -> Result<()> {
         if !is_counted(event) {
-            // The sums name the other entries.
-            let key = event.key.cast_signed();
-            self.label.execute(params![key, event.label])?;
+            self.label(event)?;
         }
         let repeat_location = if event.repeat_location.is_empty() {
             0

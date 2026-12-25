@@ -76,6 +76,17 @@ test('a query rejected by the database keeps its own line among the repeated one
   ])
 })
 
+test('the lines of the log are neither queries nor folded together', () => {
+  const line = (start_us: number, label = '') => event({kind: 'log', key: '7', start_us, flags: 3, label})
+  const entry = only([event({query_count: 6}), ...repeat('7', 5), query('7', 0, {label: 'a'}), line(1, 'b'), line(2)])
+  expect(entry.lines.map(({first, repeated}) => [first.label, repeated])).toEqual([
+    ['a', true],
+    ['b', false],
+    ['b', false]
+  ])
+  expect([entry.received, entry.missing, entry.times.get('7')]).toEqual([6, 0, 6])
+})
+
 test('queries without their summary can still be read', () => {
   const entry = only([query('7', 50), query('7', 80)])
   expect(entry).toMatchObject({summary: null, start: 50, span: 40})

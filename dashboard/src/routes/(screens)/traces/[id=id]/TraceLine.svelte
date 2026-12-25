@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Level from '#lib/components/Level.svelte'
   import Sql from '#lib/components/Sql.svelte'
   import {SEPARATOR, answer, has, isRed, kindName, origin, outcome, spent} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
@@ -64,6 +65,8 @@
     {/if}
     {#if !detail}
       <span class={['outcome', {red: isRed(event)}]}>{outcome(event)}</span><small>{about}</small>
+    {:else if event.kind === 'log'}
+      <span class="outcome"><Level level={event.status} /></span>
     {:else if event.kind === 'http'}
       <span class={['outcome', {red: event.status >= 400}]}>{answer(event.status)}</span>
     {/if}
@@ -89,13 +92,17 @@
       {#each line.runs as run (run)}
         {const {x, width} = $derived(place(run))}
         <rect class={run.kind} x="{x}%" width="{width}%" height="10" rx="2">
-          <title>{m.trace_bar({offset: offset(run.start_us, entry.start), duration: duration(run.duration_us)})}</title>
+          <title>
+            {run.kind === 'log'
+              ? offset(run.start_us, entry.start)
+              : m.trace_bar({offset: offset(run.start_us, entry.start), duration: duration(run.duration_us)})}
+          </title>
         </rect>
       {/each}
     </svg>
   </td>
   <td class={{red: rejected}}>
-    {#if rejected}{m.trace_refused()}{:else}{count > 1 ? duration(total) : spent(event)}{/if}
+    {#if rejected}{m.trace_refused()}{:else if event.kind !== 'log'}{count > 1 ? duration(total) : spent(event)}{/if}
     {#if count > 1}<small>{entry.missing ? m.trace_at_least() : m.trace_in_total()}</small>{/if}
   </td>
 </tr>

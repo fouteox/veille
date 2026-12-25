@@ -9,7 +9,8 @@ use std::{collections::BTreeMap, ops::RangeInclusive};
 
 /// Every event together, in "calls" only.
 const ALL: u16 = 0;
-/// One row for each queue of jobs: its attempts, and their waits in place of the durations.
+/// One row for each queue of jobs: its attempts, and their waits in place of the durations. The protocol gives this
+/// number to the lines of the log, which have no sum.
 pub const QUEUE: u16 = 7;
 /// One kind for each 4xx status: the 404 responses of each route, for example. An unknown address has no route:
 /// a robot that tries thousands of them only adds one row a minute.
@@ -28,9 +29,10 @@ pub fn name_key(name: &str) -> i64 {
 }
 
 /// A scheduled command is already counted by its task, which knows its result even when the system kills it.
-/// What follows a response or a job is neither one more request nor one more attempt.
+/// What follows a response or a job is neither one more request nor one more attempt. A line of the log only comes
+/// with an error, so a sum would mean nothing.
 pub fn is_counted(event: &Event) -> bool {
-    !event.has(flag::COUNTED)
+    !event.has(flag::COUNTED) && event.kind != Kind::Log
 }
 
 #[derive(Default)]

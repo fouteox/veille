@@ -18,7 +18,7 @@ const Label = v.pipe(
   v.transform(label => (label === labels.unmatched_route ? m.route_unmatched() : label))
 )
 
-const EventKind = v.picklist(['request', 'job', 'command', 'query', 'http', 'task'])
+const EventKind = v.picklist(['request', 'job', 'command', 'query', 'http', 'task', 'log'])
 export type EventKind = v.InferOutput<typeof EventKind>
 
 /** What has a list of runs of its own. */
@@ -87,7 +87,22 @@ const Occurrence = v.object({
   trace_id: traceId
 })
 export type Occurrence = v.InferOutput<typeof Occurrence>
-export const IssueDetails = v.object({issue: Issue, occurrences: v.array(Occurrence)})
+
+/** What the application wrote to its log. */
+const LogLine = v.object({
+  start_us: v.number(),
+  level: v.number(),
+  message: v.string(),
+  /** The package cut its text. */
+  cut: v.boolean()
+})
+export type LogLine = v.InferOutput<typeof LogLine>
+export const IssueDetails = v.object({
+  issue: Issue,
+  occurrences: v.array(Occurrence),
+  /** The last lines before its last error, the oldest first. */
+  log: v.array(LogLine)
+})
 
 export const Exceptions = v.array(
   v.object({
@@ -181,7 +196,7 @@ const Loss = v.object({
 export type Loss = v.InferOutput<typeof Loss>
 export const Losses = v.array(Loss)
 
-/** An entry (request, job...) or one of its queries or outgoing requests, depending on its flags. */
+/** An entry (request, job...) or one of its queries, outgoing requests or lines of log, depending on its flags. */
 const TraceEvent = v.object({
   ...origin,
   entry_id: v.string(),

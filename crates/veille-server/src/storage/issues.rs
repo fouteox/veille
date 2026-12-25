@@ -3,12 +3,15 @@
 //! The reception does not wait for them: an entry is examined a few seconds after its write. The number of the
 //! last examined entry is written with the issues, so none is counted twice, even after a sudden stop.
 use super::{
-    HOURS_KEPT_DAYS,
+    HOURS_KEPT_DAYS, details,
     files::Files,
     period::Period,
     window::{Reader, Rows, rows, union},
 };
-use crate::clock::{DAY, MINUTE};
+use crate::{
+    clock::{DAY, MINUTE},
+    protocol::{Kind, MAX_LOG_LINES, flag},
+};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use schemars::JsonSchema;
@@ -35,6 +38,18 @@ pub enum State {
 pub struct IssuePage {
     pub issue: Box<RawValue>,
     pub occurrences: Rows,
+    /// What the application logged before the last occurrence, in this order.
+    pub log: Vec<LogLine>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LogLine {
+    pub start_us: u64,
+    /// Its number, see `protocol::level`.
+    pub level: u16,
+    pub message: String,
+    /// The package cut its text.
+    pub cut: bool,
 }
 
 /// The last entry and the last run of the scheduler examined in a file.
@@ -198,7 +213,44 @@ impl Reader<'_> {
             return Ok(None);
         };
         let occurrences = rows(&window.db, include_str!("queries/occurrences.sql"), [])?;
-        Ok(Some(IssuePage { issue, occurrences }))
+        let log = self.last_log(id)?;
+        Ok(Some(IssuePage {
+            issue,
+            occurrences,
+            log,
+        }))
+    }
+
+    /// The lines that came with the last trace of an error, whatever the period: like its stack, the issue shows them
+    /// as long as their day is kept.
+    fn last_log(&self, id: u32) -> Result<Vec<LogLine>> {
+        let mut db = self.files.read_durable()?;
+        self.limit_time(&mut db)?;
+        let day = "SELECT trace_day FROM issue WHERE id = ?1 AND type <= 2";
+        let day = db.query_row(day, [id], |row| row.get(0)).optional()?;
+        let Some(day) = day.filter(|day| self.files.has(*day)) else {
+            return Ok(Vec::new());
+        };
+        self.files.attach(&db, day, "day")?;
+        let mut blocks = db.prepare(include_str!("queries/last_details.sql"))?;
+        let mut blocks = blocks.query([id])?;
+        let mut label = db.prepare("SELECT text FROM day.label WHERE key = ?1")?;
+        let mut log = Vec::new();
+        while let Some(block) = blocks.next()? {
+            for (event, _) in details::read(0, block.get_ref(0)?.as_blob()?) {
+                if event.kind == Kind::Log && log.len() < MAX_LOG_LINES {
+                    let text = label.query_row([event.key.cast_signed()], |row| row.get(0));
+                    log.push(LogLine {
+                        start_us: event.start_us,
+                        level: event.status,
+                        message: text.optional()?.unwrap_or_default(),
+                        cut: event.has(flag::CUT_TEXT),
+                    });
+                }
+            }
+        }
+        log.sort_by_key(|line| line.start_us);
+        Ok(log)
     }
 
     fn describe(&self, db: &Connection, which: &str) -> Result<Rows> {

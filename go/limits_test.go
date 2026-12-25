@@ -70,6 +70,28 @@ func TestTheDetailsOfALargeEntryAreLimited(t *testing.T) {
 	}
 }
 
+func TestTheLinesOfTheLogTakeTheirPlaceBeforeTheQueries(t *testing.T) {
+	const queries = 11
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		for i := range 20 {
+			slog.InfoContext(r, fmt.Sprintf("%d %s", i, strings.Repeat("word ", 1000)))
+		}
+		for i := range queries {
+			// Alone, they would just fit.
+			_, _ = db.Exec(r, fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i))
+		}
+
+		return web.NoContent().WithStatus(503)
+	}), nil)
+	app.Get("/orders")
+
+	frames := app.received()
+	lines, sent := len(entries(frames, "log")), len(entries(frames, "query"))
+	if lines != 20 || sent != queries-2 || !only(t, frames, "request").has("missing_details") {
+		t.Errorf("%d lines and %d queries sent", lines, sent)
+	}
+}
+
 func TestAQueryTooLongToBeReadSaysSo(t *testing.T) {
 	for length, isCut := range map[int]bool{16_384: false, 16_385: true} {
 		text := "select 1 /* */"
@@ -211,6 +233,39 @@ func TestAnErrorThatFindsNoRoomIsForgotten(t *testing.T) {
 	}
 	if used := usedMemory() - before; used > requests*size/2 {
 		t.Errorf("%d bytes wait", used)
+	}
+}
+
+func TestTheLinesOfTheLogThatWaitHaveALimit(t *testing.T) {
+	const limit = 8 << 20
+	for name, test := range map[string]struct{ requests, size int }{
+		"many": {200, 8 << 10},
+		"long": {4, 1 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			socket := testsocket.New(t)
+			listener, err := net.Listen("unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// It never reads.
+			defer func() { _ = listener.Close() }()
+			app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+				for i := range 20 {
+					slog.InfoContext(r, strings.Repeat(string(rune('a'+i)), test.size))
+				}
+
+				return web.NoContent().WithStatus(503)
+			}), map[string]string{"VEILLE_SOCKET": socket})
+
+			before := usedMemory()
+			for range test.requests {
+				app.Get("/orders")
+			}
+			if used := usedMemory() - before; used > 2*limit {
+				t.Errorf("%d bytes wait", used)
+			}
+		})
 	}
 }
 

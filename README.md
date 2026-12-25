@@ -29,14 +29,15 @@ package to each application and run one program, which keeps its data in SQLite.
 ## What it does
 
 Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues, which you resolve or
-ignore. The trace of a request shows its queries, its outgoing requests and the jobs that it started.
+ignore. The issue of an error shows its stack trace and the last lines of the log before it. The trace of a request shows
+its queries, its outgoing requests and the jobs that it started.
 
 - One installation monitors [several applications](https://veille.fadogen.app/docs/installation/#several-applications),
   whatever their framework.
 - Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
   scheduler stops or requests stop arriving.
 - SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP
-  addresses and long numbers in error messages. An unquoted name stays visible, unless you [mask the whole
+  addresses and long numbers in error messages and in the log. An unquoted name stays visible, unless you [mask the whole
   message](https://veille.fadogen.app/docs/configuration/#packages).
 - The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
   counted.

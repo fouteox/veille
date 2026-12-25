@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 5cedf1bc3dfb7fd44ffb297901b04ebc00f32e80 -->
+<!-- Translated from docs/architecture.md, git blob 1ddf24805172d7bc9efec73f542a3a209582bc87 -->
 
 # Architecture
 
@@ -37,6 +37,9 @@ n'attend pas. Il ne lève aucune exception, n'écrit aucun journal et compte ce 
 La première entrée d'une trace, qui est une requête, un job, une commande ou une tâche planifiée, décide si la trace est
 échantillonnée. Une entrée qui échoue ou dépasse une seconde garde ses propres détails dans tous les cas, mais pas ceux
 du reste de la trace.
+
+Le paquet garde en mémoire les 20 dernières lignes du journal, et ne les masque et ne les envoie que si [une erreur
+suit](configuration.md#le-journal-avant-une-erreur).
 
 Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
 classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un

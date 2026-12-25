@@ -18,7 +18,8 @@ Application::configure().with_providers(|providers| {
 ```
 
 The crate sends from its own thread, and no request waits for it. SQL values are masked before they leave the process. A
-name without quotes in an error message is not: `VEILLE_MASK_MESSAGES=true` masks the whole message.
+name without quotes in an error message, or in the lines of the log before it, is not: `VEILLE_MASK_MESSAGES=true` masks
+the whole message and sends no line.
 
 You also need a running Veille: see the [installation guide](https://veille.fadogen.app/docs/laravel-rust/). The
 [settings](https://veille.fadogen.app/docs/configuration/#packages) are all optional.

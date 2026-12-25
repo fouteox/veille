@@ -13,4 +13,6 @@ enum EntryKind: int
     case Query = 4;
     case Http = 5;
     case Task = 6;
+    /** A line of the log. */
+    case Log = 7;
 }

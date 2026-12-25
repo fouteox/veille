@@ -34,6 +34,8 @@ type report struct {
 	class   string
 	message string
 	frames  []stack.Frame
+	// lines are what the application logged before it.
+	lines []line
 }
 
 // same tells an error that comes again: alone, inside another one, or with the same calls as in a loop.
@@ -54,6 +56,7 @@ func contains(err, target error) (found bool) {
 func (e *entry) report(r *report) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	r.lines = e.log
 	if e.finished {
 		// What the application still does after its response.
 		e.sendAlone(r)
@@ -75,15 +78,22 @@ func (e *entry) report(r *report) {
 	e.errors = append(e.errors, r)
 }
 
-// log adds an error logged without being reported. Only the first is kept, so that a loop costs nothing, and a reported
-// error replaces it: it is often the same one.
-func (e *entry) log(message string, frames func() []stack.Frame) {
+// logError adds an error logged without being reported. Only the first is kept, so that a loop costs nothing, and a
+// reported error replaces it: it is often the same one.
+func (e *entry) logError(message string, frames func() []stack.Frame) {
 	e.mu.Lock()
 	known := len(e.errors) > 0 || e.finished && e.followUps >= maxFollowUps
 	e.mu.Unlock()
 	if !known {
 		e.report(&report{at: time.Now(), class: loggedError, message: message, frames: frames()})
 	}
+}
+
+// locate keeps the line that Laravel gives to the error that it reports next.
+func (e *entry) locate(message, location string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.locations = map[string]string{message: location}
 }
 
 // report receives the errors that Laravel reports: those that fail a request, a job, a command or a task, and those that
@@ -97,7 +107,9 @@ func (r *recorder) report(ctx context.Context, err error) {
 		// The error may come from a middleware that runs before that of Veille.
 		e.handledBy(request)
 	}
-	e.report(e.describe(err))
+	reported := e.describe(err)
+	e.report(reported)
+	r.remember(e, protocol.Error, reported.message)
 }
 
 // describe finds where an error comes from. An error of Go does not know it: the calls are those of a panic, of the query
@@ -198,23 +210,24 @@ func (r *recorder) maskReport(report *report) (class, message, calls string, cut
 	return class, message, calls, cutClass || cutMessage || cutCalls
 }
 
-// logHandler sees the errors that the application logs, before next writes them.
+// logHandler sees what the application logs, before next writes it.
 func (r *recorder) logHandler(next slog.Handler) slog.Handler {
-	return errorHandler{next}
+	return logHandler{next, r}
 }
 
-type errorHandler struct{ slog.Handler }
+type logHandler struct {
+	slog.Handler
+	recorder *recorder
+}
 
 // Enabled does not let the level of the logs hide an error.
-func (h errorHandler) Enabled(ctx context.Context, level slog.Level) bool {
+func (h logHandler) Enabled(ctx context.Context, level slog.Level) bool {
 	return level >= slog.LevelError || h.Handler.Enabled(ctx, level)
 }
 
-func (h errorHandler) Handle(ctx context.Context, record slog.Record) error {
-	if record.Level >= slog.LevelError {
-		if e := entryOf(ctx); e != nil {
-			e.handle(record)
-		}
+func (h logHandler) Handle(ctx context.Context, record slog.Record) error {
+	if e := entryOf(ctx); e != nil {
+		h.recorder.handle(e, record)
 	}
 	if !h.Handler.Enabled(ctx, record.Level) {
 		return nil
@@ -223,20 +236,25 @@ func (h errorHandler) Handle(ctx context.Context, record slog.Record) error {
 	return h.Handler.Handle(ctx, record)
 }
 
-func (h errorHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
-	return errorHandler{h.Handler.WithAttrs(attributes)}
+func (h logHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
+	return logHandler{h.Handler.WithAttrs(attributes), h.recorder}
 }
 
-func (h errorHandler) WithGroup(name string) slog.Handler {
-	return errorHandler{h.Handler.WithGroup(name)}
+func (h logHandler) WithGroup(name string) slog.Handler {
+	return logHandler{h.Handler.WithGroup(name), h.recorder}
 }
 
-// handle keeps an error that is only logged. Laravel also logs what it is about to report, with the line that failed,
-// which it tells nowhere else.
-func (e *entry) handle(record slog.Record) {
+// handle keeps an error that is only logged, and the lines that will tell what precedes the next one. Laravel also logs
+// what it is about to report, with the line that failed, which it tells nowhere else.
+func (r *recorder) handle(e *entry, record slog.Record) {
 	function := ""
 	if source := record.Source(); source != nil {
 		function = source.Function
+	}
+	isOwn := fromFramework(function)
+	if isOwn && record.Level < slog.LevelWarn {
+		// Each query and request that it runs, with addresses that may hold a secret.
+		return
 	}
 	reported, location, message := false, "", record.Message
 	record.Attrs(func(a slog.Attr) bool {
@@ -253,17 +271,53 @@ func (e *entry) handle(record slog.Record) {
 
 		return true
 	})
-	switch {
-	case !fromFramework(function):
-		e.log(message, func() []stack.Frame { return since(function, stack.Callers().Frames()) })
-	case reported:
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		e.locations = map[string]string{record.Message: location}
-	case stack.Package(function) != framework+"/schedule":
-		// The scheduler logs the command that failed, which its task already tells.
-		e.log(message, func() []stack.Frame { return nil })
+	if record.Level >= slog.LevelError {
+		switch {
+		case !isOwn:
+			e.logError(message, func() []stack.Frame { return since(function, stack.Callers().Frames()) })
+		case reported:
+			// The report that follows adds its line.
+			e.locate(record.Message, location)
+			return
+		case stack.Package(function) == framework+"/schedule":
+			// The scheduler logs the command that failed, which its task already tells.
+			return
+		default:
+			e.logError(message, func() []stack.Frame { return nil })
+		}
 	}
+	r.remember(e, levelOf(record.Level), message)
+}
+
+// levelOf returns the level of the protocol for a level of Go, or the nearest one below.
+func levelOf(level slog.Level) int {
+	switch {
+	case level < slog.LevelInfo:
+		return protocol.Debug
+	case level < slog.LevelWarn:
+		return protocol.Info
+	case level < slog.LevelError:
+		return protocol.Warning
+	}
+
+	return protocol.Error
+}
+
+// remember keeps a line of the log for the next error of the entry. After its own error, which it does not precede.
+// Masked entirely, it would say nothing.
+func (r *recorder) remember(e *entry, level int, message string) {
+	if r.maskMessages {
+		return
+	}
+	if len(message) > mask.MaxMessageRead {
+		// One byte more says that it is cut. The copy lets the rest of the text go.
+		message = strings.Clone(message[:mask.MaxMessageRead+1])
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	// A line never changes once written: the errors share those that they have in common.
+	e.log = append(e.log, line{at: time.Now(), level: level, message: message})
+	e.log = e.log[max(len(e.log)-protocol.MaxLogLines, 0):]
 }
 
 // since returns the calls from function, which wrote to the log.

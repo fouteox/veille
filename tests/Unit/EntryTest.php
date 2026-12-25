@@ -70,6 +70,10 @@ test('the special statuses are those of the protocol', function () {
     expect(['error_only' => Entry::ERROR_ONLY, 'no_answer' => Entry::NO_RESPONSE])->toBe(Protocol::read()->statuses);
 });
 
+test('the levels are those of the protocol', function () {
+    expect(Entry::LEVELS)->toBe(Protocol::read()->levels);
+});
+
 // The server judges a slow request and an N+1 the same way: crates/veille-server/src/storage/tests/issues.rs.
 test('the thresholds are those of the protocol', function () {
     ['slow_us' => $slow, 'repeats' => $repeats] = Protocol::read()->thresholds;
@@ -204,9 +208,9 @@ test('only the first repeated queries look for a line', function (int $others, b
 
 test('a logged error keeps the trace and says where it comes from', function () {
     $entry = entry(kept: false, origin: here());
-    $entry->log('error', 'Refused for mary@example.com');
+    $entry->logError('error', 'Refused for mary@example.com');
     $line = __LINE__ - 1;
-    $entry->log('critical', 'Another one');
+    $entry->logError('critical', 'Another one');
     expect([$entry->hasFailed(), $entry->hasException()])->toBe([true, false]);
     $frame = Frame::first($entry->finish(200, 100)->bytes);
     expect($frame->get('flags', 'exception_class', 'message'))->toBe([Flag::KEPT | Flag::EXCEPTION, 'Log::error', 'Refused for [email]']);
@@ -215,7 +219,7 @@ test('a logged error keeps the trace and says where it comes from', function () 
 
 test('a logged error says that it was cut, even if the mask makes it short', function () {
     $entry = entry();
-    $entry->log('error', 'Refused "'.str_repeat('a', 9000).'"');
+    $entry->logError('error', 'Refused "'.str_repeat('a', 9000).'"');
     $frame = Frame::first($entry->finish(200, 100)->bytes);
     expect($frame->text('message'))->toBe('Refused ?');
     expect($frame->has(Flag::CUT_TEXT))->toBeTrue();
@@ -223,10 +227,113 @@ test('a logged error says that it was cut, even if the mask makes it short', fun
 
 test('an exception replaces a logged error, never the other way round', function (bool $exceptionFirst) {
     $entry = entry();
-    $exceptionFirst ? $entry->report(new LogicException('Refused')) : $entry->log('error', 'Refused');
-    $exceptionFirst ? $entry->log('error', 'Refused') : $entry->report(new LogicException('Refused'));
+    $exceptionFirst ? $entry->report(new LogicException('Refused')) : $entry->logError('error', 'Refused');
+    $exceptionFirst ? $entry->logError('error', 'Refused') : $entry->report(new LogicException('Refused'));
     expect(Frame::first($entry->finish(200, 100)->bytes)->get('exception_class'))->toBe(['LogicException']);
 })->with([true, false]);
+
+/** @return list<list<mixed>> level and text of the lines of the log sent with an entry */
+function sentLines(EncodedEntry $encoded): array
+{
+    return new Frames(Frame::all($encoded->bytes))->details(EntryKind::Log)->rows('status', 'label');
+}
+
+test('an error comes with the last lines of the log, masked, and nothing else does', function (int $status, bool $sent) {
+    $entry = entry(kept: false);
+    $entry->query(10, 'select 1');
+    for ($i = 1; $i <= 21; $i++) {
+        Clock::advance(1000);
+        $entry->log('debug', "Line $i");
+    }
+    $entry->log('warning', "Stock is low for mary@example.com,\none left");
+    $encoded = $entry->finish($status, 100);
+    $frames = new Frames(Frame::all($encoded->bytes));
+    $lines = $frames->details(EntryKind::Log);
+    expect($encoded->events)->toBe(count($frames));
+    // The queries are all there: the lines are not counted among them.
+    expect($frames[0]->has(Flag::MISSING_DETAILS))->toBeFalse();
+    if (! $sent) {
+        expect($lines)->toBeEmpty();
+
+        return;
+    }
+    expect($lines)->toHaveCount(Protocol::read()->trace['max_log_lines']);
+    expect($lines->first()?->get('status', 'label', 'start_us', 'duration_us'))->toBe([100, 'Line 3', Clock::START + 3000, 0]);
+    expect($lines->last()?->get('status', 'label'))->toBe([300, 'Stock is low for [email], one left']);
+})->with(['failure' => [500, true], 'success' => [200, false], 'refusal' => [404, false]]);
+
+test('each error has the lines that precede it', function () {
+    $entry = entry();
+    $entry->log('info', 'First');
+    $entry->report(errorAt('/app/a.php', 1, 'a'));
+    $entry->log('error', 'a');
+    $entry->report(errorAt('/app/b.php', 1, 'b'));
+    $entry->log('error', 'b');
+    expect(sentLines($entry->finish(200, 100)))->toBe([[200, 'First'], [400, 'a']]);
+    expect(sentLines($entry->earlierErrors()[0]))->toBe([[200, 'First']]);
+    // What runs after the response goes on from there.
+    $next = $entry->followUp();
+    $next->report(errorAt('/app/c.php', 1, 'c'));
+    expect(sentLines($next->finish(Entry::ERROR_ONLY)))->toBe([[200, 'First'], [400, 'a'], [400, 'b']]);
+});
+
+test('the lines of an error that comes again precede its last time', function () {
+    $entry = entry();
+    $entry->log('info', 'First');
+    $entry->report(errorAt('/app/a.php', 1, 'a'));
+    $entry->log('info', 'Second');
+    $last = errorAt('/app/a.php', 1, 'a');
+    $entry->report($last);
+    // Laravel announces an exception several times, which does not make it another one.
+    $entry->log('error', 'a');
+    $entry->report($last);
+    expect(sentLines($entry->finish(200, 100)))->toBe([[200, 'First'], [200, 'Second']]);
+});
+
+test('a line that comes again only sends its text once, apart from the same text of a query', function () {
+    $entry = entry();
+    foreach (['info', 'notice'] as $level) {
+        $entry->log($level, 'select name from users');
+    }
+    $entry->query(10, 'select name from users');
+    $entry->report(new LogicException);
+    [$first, $second, $query] = array_slice(Frame::all($entry->finish(500, 100)->bytes), 1);
+    expect([$first->text('label'), $second->text('label'), $query->text('label')])->toBe(['select name from users', '', 'select name from users']);
+    expect($second->id('key'))->toBe($first->id('key'));
+});
+
+test('the lines stay whatever the queries weigh, and say when they are cut', function () {
+    $entry = entry(origin: here());
+    for ($i = 0; $i < 20; $i++) {
+        $entry->log('info', "$i ".str_repeat('word ', 2000));
+        $entry->query(10, "select c$i, ".str_repeat('a', 13_000));
+    }
+    $encoded = $entry->finish(500, 100);
+    $lines = new Frames(Frame::all($encoded->bytes))->details(EntryKind::Log);
+    expect(strlen($encoded->bytes))->toBeLessThanOrEqual(Protocol::read()->trace['max_bytes']);
+    expect($lines)->toHaveCount(20);
+    expect($lines[0]->has(Flag::CUT_TEXT))->toBeTrue();
+    expect(strlen($lines[0]->text('label')))->toBeLessThanOrEqual(Protocol::read()->maxBytes['message']);
+});
+
+test('a line keeps its level, loses its values and the folder of the application, and says that it was cut', function () {
+    $entry = entry(origin: here());
+    $entry->log('warning', 'Read '.dirname(__DIR__).'/data/a.json');
+    $entry->log('verbose', 'Not a level of Laravel');
+    $entry->log('info', 'Refused "'.str_repeat('a', 9000).'"');
+    $encoded = $entry->finish(500, 100);
+    expect(sentLines($encoded))->toBe([[300, 'Read data/a.json'], [200, 'Not a level of Laravel'], [200, 'Refused ?']]);
+    expect(Frame::all($encoded->bytes)[3]->has(Flag::CUT_TEXT))->toBeTrue();
+});
+
+test('the end of a long line does not stay in memory', function () {
+    $entry = entry();
+    $before = memory_get_usage();
+    for ($i = 0; $i < 20; $i++) {
+        $entry->log('info', str_repeat((string) $i, 1_000_000));
+    }
+    expect(memory_get_usage() - $before)->toBeLessThan(1_000_000);
+});
 
 /** @return list<string> class and message of each error of a finished entry, its own first */
 function sentErrors(Entry $entry): array

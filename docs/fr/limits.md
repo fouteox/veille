@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 07e01188cd45672b8fe7c05b82cf179f9f11db6b -->
+<!-- Translated from docs/limits.md, git blob 02b1396af89470397837f03a241a7e525c58086e -->
 
 # Limites connues
 
@@ -10,6 +10,7 @@ ce que chaque paquet n'enregistre pas.
 
 - Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Une erreur journalisée après la première, ou en plus d'une erreur signalée.
+- Le journal de l'application, sauf [ses dernières lignes avant une erreur](configuration.md#le-journal-avant-une-erreur).
 - Dans une requête, un job, une commande ou une tâche planifiée à plus de dix erreurs, celles entre la dixième et la
   dernière. Celles qui ont la même classe et la même pile ne comptent qu'une fois.
 
@@ -17,8 +18,9 @@ ce que chaque paquet n'enregistre pas.
 
 Une installation de Veille suit au plus 50 applications : [retirez-en une](maintenance.md#désinstaller) pour faire de la
 place. Elle accepte au plus 256 relais actifs. Ses données demandent un disque local ou un volume en mode bloc, avec
-environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Les événements perdus sont
-comptés pour toutes les applications ensemble.
+environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Une erreur
+accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand ces lignes sont toutes différentes. Les
+événements perdus sont comptés pour toutes les applications ensemble.
 
 ## Événements perdus
 

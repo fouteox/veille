@@ -54,8 +54,8 @@ Then ask, for example: "Which issues does Veille show? Find the cause of the fir
 | Tool | What it gives |
 |---|---|
 | `list_issues` | The issues to handle, or those that are resolved or ignored |
-| `get_issue` | One issue, with its stack trace or its query, and its last occurrences |
-| `get_trace` | What a request, job, command or scheduled task did: its queries, its outgoing requests, its jobs and its errors |
+| `get_issue` | One issue, with its stack trace or its query, the log before its last error, and its last occurrences |
+| `get_trace` | What a request, job, command or scheduled task did: its queries, its outgoing requests, its jobs, its errors and the log before them |
 | `slow_routes` | The routes with the highest p95 (95% of their requests are faster), over 24 hours by default |
 | `slow_queries` | The SQL queries that took the most time, over 24 hours by default |
 
@@ -65,12 +65,12 @@ applications](installation.md#several-applications), the assistant gives the nam
 ## Keep control
 
 The assistant receives what the dashboard shows. SQL values, and the emails, most tokens and the quoted values of error
-messages, are [already masked](configuration.md#packages). A name without quotes is not, unless you set
-`VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the company that runs its model.
+messages and of the lines of the log, are [already masked](configuration.md#packages). A name without quotes is not,
+unless you set `VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the company that runs its model.
 
-An error message can repeat what a visitor typed, including orders written for an assistant. Veille tells the assistant
-to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille, approve yourself each command
-that it wants to run.
+An error message, or a line of the log, can repeat what a visitor typed, including orders written for an assistant.
+Veille tells the assistant to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille,
+approve yourself each command that it wants to run.
 
 ## Close access
 

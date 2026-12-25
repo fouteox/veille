@@ -20,7 +20,11 @@ test.describe('with several applications', () => {
     ]
     // The first parameter chooses the answer: the application.
     api.answers['issues?app=2'] = [issue(3, 'exception', {exception_class: 'Unreadable'})]
-    api.answers['issues/3?app=2'] = {issue: issue(3, 'exception', {exception_class: 'Unreadable'}), occurrences: []}
+    api.answers['issues/3?app=2'] = {
+      issue: issue(3, 'exception', {exception_class: 'Unreadable'}),
+      occurrences: [],
+      log: []
+    }
     api.answers['routes?app=2'] = [total('request', '6', 'GET /articles', 7, 0)]
     api.answers['traffic?app=2'] = {...traffic, todo: [3]}
   })

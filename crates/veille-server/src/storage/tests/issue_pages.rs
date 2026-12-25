@@ -127,6 +127,114 @@ fn the_page_of_an_issue_outlives_its_occurrences() {
     assert_eq!(late["issue"]["trace_id"], Value::Null);
 }
 
+#[test]
+fn the_page_of_an_error_shows_what_was_logged_before_its_last_occurrence() {
+    let mut store = Store::new();
+    let of = |entry_id, event| Event { entry_id, ..event };
+    let log = |store: &Store, id| {
+        let page = store.page(id, Period::Hour).unwrap();
+        pick_all(page["log"].as_array().unwrap(), ["level", "message", "cut"])
+    };
+    store.receive(vec![
+        of(1, refusal(NOW - 90)),
+        of(1, line(NOW - 91, NOW - 90, level::INFO, "Older")),
+    ]);
+    assert_eq!(log(&store, 1), [json!([200, "Older", false])]);
+    // Another error of the same trace has its own lines.
+    let last = |event| Event {
+        trace_id: NOW,
+        ..event
+    };
+    let mut truncated = line(NOW - 6, NOW, level::ERROR, "No stock");
+    truncated.flags |= flag::CUT_TEXT;
+    store.receive(vec![
+        of(4, last(refusal(NOW - 20))),
+        of(4, line(NOW - 21, NOW, level::INFO, "The time before")),
+        of(2, last(error(NOW - 9, ["Refused", "no", "app/B.php:1"]))),
+        of(2, line(NOW - 12, NOW, level::INFO, "Elsewhere")),
+        of(3, last(refusal(NOW - 5))),
+        // The threads of an entry may write them in any order.
+        of(3, truncated),
+        of(3, last(query(NOW - 10, 9))),
+        of(3, last(http(NOW, "api.test", 500))),
+        of(3, line(NOW - 11, NOW, level::WARNING, "Stock is low")),
+    ]);
+    let lines = [
+        json!([300, "Stock is low", false]),
+        json!([400, "No stock", true]),
+    ];
+    assert_eq!(log(&store, 1), lines);
+    assert_eq!(log(&store, 2), [json!([200, "Elsewhere", false])]);
+    // The period of the page changes the occurrences, not the last one.
+    store.now += 2 * HOUR;
+    assert_eq!(log(&store, 1), lines);
+}
+
+#[test]
+fn the_page_of_an_error_reads_a_limited_log() {
+    let mut store = Store::new();
+    let of = |entry_id, event| Event { entry_id, ..event };
+    let refused = |at| Event {
+        trace_id: NOW,
+        ..refusal(at)
+    };
+    // The text comes after the first line, which could be lost.
+    let mut lines = (0..30).map(|n| line(NOW - 50 + n, NOW, level::INFO, "Retry"));
+    let unnamed = lines.next().map(|line| Event {
+        label: String::new(),
+        ..line
+    });
+    let failure = of(1, refused(NOW - 9));
+    let sent = iter::once(failure)
+        .chain(unnamed)
+        .chain(lines)
+        .map(|event| of(1, event));
+    store.receive(sent.collect());
+    let log = |store: &Store| {
+        let page = store.page(1, Period::Hour).unwrap();
+        pick_all(page["log"].as_array().unwrap(), ["message"])
+    };
+    assert_eq!(log(&store), vec![json!(["Retry"]); MAX_LOG_LINES]);
+
+    // Two entries that take turns make as many blocks as details.
+    let turns = (0..1001).flat_map(|n| {
+        let query = |entry_id, key| Event {
+            trace_id: NOW,
+            ..of(entry_id, query(NOW - 8, key))
+        };
+        [query(2, n), query(3, n)]
+    });
+    let mut events = vec![of(2, refused(NOW - 7))];
+    events.extend(turns);
+    events.push(of(2, line(NOW - 8, NOW, level::INFO, "Too far")));
+    store.receive(events);
+    assert_eq!(log(&store), Vec::<Value>::new());
+}
+
+#[test]
+fn an_issue_without_an_error_has_no_log() {
+    let mut store = Store::new();
+    store.receive(vec![
+        repeated(NOW - 40),
+        repeated(NOW - 30),
+        repeated(NOW - 20),
+        repeated(NOW - 10),
+        Event {
+            status: 500,
+            ..repeated(NOW)
+        },
+        line(NOW - 1, 9, level::INFO, "Refused"),
+    ]);
+    let issues = store.issues(State::Todo);
+    let logs = issues.iter().map(|issue| {
+        let page = store.page(issue["id"].as_u64().unwrap(), Period::Day);
+        let lines = page.unwrap()["log"].as_array().unwrap().len();
+        json!([issue["type"], lines])
+    });
+    let logs = logs.collect::<Vec<_>>();
+    assert_eq!(logs, [json!(["failure", 1]), json!(["n_plus_one", 0])]);
+}
+
 /// Whoever writes to the socket can send a hundred of them: without the list, nobody could resolve them.
 #[test]
 fn a_hundred_issues_with_the_longest_texts_are_all_listed() {

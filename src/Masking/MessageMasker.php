@@ -15,7 +15,7 @@ final class MessageMasker
 
     public const string MASKED = '[masked]';
 
-    private const int MAX_SENT_BYTES = 1024;
+    public const int MAX_SENT_BYTES = 1024;
 
     /** Key words that announce a secret, in English and in French. */
     private const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';

@@ -8,11 +8,14 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Log\Events\MessageLogged;
 use Throwable;
 
-/** The exceptions that the application reports, and the errors it logs. */
+/** The exceptions that the application reports, the errors it logs, and the lines of its log that precede them. */
 final readonly class ExceptionRecorder
 {
     /** Levels of the log that announce an error. */
     private const array ERRORS = ['error', 'critical', 'alert', 'emergency'];
+
+    /** Between Laravel, which logs a deprecation, and this class. */
+    private const int CALLS_OF_A_DEPRECATION = 16;
 
     public function __construct(private EntryTracker $tracker) {}
 
@@ -32,15 +35,32 @@ final readonly class ExceptionRecorder
 
     private function logged(MessageLogged $event): void
     {
-        if (! in_array($event->level, self::ERRORS, true)) {
+        // Laravel accepts a level in capitals.
+        $level = strtolower($event->level);
+        if ($level === 'warning' && self::isDeprecation()) {
             return;
         }
-        // Laravel also logs each exception that is reported. Already known, it counts only once.
-        $error = array_find($event->context, static fn (mixed $value): bool => $value instanceof Throwable);
-        if ($error instanceof Throwable) {
-            $this->tracker->report($error);
-        } else {
-            $this->tracker->log($event->level, $event->message);
+        if (in_array($level, self::ERRORS, true)) {
+            // Laravel also logs each exception that is reported. Already known, it counts only once.
+            $error = array_find($event->context, static fn (mixed $value): bool => $value instanceof Throwable);
+            if ($error instanceof Throwable) {
+                $this->tracker->report($error);
+            } else {
+                $this->tracker->logError($level, $event->message);
+            }
         }
+        // After its own error, which it does not precede.
+        $this->tracker->log($level, $event->message);
+    }
+
+    /**
+     * Laravel logs each deprecation of PHP, by default to a channel that writes nothing. A single request can have more
+     * of them than the lines that are kept. The event does not say its channel: only its callers tell.
+     */
+    private static function isDeprecation(): bool
+    {
+        $calls = array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::CALLS_OF_A_DEPRECATION), 'function');
+
+        return in_array('handleDeprecationError', $calls, true);
     }
 }

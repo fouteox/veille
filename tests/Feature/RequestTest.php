@@ -337,7 +337,7 @@ it('sends once a query that the database refuses, with the cause of the error', 
     $entry = $frames->entries()->sole();
     expect($entry->get('query_count', 'exception_class'))->toBe([1, 'LogicException'])
         ->and($entry->text('stack'))->toMatch('~^caused by: Illuminate\\\\Database\\\\QueryException vendor/laravel/~m')
-        ->and($frames->details()->rows('label', 'status'))->toBe([['select * from missing where email = ?', 500]])
+        ->and($frames->details(EntryKind::Query)->rows('label', 'status'))->toBe([['select * from missing where email = ?', 500]])
         ->and($this->veille->bytes())->not->toContain(CANARY);
 });
 

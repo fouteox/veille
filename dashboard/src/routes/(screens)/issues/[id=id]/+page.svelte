@@ -8,6 +8,7 @@
   import IssueActions from '#lib/components/IssueActions.svelte'
   import IssueType from '#lib/components/IssueType.svelte'
   import List from '#lib/components/List.svelte'
+  import Log from '#lib/components/Log.svelte'
   import RequestName from '#lib/components/RequestName.svelte'
   import Screen from '#lib/components/Screen.svelte'
   import Sql from '#lib/components/Sql.svelte'
@@ -27,11 +28,11 @@
   import type {PageProps} from './$types'
 
   let {data}: PageProps = $props()
-  let {issue, occurrences, chart, period, readAt} = $derived(data)
+  let {issue, occurrences, log, chart, period, readAt} = $derived(data)
   let app = $derived(appOf(page.url))
   let current = $derived({...issue, state: decisions.stateOf(app, issue, readAt)})
   let address = $derived(location.origin + link(page.url, `/issues/${issue.id}`, {period}))
-  const text = () => report({issue: current, occurrences, chart, period, address})
+  const text = () => report({issue: current, occurrences, log, chart, period, address})
 
   // The line to fix has its own place, below the query.
   let said = $derived(summary({...issue, query_location: ''}))
@@ -85,6 +86,7 @@
     {:else if issue.query_location}
       <Stack text={issue.query_location} address={code?.lineOf} />
     {/if}
+    {#if log.length}<Log lines={log} />{/if}
     <dl class="figures">
       <Figure title={m.issue_hits()}>
         {number(issue.hits)}{#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}

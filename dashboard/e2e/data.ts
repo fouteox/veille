@@ -97,8 +97,8 @@ export const run = (
 const TRACE_START = 1_766_000_000_000_000
 export const event = (kind: EventKind, more: Partial<TraceEvent> = {}): TraceEvent =>
   neutral.event({kind, key: '3', start_us: TRACE_START, duration_us: 999_999, ...more})
-/** A query or an outgoing request, this long after the start of its entry. */
-export const detail = (kind: 'query' | 'http', after_us: number, more: Partial<TraceEvent> = {}): TraceEvent =>
+/** A query, an outgoing request or a line of the log, this long after the start of its entry. */
+export const detail = (kind: 'query' | 'http' | 'log', after_us: number, more: Partial<TraceEvent> = {}): TraceEvent =>
   event(kind, {flags: 3, start_us: TRACE_START + after_us, duration_us: 2000, ...more})
 
 // Three steps: ten calls, none, then four, one of them with an error, in the current step.
@@ -169,9 +169,14 @@ export const answers = (): Record<string, unknown> => ({
     occurrences: [
       occurrence('balance'),
       occurrence('another', {kind: 'job', label: 'App\\Jobs\\Send', flags: 4, repeats: 3, trace_id: null})
+    ],
+    log: [
+      ...['Cart opened', 'Order received', 'Card read', 'Address checked'].map(text => neutral.line(text)),
+      neutral.line('Bank called again', 250),
+      {...neutral.line('Stock is low, one left', 300), cut: true}
     ]
   },
-  'issues/4': {issue: issues.failure, occurrences: []},
+  'issues/4': {issue: issues.failure, occurrences: [], log: []},
   losses: [],
   exceptions: [exception('Alpha'), exception('Beta')],
   // The events that carried the texts of the second one were lost.
@@ -229,6 +234,8 @@ export const answers = (): Record<string, unknown> => ({
       message: 'No model',
       stack: 'app/Jobs/Send.php:12\nvendor/a.php:2'
     }),
+    detail('log', 1_600_000, {entry_id: '2', key: '25', label: 'Stock is low, one left', status: 300, duration_us: 0}),
+    detail('log', 1_700_000, {entry_id: '2', key: '26', label: 'Bank unreachable', status: 400, duration_us: 0}),
     // In the middle of the job.
     detail('query', 2_000_000, {entry_id: '2', key: '24', label: 'delete from "queue"', flags: 3 | 16})
   ],

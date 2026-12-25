@@ -95,6 +95,12 @@ impl Agent {
         self.write(&entry_with("entry", route, values)).unwrap();
     }
 
+    /// A route whose entry has other values too, with a line of the log.
+    pub fn send_logged(&self, route: &str, values: &Value, line: &Value) {
+        let frames = [entry_with("entry", route, values), frame("log", line)];
+        self.write(&frames.concat()).unwrap();
+    }
+
     /// The same, from an application that says its name.
     pub fn send_from(&self, application: &str, route: &str) {
         self.write(&[name(application), entry("entry", route)].concat())

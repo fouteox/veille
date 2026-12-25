@@ -72,10 +72,12 @@ impl ServiceProvider for VeilleServiceProvider {
             masks_messages: settings.mask_messages,
         };
         let queue = worker::start(Transport::new(socket.clone(), &name), origin);
+        // Entirely masked, a line would say nothing.
+        let log = (!settings.mask_messages).then_some(&app.config().logging);
+        let layer = recorder::layer(queue.clone(), settings.sample_percent, log);
         // Dropped with the application.
         app.instance(queue.last_entries(socket));
-        app.logging()
-            .layer(recorder::layer(queue.clone(), settings.sample_percent));
+        app.logging().layer(layer);
         app.errors()
             .capture_backtraces(true)
             .report_all(recorder::report);

@@ -247,6 +247,16 @@ button.link:hover {
   font-weight: 600;
 }
 
+/* What is above a table: its order, its filter or its search. */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  min-height: 32px;
+  margin: 20px 0 6px;
+}
+
 /* A table is a little wider than the page: its text lines up with the title, and a row under the mouse keeps a margin. */
 .table {
   margin-inline: -12px;
@@ -370,6 +380,12 @@ td.text div {
 @media (max-width: 640px) {
   :root {
     scroll-padding-top: 64px;
+  }
+  .tools input {
+    flex: 1;
+    height: 44px;
+    /* Below 16 pixels, an iPhone zooms in on the page when the field is touched. */
+    font-size: 16px;
   }
   .table {
     margin-inline: 0;

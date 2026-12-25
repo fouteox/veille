@@ -36,7 +36,8 @@ The first entry of a trace, which is a request, job, command or scheduled task, 
 entry that fails or takes more than a second keeps its own details in any case, but not those of the rest of the trace.
 
 The package keeps the last 20 lines of the log in memory, and masks and sends them only if [an error
-follows](configuration.md#log-before-an-error).
+follows](configuration.md#log-before-an-error). When it sends [the whole log](laravel.md#the-whole-log), it masks the
+lines at the end of the entry, or about every second in a long one.
 
 An error is a 5xx response, or an error that the application reports or logs. Veille groups errors by class and by
 function of the application. The message can change each time, and the line at each deployment. A failed job, command or
@@ -73,6 +74,11 @@ thread has five seconds to send what remains.
 
 Veille stores events in SQLite, with one file per day. It groups the events of each second into one write, or sooner
 when there are more than 3,000. Removing an old day means deleting its file, and a damaged one affects only its own day.
+
+The lines of the whole log are kept in compressed blocks of 256 KiB of text. Each block has a [Bloom
+filter](https://en.wikipedia.org/wiki/Bloom_filter), which knows its numbers, and the letters of its words three by
+three. A search only opens the blocks that may hold what it looks for, the latest first. After 300 ms, Veille answers with
+what it found, and the dashboard asks for the rest.
 
 Each application has a folder of its own, with the same files, so no screen or calculation has to separate them. The
 first one is in the data folder itself. It also holds what belongs to no application: the losses, and the last batch of

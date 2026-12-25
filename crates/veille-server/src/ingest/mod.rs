@@ -20,4 +20,6 @@ pub trait BatchStore: Send + Sync {
     fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>>;
     /// Last batch stored for this sender, zero without any.
     fn last_batch(&self, sender: u64) -> BoxFuture<'_, Result<u64>>;
+    /// Whether the volume can take more than what matters most.
+    fn has_room_for_lines(&self) -> bool;
 }

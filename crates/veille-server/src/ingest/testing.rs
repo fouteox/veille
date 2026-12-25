@@ -21,6 +21,8 @@ pub struct FragileStore {
     frozen_until: Instant,
     /// How long each successful write lasts.
     duration: Duration,
+    /// The volume is almost full.
+    is_filling: bool,
     pub failures: Mutex<u32>,
     pub attempts: Mutex<usize>,
     /// Sender, number, losses and events of each batch.
@@ -46,10 +48,18 @@ impl FragileStore {
         })
     }
 
+    pub fn filling() -> Arc<Self> {
+        Arc::new(Self {
+            is_filling: true,
+            ..Self::empty(Duration::ZERO)
+        })
+    }
+
     fn empty(outage: Duration) -> Self {
         Self {
             frozen_until: Instant::now() + outage,
             duration: Duration::ZERO,
+            is_filling: false,
             failures: Mutex::default(),
             attempts: Mutex::default(),
             written: Mutex::default(),
@@ -87,6 +97,9 @@ impl BatchStore for FragileStore {
     }
     fn last_batch(&self, _: u64) -> BoxFuture<'_, Result<u64>> {
         async { Ok(40) }.boxed()
+    }
+    fn has_room_for_lines(&self) -> bool {
+        !self.is_filling
     }
 }
 

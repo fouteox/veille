@@ -5,7 +5,7 @@ use nix::{
     unistd::{getuid, mkfifo},
 };
 use reqwest::{Method, StatusCode};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     fs::{self, Permissions},
     io::Read,
@@ -632,4 +632,33 @@ fn a_stop_is_fast_and_clean() {
         running.signal(signal);
         assert!(running.wait().success(), "{signal}");
     }
+}
+
+#[test]
+fn the_log_is_searched_as_soon_as_it_is_written_and_after_a_new_start() {
+    let veille = Installation::new();
+    let running = veille.start();
+    assert_eq!(veille.json("/api/log")["any"], false);
+    let agent = veille.agent();
+    agent.log(&json!({"trace_id": 9, "status": 200, "label": "Order 290255 received"}));
+    agent
+        .log(&json!({"trace_id": 9, "status": 400, "label": "Order 290255 refused, 50% of stock"}));
+    let messages = |search: &str| -> Vec<Value> {
+        let page = veille.json(&format!("/api/log?{search}"));
+        let lines = page["lines"].as_array().unwrap().iter();
+        lines.map(|line| line["message"].clone()).collect()
+    };
+    wait("the lines are not stored", 15, || messages("").len() == 2);
+    running.stop();
+    let _running = veille.start();
+    assert_eq!(
+        messages("q=ORDER+290255"),
+        [
+            "Order 290255 refused, 50% of stock",
+            "Order 290255 received"
+        ]
+    );
+    assert_eq!(messages("q=50%25&level=400").len(), 1);
+    assert!(messages("q=290").is_empty());
+    assert_eq!(veille.json("/api/traces/9").as_array().unwrap().len(), 2);
 }

@@ -265,6 +265,9 @@ fn an_error_keeps_its_text_and_the_log_before_it() {
     let line = json!({"trace_id": 7, "entry_id": 8, "start_us": now + 1,
         "label": "Stock is low, one left"});
     veille.agent().send_logged("GET /broken", &values, &line);
+    // The rest of the log would hide it.
+    let after = json!({"trace_id": 7, "entry_id": 8, "label": "Page rendered"});
+    veille.agent().log(&after);
     wait("the route is not stored", 15, || {
         veille.hits("GET /broken") == 1
     });

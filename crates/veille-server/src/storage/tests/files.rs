@@ -266,6 +266,7 @@ fn a_day_removed_or_damaged_while_it_is_written_starts_again() {
         let file = store.folder.path().join(format!("days/{}.db", NOW / DAY));
         fs::write(&file, damage).unwrap();
         store.writer = Writer::open(&store.files, NOW).unwrap();
+        fs::remove_file(file.with_extension("db.damaged")).unwrap();
         let batches = [queued(sequence, 2)];
         store.write(NOW, &batches).unwrap();
         assert_eq!(store.list(List::Routes)[0]["hits"], 2);
@@ -351,6 +352,7 @@ fn a_write_never_takes_the_last_room_of_the_machine() {
     let kept_free = mem::replace(&mut store.files.kept_free, u128::MAX);
     let batches = [queued(2, 1)];
     let refused = store.write(NOW, &batches);
+    assert!(!store.files.has_room_for_lines());
     assert!(refused.unwrap_err().to_string().contains("free"));
     assert_eq!(store.list(List::Routes)[0]["hits"], 1);
     // The expired days still leave: they are what gives the room back.
@@ -359,6 +361,7 @@ fn a_write_never_takes_the_last_room_of_the_machine() {
     assert!(store.files.days().unwrap().is_empty());
     store.files.kept_free = kept_free;
     store.write(later, &batches).unwrap();
+    assert!(store.files.has_room_for_lines());
 }
 
 #[test]

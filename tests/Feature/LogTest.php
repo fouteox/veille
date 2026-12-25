@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
@@ -12,6 +13,7 @@ use Psr\Log\LoggerInterface;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
+use Veille\Recorders\EntryTracker;
 
 const ERROR = Flag::KEPT | Flag::EXCEPTION;
 const LATER = ERROR | Flag::COUNTED;
@@ -157,7 +159,7 @@ it('sends no deprecation, which would push out what the application logs', funct
 })->with(['without their calls' => false, 'with their calls' => true]);
 
 it('sends no line when messages are masked entirely', function () {
-    config(['veille.mask_messages' => true]);
+    config(['veille.mask_messages' => true, 'veille.logs' => true]);
     Route::get('/log', function () {
         Log::info('A customer called Martin');
         throw new LogicException('No stock');
@@ -166,4 +168,63 @@ it('sends no line when messages are masked entirely', function () {
     $this->visit('/log');
 
     expect($this->frames()->details())->toBeEmpty();
+});
+
+it('sends every line of the log when asked, with its context', function (mixed $setting, array $expected) {
+    config(['veille.logs' => $setting]);
+    Route::get('/log', function () {
+        Log::withContext(['tenant' => 12]);
+        Log::info('Order 290255 received from '.CANARY.'@example.test', ['customer' => CANARY, 'by' => new User()->forceFill(['id' => 7])]);
+        defer(fn () => Log::debug('Invoice printed'));
+
+        return 'ok';
+    });
+
+    $this->visit('/log');
+    app(EntryTracker::class)->processEnded();
+
+    [$entry] = $this->frames()->entries();
+    expect($this->frames()->of($entry)->rows('kind', 'status', 'label'))->toBe($expected)
+        ->and($this->veille->bytes())->not->toContain(CANARY);
+})->with([
+    'by default' => [false, []],
+    'on' => ['on', [
+        [EntryKind::Line->value, 200, 'Order 290255 received from [email] tenant=12 customer=? by=User(7)'],
+        [EntryKind::Line->value, 100, 'Invoice printed tenant=12'],
+    ]],
+]);
+
+it('sends the lines before an error twice, for its issue and for the log', function () {
+    config(['veille.logs' => true]);
+    Route::get('/log', function () {
+        Log::info('Order 290255 received');
+        throw new LogicException('No stock');
+    });
+
+    $this->visit('/log');
+
+    // The time tells that it is the same line.
+    [[$timeUs]] = $this->frames()->details(EntryKind::Line)->rows('start_us');
+    expect($this->frames()->details(EntryKind::Log)->rows('start_us', 'label'))->toBe([[$timeUs, 'Order ? received']])
+        ->and($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Order 290255 received'], ['No stock']]);
+});
+
+it('sends what is logged outside any entry at the end of the process', function () {
+    config(['veille.logs' => true]);
+    app(EntryTracker::class)->discard();
+    Log::info('Worker started by '.base_path('artisan'));
+    app(EntryTracker::class)->processEnded();
+
+    expect($this->frames()->rows('kind', 'label'))->toBe([[EntryKind::Line->value, 'Worker started by artisan']]);
+});
+
+it('sends at once what a destructor logs when the process ends', function () {
+    config(['veille.logs' => true]);
+    $tracker = app(EntryTracker::class);
+    $tracker->discard();
+    $tracker->processEnding();
+    $tracker->processEnded();
+    Log::info('File closed');
+
+    expect($this->frames()->rows('label'))->toBe([['File closed']]);
 });

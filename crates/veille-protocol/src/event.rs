@@ -103,7 +103,7 @@ impl Event {
     #[must_use]
     pub fn failed(&self) -> bool {
         // The status of a line is its level.
-        (self.status >= FAILED && self.kind != Kind::Log) || self.has(flag::EXCEPTION)
+        (self.status >= FAILED && !self.kind.is_of_log()) || self.has(flag::EXCEPTION)
     }
 
     /// `None` for a text whose length `MessagePack` cannot write.
@@ -143,7 +143,7 @@ impl Event {
     fn is_valid_detail(&self) -> bool {
         let max = match self.kind {
             Kind::Query | Kind::Http => MAX_DETAIL_LABEL,
-            Kind::Log => MAX_MESSAGE,
+            Kind::Log | Kind::Line => MAX_MESSAGE,
             Kind::Request | Kind::Job | Kind::Command | Kind::Task => return false,
         };
         // An empty label refers to the first detail of the entry with the same key.
@@ -152,6 +152,8 @@ impl Event {
             && self.has(flag::KEPT)
             && self.has(flag::DETAIL)
             && self.flags & !(flag::KEPT | flag::DETAIL | flag::CUT_TEXT) == 0
+            // Its entry may be unknown, so that there is no first detail to refer to.
+            && (self.kind != Kind::Line || !self.label.is_empty())
     }
 
     fn is_valid_entry(&self) -> bool {
@@ -165,7 +167,7 @@ impl Event {
         let is_job = self.kind == Kind::Job;
         self.is_valid()
             && !self.has(flag::DETAIL)
-            && !matches!(self.kind, Kind::Query | Kind::Http | Kind::Log)
+            && !matches!(self.kind, Kind::Query | Kind::Http | Kind::Log | Kind::Line)
             && !self.label.is_empty()
             && printable(&self.label, MAX_LABEL)
             && printable(&self.exception_class, MAX_EXCEPTION_CLASS)

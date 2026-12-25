@@ -44,9 +44,12 @@
     <h2>{m.trace_timeline()} <span>{m.date_full({at: began / 1000})}</span></h2>
     {#if events.length > TRACE_LIMIT}<p class="warning">{m.trace_cut({count: TRACE_LIMIT})}</p>{/if}
     {#each list.slice(0, shown) as entry (entry.id)}
-      {const {summary, missing, received} = $derived(entry)}
+      {const {summary, lines, missing, received} = $derived(entry)}
+      <!-- Lines written outside any request or job have a trace of their own, and nothing else is missing. -->
       {#if !summary}
-        <p class="warning">{m.trace_no_summary()}</p>
+        {#if list.length > 1 || lines.some(({first}) => first.kind !== 'log')}<p class="warning">
+            {m.trace_no_summary()}
+          </p>{/if}
       {:else if missing}
         <p class="warning">
           {summary === main

@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Auth\User;
+use Veille\Entries\EntryKind;
+use Veille\Masking\LogMasker;
+use Veille\Masking\MessageMasker;
+use Veille\Tests\Support\MaskingVectors;
+
+test('a line keeps the numbers that lead to an order or a user', function (string $raw, string $masked) {
+    expect(LogMasker::line($raw, root: MaskingVectors::read()->log['root'])->value)->toBe($masked);
+})->with(MaskingVectors::read()->log['messages']);
+
+test('a context gives its names, its numbers and nothing of its texts', function (array $context, string $line) {
+    expect(LogMasker::context($context))->toBe($line);
+})->with(MaskingVectors::read()->log['contexts']);
+
+test('a line hides at least what an error hides, except short numbers', function (string $raw) {
+    $error = MessageMasker::message($raw)->value;
+    $line = LogMasker::line($raw)->value;
+    // What is left once every number is gone.
+    $words = static fn (string $text): array => preg_match_all('~\pL+~u', $text, $found) > 0 ? $found[0] : [];
+    expect(array_diff($words($line), $words($error)))->toBe([]);
+})->with(array_column([...MaskingVectors::read()->messages['common'], ...MaskingVectors::read()->messages['php']], 'raw'));
+
+test('an object gives its class, and a record its number', function () {
+    $user = static fn (mixed $id): User => new User()->forceFill(['id' => $id, 'name' => 'Smith']);
+    $secret = new class('Smith')
+    {
+        public function __construct(public string $name) {}
+    };
+    // Without its number, a strict application throws when somebody asks for it.
+    User::preventAccessingMissingAttributes();
+    $partial = new User()->newFromBuilder(['name' => 'Smith']);
+    $context = ['by' => $user(7), 'new' => $user(null), 'partial' => $partial, 'kind' => EntryKind::Job, 'round' => RoundingMode::HalfEven, 'at' => new ArrayObject(['Smith']), 'any' => $secret, 'exception' => new LogicException('Smith'), 'file' => STDIN];
+
+    expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) partial=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
+})->after(fn () => User::preventAccessingMissingAttributes(false));
+
+test('a context has bounds', function () {
+    $loop = ['id' => 1];
+    $loop['self'] = &$loop;
+    expect(LogMasker::context($loop))->toBe('id=1 self.id=1 self.self.id=1 self.self.self.id=1 self.self.self.self.id=1 self.self.self.self.self=?');
+    expect(explode(' ', LogMasker::context(range(1, 10_000))))->toHaveCount(50);
+});
+
+test('a line is cut with its context', function () {
+    $line = LogMasker::line('Order paid', LogMasker::context(array_fill_keys(array_map(static fn (int $i): string => str_repeat('k', 60).$i, range(1, 40)), 1)));
+    expect($line->truncated)->toBeTrue()
+        ->and($line->value)->toStartWith('Order paid kkk')->toHaveLength(1024);
+    expect(LogMasker::line('', 'id=1')->value)->toBe('id=1');
+    expect(LogMasker::line('{"id":1}'.str_repeat(' ', 9000))->truncated)->toBeTrue();
+});

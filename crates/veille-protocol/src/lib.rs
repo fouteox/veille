@@ -142,12 +142,14 @@ pub enum Kind {
     Http = 5,
     /// A scheduled task.
     Task = 6,
-    /// A line that the application wrote to its log. Its status is its [`level`].
+    /// One of the last lines of the log before an error. Its status is its [`level`].
     Log = 7,
+    /// A line of the log, sent whatever happens to its entry. Its status is its [`level`].
+    Line = 8,
 }
 
 impl Kind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Request,
         Self::Job,
         Self::Command,
@@ -155,6 +157,7 @@ impl Kind {
         Self::Http,
         Self::Task,
         Self::Log,
+        Self::Line,
     ];
 
     #[must_use]
@@ -167,7 +170,14 @@ impl Kind {
             Self::Http => "http",
             Self::Task => "task",
             Self::Log => "log",
+            Self::Line => "line",
         }
+    }
+
+    /// Whether the status is a [`level`], which never tells a failure.
+    #[must_use]
+    pub const fn is_of_log(self) -> bool {
+        matches!(self, Self::Log | Self::Line)
     }
 }
 

@@ -51,7 +51,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 	kinds := map[string]int{
 		"request": int(protocol.Request), "job": int(protocol.Job), "command": int(protocol.Command),
 		"query": int(protocol.Query), "http": int(protocol.HTTP), "task": int(protocol.Task),
-		"log": int(protocol.Log),
+		"log": int(protocol.Log), "line": int(protocol.Line),
 	}
 	bits := map[string]int{
 		"kept": int(protocol.Kept), "detail": int(protocol.IsDetail), "exception": int(protocol.Exception),

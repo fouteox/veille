@@ -1,14 +1,20 @@
 //! Every event of a trace.
 use super::{
-    details,
+    details, log,
     window::{Reader, Rows},
 };
-use crate::protocol::{Event, Kind};
+use crate::{
+    clock::DAY,
+    protocol::{Event, Kind, level},
+};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
 use serde_json::value::RawValue;
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 /// Beyond, the next texts of a trace are empty, to bound the answer. In bytes.
 const MAX_TEXTS: usize = 700_000;
@@ -57,7 +63,11 @@ impl From<Event> for TraceEvent {
             failed: event.failed(),
             entry_id: event.entry_id.to_string(),
             start_us: event.start_us,
-            kind: event.kind.name(),
+            // The screens show both in the same way.
+            kind: match event.kind {
+                Kind::Line => Kind::Log.name(),
+                kind => kind.name(),
+            },
             key: event.key.to_string(),
             status: event.status,
             duration_us: event.duration_us,
@@ -95,6 +105,19 @@ struct Found {
     issues: Rows,
 }
 
+impl Found {
+    fn detail(db: &Rc<Connection>, event: Event, named: bool) -> Self {
+        Self {
+            db: db.clone(),
+            event,
+            named,
+            entry: None,
+            failure: None,
+            issues: Rows::new(),
+        }
+    }
+}
+
 /// The first rows of a trace, however many go by.
 #[derive(Default)]
 struct First(Vec<Found>);
@@ -107,12 +130,13 @@ impl First {
         }
     }
 
-    /// The entries first, then the log before their errors, never to lose them at the limit.
+    /// The entries first, then the log before their errors and its warnings, never to lose them at the limit.
     fn cut(&mut self) {
         self.0.sort_by_key(|Found { event, .. }| {
             let rank = match event.kind {
+                Kind::Line if event.status < level::WARNING => 2,
                 Kind::Query | Kind::Http => 2,
-                Kind::Log => 1,
+                Kind::Log | Kind::Line => 1,
                 Kind::Request | Kind::Job | Kind::Command | Kind::Task => 0,
             };
             (rank, event.start_us, event.entry_id)
@@ -122,8 +146,9 @@ impl First {
 }
 
 impl Reader<'_> {
-    /// A job can follow its request by several days: search every file.
-    pub fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
+    /// A job can follow its request by several days: search every file. `every_line`: of the log, and not only those
+    /// before an error.
+    pub fn trace(&self, id: u64, every_line: bool) -> Result<Vec<TraceEvent>> {
         let mut first = First::default();
         let mut days = Vec::new();
         for day in self.files.days()? {
@@ -131,10 +156,13 @@ impl Reader<'_> {
             self.limit_time(&mut db)?;
             let db = Rc::new(db);
             find(&db, id, &mut first)?;
-            days.push(db);
+            days.push((day, db));
+        }
+        if every_line {
+            find_lines(&days, id, &mut first)?;
         }
         first.cut();
-        for db in days {
+        for (_, db) in days {
             self.find_issues(&db, id, &mut first)?;
         }
         let mut size = 0;
@@ -208,15 +236,42 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
     while let Some(row) = rows.next()? {
         let entry_id = row.get::<_, i64>(0)?.cast_unsigned();
         for (event, named) in details::read(entry_id, row.get_ref(1)?.as_blob()?) {
-            first.push(Found {
-                db: db.clone(),
-                event,
-                named,
-                entry: None,
-                failure: None,
-                issues: Rows::new(),
-            });
+            first.push(Found::detail(db, event, named));
         }
+    }
+    Ok(())
+}
+
+/// Every line of the log, when the application sends them. Those that came with an error only replace the ones that were
+/// lost: the same line has the same time.
+fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
+    // Without any entry, they can be of any day. Otherwise none comes before the first one starts, but the clock of its
+    // machine may be ahead.
+    let starts = first.0.iter().map(|found| found.event.start_us);
+    let start = starts
+        .min()
+        .map_or(0, |start_us| start_us / 1_000_000 / DAY);
+    let mut lines = First::default();
+    for (day, db) in days {
+        if day + 1 >= start {
+            log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
+        }
+    }
+    if !lines.0.is_empty() {
+        let logs = first.0.iter().map(|found| &found.event);
+        let logs = logs.filter(|event| event.kind == Kind::Log);
+        let mut lost = logs.map(|event| event.start_us).collect::<HashSet<_>>();
+        for Found { event, .. } in &mut lines.0 {
+            if lost.remove(&event.start_us) {
+                // It takes the place of the other one, which the limit never cuts.
+                event.kind = Kind::Log;
+            }
+        }
+        // What follows an entry repeats its last lines: one is enough.
+        first
+            .0
+            .retain(|Found { event, .. }| event.kind != Kind::Log || lost.remove(&event.start_us));
+        first.0.append(&mut lines.0);
     }
     Ok(())
 }
@@ -271,23 +326,17 @@ mod tests {
         let db = Rc::new(Connection::open_in_memory().unwrap());
         let mut first = First::default();
         for n in (0..100_000).rev() {
-            first.push(Found {
-                db: db.clone(),
-                event: Event {
-                    start_us: n,
-                    // One entry and one line every thousand queries.
-                    kind: match n % 1000 {
-                        0 => Kind::Request,
-                        500 => Kind::Log,
-                        _ => Kind::Query,
-                    },
-                    ..Event::default()
+            let event = Event {
+                start_us: n,
+                // One entry and one line every thousand queries.
+                kind: match n % 1000 {
+                    0 => Kind::Request,
+                    500 => Kind::Log,
+                    _ => Kind::Query,
                 },
-                named: false,
-                entry: None,
-                failure: None,
-                issues: Rows::new(),
-            });
+                ..Event::default()
+            };
+            first.push(Found::detail(&db, event, false));
             assert!(first.0.len() < 2 * MAX_ROWS);
         }
         first.cut();

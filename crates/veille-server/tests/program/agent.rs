@@ -101,6 +101,15 @@ impl Agent {
         self.write(&frames.concat()).unwrap();
     }
 
+    /// A line of the log, outside of any entry.
+    pub fn log(&self, line: &Value) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let mut values = json!({"start_us": u64::try_from(now.as_micros()).unwrap()});
+        let others = line.as_object().unwrap().clone();
+        values.as_object_mut().unwrap().extend(others);
+        self.write(&frame("line", &values)).unwrap();
+    }
+
     /// The same, from an application that says its name.
     pub fn send_from(&self, application: &str, route: &str) {
         self.write(&[name(application), entry("entry", route)].concat())

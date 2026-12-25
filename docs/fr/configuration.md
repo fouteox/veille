@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 3e188ba96d14c3031e59cc7fcd81f67ad64c08ec -->
+<!-- Translated from docs/configuration.md, git blob 5d21847313138c29947adbccc610ce258e244787 -->
 
 # Configuration
 
@@ -126,8 +126,9 @@ Quand une requête, un job, une commande ou une tâche planifiée échoue, ou re
 les 20 dernières lignes que l'application a écrites dans son journal avant cette erreur. Le problème et la trace les
 montrent. Sans erreur, aucune ligne n'est envoyée.
 
-- Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. En Go et en Rust,
-  les lignes de Laravel lui-même en dessous d'un avertissement ne le sont pas non plus.
+- Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Ne le sont
+  pas non plus, en PHP, les annonces d'obsolescence (*deprecations*) et, en Go et en Rust, les lignes de Laravel
+  lui-même en dessous d'un avertissement.
 - Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
   accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go ou en Rust, qui termine son
   texte.

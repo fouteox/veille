@@ -15,7 +15,8 @@ and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each packa
 
 One Veille monitors at most 50 applications: [remove one](maintenance.md#uninstall) to make room. It accepts at most 256
 active relays. Its data needs a local disk or a block volume, with about 100 MB for each million events. A request with
-ten queries makes eleven events. The lost events are counted for all the applications together.
+ten queries makes eleven events. An error that comes with 20 lines of the log makes 21, and takes about 3.5 KB when these
+lines are all different. The lost events are counted for all the applications together.
 
 ## Lost events
 

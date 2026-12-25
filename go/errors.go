@@ -56,7 +56,7 @@ func contains(err, target error) (found bool) {
 func (e *entry) report(r *report) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	r.lines = slices.Clip(e.log)
+	r.lines = e.log
 	if e.finished {
 		// What the application still does after its response.
 		e.sendAlone(r)
@@ -68,10 +68,6 @@ func (e *entry) report(r *report) {
 		}
 		if len(known.frames) > len(r.frames) {
 			r.frames = known.frames
-		}
-		if contains(r.err, known.err) {
-			// It is the same one, which went on its way since then.
-			r.lines = known.lines
 		}
 
 		return true

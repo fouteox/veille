@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	laravel "go.laravel.com"
+	"go.laravel.com/auth/social"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
 	"github.com/fouteox/veille/go/internal/mask"
@@ -145,6 +148,68 @@ func TestEachErrorHasItsOwnLines(t *testing.T) {
 				t.Errorf("-want +got:\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestTheLinesOfAnErrorThatComesAgainPrecedeItsLastTime(t *testing.T) {
+	// The same one each time, as a package declares them.
+	refused := errors.New("refused")
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		for _, line := range []string{"First", "Second"} {
+			slog.InfoContext(r, line)
+			laravel.Report(r, refused)
+		}
+		slog.InfoContext(r, "Too late")
+
+		return web.NoContent()
+	}), nil)
+	app.Get("/orders")
+
+	frames := app.received()
+	equal(t, linesOf(frames, only(t, frames, "request")), []string{"200 First", "400 refused", "200 Second"})
+}
+
+func TestTheWarningsOfLaravelAreLinesToo(t *testing.T) {
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		slog.InfoContext(r, "Read "+root+"/data/a.json")
+		// Laravel warns that nothing configures it.
+		_ = social.Redirect(r, social.GitHub)
+
+		return web.NoContent().WithStatus(503)
+	}), nil)
+	app.Get("/orders")
+
+	frames := app.received()
+	lines := linesOf(frames, only(t, frames, "request"))
+	if len(lines) != 2 || lines[0] != "200 Read data/a.json" || !strings.HasPrefix(lines[1], "300 ") {
+		t.Errorf("got %q", lines)
+	}
+}
+
+func TestATaskThatFailsHasOnlyTheLinesOfTheApplication(t *testing.T) {
+	options := laravel.Options{
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Call("cleanup", func(ctx context.Context) error {
+				slog.InfoContext(ctx, "Nothing to clean")
+
+				return errors.New("cleanup failed")
+			}).EveryMinute()
+			s.Exec("false").EveryMinute()
+		},
+	}
+	options.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	app := monitor(t, writingTheLogs(t, options), nil)
+	app.Command("schedule:run").AssertFailed()
+
+	frames := app.received()
+	for _, task := range entries(frames, "task") {
+		// The scheduler writes a line for the command that failed, which would only repeat its task.
+		want := map[string][]string{"cleanup": {"200 Nothing to clean"}, "false": nil}
+		equal(t, linesOf(frames, task), want[task.text("label")])
 	}
 }
 

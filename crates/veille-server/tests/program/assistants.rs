@@ -256,11 +256,9 @@ fn an_error_keeps_its_text_and_the_log_before_it() {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let now = u64::try_from(now.as_micros()).unwrap();
     values["start_us"] = json!(now);
-    veille
-        .agent()
-        .log(&json!({"trace_id": 7, "entry_id": 8, "start_us": now + 1,
-        "label": "Stock is low, one left"}));
-    veille.agent().send_with("GET /broken", &values);
+    let line = json!({"trace_id": 7, "entry_id": 8, "start_us": now + 1,
+        "label": "Stock is low, one left"});
+    veille.agent().send_logged("GET /broken", &values, &line);
     wait("the route is not stored", 15, || {
         veille.hits("GET /broken") == 1
     });

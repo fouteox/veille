@@ -18,7 +18,7 @@
       <li>
         <span>{m.date_clock({at: line.start_us / 1000})}</span>
         <Level level={line.level} />
-        <div><Sql text={line.message} /></div>
+        <div><Sql text={line.message} cut={line.cut} /></div>
       </li>
     {/each}
   </ol>

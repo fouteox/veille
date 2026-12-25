@@ -1,7 +1,7 @@
 //! What a coding assistant reads, with the Model Context Protocol. It changes nothing.
 use super::{api::stored, overriding};
 use crate::{
-    protocol::{Kind, level},
+    protocol::{Kind, flag, level},
     storage::{Applications, List, LogLine, Period, Rows, State, Storage, TraceEvent},
 };
 use anyhow::Result;
@@ -170,10 +170,11 @@ struct Logged {
 
 impl From<LogLine> for Logged {
     fn from(line: LogLine) -> Self {
+        let end = if line.cut { "…" } else { "" };
         Self {
             start_us: line.start_us,
             level: level::name(line.level),
-            message: line.message,
+            message: line.message + end,
         }
     }
 }
@@ -306,6 +307,7 @@ fn entries(trace: Vec<TraceEvent>) -> Result<Vec<Entry>> {
                 start_us: event.start_us,
                 level: event.status,
                 message: text.clone(),
+                cut: event.flags & flag::CUT_TEXT != 0,
             });
         } else if event.is_detail {
             let same = details.entry(event.entry_id).or_default();
@@ -530,7 +532,10 @@ mod tests {
         let entries = entries(vec![
             event(1, 0, 1, 90),
             line(5, 300, 7, "Stock is low"),
-            line(6, 200, 8, "Paid"),
+            TraceEvent {
+                flags: flag::CUT_TEXT,
+                ..line(6, 200, 8, "Paid by")
+            },
             // The text of a line that comes again is only sent once.
             line(7, 300, 7, ""),
             event(1, flag::DETAIL, 9, 10),
@@ -540,7 +545,7 @@ mod tests {
             entry["log"],
             json!({"rows": [
                 {"start_us": 5, "level": "warning", "message": "Stock is low"},
-                {"start_us": 6, "level": "info", "message": "Paid"},
+                {"start_us": 6, "level": "info", "message": "Paid by…"},
                 {"start_us": 7, "level": "warning", "message": "Stock is low"},
             ], "more": false})
         );
@@ -553,6 +558,7 @@ mod tests {
             start_us,
             level: level::INFO,
             message: "x".repeat(1024),
+            cut: false,
         });
         let log = read_back(&Page::log(lines.collect()).unwrap());
         assert_eq!(log["more"], true);

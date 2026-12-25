@@ -119,8 +119,8 @@ When a request, job, command or scheduled task fails, or meets an error, the pac
 the application wrote to its log before this error. The issue and the trace show them. Without an error, no line is
 sent.
 
-- Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In Go and Rust, neither are the lines of
-  Laravel itself below a warning.
+- Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In PHP, neither are the
+  deprecations, and in Go and Rust, the lines of Laravel itself below a warning.
 - A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
   with the text stays in the application, except the error that a line of Go or Rust holds, which ends its text.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.

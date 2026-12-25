@@ -26,12 +26,13 @@ use crate::{
     clock::{DAY, HOUR, MINUTE},
     ingest::QueuedBatch,
     protocol::{
-        ERROR_ONLY, Envelope, Event, Kind, Schedule, Share, flag, key, level, testing::sample_event,
+        ERROR_ONLY, Envelope, Event, Kind, MAX_LOG_LINES, Schedule, Share, flag, key, level,
+        testing::sample_event,
     },
 };
 use anyhow::Result;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{iter, sync::Arc, time::Duration};
 use tempfile::TempDir;
 
 const KEPT: u8 = flag::KEPT;

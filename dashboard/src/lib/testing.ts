@@ -80,7 +80,8 @@ export const occurrence = (more: Partial<Occurrence> = {}): Occurrence => ({
 export const line = (message: string, level = 200, start_us = Date.parse(SEEN) * 1000): LogLine => ({
   start_us,
   level,
-  message
+  message,
+  cut: false
 })
 
 const DAY = 86_400

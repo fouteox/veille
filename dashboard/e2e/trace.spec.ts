@@ -50,6 +50,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   await expect(page.getByText('attempt 2 · queue high · web-1 · version 4f1c · waited 1.5ms')).toBeVisible()
   // The log before it, among its queries, without a duration.
   const line = tables.last().locator('tbody tr').nth(1)
+  await expect(line.locator('rect title')).toHaveText('+100ms')
   expect(await texts(line.getByRole('cell'))).toEqual(['+100ms', 'LOG Stock is low, one left warning', '', ''])
   // Its query, cut by the agent, is placed on the length of this job, not of the trace.
   const query = tables.last().locator('tbody tr').last()

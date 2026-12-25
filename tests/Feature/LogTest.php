@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Monolog\Handler\TestHandler;
@@ -35,6 +38,8 @@ it('takes an error of the log for an error, once, without its context nor its va
     'warning' => [fn () => Log::warning('Low stock for '.CANARY), [[200, 0, '', '']]],
     'error' => [refund(...), [[200, ERROR, 'Log::error', 'Refund refused for [email]']]],
     'critical' => [fn () => Log::critical('Disk full'), [[200, ERROR, 'Log::critical', 'Disk full']]],
+    // Laravel accepts it.
+    'in capitals' => [fn () => Log::log('ERROR', 'Disk full'), [[200, ERROR, 'Log::error', 'Disk full']]],
     'only the first of a loop' => [function (): void {
         foreach (['emergency', 'error', 'alert'] as $level) {
             Log::log($level, "Failure $level");
@@ -90,7 +95,7 @@ it('starts the stack of a logged error in the application', function (Closure $l
 it('sends what the application logged before an error', function (Closure $action, array $expected) {
     Route::get('/log', function () use ($action) {
         Log::channel('null')->info('Order received from '.CANARY.'@example.test', ['customer' => CANARY]);
-        Log::warning('Stock is low, one left');
+        Log::log('WARNING', 'Stock is low, one left');
         $action();
 
         return 'ok';
@@ -125,6 +130,31 @@ it('sends nothing that the application does not write to its log', function () {
 
     expect($this->frames()->details(EntryKind::Log)->rows('label'))->toBe([['Written']]);
 });
+
+it('sends no deprecation, which would push out what the application logs', function (bool $trace) {
+    config(['logging.deprecations' => ['channel' => 'null', 'trace' => $trace]]);
+    putenv('LOG_DEPRECATIONS_WHILE_TESTING=true');
+    Route::get('/log', function () {
+        Log::warning('Stock is low, one left');
+        for ($i = 0; $i < 20; $i++) {
+            new HandleExceptions()->handleDeprecationError("Function $i() is deprecated", 'app/Stock.php', 1);
+        }
+        throw new LogicException('No stock');
+    });
+    $seen = 0;
+    Event::listen(MessageLogged::class, function () use (&$seen) {
+        $seen++;
+    });
+
+    try {
+        $this->visit('/log');
+    } finally {
+        putenv('LOG_DEPRECATIONS_WHILE_TESTING');
+    }
+
+    expect($this->frames()->details(EntryKind::Log)->rows('label'))->toBe([['Stock is low, one left']])
+        ->and($seen)->toBe(22);
+})->with(['without their calls' => false, 'with their calls' => true]);
 
 it('sends no line when messages are masked entirely', function () {
     config(['veille.mask_messages' => true]);

@@ -46,7 +46,7 @@ final readonly class EntryEncoder
     }
 
     /** @param list<array{string, string, int}> $log level, message and time of the lines that precede the error */
-    public function encode(int $status, int $durationUs, ?ErrorReport $error, array $log = []): EncodedEntry
+    public function encode(int $status, int $durationUs, ?ErrorReport $error, array $log): EncodedEntry
     {
         $entry = $this->entry;
         [$lines, $logged] = $this->lines($log);

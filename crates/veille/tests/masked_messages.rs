@@ -30,6 +30,7 @@ async fn no_line_of_the_log_leaves_with_an_error() {
             routing.api(|route: &mut laravel::routing::Router| {
                 route.get("/orders", async || {
                     tracing::info!("A customer called Martin");
+                    tracing::error!("Refused to Martin");
                     Err::<&str, laravel::Error>(std::io::Error::other("no stock").into())
                 });
                 route.get("/last", async || "shown");

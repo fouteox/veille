@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob b53b582d7328b3f19f9596eccd86344d9d490717 -->
+<!-- Translated from docs/protocol.md, git blob e861895215483fdb29b5dca254ceaec39bff34ed -->
 
 # Protocole
 
@@ -86,7 +86,9 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
   e-mails, les adresses IP, les jetons, les longs nombres et tout ce qui suit l'hôte dans une URL sont masqués, et la
   pile n'a pas d'arguments.
 - Une ligne du journal n'est envoyée qu'avec une erreur qui la suit, et elle est masquée comme le message d'une erreur.
-  Les données qui l'accompagnent ne sont pas lues, sauf l'erreur qu'elle porte.
+  Les données qui l'accompagnent ne sont pas lues, sauf l'erreur qu'elle porte. Les lignes d'une erreur qui revient dans
+  son entrée sont celles qui précèdent sa dernière fois. En PHP, la même exception signalée de nouveau n'est pas une
+  autre fois.
 - Pour un appel sortant, seul l'hôte est envoyé, avec son port s'il est inhabituel (jamais en Rust). Une partie de l'hôte
   qui ressemble à un numéro de compte ou à un jeton devient `*`.
 - Pour un utilisateur, seuls sont envoyés les huit premiers octets d'un HMAC-SHA256 de son type et de son identifiant,

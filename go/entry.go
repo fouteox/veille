@@ -328,7 +328,7 @@ func (e *entry) finish() {
 	if len(e.errors) > 0 {
 		e.lines = e.errors[len(e.errors)-1].lines
 	} else if e.status >= 500 {
-		e.lines = slices.Clip(e.log)
+		e.lines = e.log
 	}
 	last := max(len(e.errors)-1, 0)
 	others := e.errors[:last]
@@ -364,6 +364,7 @@ func (r *recorder) send(e *entry) {
 		r.err = nil
 		size += reportBytes + len(r.message)
 	}
+	// Those in both count twice, which only makes the limit safer.
 	for _, line := range slices.Concat(e.log, e.lines) {
 		size += lineBytes + len(line.message)
 	}

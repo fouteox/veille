@@ -307,10 +307,8 @@ fn an_error_comes_with_the_last_lines_of_the_log() {
         for index in 1..=21 {
             entry.log(level::DEBUG, format!("line {index}"));
         }
-        entry.log(
-            level::WARNING,
-            "Stock is low for ada@example.test,\none left".to_owned(),
-        );
+        let last = "/srv/app/data/a.json is missing for ada@example.test,\none left";
+        entry.log(level::WARNING, last.to_owned());
         sent(entry, status)
     };
     let sends = failing(500);
@@ -319,7 +317,10 @@ fn an_error_comes_with_the_last_lines_of_the_log() {
     assert_eq!(sent[0], (level::DEBUG, "line 3"));
     assert_eq!(
         sent[19],
-        (level::WARNING, "Stock is low for [email], one left")
+        (
+            level::WARNING,
+            "data/a.json is missing for [email], one left"
+        )
     );
     // They are not counted among the queries.
     assert_eq!(sends[0][0].flags, flag::KEPT);
@@ -346,6 +347,35 @@ fn each_error_has_the_lines_that_precede_it() {
     assert_eq!(lines(&sends[0]), [first, a]);
     assert_eq!(lines(&sends[1]), [first]);
     assert_eq!(lines(&sent(next, ERROR_ONLY)[0]), [first, a, b]);
+}
+
+#[test]
+fn the_lines_of_an_error_that_comes_again_precede_its_last_time() {
+    let mut entry = request();
+    for line in ["first", "second"] {
+        entry.log(level::INFO, line.to_owned());
+        entry.report(laravel::Error::msg("a"), "a".to_owned());
+    }
+    entry.log(level::ERROR, "a".to_owned());
+    let sends = sent(entry, 200);
+    assert_eq!(sends.len(), 1);
+    assert_eq!(lines(&sends[0]), [(200, "first"), (200, "second")]);
+}
+
+#[test]
+fn a_line_weighs_once_whatever_the_errors_that_it_precedes() {
+    let weight = |lines: usize| {
+        let mut entry = request();
+        for _ in 0..lines {
+            entry.log(level::INFO, "a".repeat(8000));
+        }
+        entry.report(laravel::Error::msg("a"), "a".to_owned());
+        entry.log(level::INFO, "b".repeat(8000 * lines));
+        entry.report(laravel::Error::msg("b"), "b".to_owned());
+        entry.finish(500).unwrap().weight()
+    };
+    let lines = weight(2) - weight(0);
+    assert!((32_000..34_000).contains(&lines), "{lines}");
 }
 
 #[test]

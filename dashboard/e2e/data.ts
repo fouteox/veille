@@ -173,7 +173,7 @@ export const answers = (): Record<string, unknown> => ({
     log: [
       ...['Cart opened', 'Order received', 'Card read', 'Address checked'].map(text => neutral.line(text)),
       neutral.line('Bank called again', 250),
-      neutral.line('Stock is low, one left', 300)
+      {...neutral.line('Stock is low, one left', 300), cut: true}
     ]
   },
   'issues/4': {issue: issues.failure, occurrences: [], log: []},

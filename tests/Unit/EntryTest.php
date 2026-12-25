@@ -277,6 +277,19 @@ test('each error has the lines that precede it', function () {
     expect(sentLines($next->finish(Entry::ERROR_ONLY)))->toBe([[200, 'First'], [400, 'a'], [400, 'b']]);
 });
 
+test('the lines of an error that comes again precede its last time', function () {
+    $entry = entry();
+    $entry->log('info', 'First');
+    $entry->report(errorAt('/app/a.php', 1, 'a'));
+    $entry->log('info', 'Second');
+    $last = errorAt('/app/a.php', 1, 'a');
+    $entry->report($last);
+    // Laravel announces an exception several times, which does not make it another one.
+    $entry->log('error', 'a');
+    $entry->report($last);
+    expect(sentLines($entry->finish(200, 100)))->toBe([[200, 'First'], [200, 'Second']]);
+});
+
 test('a line that comes again only sends its text once, apart from the same text of a query', function () {
     $entry = entry();
     foreach (['info', 'notice'] as $level) {
@@ -301,6 +314,25 @@ test('the lines stay whatever the queries weigh, and say when they are cut', fun
     expect($lines)->toHaveCount(20);
     expect($lines[0]->has(Flag::CUT_TEXT))->toBeTrue();
     expect(strlen($lines[0]->text('label')))->toBeLessThanOrEqual(Protocol::read()->maxBytes['message']);
+});
+
+test('a line keeps its level, loses its values and the folder of the application, and says that it was cut', function () {
+    $entry = entry(origin: here());
+    $entry->log('warning', 'Read '.dirname(__DIR__).'/data/a.json');
+    $entry->log('verbose', 'Not a level of Laravel');
+    $entry->log('info', 'Refused "'.str_repeat('a', 9000).'"');
+    $encoded = $entry->finish(500, 100);
+    expect(sentLines($encoded))->toBe([[300, 'Read data/a.json'], [200, 'Not a level of Laravel'], [200, 'Refused ?']]);
+    expect(Frame::all($encoded->bytes)[3]->has(Flag::CUT_TEXT))->toBeTrue();
+});
+
+test('the end of a long line does not stay in memory', function () {
+    $entry = entry();
+    $before = memory_get_usage();
+    for ($i = 0; $i < 20; $i++) {
+        $entry->log('info', str_repeat((string) $i, 1_000_000));
+    }
+    expect(memory_get_usage() - $before)->toBeLessThan(1_000_000);
 });
 
 /** @return list<string> class and message of each error of a finished entry, its own first */

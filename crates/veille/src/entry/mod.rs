@@ -18,8 +18,9 @@ use crate::{
 use laravel::db::Driver;
 use log::{Line, Log};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     panic::Location,
+    ptr,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use veille_protocol::{ERROR_ONLY, Kind, MAX_DETAILS, SLOW, flag, key};
@@ -287,12 +288,17 @@ impl Finished {
     pub fn weight(&self) -> usize {
         const ENTRY: usize = 1024;
         let failures = self.entry.failures.iter();
-        let weight = |known: &Reported| known.failure.weight() + known.log.weight();
+        // The errors share the lines that precede several of them.
+        let mut lines = HashSet::new();
+        let lines = self
+            .logs()
+            .flat_map(Log::lines)
+            .filter(|line| lines.insert(ptr::from_ref(*line)));
         ENTRY
             + self.entry.sql_bytes
             + self.entry.details.capacity() * size_of::<Detail>()
-            + self.log.weight()
-            + failures.map(weight).sum::<usize>()
+            + lines.map(Line::weight).sum::<usize>()
+            + failures.map(|known| known.failure.weight()).sum::<usize>()
     }
 
     /// To count them when they are lost.
@@ -303,9 +309,14 @@ impl Finished {
             0
         };
         let failures = self.entry.failures.len().max(1);
-        let logs = self.entry.failures.iter().map(|known| &known.log);
-        let logs = logs.chain([&self.log]).map(|log| log.lines().len());
+        let logs = self.logs().map(|log| log.lines().len());
         u32::try_from(details + failures + logs.sum::<usize>()).unwrap_or(u32::MAX)
+    }
+
+    /// The lines sent with each error.
+    fn logs(&self) -> impl Iterator<Item = &Log> {
+        let earlier = self.entry.failures.iter().map(|known| &known.log);
+        earlier.chain([&self.log])
     }
 
     /// The errors reported before the last one, each in its own entry.

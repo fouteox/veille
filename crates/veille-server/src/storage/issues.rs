@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     clock::{DAY, MINUTE},
-    protocol::{Kind, MAX_LOG_LINES},
+    protocol::{Kind, MAX_LOG_LINES, flag},
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -48,6 +48,8 @@ pub struct LogLine {
     /// Its number, see `protocol::level`.
     pub level: u16,
     pub message: String,
+    /// The package cut its text.
+    pub cut: bool,
 }
 
 /// The last entry and the last run of the scheduler examined in a file.
@@ -242,6 +244,7 @@ impl Reader<'_> {
                         start_us: event.start_us,
                         level: event.status,
                         message: text.optional()?.unwrap_or_default(),
+                        cut: event.has(flag::CUT_TEXT),
                     });
                 }
             }

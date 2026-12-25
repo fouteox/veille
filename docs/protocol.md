@@ -80,7 +80,8 @@ Every package that implements this protocol must mask data before it leaves the 
 - An error is sent with its class, its message and its stack trace. Quoted values, emails, IP addresses, tokens, long
   numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments.
 - A line of the log is sent only with an error that follows it, and is masked like the message of an error. The data that
-  comes with it is not read, except the error that it holds.
+  comes with it is not read, except the error that it holds. The lines of an error that comes again in its entry are
+  those that precede its last time. In PHP, the same exception reported again is not another time.
 - For an outgoing request, only the host is sent, with its port when it is unusual (never in Rust). A part of the host
   that looks like an account number or a token becomes `*`.
 - For a user, only the first eight bytes of an HMAC-SHA256 of the type of user and its identifier are sent, signed with

@@ -59,7 +59,7 @@ test('an error comes with what the log said just before', async ({page}) => {
     '00:12:09.000 info Card read',
     '00:12:09.000 info Address checked',
     '00:12:09.000 notice Bank called again',
-    '00:12:09.000 warning Stock is low, one left'
+    '00:12:09.000 warning Stock is low, one left…'
   ])
   await expect(lines.locator('.warned')).toHaveText('warning')
   await panel(page).getByRole('button', {name: 'Show the 6 lines'}).click()

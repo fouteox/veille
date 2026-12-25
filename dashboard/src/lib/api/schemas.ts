@@ -92,7 +92,9 @@ export type Occurrence = v.InferOutput<typeof Occurrence>
 const LogLine = v.object({
   start_us: v.number(),
   level: v.number(),
-  message: v.string()
+  message: v.string(),
+  /** The package cut its text. */
+  cut: v.boolean()
 })
 export type LogLine = v.InferOutput<typeof LogLine>
 export const IssueDetails = v.object({

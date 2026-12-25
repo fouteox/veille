@@ -88,8 +88,8 @@ function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]}
  */
 export function report({issue, occurrences, log, chart, period, address}: Report): string {
   const {event, facts, evidence} = describe(issue)
-  const lines = log.map(({start_us, level, message}) =>
-    [m.date_clock({at: start_us / 1000}), levelName(level), message].join(' ')
+  const lines = log.map(({start_us, level, message, cut}) =>
+    [m.date_clock({at: start_us / 1000}), levelName(level), cut ? `${message}…` : message].join(' ')
   )
   const steps = (chart?.points ?? [])
     .slice(-STEPS)

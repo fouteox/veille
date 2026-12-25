@@ -411,20 +411,19 @@ func TestAStuckVeilleLeavesItsTimeToTheProviderOfTheApplication(t *testing.T) {
 	}
 	defer func() { _ = listener.Close() }()
 	provider := &slowlyStopped{TracerProvider: sdktrace.NewTracerProvider()}
-	options := routes(func(route *routing.Router) {
-		route.Get("/orders", func(r *web.Request) *web.Response {
-			for i := range 20 {
-				_, _ = db.Exec(r, fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i))
-			}
+	options := logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		slog.InfoContext(r, "Stock is low")
+		for i := range 20 {
+			_, _ = db.Exec(r, fmt.Sprintf("select 1 as %s%d", strings.Repeat("a", 10_000), i))
+		}
 
-			return web.NoContent()
-		})
+		return web.NoContent().WithStatus(503)
 	})
 	options.TracerProvider = provider
 	app := monitor(t, options, map[string]string{"VEILLE_SOCKET": socket})
 	// More than the kernel keeps for a reader.
 	for range 5 {
-		app.Get("/orders").AssertNoContent()
+		app.Get("/orders").AssertStatus(503)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
@@ -436,12 +435,12 @@ func TestAStuckVeilleLeavesItsTimeToTheProviderOfTheApplication(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "the collector is away") {
 		t.Errorf("got %v, want both errors", err)
 	}
-	// What is left behind is counted: each request comes with its 20 queries.
+	// What is left behind is counted: each request comes with a line of the log and 20 queries.
 	report, err := os.ReadFile(socket + ".lost")
 	if err != nil || len(report) != 4 {
 		t.Fatalf("got the losses %v, %v", report, err)
 	}
-	if lost := binary.BigEndian.Uint32(report); lost == 0 || lost%21 != 0 {
+	if lost := binary.BigEndian.Uint32(report); lost == 0 || lost%22 != 0 {
 		t.Errorf("%d events are lost", lost)
 	}
 }

@@ -9,6 +9,13 @@ pub(super) struct Line {
     pub start_us: u64,
 }
 
+impl Line {
+    /// About what it holds in memory.
+    pub fn weight(&self) -> usize {
+        size_of::<Self>() + self.message.len()
+    }
+}
+
 /// The last lines of a log, which its copies share.
 #[derive(Clone, Default)]
 pub(super) struct Log(VecDeque<Arc<Line>>);
@@ -23,12 +30,5 @@ impl Log {
 
     pub fn lines(&self) -> impl ExactSizeIterator<Item = &Line> {
         self.0.iter().map(Arc::as_ref)
-    }
-
-    /// About what it holds in memory.
-    pub fn weight(&self) -> usize {
-        self.lines()
-            .map(|line| size_of::<Line>() + line.message.len())
-            .sum()
     }
 }

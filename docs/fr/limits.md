@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob fc593e1916b7b75579fec58a0b3a069c4620f6f7 -->
+<!-- Translated from docs/limits.md, git blob 02b1396af89470397837f03a241a7e525c58086e -->
 
 # Limites connues
 
@@ -18,8 +18,9 @@ ce que chaque paquet n'enregistre pas.
 
 Une installation de Veille suit au plus 50 applications : [retirez-en une](maintenance.md#désinstaller) pour faire de la
 place. Elle accepte au plus 256 relais actifs. Ses données demandent un disque local ou un volume en mode bloc, avec
-environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Les événements perdus sont
-comptés pour toutes les applications ensemble.
+environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Une erreur
+accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand ces lignes sont toutes différentes. Les
+événements perdus sont comptés pour toutes les applications ensemble.
 
 ## Événements perdus
 

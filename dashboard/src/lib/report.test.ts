@@ -31,7 +31,7 @@ const week = chart({
 })
 const occurrences = [seen, {...seen, kind: 'job', label: 'App\\Jobs\\Pay', message: 'Refused', attempt: 2} as const]
 const address = 'http://veille.test/issues/3?period=7d'
-const log = [line('Order received'), line('Stock is low, one left', 300)]
+const log = [line('Order received'), {...line('Stock is low, one left', 300), cut: true}]
 const whole = {issue: refusal, occurrences, log, chart: week, period: '7d', address} as const
 const alone = {...whole, occurrences: [], log: [], chart: null}
 
@@ -45,7 +45,7 @@ First time: December 20, 2026 at 09:00:00 GMT+1, version v1
 Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
   expect(stack).toBe(`Stack:\n\`\`\`\n${refusal.stack}\n\`\`\``)
   expect(lines).toBe(
-    'Log before the last error:\n```\n00:12:09.000 info Order received\n00:12:09.000 warning Stock is low, one left\n```'
+    'Log before the last error:\n```\n00:12:09.000 info Order received\n00:12:09.000 warning Stock is low, one left…\n```'
   )
   // Only the last steps: enough to see whether it speeds up.
   expect(steps?.split('\n')).toHaveLength(13)

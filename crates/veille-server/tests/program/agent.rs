@@ -95,9 +95,10 @@ impl Agent {
         self.write(&entry_with("entry", route, values)).unwrap();
     }
 
-    /// A line of the log, before the error of an entry.
-    pub fn log(&self, values: &Value) {
-        self.write(&frame("log", values)).unwrap();
+    /// A route whose entry has other values too, with a line of the log.
+    pub fn send_logged(&self, route: &str, values: &Value, line: &Value) {
+        let frames = [entry_with("entry", route, values), frame("log", line)];
+        self.write(&frames.concat()).unwrap();
     }
 
     /// The same, from an application that says its name.

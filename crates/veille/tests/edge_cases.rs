@@ -86,6 +86,8 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
         ("APP_ENV", "local"),
         ("CACHE_STORE", "memory"),
         ("LOG_LEVEL", "error"),
+        // Lines of nine megabytes, which stop a runner of GitHub.
+        ("LOG_STDERR_LEVEL", "off"),
         ("VEILLE_SOCKET", socket.to_str().unwrap()),
     ];
     let app = Application::configure()

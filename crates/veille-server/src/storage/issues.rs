@@ -146,12 +146,12 @@ fn track_day(
                     "WITH start AS MATERIALIZED (
                          SELECT source AS id, min(start_us) AS first_us FROM day.entry WHERE id > ?2 GROUP BY source
                      ), met AS (
-                         SELECT release, min(?1, coalesce(min(first_us), ?1)) AS first_us, max(id) AS last
+                         SELECT release, min(?1, coalesce(min(first_us), ?1)) AS first_us, min(id) AS first
                          FROM day.source LEFT JOIN start USING (id)
-                         WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY last DESC LIMIT ?4
+                         WHERE id > ?3 AND release <> '' GROUP BY release ORDER BY max(id) DESC LIMIT ?4
                      )
                      INSERT OR {known_version} INTO deployment (release, first_us)
-                     SELECT release, first_us FROM met ORDER BY last"
+                     SELECT release, first_us FROM met ORDER BY first"
                 ),
                 [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
             )?;

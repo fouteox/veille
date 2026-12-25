@@ -61,10 +61,17 @@ fn going_back_to_a_former_version_is_not_a_deployment() {
 }
 
 #[test]
-fn the_version_to_replace_is_the_last_of_those_met_together() {
+fn the_version_to_replace_is_the_last_to_appear() {
     let mut store = Store::new();
-    let versions = ["v3", "v1", "v2"];
-    store.receive(versions.map(|v| released(v, refusal(NOW))).into());
+    // A gradual deployment: another server of the version before starts to answer last.
+    let sources = [
+        ("web-1", "v3"),
+        ("web-1", "v1"),
+        ("web-1", "v2"),
+        ("web-2", "v1"),
+    ];
+    let answer = |(server, version)| from_source(refusal(NOW), ["", server, version]);
+    store.receive(sources.map(answer).into());
     store.choose(Choice::NextDeployment);
     assert_eq!(store.issues(State::Resolved)[0]["newest_release"], "v2");
 }

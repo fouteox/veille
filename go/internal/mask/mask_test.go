@@ -154,7 +154,7 @@ func TestALongMessageIsCut(t *testing.T) {
 	}
 	// A value takes no room once it is masked, but nobody knows what followed.
 	for length, want := range map[int]bool{8192: false, 8193: true} {
-		if got, cut := mask.Message("'"+strings.Repeat("a", length-2)+"'", ""); cut != want || len(got) > 1 {
+		if got, cut := mask.Message("'"+strings.Repeat("a", length-4)+" a'", ""); cut != want || len(got) > 1 {
 			t.Errorf("%d bytes between quotes: cut %v, %q left", length, cut, got)
 		}
 	}

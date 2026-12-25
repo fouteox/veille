@@ -220,7 +220,7 @@ test('a logged error keeps the trace and says where it comes from', function () 
 
 test('a logged error says that it was cut, even if the mask makes it short', function () {
     $entry = entry();
-    $entry->logError('error', 'Refused "'.str_repeat('a', 9000).'"');
+    $entry->logError('error', 'Refused "'.str_repeat('a ', 4500).'"');
     $frame = Frame::first($entry->finish(200, 100)->bytes);
     expect($frame->text('message'))->toBe('Refused ?');
     expect($frame->has(Flag::CUT_TEXT))->toBeTrue();
@@ -321,7 +321,7 @@ test('a line keeps its level, loses its values and the folder of the application
     $entry = entry(origin: here());
     $entry->log('warning', 'Read '.dirname(__DIR__).'/data/a.json');
     $entry->log('verbose', 'Not a level of Laravel');
-    $entry->log('info', 'Refused "'.str_repeat('a', 9000).'"');
+    $entry->log('info', 'Refused "'.str_repeat('a ', 4500).'"');
     $encoded = $entry->finish(500, 100);
     expect(sentLines($encoded))->toBe([[300, 'Read data/a.json'], [200, 'Not a level of Laravel'], [200, 'Refused ?']]);
     expect(Frame::all($encoded->bytes)[3]->has(Flag::CUT_TEXT))->toBeTrue();

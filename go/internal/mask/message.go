@@ -1,6 +1,7 @@
 package mask
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 	"time"
@@ -16,7 +17,6 @@ const (
 	MaxMessage = 1024
 	// MaxMessageRead is how much of a message is read.
 	MaxMessageRead = 8 * MaxMessage
-	maxCutWord     = 256
 )
 
 // secrets are the key words that announce a secret, in English and in French.
@@ -104,11 +104,8 @@ func Free(text string) string {
 }
 
 // withoutCutWord removes the last word, which the cut may have left unrecognizable: half of an email looks like a name.
-// A text without spaces only loses its last bytes.
 func withoutCutWord(text string) string {
-	end := len(text) - maxCutWord
-
-	return text[:end+strings.LastIndexAny(text[end:], " \t\r\n")+1]
+	return cmp.Or(text[:strings.LastIndexAny(text, " \t\r\n")+1], Masked)
 }
 
 // Message returns the message of an error on one line, without the folder of the application, and whether it was cut.

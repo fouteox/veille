@@ -10,7 +10,6 @@ use veille_protocol::{MASKED_MESSAGE, MAX_MESSAGE};
 
 /// Bytes of a message that are read, far more than what is sent.
 const MAX_BYTES: usize = 8192;
-const MAX_CUT_WORD: usize = 256;
 
 /// What Laravel copies in its messages, without quotes that would tell it.
 static COPIES: LazyLock<Patterns> = LazyLock::new(|| {
@@ -138,12 +137,10 @@ pub(crate) fn readable_message(raw: &str) -> &str {
     start(raw, MAX_BYTES + char::MAX_LEN_UTF8).0
 }
 
-/// Without the last word, which the cut may have left unrecognizable: half of an email looks like a name. A text without
-/// spaces only loses its last bytes.
+/// Without the last word, which the cut may have left unrecognizable: half of an email looks like a name.
 fn without_cut_word(text: &str) -> &str {
-    let end = text.floor_char_boundary(text.len() - MAX_CUT_WORD);
-    let space = text.split_at(end).1.rfind([' ', '\t', '\r', '\n']);
-    text.split_at(end + space.map_or(0, |space| space + 1)).0
+    text.rfind([' ', '\t', '\r', '\n'])
+        .map_or(MASKED_MESSAGE, |space| text.split_at(space).0)
 }
 
 /// Without what Laravel copies, the query that failed, nor the values that the message of the database quotes. `None`

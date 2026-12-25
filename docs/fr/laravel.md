@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 32a79275d67284de11d9de81941cf16240cb08eb -->
+<!-- Translated from docs/laravel.md, git blob 9338e9a398ff04510529973ad724eacebc4d21a7 -->
 
 # Laravel for PHP
 
@@ -47,8 +47,8 @@ RestartSec=1
 WantedBy=multi-user.target
 ```
 
-- Le tableau de bord n'écoute que sur le serveur. Depuis votre ordinateur, ouvrez-le [par un tunnel SSH ou un nom de
-  domaine](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur).
+- Le tableau de bord n'écoute que sur le serveur. [Ouvrez-le depuis votre ordinateur ou votre
+  téléphone](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur), avec ou sans nom de domaine.
 - Lancez toutes les commandes de Veille avec l'utilisateur de ce service, même la première fois :
   `sudo -u www-data php artisan veille`. Si un autre utilisateur l'a démarrée d'abord, arrêtez-la puis lancez
   `sudo chown -R www-data storage/veille`.

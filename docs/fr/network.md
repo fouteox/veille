@@ -1,19 +1,90 @@
-<!-- Translated from docs/network.md, git blob 84b45a95766763a57b62460b850ef1c7ad565ebc -->
+<!-- Translated from docs/network.md, git blob 05c083bb0d79c2cd3eccebbf14093d3e106df286 -->
 
 # Accès à distance et relais
 
 ## Ouvrir le tableau de bord depuis un autre ordinateur
 
-Par défaut, le tableau de bord n'écoute que sur sa propre machine. Un tunnel SSH est le moyen le plus rapide d'y accéder :
+Par défaut, le tableau de bord n'écoute que sur sa propre machine. Il y a trois façons de l'ouvrir depuis un autre
+appareil, et les deux premières se passent de nom de domaine :
+
+| Depuis | Avec | Il vous faut |
+|---|---|---|
+| Votre ordinateur, quand vous voulez regarder | [Un tunnel SSH](#depuis-votre-ordinateur-avec-ssh) | Votre accès SSH |
+| Votre téléphone et vos ordinateurs, à tout moment | [Tailscale](#depuis-votre-téléphone-avec-tailscale) | Un compte, et son application sur chaque appareil |
+| N'importe quel navigateur | [Un nom de domaine](#avec-un-nom-de-domaine) | Un domaine et un proxy inverse |
+
+Le navigateur demande un utilisateur, `veille`, et un mot de passe. Les deux sont dans l'adresse du tableau de bord,
+`http://veille:<mot de passe>@127.0.0.1:8345/`, que le serveur affiche avec l'une de ces commandes :
+
+- avec Docker, `docker exec veille veille url` ;
+- avec `php artisan veille`, `php artisan veille:url`, avec l'utilisateur qui la lance ;
+- avec [le programme seul](installation.md#le-programme-seul), `sudo veille url`.
+
+Le mot de passe aléatoire est long. Si vous devez le taper sur un téléphone, choisissez le vôtre avec
+[`VEILLE_PASSWORD`](configuration.md#veille). Si votre Veille utilise un autre port, comme 8346, mettez-le partout à la
+place de 8345 dans ce qui suit.
+
+### Depuis votre ordinateur, avec SSH
 
 ```bash
 ssh -N -L 8345:127.0.0.1:8345 user@server
 ```
 
-La commande n'affiche rien. Laissez-la tourner, et ouvrez l'adresse que Veille a affichée sur le serveur. Si votre
-ordinateur utilise déjà le port 8345, écrivez `-L 8346:127.0.0.1:8345` et ouvrez le port 8346.
+La commande n'affiche rien. Laissez-la tourner, et ouvrez l'adresse du tableau de bord sur votre ordinateur. Ctrl+C
+ferme le tunnel. Si votre ordinateur utilise déjà le port 8345, écrivez `-L 8346:127.0.0.1:8345` et ouvrez le port 8346.
 
-Pour un nom de domaine, placez un proxy inverse en HTTPS devant le tableau de bord. Avec Caddy :
+Pour l'ouvrir souvent, ajoutez ceci à `~/.ssh/config` sur votre ordinateur :
+
+```
+Host veille
+    HostName server.example.com
+    User user
+    LocalForward 8345 127.0.0.1:8345
+```
+
+La commande devient alors `ssh -N veille`.
+
+### Depuis votre téléphone, avec Tailscale
+
+[Tailscale](https://tailscale.com) réunit vos appareils dans un réseau privé. Le serveur reçoit une adresse HTTPS que
+seuls les appareils de ce réseau peuvent ouvrir. C'est [gratuit pour un usage non
+commercial](https://tailscale.com/pricing), jusqu'à six utilisateurs. Une entreprise doit payer un abonnement.
+
+Lancez ces commandes sur le serveur, même si Veille tourne dans Docker. Si le serveur utilise déjà Tailscale, ne lancez
+que la dernière :
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --accept-dns=false # Garde les réglages DNS du serveur.
+sudo tailscale serve --bg --https=8345 8345
+```
+
+1. La deuxième commande affiche un lien. Ouvrez-le pour vous connecter et ajouter le serveur.
+2. Le nom du serveur sera public, dans le [registre des
+   certificats](https://tailscale.com/docs/how-to/set-up-https-certificates). S'il en dit trop, changez-le dans [la liste
+   de vos machines](https://console.tailscale.com/admin/machines) avant la troisième commande.
+3. La troisième commande affiche un autre lien la première fois. Ouvrez-le, **décochez « Tailscale Funnel »**, qui peut
+   ouvrir un serveur à tout Internet, et activez le HTTPS. La commande affiche alors l'adresse du tableau de bord, comme
+   `https://server.tail1234.ts.net:8345`.
+4. Installez [Tailscale](https://tailscale.com/download) sur votre téléphone ou votre ordinateur, connectez-vous avec le
+   même compte, et ouvrez cette adresse. La première fois, elle peut mettre une minute à répondre.
+
+Avant de la laisser en place :
+
+- Gardez `--https=8345`. Sinon, Tailscale prend le port 443, et le serveur web de votre application peut échouer à son
+  prochain redémarrage.
+- Par défaut, les appareils du réseau peuvent joindre tous les ports les uns des autres, même ceux que le pare-feu du
+  serveur bloque. Si d'autres personnes utilisent ce réseau, limitez cela dans ses [règles
+  d'accès](https://tailscale.com/docs/features/access-control/acls).
+- Le serveur doit se reconnecter au bout de 180 jours. Pour l'éviter, choisissez « Disable key expiry » dans le menu du
+  serveur, dans la liste de vos machines.
+
+Pour fermer cette adresse, lancez `sudo tailscale serve --https=8345 off`. Pour sortir le serveur du réseau, lancez
+`sudo tailscale logout`.
+
+### Avec un nom de domaine
+
+Placez un proxy inverse en HTTPS devant le tableau de bord. Avec Caddy :
 
 ```
 veille.example.com {
@@ -21,7 +92,7 @@ veille.example.com {
 }
 ```
 
-Avec nginx, dans le bloc `server` de votre domaine :
+Avec nginx, dans le bloc `server` d'un domaine réservé à Veille :
 
 ```nginx
 location / {
@@ -31,13 +102,11 @@ location / {
 }
 ```
 
-Le navigateur demande un utilisateur, `veille`, et un mot de passe. Les deux sont dans l'adresse que Veille affiche :
-`http://veille:<mot de passe>@127.0.0.1:8345/`. Pour choisir le mot de passe, réglez
-[`VEILLE_PASSWORD`](configuration.md#veille). Pour les liens des alertes, réglez `VEILLE_PUBLIC_URL` sur la nouvelle
-adresse.
-
 N'exposez jamais le port 8345 à Internet sans proxy : le mot de passe et le jeton des [assistants de code](assistants.md)
 circuleraient en clair.
+
+Avec Tailscale ou un nom de domaine, réglez `VEILLE_PUBLIC_URL` sur la nouvelle adresse : les liens des
+[alertes](alerts.md) y mènent alors.
 
 ## Une application sur une autre machine
 

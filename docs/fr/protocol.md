@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob 3eb2da0f49417eb1b680993149c163e0c049a6e7 -->
+<!-- Translated from docs/protocol.md, git blob de33909daab119bab6c5221ecc91ed0f91443f38 -->
 
 # Protocole
 
@@ -80,9 +80,10 @@ par la première ligne qui appartient à l'application.
 ### Tout le journal
 
 Les lignes qui précèdent une erreur sont des détails de type `log`. Quand l'application demande tout son journal, chaque
-ligne est aussi envoyée comme un détail de type `line`, toujours avec son texte. Elle peut partir avant son entrée, ou
-sans aucune : les lignes écrites hors d'une entrée partagent un `trace_id` et un `entry_id` qui leur sont propres. Elle
-est envoyée quel que soit l'échantillonnage, avec un `sample_percent` de 100.
+ligne est aussi envoyée comme un détail de type `line`, toujours avec son texte, et avec la même heure de début : Veille
+ne la montre alors qu'une fois. Elle peut partir avant son entrée, ou sans aucune : les lignes écrites hors d'une entrée
+partagent un `trace_id` et un `entry_id` qui leur sont propres. Elle est envoyée quel que soit l'échantillonnage, avec un
+`sample_percent` de 100.
 
 ### Vie privée
 

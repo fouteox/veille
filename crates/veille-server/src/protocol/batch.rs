@@ -201,6 +201,8 @@ impl Envelope {
         let before = self.event_count();
         for share in &mut self.shares {
             share.events.retain(|event| event.kind != Kind::Line);
+            // The queue only counts what is left.
+            share.events.shrink_to_fit();
         }
         let dropped = before - self.event_count();
         self.losses.push((Loss::Storage, dropped as u64));

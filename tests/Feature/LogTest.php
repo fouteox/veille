@@ -203,7 +203,9 @@ it('sends the lines before an error twice, for its issue and for the log', funct
 
     $this->visit('/log');
 
-    expect($this->frames()->details(EntryKind::Log)->rows('label'))->toBe([['Order ? received']])
+    // The time tells that it is the same line.
+    [[$timeUs]] = $this->frames()->details(EntryKind::Line)->rows('start_us');
+    expect($this->frames()->details(EntryKind::Log)->rows('start_us', 'label'))->toBe([[$timeUs, 'Order ? received']])
         ->and($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Order 290255 received'], ['No stock']]);
 });
 

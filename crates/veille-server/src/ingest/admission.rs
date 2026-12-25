@@ -171,6 +171,8 @@ mod tests {
         let written = waiting.recv().await.unwrap().envelope;
         assert_eq!(written.losses, [(Loss::Storage, 2)]);
         assert!(!written.has_lines());
+        // Its weight in the queue only counts what is left.
+        assert_eq!(written.shares[0].events.capacity(), 1);
     }
 
     #[tokio::test]

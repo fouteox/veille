@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob e468adeaab211efcd3d1ba5e4e0a418dddb9dbae -->
+<!-- Translated from docs/laravel.md, git blob 2f7239224405344709a1bf386a39141d678319b3 -->
 
 # Laravel for PHP
 
@@ -109,8 +109,8 @@ Mettez à jour Veille et ses relais avant d'activer ce réglage : une version p
 - Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
   `['otp' => 482913]`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets : placez ces valeurs dans le
   contexte.
-- Les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes. S'il est
-  tué, celles de sa dernière seconde peuvent être perdues.
+- Les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes, quand il en
+  écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont perdues.
 - Un million de lignes prend de 10 à 40 Mo selon leur longueur. Elles sont supprimées avec leur jour, après
   `VEILLE_RETENTION_DAYS`.
 - Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.

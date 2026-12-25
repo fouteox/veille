@@ -6,6 +6,7 @@ namespace Veille\Recorders;
 
 use Veille\Entries\Entry;
 use Veille\Entries\EntryEncoder;
+use Veille\Entries\EntryKind;
 use Veille\Entries\Label;
 use Veille\Masking\LogMasker;
 use Veille\Masking\MessageMasker;
@@ -23,7 +24,7 @@ final class Journal
     /** Less than what the stream takes at once. */
     private const int MAX_BYTES = 65_536;
 
-    /** Shorter, an entry sends its lines at its end. Longer, it sends them at this pace. */
+    /** Shorter, a request sends its lines at its end. Longer, it sends them at this pace. */
     private const int PACE_US = 1_000_000;
 
     /** @var list<array{int, int, string, string, string, int}> trace, entry, level, message, context and time in Unix microseconds */
@@ -45,18 +46,27 @@ final class Journal
         private readonly string $root = '',
     ) {}
 
-    /** @param array<array-key, mixed> $context read at once: what it refers to may change, or hold a lot of memory */
-    public function write(?Entry $entry, string $level, string $message, array $context): void
+    /**
+     * @param  array<array-key, mixed>  $context  read at once: what it refers to may change, or hold a lot of memory
+     * @param  ?int  $timeUs  the one that its entry gave to the line, by which Veille knows it again before an error
+     */
+    public function write(?Entry $entry, string $level, string $message, array $context, ?int $timeUs = null): void
     {
         $this->forgetParentProcess();
         // One byte too many tells the masker that the text is truncated.
         $message = substr($message, 0, MessageMasker::MAX_BYTES + 1);
         $context = $context === [] ? '' : LogMasker::context($context);
-        $now = (int) (microtime(true) * 1e6);
+        $timeUs ??= (int) (microtime(true) * 1e6);
         $ids = $entry === null ? $this->outside ??= [random_int(1, PHP_INT_MAX), random_int(1, PHP_INT_MAX)] : [$entry->trace->id, $entry->logId];
-        $this->lines[] = [...$ids, $level, $message, $context, $now];
+        $this->lines[] = [...$ids, $level, $message, $context, $timeUs];
         $this->bytes += strlen($message) + strlen($context);
-        $isLate = $now - max($this->flushedAt, $entry->startUs ?? $this->lines[0][5]) > self::PACE_US;
+        $startUs = match ($entry?->kind) {
+            null => $this->lines[0][5],
+            EntryKind::Request => $entry->startUs,
+            // The first line of a job or a command leaves at once: it may be the last one before it is killed.
+            default => 0,
+        };
+        $isLate = $timeUs - max($this->flushedAt, $startUs) > self::PACE_US;
         if ($isLate || count($this->lines) >= self::MAX_LINES || $this->bytes >= self::MAX_BYTES) {
             $this->flush();
         }
@@ -65,6 +75,9 @@ final class Journal
     public function flush(): void
     {
         $this->forgetParentProcess();
+        if ($this->lines === []) {
+            return;
+        }
         [$lines, $this->lines, $this->bytes, $this->outside] = [$this->lines, [], 0, null];
         $this->flushedAt = (int) (microtime(true) * 1e6);
         $frames = '';

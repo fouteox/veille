@@ -307,7 +307,7 @@ fn a_trace_shows_every_line_of_its_log_once() {
 }
 
 #[test]
-fn an_entry_whose_lines_were_lost_keeps_those_before_its_error() {
+fn a_line_that_was_lost_is_found_before_an_error() {
     let mut store = Store::new();
     let of = |entry_id, event| Event {
         trace_id: 9,
@@ -320,12 +320,24 @@ fn an_entry_whose_lines_were_lost_keeps_those_before_its_error() {
     };
     store.insert(vec![
         of(1, entry(NOW, 1)),
-        of(1, line(NOW, 9, level::INFO, "before the error of 1")),
+        of(1, line(NOW, 9, level::INFO, "order ?")),
+        of(
+            1,
+            line(NOW + 1, 9, level::INFO, "lost before the error of 1"),
+        ),
+        // What follows an entry repeats its lines.
         of(2, repeated),
-        of(2, line(NOW, 9, level::INFO, "before the error of 1")),
-        of(1, logged(NOW, 9, level::INFO, "line of 1")),
+        of(2, line(NOW, 9, level::INFO, "order ?")),
+        of(
+            2,
+            line(NOW + 1, 9, level::INFO, "lost before the error of 1"),
+        ),
+        of(1, logged(NOW, 9, level::INFO, "order 290255")),
         of(3, refusal(NOW)),
-        of(3, line(NOW + 1, 9, level::INFO, "before the error of 3")),
+        of(
+            3,
+            line(NOW + 2, 9, level::INFO, "lost before the error of 3"),
+        ),
     ]);
     // A job that runs three days later, and never ends.
     store.now += 3 * DAY;
@@ -340,15 +352,20 @@ fn an_entry_whose_lines_were_lost_keeps_those_before_its_error() {
     };
     assert_eq!(
         texts(true),
-        ["before the error of 3", "line of 1", "line of 4"]
+        [
+            "order 290255",
+            "lost before the error of 1",
+            "lost before the error of 3",
+            "line of 4"
+        ]
     );
-    // An assistant only reads what explains an error. The second text is that of the first one, sent once.
-    assert_eq!(texts(false).len(), 3);
+    // An assistant only reads what explains an error.
+    assert_eq!(texts(false).len(), 5);
     assert!(!texts(false).iter().any(|text| text.starts_with("line")));
 }
 
 #[test]
-fn a_talkative_trace_keeps_its_entries_and_its_warnings() {
+fn a_talkative_trace_keeps_its_entries_its_warnings_and_what_precedes_an_error() {
     let mut store = Store::new();
     let lines = (0..3000).map(|n| {
         logged(
@@ -362,11 +379,20 @@ fn a_talkative_trace_keeps_its_entries_and_its_warnings() {
             &format!("line {n}"),
         )
     });
-    store.insert(lines.chain([entry(NOW + 60, 7)]).collect());
+    let before_error = [
+        logged(NOW + 1, 9, level::INFO, "order 290255"),
+        line(NOW + 1, 9, level::INFO, "order ?"),
+    ];
+    let entry = entry(NOW + 60, 7);
+    store.insert(lines.chain(before_error).chain([entry]).collect());
     let events = store.trace(9);
     assert_eq!(events.len(), 2001);
     assert_eq!(
-        pick_all(&events[..2], ["label"]),
-        [json!(["GET /7"]), json!(["line 2999"])]
+        pick_all(&events[..3], ["label"]),
+        [
+            json!(["GET /7"]),
+            json!(["line 2999"]),
+            json!(["order 290255"])
+        ]
     );
 }

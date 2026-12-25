@@ -245,14 +245,21 @@ final class Entry
         $this->loggedError = [$report, $this->log];
     }
 
-    /** Any line of the log, once its own error is known: it does not precede itself. */
-    public function log(string $level, string $message): void
+    /**
+     * Any line of the log, once its own error is known: it does not precede itself.
+     *
+     * @return int its time, in Unix microseconds
+     */
+    public function log(string $level, string $message): int
     {
         if (count($this->log) === self::MAX_LOG_LINES) {
             array_shift($this->log);
         }
+        $timeUs = (int) (microtime(true) * 1e6);
         // One byte too many tells the masker that the text is truncated.
-        $this->log[] = [$level, substr($message, 0, MessageMasker::MAX_BYTES + 1), $this->startUs + $this->elapsedUs()];
+        $this->log[] = [$level, substr($message, 0, MessageMasker::MAX_BYTES + 1), $timeUs];
+
+        return $timeUs;
     }
 
     public function hasException(): bool

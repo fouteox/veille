@@ -75,9 +75,9 @@ ends with `{closure}`. Veille groups errors by the first line that belongs to th
 ### The whole log
 
 The lines that precede an error are details of kind `log`. When the application asks for its whole log, each line is also
-sent as a detail of kind `line`, always with its text. It may leave before its entry, or without any: the lines written
-outside an entry share a `trace_id` and an `entry_id` of their own. It is sent whatever the sampling, with a
-`sample_percent` of 100.
+sent as a detail of kind `line`, always with its text, and with the same start time: Veille then shows it once. It may
+leave before its entry, or without any: the lines written outside an entry share a `trace_id` and an `entry_id` of their
+own. It is sent whatever the sampling, with a `sample_percent` of 100.
 
 ### Privacy
 

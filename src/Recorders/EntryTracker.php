@@ -230,10 +230,10 @@ final class EntryTracker
         if ((bool) ($settings['mask_messages'] ?? false)) {
             return;
         }
-        $this->current?->log($level, $message);
+        $timeUs = $this->current?->log($level, $message);
         if (filter_var($settings['logs'] ?? false, FILTER_VALIDATE_BOOL)) {
             $this->journal ??= new Journal($this->transport, $this->origin->root);
-            $this->journal->write($this->current, $level, $message, $context);
+            $this->journal->write($this->current, $level, $message, $context, $timeUs);
             if ($this->processEnding) {
                 // Written by a destructor, or by another shutdown function: nothing else may come to send it.
                 $this->journal->flush();

@@ -93,6 +93,20 @@ test('a long entry sends its lines at once, but not one by one', function () {
         ->and($write('c', 500_001))->toBe(3);
 });
 
+test('the first line of a job does not wait: it may be the last one before the job is killed', function () {
+    $write = fn (string $message) => $this->journal->write(new Entry(EntryKind::Job, 'Import', new TraceContext(9, 0, false)), 'info', $message, []);
+    $write('a');
+    $write('b');
+    expect($this->veille->frames()->rows('label'))->toBe([['a']]);
+
+    // The end of a job, just before the next one.
+    $this->journal->flush();
+    Clock::advance(1_000_001);
+    $this->journal->flush();
+    $write('c');
+    expect($this->veille->frames()->rows('label'))->toBe([['a'], ['b'], ['c']]);
+});
+
 test('a text too long to be read whole is said to be cut, whatever is left of it', function () {
     $this->journal->write($this->entry, 'info', 'Read '.str_repeat('x', 9000), ['id' => 1]);
     $this->journal->flush();

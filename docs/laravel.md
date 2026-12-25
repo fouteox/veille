@@ -98,8 +98,8 @@ before you turn this on: an older one refuses the lines.
   `?`, but the names of its keys stay.
 - A phone, card or one-time code is recognized by the word before it, as in `phone: 91234567` or `['otp' => 482913]`.
   `Code 482913 sent` stays visible, as does a name without quotes: put such values in the context.
-- The lines leave after the response. A request or a job that lasts sends them every second or so. If it is killed, those
-  of its last second may be lost.
+- The lines leave after the response. A request or a job that lasts sends them about every second, when it writes a new
+  one. If it is killed, those that it wrote since it last sent some are lost.
 - A million lines take from 10 to 40 MB, depending on their length. They are deleted with their day, after
   `VEILLE_RETENTION_DAYS`.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.

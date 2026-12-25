@@ -3,7 +3,7 @@ use super::{
     details, log,
     window::{Reader, Rows},
 };
-use crate::protocol::{Event, Kind, flag, level};
+use crate::protocol::{Event, Kind, level};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
@@ -239,8 +239,8 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
     Ok(())
 }
 
-/// Every line of the log, when the application sends them. Those that came with an error are then the same, unless its
-/// own were lost.
+/// Every line of the log, when the application sends them. Those that came with an error only replace the ones that were
+/// lost: the same line has the same time.
 fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
     // A line can leave the day before its entry, or belong to a job that follows it by days and never ends.
     let known = |(_, db): &&_| first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
@@ -252,14 +252,19 @@ fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Res
         }
     }
     if !lines.0.is_empty() {
-        // What follows an entry repeats the last lines of that one.
-        let repeats = |found: &&Found| found.event.has(flag::COUNTED);
-        let known = first.0.iter().filter(repeats).chain(&lines.0);
-        let known = known.map(|found| found.event.entry_id);
-        let known = known.collect::<HashSet<_>>();
-        first.0.retain(|Found { event, .. }| {
-            event.kind != Kind::Log || !known.contains(&event.entry_id)
-        });
+        let logs = first.0.iter().map(|found| &found.event);
+        let logs = logs.filter(|event| event.kind == Kind::Log);
+        let mut lost = logs.map(|event| event.start_us).collect::<HashSet<_>>();
+        for Found { event, .. } in &mut lines.0 {
+            if lost.remove(&event.start_us) {
+                // It takes the place of the other one, which the limit never cuts.
+                event.kind = Kind::Log;
+            }
+        }
+        // What follows an entry repeats its last lines: one is enough.
+        first
+            .0
+            .retain(|Found { event, .. }| event.kind != Kind::Log || lost.remove(&event.start_us));
         first.0.append(&mut lines.0);
     }
     Ok(())

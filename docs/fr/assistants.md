@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob e3a9f47f92983aa47ce0550f57d3c8b61aedb293 -->
+<!-- Translated from docs/assistants.md, git blob dbb5d4379ada4e2b88d3229fdd6f9b52717f20d1 -->
 
 # Assistants de code
 
@@ -38,9 +38,9 @@ Copiez-les dans vos réglages MCP personnels, pas dans un fichier du projet : l
 applications. Beaucoup d'assistants lisent ce format tel quel. Cline demande `"type": "streamableHttp"`. Codex, OpenCode
 et Zed ont chacun leur format : donnez-leur la même adresse et le même en-tête `Authorization`.
 
-L'adresse doit être celle où vous ouvrez le tableau de bord. Changez-la si vous utilisez un autre port publié ou votre
-[nom de domaine en HTTPS](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur). Avec un tunnel SSH ou
-`kubectl port-forward`, gardez-le ouvert pendant que l'assistant travaille.
+L'adresse doit être celle où vous ouvrez le tableau de bord. Changez-la si vous utilisez un autre port publié,
+[Tailscale ou un nom de domaine](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur). Avec un tunnel SSH
+ou `kubectl port-forward`, gardez-le ouvert pendant que l'assistant travaille.
 
 Si vos secrets sont gérés ailleurs, choisissez vous-même le jeton avec
 [`VEILLE_ASSISTANT_KEY`](configuration.md#veille), et écrivez ces réglages avec lui. `veille mcp` n'est alors pas

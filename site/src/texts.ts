@@ -48,7 +48,7 @@ const en = {
       },
       {
         name: 'Data',
-        text: 'It stays on your server, except what you choose to send: alerts, what a coding assistant reads and the issues you create.'
+        text: 'It stays on your server, except what you choose to send: alerts, what a coding assistant reads and the issues you create. You can <a href="/docs/network/#open-the-dashboard-from-another-computer">open the dashboard from your computer or your phone</a> without a domain name.'
       }
     ]
   },
@@ -119,7 +119,7 @@ const fr: typeof en = {
       },
       {
         name: 'Données',
-        text: 'Elles restent sur votre serveur, sauf ce que vous choisissez d’envoyer : les alertes, ce que lit un assistant de code et les issues que vous créez.'
+        text: 'Elles restent sur votre serveur, sauf ce que vous choisissez d’envoyer : les alertes, ce que lit un assistant de code et les issues que vous créez. Vous pouvez <a href="/fr/docs/network/#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur">ouvrir le tableau de bord depuis votre ordinateur ou votre téléphone</a> sans nom de domaine.'
       }
     ]
   },

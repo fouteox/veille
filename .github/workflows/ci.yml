@@ -69,6 +69,8 @@ jobs:
               helm lint --strict charts/veille --values "$values"
               helm template veille charts/veille --values "$values" > "rendered/$(basename "$values")"
           done
+          # Kubernetes reads `$$` as `$`: the program receives the password as it was chosen.
+          helm template veille charts/veille --set-string 'settings.VEILLE_PASSWORD=a$$b$(HOME)' | grep --fixed-strings '"a$$$$b$$(HOME)"'
       - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
         with:
           args: -strict -summary rendered

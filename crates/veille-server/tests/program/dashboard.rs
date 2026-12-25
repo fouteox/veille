@@ -179,7 +179,9 @@ fn an_issue_only_changes_from_the_dashboard_itself() {
         request.json(&json!({"state": state}))
     };
     let known = StatusCode::NOT_FOUND;
-    assert_eq!(status(choose("resolved")), known);
+    for state in ["todo", "resolved", "next_deployment", "ignored"] {
+        assert_eq!(status(choose(state)), known, "{state}");
+    }
     assert_eq!(status(choose("lost")), StatusCode::UNPROCESSABLE_ENTITY);
     let origin = format!("http://{}", veille.setting("VEILLE_LISTEN"));
     assert_eq!(status(choose("resolved").header(ORIGIN, &origin)), known);

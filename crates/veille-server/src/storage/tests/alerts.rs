@@ -95,6 +95,20 @@ fn a_new_issue_is_told_once_with_what_it_takes_to_judge_it() {
 }
 
 #[test]
+fn an_issue_resolved_at_the_next_deployment_is_told_once_deployed() {
+    let mut store = Store::new();
+    store.insert(vec![released("v1", refusal(NOW))]);
+    assert_eq!(store.alerts().len(), 1);
+    store.choose(Choice::NextDeployment);
+    store.now += 600;
+    store.insert(vec![released("v1", refusal(store.now))]);
+    assert!(store.alerts().is_empty());
+    store.insert(vec![released("v2", refusal(store.now))]);
+    let body = store.messages(0).remove(0).body;
+    assert!(body.starts_with("Back again: Refused\n"), "{body}");
+}
+
+#[test]
 fn a_failure_without_exception_tells_its_status_and_the_request_that_failed() {
     for (status, told) in [
         (503, "maps.test answered 503"),
@@ -270,7 +284,7 @@ fn a_message_of_long_issues_stays_short_enough_for_discord() {
         (Some("https://veille.test".into()), 69),
     ] {
         for _ in 0..9 {
-            store.choose(State::Resolved);
+            store.choose(Choice::Resolved);
         }
         store.now += 600;
         store.insert(issues(store.now));
@@ -290,13 +304,13 @@ fn only_a_resolved_issue_that_returns_is_told_again() {
     let mut store = Store::new();
     store.insert(vec![refusal(NOW)]);
     assert_eq!(store.alerts().len(), 1);
-    for (state, told) in [
-        (State::Resolved, 1),
-        (State::Ignored, 0),
-        (State::Todo, 0),
-        (State::Resolved, 1),
+    for (choice, told) in [
+        (Choice::Resolved, 1),
+        (Choice::Ignored, 0),
+        (Choice::Todo, 0),
+        (Choice::Resolved, 1),
     ] {
-        store.choose(state);
+        store.choose(choice);
         store.now += 600;
         assert!(store.alerts().is_empty());
         store.insert(vec![refusal(store.now)]);

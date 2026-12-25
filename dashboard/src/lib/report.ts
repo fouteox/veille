@@ -1,5 +1,5 @@
 import {m} from '#lib/paraglide/messages.js'
-import type {Chart, Issue, IssueState, LogLine, Occurrence} from './api/schemas.ts'
+import type {Chart, Decision, Issue, LogLine, Occurrence} from './api/schemas.ts'
 import {instant} from './chart.ts'
 import {SEPARATOR, levelName, origin, outcome, spent} from './entries.ts'
 import {users} from './format.ts'
@@ -11,9 +11,10 @@ import {stepName, type Period} from './period.ts'
 /** Steps of the chart quoted at most: enough to see whether the issue speeds up. */
 const STEPS = 12
 
-const states: Record<IssueState, () => string> = {
+const states: Record<Decision, () => string> = {
   todo: m.report_todo,
   resolved: m.report_resolved,
+  next_deployment: m.report_next_deployment,
   ignored: m.report_ignored
 }
 

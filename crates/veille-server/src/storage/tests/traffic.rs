@@ -186,6 +186,6 @@ fn the_menu_counts_only_what_is_left_to_handle() {
     // A single slow request is not an issue yet.
     store.receive(vec![refusal(NOW), slow(NOW)]);
     assert_eq!(store.traffic()["todo"], json!([1]));
-    store.choose(State::Ignored);
+    store.choose(Choice::Ignored);
     assert_eq!(store.traffic()["todo"], json!([]));
 }

@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import {FIRST_APP, appOf} from '#lib/links.ts'
 import {periodOf, type Period} from '#lib/period.ts'
-import {Chart, type IssueState} from './schemas.ts'
+import {Chart, type Decision} from './schemas.ts'
 
 /** In milliseconds. Without it, a connection cut without notice would leave the screen waiting forever. */
 const TIMEOUT = 30_000
@@ -73,7 +73,7 @@ export async function readList<const Schema extends v.GenericSchema>(
   return {rows, chart, period, key}
 }
 
-export async function setIssueState(url: Asker['url'], id: number, state: IssueState): Promise<void> {
+export async function decide(url: Asker['url'], id: number, state: Decision): Promise<void> {
   const init = {method: 'PATCH', headers: {'content-type': 'application/json'}, body: JSON.stringify({state})}
   await request({fetch, url}, `issues/${id}`, {}, init)
 }

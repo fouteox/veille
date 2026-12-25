@@ -27,11 +27,13 @@ relay works with a newer Veille, but an older Veille may refuse what a newer rel
 For a new minor version, use `composer require`: `composer update` skips it. After the restart, the dashboard may report
 lost events: the application sent them while Veille was stopped.
 
-### From 0.2 or earlier
+### From 0.4 or earlier
 
-The history is kept, and goes to the first application that says its name. To [monitor a second
-one](installation.md#several-applications), first update the package of the one that Veille already monitors. Once
-updated, the data cannot be opened by an older Veille: [back it up](#back-up) if you may want to go back.
+The history is kept. Once updated, the data cannot be opened by an older Veille: [back it up](#back-up) if you may want
+to go back.
+
+If you come from 0.2 or earlier, the history goes to the first application that says its name. To [monitor a second
+one](installation.md#several-applications), first update the package of the one that Veille already monitors.
 
 ## Back up
 

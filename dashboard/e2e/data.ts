@@ -137,7 +137,8 @@ export const issues = {
     users: 101,
     entry_kind: null,
     first_release: 'v1',
-    last_release: 'v2'
+    last_release: 'v2',
+    newest_release: 'v3'
   }),
   failure: issue(4, 'failure', {status: 502, cause_host: 'api.test', cause_status: 503}),
   slow: issue(5, 'slow_request', {duration_us: 1_540_000, limit: 1_000_000}),

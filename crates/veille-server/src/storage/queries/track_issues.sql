@@ -1,19 +1,25 @@
 -- Files the entries ?1 (excluded) to ?2 (included) of the attached "day" under the issues they report.
 -- ?3: the present, which a clock ahead must not exceed. ?4: the day of this file.
-WITH dated AS (
-    SELECT *, min(start_us, ?3) AS at FROM day.symptom WHERE id > ?1 AND id <= ?2
-), ranked AS (
-    SELECT *, row_number() OVER (PARTITION BY type, entry_kind, entry_key, query_key, class, location
-        ORDER BY at DESC) AS rank
-    FROM dated
+WITH waiting AS (
+    -- Not many issues wait. Named, their index answers alone, instead of a row of "issue" for each error.
+    SELECT type, entry_kind, entry_key, query_key, class, location, after_deployment
+    FROM issue INDEXED BY issue_waiting WHERE after_deployment IS NOT NULL
+), dated AS (
+    SELECT symptom.*, min(start_us, ?3) AS at,
+        -- Resolved at the next deployment, an issue waits for a version met since. An unknown one may be new.
+        coalesce(deployment.id > after_deployment, true) AS counts
+    FROM day.symptom LEFT JOIN waiting USING (type, entry_kind, entry_key, query_key, class, location)
+        LEFT JOIN day.source ON after_deployment IS NOT NULL AND source.id = symptom.source
+        LEFT JOIN deployment ON deployment.release = source.release
+    WHERE symptom.id > ?1 AND symptom.id <= ?2
 ), grouped AS (
     SELECT type, entry_kind, entry_key, query_key, class, location, min(at) AS first_us, max(at) AS last_us,
-        count(*) AS hits, json_group_array(at ORDER BY at DESC) FILTER (WHERE rank <= 5) AS latest,
+        count(*) AS hits, last_five(at) FILTER (WHERE counts) AS latest,
         arg_max(trace_id, iif(flags & 1, at, NULL)) AS trace_id, max(iif(flags & 1, at, 0)) AS trace_us,
         arg_max(id, at) AS last,
         json_group_array(DISTINCT user) FILTER (WHERE user <> 0) AS users,
         arg_max(source, -at) AS first_source
-    FROM ranked GROUP BY type, entry_kind, entry_key, query_key, class, location
+    FROM dated GROUP BY type, entry_kind, entry_key, query_key, class, location
 ), described AS (
     SELECT g.*, e.key, e.source, e.failure, e.status, e.duration_us, e.repeat_max, e.repeat_location,
         -- A failed outgoing request only explains a failure without an exception, even logged, or an exception
@@ -46,9 +52,8 @@ ON CONFLICT DO UPDATE SET
     first_us = min(first_us, excluded.first_us), last_us = max(last_us, excluded.last_us),
     hits = hits + excluded.hits,
     latest = (
-        SELECT json_group_array(value) FROM (
+        SELECT last_five(value) FROM (
             SELECT value FROM json_each(latest) UNION ALL SELECT value FROM json_each(excluded.latest)
-            ORDER BY value DESC LIMIT 5
         )
     ),
     -- One more than the shown count at most, to know that it is exceeded.

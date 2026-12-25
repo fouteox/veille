@@ -20,10 +20,12 @@ const EVENTS: M = M::up(include_str!("../../migrations/day/001_events.sql"));
 const FAILED_COMMAND: M = M::up(include_str!("../../migrations/day/002_failed_command.sql"));
 const ISSUES: M = M::up(include_str!("../../migrations/durable/001_issues.sql"));
 const APPLICATION: M = M::up(include_str!("../../migrations/durable/002_application.sql"));
+const DEPLOYMENTS: M = M::up(include_str!("../../migrations/durable/003_deployments.sql"));
 
 static DAY_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, FAILED_COMMAND] });
 /// The durable file has the tables of a day too, so that one query reads them all.
-static DURABLE_FILE: Migrations = Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION] });
+static DURABLE_FILE: Migrations =
+    Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION, DEPLOYMENTS] });
 
 const DAYS: &str = "days";
 

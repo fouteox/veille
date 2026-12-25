@@ -3,8 +3,8 @@
   import {invalidate} from '$app/navigation'
   import {page} from '$app/state'
   import {advice} from '#lib/api/advice.ts'
-  import {setIssueState} from '#lib/api/client.ts'
-  import type {Issue, IssueState} from '#lib/api/schemas.ts'
+  import {decide} from '#lib/api/client.ts'
+  import type {Decision, Issue} from '#lib/api/schemas.ts'
   import {decisions} from '#lib/decisions.svelte.ts'
   import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -13,31 +13,37 @@
   let {issue, readAt, alone = false}: {issue: Issue; readAt: number; alone?: boolean} = $props()
   let current = $derived(decisions.stateOf(appOf(page.url), issue, readAt))
   let group = $state<HTMLElement>()
+  // The list of the resolved issues does not say that this one waits.
+  let isTold = $derived(current !== issue.state || current === 'next_deployment' || (alone && current !== 'todo'))
   let busy = $state(false)
   let failure = $state('')
 
-  const actions: Record<IssueState, {state: IssueState; text: () => string}[]> = {
-    todo: [
-      {state: 'resolved', text: m.issue_resolve},
-      {state: 'ignored', text: m.issue_ignore}
-    ],
-    resolved: [{state: 'todo', text: m.issue_reopen}],
-    ignored: [{state: 'todo', text: m.issue_reopen}]
+  const texts: Record<Decision, () => string> = {
+    todo: m.issue_reopen,
+    resolved: m.issue_resolve,
+    next_deployment: m.issue_resolve_next_deployment,
+    ignored: m.issue_ignore
   }
-  const done: Record<IssueState, () => string> = {
+  let actions = $derived.by((): Decision[] => {
+    if (current !== 'todo') return ['todo']
+    // Without a version, nothing would tell a deployment. A list has no room for a third button.
+    return alone && issue.last_release ? ['resolved', 'next_deployment', 'ignored'] : ['resolved', 'ignored']
+  })
+  const done: Record<Decision, () => string> = {
     todo: m.issue_is_todo,
     resolved: m.issue_is_resolved,
+    next_deployment: () => m.issue_awaits_deployment({release: issue.newest_release}),
     ignored: m.issue_is_ignored
   }
 
-  async function choose(state: IssueState) {
+  async function choose(state: Decision) {
     // The answer may come when another issue, or another application, is on the screen.
     const {id} = issue
     const {url} = page
     busy = true
     failure = ''
     try {
-      await setIssueState(url, id, state)
+      await decide(url, id, state)
       const focused = group?.contains(document.activeElement)
       decisions.record(appOf(url), id, state)
       await tick()
@@ -54,11 +60,11 @@
 </script>
 
 <div class="actions" bind:this={group}>
-  {#each actions[current] as { state, text } (state)}
-    <button class="plain" aria-disabled={busy} onclick={() => busy || choose(state)}>{text()}</button>
+  {#each actions as state (state)}
+    <button class="plain" aria-disabled={busy} onclick={() => busy || choose(state)}>{texts[state]()}</button>
   {/each}
   <div role="status">
-    {failure || (current !== issue.state || (alone && current !== 'todo') ? done[current]() : '')}
+    {failure || (isTold ? done[current]() : '')}
   </div>
 </div>
 
@@ -75,6 +81,7 @@
     max-width: 30ch;
     margin-left: auto;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   div:empty {
     margin-top: 0;

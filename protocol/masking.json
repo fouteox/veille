@@ -110,6 +110,12 @@
     {"dialect": "pgsql", "raw": [["select $body$Zq9canary",1],["x",16384],[" ",16384],["$body$",1]], "masked": "select ?", "cut": true},
     {"dialect": "pgsql", "raw": [["select $body$Zq9canary",1],["x",200],[" ",16384],["$body$",1]], "masked": "select ?", "cut": true}
   ],
+  "long_messages": [
+    {"raw": [["Payload \"",1],["x",8148],["\" sent to postgres://shop:Zq9canary@db.internal/shop",1]], "masked": "Payload ? sent to"},
+    {"raw": [["Payload \"",1],["x",8150],["\" refused for marie.Zq9canary@example.test",1]], "masked": "Payload ? refused for"},
+    {"raw": [["Payload \"",1],["x",7700],["\" sent to postgres://shop:",1],["Zq9canary",40],["@db.internal/shop",1],["z",500]], "masked": "Payload ? sent to"},
+    {"raw": [["Zq9canary",1000]], "masked": "[masked]"}
+  ],
   "messages": {
     "root": "/srv/app",
     "common": [

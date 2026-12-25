@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 1d5700c258fd0f69c4a36c40fb97c1f753362092 -->
+<!-- Translated from docs/configuration.md, git blob 07b2f673c740e4e0e725d914abfb0985e89bdf34 -->
 
 # Configuration
 
@@ -40,7 +40,7 @@ Les réglages sont lus au démarrage. Dans une application PHP dont la configura
 | `VEILLE_ASSISTANT_KEY` | aucun | Jeton des [assistants de code](assistants.md), 64 caractères hexadécimaux. Sans lui, ils n'ont pas accès à Veille tant que `veille mcp` n'en a pas créé un |
 | `VEILLE_ALERT_WEBHOOK`, `VEILLE_ALERT_EMAIL`, `VEILLE_ALERT_FROM`, `VEILLE_ALERT_SMTP` | aucun | Voir [Alertes](alerts.md) |
 | `VEILLE_PUBLIC_URL` | aucune | Adresse où vous ouvrez le tableau de bord, par exemple `https://veille.example.com`. Les [alertes](alerts.md) y mènent alors par un lien |
-| `VEILLE_REPOSITORY` | aucune | Adresse du code sur GitHub. Voir [Des liens vers GitHub](#des-liens-vers-github) |
+| `VEILLE_REPOSITORY` | aucune | Adresse du code sur GitHub, GitLab ou Bitbucket. Voir [Des liens vers votre code](#des-liens-vers-votre-code) |
 | `VEILLE_HEARTBEAT_URL` | aucune | Adresse d'un service de surveillance, appelée chaque minute tant que Veille fonctionne. Voir [Quand Veille elle-même s'arrête](alerts.md#quand-veille-elle-même-sarrête) |
 | `VEILLE_DATA` | `/var/lib/veille` | Dossier des données. Deux Veille ne peuvent pas le partager, et il ne doit rien contenir d'autre. Laissez Veille le créer : elle garde le mot de passe et les clés qu'elle y trouve |
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
@@ -52,11 +52,14 @@ dit quand ils deviennent des problèmes.
 `php artisan veille` choisit lui-même le dossier des données et la socket, dans `storage/veille`. Le chart Helm fixe un
 réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais trouvent leur clé.
 
-## Des liens vers GitHub
+## Des liens vers votre code
 
-Indiquez à Veille où se trouve le code de l'application. Sur la page d'un problème, chaque ligne de votre code mène alors
-à GitHub, et le bouton « Créer une issue » ouvre un formulaire déjà rempli. Veille n'a besoin ni d'un accès à GitHub, ni
-d'un jeton.
+Indiquez à Veille où se trouve le code de l'application, sur GitHub, GitLab ou Bitbucket. Sur la page d'un problème,
+chaque ligne de votre code y mène alors. Avec GitHub et GitLab, le bouton « Créer une issue » ouvre aussi un formulaire
+déjà rempli. Bitbucket [n'a plus
+d'issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis) :
+copiez plutôt le texte du problème avec le bouton « Copier ». Veille n'a besoin ni d'un accès à ces services, ni d'un
+jeton.
 
 ```bash
 VEILLE_REPOSITORY=https://github.com/acme/shop
@@ -64,19 +67,28 @@ VEILLE_REPOSITORY=https://github.com/acme/shop
 VEILLE_REPOSITORY=https://github.com/acme/shop/apps/api
 # Plusieurs applications, par le nom que Veille affiche. Dans un .env, un nom avec une espace demande des guillemets
 # autour de la valeur.
-VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog
+VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://gitlab.com/acme/blog
 ```
 
-Une adresse sans nom est celle de la première application seulement, celle que le tableau de bord ouvre par défaut. Un
-serveur GitHub Enterprise convient aussi.
+Une adresse sans nom est celle de la première application seulement, celle que le tableau de bord ouvre par défaut. La
+forme de l'adresse dépend du service :
 
-- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une branche
-  que GitHub connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
-  `VEILLE_RELEASE` au déploiement.
+| Service | Adresse, puis le dossier de l'application si elle en a un |
+|---|---|
+| GitHub, ou un serveur GitHub Enterprise | `https://github.com/acme/shop/apps/api` |
+| GitLab, ou un serveur dont le nom contient `gitlab` | `https://gitlab.com/acme/web/shop/-/apps/api`. Le `/-/` termine le nom du projet, qui peut être dans plusieurs groupes |
+| GitLab sur un serveur qui porte un autre nom | `https://git.example.com/acme/shop/-/`. Gardez le `/-/`, même sans dossier : il indique à Veille qu'il s'agit d'un GitLab |
+| Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, comme le navigateur l'affiche. Gardez `src/main`, ou une autre branche : Veille la laisse de côté, et `src/api` seul désignerait une branche nommée `api` |
+| Bitbucket Data Center | `https://git.example.com/projects/ACME/repos/shop/browse/apps/api` |
+
+- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une branche
+  que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
+  `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche dont le nom contient un `/` :
+  donnez le commit, sinon Veille n'affiche pas de lien.
 - Le formulaire contient l'erreur, sa route ou son job, sa pile ou sa requête SQL, masqués comme tout dans Veille, le
   nombre d'occurrences et d'utilisateurs touchés, sa première et sa dernière date avec leur version, et l'adresse du
-  problème. Il laisse de côté les serveurs et les dernières occurrences. GitHub reçoit ce texte quand vous ouvrez le
-  formulaire, et le publie quand vous l'envoyez : dans un dépôt public, relisez-le avant.
+  problème. Il laisse de côté les serveurs et les dernières occurrences. Le service reçoit ce texte quand vous ouvrez le
+  formulaire, et le publie quand vous l'envoyez : dans un dépôt public, relisez-le avant.
 
 ## Relais
 

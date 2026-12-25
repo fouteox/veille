@@ -252,6 +252,14 @@ const TraceEvent = v.object({
 export type TraceEvent = v.InferOutput<typeof TraceEvent>
 export const Trace = v.array(TraceEvent)
 
+const Repository = v.object({
+  service: v.picklist(['github', 'gitlab', 'bitbucket', 'bitbucket_data_center']),
+  address: v.string(),
+  /** Where the application is in the repository. Empty at the root. */
+  folder: v.string()
+})
+export type Repository = v.InferOutput<typeof Repository>
+
 export const Applications = v.array(
   v.object({
     id: v.number(),
@@ -261,8 +269,8 @@ export const Applications = v.array(
     todo: count,
     /** False as long as nothing arrived from it. */
     received: v.boolean(),
-    /** The address of its code on GitHub. Empty when nobody told. */
-    repository: v.string()
+    /** Where its code is. Null when nobody told. */
+    repository: v.nullable(Repository)
   })
 )
 export type Application = v.InferOutput<typeof Applications>[number]

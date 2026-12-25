@@ -94,8 +94,8 @@ pub struct Settings {
     )]
     pub public_url: Option<SecretString>,
 
-    /// Address of the code on GitHub, such as `https://github.com/acme/shop`, for the links of an issue. With several
-    /// applications, `Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog`
+    /// Address of the code on GitHub, GitLab or Bitbucket, such as `https://github.com/acme/shop`, for the links of an
+    /// issue. With several applications, `Shop=https://github.com/acme/shop,Blog=https://github.com/acme/blog`
     #[arg(
         long,
         env = "VEILLE_REPOSITORY",

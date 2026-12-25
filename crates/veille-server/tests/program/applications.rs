@@ -14,12 +14,13 @@ fn routes(veille: &Installation, application: u32) -> Vec<Value> {
 
 #[test]
 fn each_application_has_its_own_screens() {
-    let blog = "https://github.com/acme/blog";
-    let veille = Installation::new().with("VEILLE_REPOSITORY", &format!("Blog={blog}"));
+    let address = "https://gitlab.com/acme/blog";
+    let list = format!("Blog={address}/-/apps/api");
+    let veille = Installation::new().with("VEILLE_REPOSITORY", &list);
     let _server = veille.start();
     let relay = veille.relay();
     let _relay = relay.start();
-    let unnamed = json!([{"id": 1, "name": "", "todo": 0, "received": false, "repository": ""}]);
+    let unnamed = json!([{"id": 1, "name": "", "todo": 0, "received": false, "repository": null}]);
     assert_eq!(veille.json("/api/applications"), unnamed);
 
     // A package from before the names, then the same application with its name.
@@ -37,7 +38,8 @@ fn each_application_has_its_own_screens() {
         veille.hits("GET /shop") == 2 && veille.json("/api/applications")[1]["name"] == "Blog"
     });
     let applications = veille.json("/api/applications");
-    assert_eq!(applications[0]["repository"], "");
+    assert_eq!(applications[0]["repository"], Value::Null);
+    let blog = json!({"service": "gitlab", "address": address, "folder": "apps/api"});
     assert_eq!(applications[1]["repository"], blog);
     assert_eq!(routes(&veille, 1), ["GET /shop", "GET /old"]);
     assert_eq!(routes(&veille, 2), ["GET /blog"]);

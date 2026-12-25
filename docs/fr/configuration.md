@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 472d0d6918be1d9683a0387c505d66a7681bd7ca -->
+<!-- Translated from docs/configuration.md, git blob 3e188ba96d14c3031e59cc7fcd81f67ad64c08ec -->
 
 # Configuration
 
@@ -98,7 +98,7 @@ Les paquets de tous les frameworks lisent ces réglages dans l'environnement de 
 |---|---|---|
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket de Veille. Laravel for PHP essaie d'abord celle de `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Pourcentage des traces qui gardent leurs requêtes SQL et leurs appels sortants. Les autres sont tout de même comptées, et une requête, un job, une commande ou une tâche qui échoue ou dépasse une seconde garde toujours les siens |
-| `VEILLE_MASK_MESSAGES` | `false` | `true` masque tout le message des erreurs. Voir [Le masquage des messages](#le-masquage-des-messages) |
+| `VEILLE_MASK_MESSAGES` | `false` | `true` masque tout le message des erreurs, et n'envoie aucune ligne du journal. Voir [Le masquage des messages](#le-masquage-des-messages) |
 | `VEILLE_APP_NAME` | `APP_NAME` | Nom de l'application dans Veille, quand [plusieurs applications](installation.md#plusieurs-applications) la partagent |
 | `VEILLE_RELEASE` | commit Git, aucune en Rust | Version de l'application, affichée avec chaque requête, job et problème |
 | `VEILLE_SERVER_NAME` | nom d'hôte | Nom affiché pour ce serveur |
@@ -119,3 +119,16 @@ Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet
 
 Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`. Avec `VEILLE_MASK_MESSAGES=true`,
 rien du message n'est envoyé. Écrivez `true` ou `false`, pas `on` ni `off`.
+
+### Le journal avant une erreur
+
+Quand une requête, un job, une commande ou une tâche planifiée échoue, ou rencontre une erreur, le paquet envoie aussi
+les 20 dernières lignes que l'application a écrites dans son journal avant cette erreur. Le problème et la trace les
+montrent. Sans erreur, aucune ligne n'est envoyée.
+
+- Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. En Go et en Rust,
+  les lignes de Laravel lui-même en dessous d'un avertissement ne le sont pas non plus.
+- Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
+  accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go ou en Rust, qui termine son
+  texte.
+- Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.

@@ -1,7 +1,7 @@
 import {m} from '#lib/paraglide/messages.js'
-import type {Chart, Issue, IssueState, Occurrence} from './api/schemas.ts'
+import type {Chart, Issue, IssueState, LogLine, Occurrence} from './api/schemas.ts'
 import {instant} from './chart.ts'
-import {SEPARATOR, origin, outcome, spent} from './entries.ts'
+import {SEPARATOR, levelName, origin, outcome, spent} from './entries.ts'
 import {users} from './format.ts'
 import type {CodeLinks} from './github.ts'
 import {faultyLine, reason, summary, title, typeName} from './issues.ts'
@@ -40,6 +40,8 @@ const seen = (at: string, release: string) => {
 interface Report {
   issue: Issue
   occurrences: Occurrence[]
+  /** The last lines of the log before the last error. */
+  log: LogLine[]
   chart: Chart | null
   period: Period
   /** The address of the issue. */
@@ -84,8 +86,11 @@ function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]}
  * An issue as plain text, for a colleague, a ticket or an assistant. Nothing that is not already on the screen:
  * the values are masked in the same way.
  */
-export function report({issue, occurrences, chart, period, address}: Report): string {
+export function report({issue, occurrences, log, chart, period, address}: Report): string {
   const {event, facts, evidence} = describe(issue)
+  const lines = log.map(({start_us, level, message}) =>
+    [m.date_clock({at: start_us / 1000}), levelName(level), message].join(' ')
+  )
   const steps = (chart?.points ?? [])
     .slice(-STEPS)
     .map(([at, count]) => m.report_step({date: m.date_minute({at: instant(at)}), count}))
@@ -105,6 +110,7 @@ export function report({issue, occurrences, chart, period, address}: Report): st
     event,
     facts,
     ...evidence,
+    lines.length ? [m.report_log(), quoted(lines.join('\n'))] : [],
     steps.length ? [m.report_steps({step: stepName[period]()}), ...steps] : [],
     latest.length ? [m.report_latest(), ...latest] : [],
     [address]

@@ -4,6 +4,7 @@
 mod encoder;
 mod failure;
 mod label;
+mod log;
 #[cfg(test)]
 mod tests;
 
@@ -15,6 +16,7 @@ use crate::{
     trace::{Trace, random},
 };
 use laravel::db::Driver;
+use log::{Line, Log};
 use std::{
     collections::HashMap,
     panic::Location,
@@ -50,8 +52,15 @@ pub(crate) struct Entry {
     known: HashMap<QueryKey, usize>,
     sql_bytes: usize,
     details: Vec<Detail>,
-    /// Each with its date in microseconds.
-    failures: Vec<(Failure, u64)>,
+    log: Log,
+    failures: Vec<Reported>,
+}
+
+/// An error, with its date in microseconds and the lines of the log that precede it.
+struct Reported {
+    failure: Failure,
+    at: u64,
+    log: Log,
 }
 
 /// The driver, and the hash of the text.
@@ -84,6 +93,8 @@ pub(crate) struct Finished {
     entry: Entry,
     status: u16,
     duration: Duration,
+    /// What precedes the error of this entry.
+    log: Log,
 }
 
 pub(crate) fn micros(duration: Duration) -> u64 {
@@ -117,6 +128,7 @@ impl Entry {
             known: HashMap::new(),
             sql_bytes: 0,
             details: Vec::new(),
+            log: Log::default(),
             failures: Vec::new(),
         }
     }
@@ -186,29 +198,46 @@ impl Entry {
     pub fn report(&mut self, error: laravel::Error, message: String) -> Option<Failure> {
         let at = self.now_us();
         self.failures
-            .retain(|(failure, _)| matches!(failure, Failure::Error(..)));
+            .retain(|known| matches!(known.failure, Failure::Error(..)));
         let failures = &mut self.failures;
         let last = failures.len().checked_sub(1);
         let replaced = failures
             .iter()
-            .position(|(failure, _)| failure.is_repeated_by(&error, &message))
+            .position(|known| known.failure.is_repeated_by(&error, &message))
             .or(last.filter(|last| *last >= MAX_FOLLOW_UPS))
-            .map(|index| failures.remove(index).0);
-        failures.push((Failure::Error(error, message), at));
+            .map(|index| failures.remove(index).failure);
+        failures.push(Reported {
+            failure: Failure::Error(error, message),
+            at,
+            log: self.log.clone(),
+        });
         replaced
     }
 
     /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error
     /// replaces it: it is often the same one, with its real origin.
-    pub fn log(&mut self, message: String, file: String, line: u32) {
+    pub fn log_error(&mut self, message: String, file: String, line: u32) {
         if self.failures.is_empty() {
             let failure = Failure::Log {
                 message,
                 file,
                 line,
             };
-            self.failures.push((failure, self.now_us()));
+            self.failures.push(Reported {
+                failure,
+                at: self.now_us(),
+                log: self.log.clone(),
+            });
         }
+    }
+
+    /// Any line of the log, once its own error is known: it does not precede itself.
+    pub fn log(&mut self, level: u16, message: String) {
+        self.log.push(Line {
+            level,
+            message,
+            start_us: self.now_us(),
+        });
     }
 
     pub fn has_failed(&self) -> bool {
@@ -225,10 +254,17 @@ impl Entry {
         if has_failed || duration > SLOW {
             self.trace = self.trace.always_kept();
         }
+        let all = std::mem::take(&mut self.log);
+        let log = match self.failures.last_mut() {
+            Some(last) => std::mem::take(&mut last.log),
+            None if has_failed => all,
+            None => Log::default(),
+        };
         Some(Finished {
             entry: self,
             status,
             duration,
+            log,
         })
     }
 
@@ -240,6 +276,7 @@ impl Entry {
             attempt: self.attempt,
             flags: flag::COUNTED,
             only_failure: true,
+            log: self.log.clone(),
             ..Self::new(self.kind, self.label.clone(), self.trace)
         }
     }
@@ -250,10 +287,12 @@ impl Finished {
     pub fn weight(&self) -> usize {
         const ENTRY: usize = 1024;
         let failures = self.entry.failures.iter();
+        let weight = |known: &Reported| known.failure.weight() + known.log.weight();
         ENTRY
             + self.entry.sql_bytes
             + self.entry.details.capacity() * size_of::<Detail>()
-            + failures.map(|(failure, _)| failure.weight()).sum::<usize>()
+            + self.log.weight()
+            + failures.map(weight).sum::<usize>()
     }
 
     /// To count them when they are lost.
@@ -264,19 +303,22 @@ impl Finished {
             0
         };
         let failures = self.entry.failures.len().max(1);
-        u32::try_from(details + failures).unwrap_or(u32::MAX)
+        let logs = self.entry.failures.iter().map(|known| &known.log);
+        let logs = logs.chain([&self.log]).map(|log| log.lines().len());
+        u32::try_from(details + failures + logs.sum::<usize>()).unwrap_or(u32::MAX)
     }
 
     /// The errors reported before the last one, each in its own entry.
     fn split(mut self) -> (Self, Vec<Self>) {
         let last = self.entry.failures.pop();
         let earlier = std::mem::take(&mut self.entry.failures);
-        let earlier = earlier.into_iter().map(|(failure, at)| Self {
+        let earlier = earlier.into_iter().map(|mut known| Self {
             status: ERROR_ONLY,
             duration: Duration::ZERO,
+            log: std::mem::take(&mut known.log),
             entry: Entry {
-                start_us: at,
-                failures: vec![(failure, at)],
+                start_us: known.at,
+                failures: vec![known],
                 ..self.entry.follow_up()
             },
         });

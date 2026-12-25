@@ -97,10 +97,16 @@ impl First {
         }
     }
 
-    /// The entries first, never to lose them at the limit.
+    /// The entries first, then the log before their errors, never to lose them at the limit.
     fn cut(&mut self) {
-        self.0
-            .sort_by_key(|Found { event, .. }| (event.is_detail(), event.start_us, event.entry_id));
+        self.0.sort_by_key(|Found { event, .. }| {
+            let rank = match event.kind {
+                Kind::Query | Kind::Http => 2,
+                Kind::Log => 1,
+                Kind::Request | Kind::Job | Kind::Command | Kind::Task => 0,
+            };
+            (rank, event.start_us, event.entry_id)
+        });
         self.0.truncate(MAX_ROWS);
     }
 }
@@ -213,7 +219,6 @@ fn read_texts(found: &mut Found) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::flag;
 
     #[test]
     fn a_huge_trace_never_holds_more_than_what_it_shows() {
@@ -224,8 +229,12 @@ mod tests {
                 db: db.clone(),
                 event: Event {
                     start_us: n,
-                    // One entry every thousand details.
-                    flags: if n % 1000 == 0 { 0 } else { flag::DETAIL },
+                    // One entry and one line every thousand queries.
+                    kind: match n % 1000 {
+                        0 => Kind::Request,
+                        500 => Kind::Log,
+                        _ => Kind::Query,
+                    },
                     ..Event::default()
                 },
                 named: false,
@@ -236,7 +245,8 @@ mod tests {
         first.cut();
         let starts = first.0.iter().map(|found| found.event.start_us);
         let entries = (0..100).map(|n| n * 1000);
-        let details = (0..).filter(|n| n % 1000 != 0);
-        assert!(starts.eq(entries.chain(details).take(MAX_ROWS)));
+        let lines = (0..100).map(|n| n * 1000 + 500);
+        let queries = (0..).filter(|n| n % 500 != 0);
+        assert!(starts.eq(entries.chain(lines).chain(queries).take(MAX_ROWS)));
     }
 }

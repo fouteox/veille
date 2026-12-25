@@ -4,7 +4,7 @@ import type {Issue} from './api/schemas.ts'
 import {codeLinks} from './github.ts'
 import {baseLocale, overwriteGetLocale} from './paraglide/runtime.js'
 import {newIssue, report} from './report.ts'
-import {chart, issue, occurrence, plain} from './testing.ts'
+import {chart, issue, line, occurrence, plain} from './testing.ts'
 
 const message = 'Card "..." refused'
 const refusal = issue({
@@ -31,18 +31,22 @@ const week = chart({
 })
 const occurrences = [seen, {...seen, kind: 'job', label: 'App\\Jobs\\Pay', message: 'Refused', attempt: 2} as const]
 const address = 'http://veille.test/issues/3?period=7d'
-const whole = {issue: refusal, occurrences, chart: week, period: '7d', address} as const
-const alone = {...whole, occurrences: [], chart: null}
+const log = [line('Order received'), line('Stock is low, one left', 300)]
+const whole = {issue: refusal, occurrences, log, chart: week, period: '7d', address} as const
+const alone = {...whole, occurrences: [], log: [], chart: null}
 
 afterEach(() => overwriteGetLocale(() => baseLocale))
 
 test('a copied issue can be read on its own, without Veille', () => {
-  const [head, facts, stack, steps, latest, last] = report(whole).split('\n\n')
+  const [head, facts, stack, lines, steps, latest, last] = report(whole).split('\n\n')
   expect(head).toBe('App\\Refusal\nCard "..." refused\napi.test answered 503')
   expect(plain(facts ?? '')).toBe(`Error, 1,234 times, more than 100 users, came back
 First time: December 20, 2026 at 09:00:00 GMT+1, version v1
 Last time: December 22, 2026 at 00:12:09 GMT+1, in POST /payment`)
   expect(stack).toBe(`Stack:\n\`\`\`\n${refusal.stack}\n\`\`\``)
+  expect(lines).toBe(
+    'Log before the last error:\n```\n00:12:09.000 info Order received\n00:12:09.000 warning Stock is low, one left\n```'
+  )
   // Only the last steps: enough to see whether it speeds up.
   expect(steps?.split('\n')).toHaveLength(13)
   expect(steps).toMatch(/^Recent occurrences per 2 hours, .*:\nDec 15, 16:00: 9\n/)

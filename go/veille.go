@@ -12,7 +12,7 @@
 //     the testing environment, nothing is recorded without this setting.
 //   - VEILLE_SAMPLE_PERCENT is the share of the traces that keep their queries and outgoing requests, 100 by default.
 //     Every entry is counted, and those that fail or take more than one second always keep theirs.
-//   - VEILLE_MASK_MESSAGES masks the whole message of the errors.
+//   - VEILLE_MASK_MESSAGES masks the whole message of the errors, and sends no line of the log before them.
 //   - VEILLE_APP_NAME is the name of the application in Veille, that of Laravel by default: APP_NAME.
 //   - VEILLE_SERVER_NAME is the name shown for this server, its host name by default.
 //   - VEILLE_RELEASE is the version shown with each entry. By default, it is the commit that Go keeps in the program.

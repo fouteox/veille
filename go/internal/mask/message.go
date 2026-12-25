@@ -12,9 +12,10 @@ import (
 const Masked = "[masked]"
 
 const (
-	// MaxMessage is the size of a message that is sent, in bytes, and maxMessageRead what is read of it.
-	MaxMessage     = 1024
-	maxMessageRead = 8 * MaxMessage
+	// MaxMessage is the size of a message that is sent, in bytes.
+	MaxMessage = 1024
+	// MaxMessageRead is how much of a message is read.
+	MaxMessageRead = 8 * MaxMessage
 )
 
 // secrets are the key words that announce a secret, in English and in French.
@@ -103,8 +104,8 @@ func Free(text string) string {
 
 // Message returns the message of an error on one line, without the folder of the application, and whether it was cut.
 func Message(raw, root string) (string, bool) {
-	read := strings.ToValidUTF8(raw[:min(len(raw), maxMessageRead)], "?")
-	isCut := len(raw) > maxMessageRead
+	read := strings.ToValidUTF8(raw[:min(len(raw), MaxMessageRead)], "?")
+	isCut := len(raw) > MaxMessageRead
 	// First, as the copy of another message may hold a query too.
 	text := apply(frameworkRules, read)
 	if query := failedQuery.FindStringIndex(text); query != nil {

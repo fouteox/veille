@@ -22,6 +22,7 @@ const pairs: [front: string, back: string, least: number][] = [
   ['text', 'warning-soft', READING],
   ['muted', 'warning-soft', TEXT],
   ['warning', 'page', TEXT],
+  ['warning', 'soft', TEXT],
   ['warning', 'warning-soft', TEXT],
   ['field', 'page', SHAPE],
   ['field', 'menu', SHAPE],

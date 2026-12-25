@@ -127,3 +127,30 @@ fn long_names_of_queues_and_servers_do_not_make_a_trace_unreadable() {
     assert!(size < 2 << 20, "{size}");
     assert_eq!(events[0]["server"], names[1]);
 }
+
+#[test]
+fn the_lines_of_the_log_follow_the_entries_without_any_sum() {
+    let mut store = Store::new();
+    store.insert(vec![
+        refusal(NOW),
+        line(NOW - 2, NOW, level::WARNING, "Stock is low, one left"),
+        line(NOW - 1, NOW, level::EMERGENCY, "No stock"),
+        Event {
+            trace_id: NOW,
+            ..query(NOW - 3, 9)
+        },
+    ]);
+    assert_eq!(
+        pick_all(&store.trace(NOW), ["kind", "status", "label"]),
+        [
+            json!(["request", 500, "GET /1"]),
+            json!(["log", 300, "Stock is low, one left"]),
+            json!(["log", 599, "No stock"]),
+            json!(["query", 200, "select 9"]),
+        ]
+    );
+    let day = store.files.read_day(NOW / DAY).unwrap();
+    let sums = "SELECT json_group_array(kind) FROM (SELECT DISTINCT kind FROM minute)";
+    let sums = day.query_row(sums, [], |row| row.get::<_, String>(0));
+    assert_eq!(sums.unwrap(), "[0,1,4]");
+}

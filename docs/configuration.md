@@ -92,7 +92,7 @@ The packages of every framework read these settings from the environment of the 
 |---|---|---|
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel for PHP first tries the one from `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
-| `VEILLE_MASK_MESSAGES` | `false` | `true` masks the whole message of errors. See [Masking of messages](#masking-of-messages) |
+| `VEILLE_MASK_MESSAGES` | `false` | `true` masks the whole message of errors, and sends no line of the log. See [Masking of messages](#masking-of-messages) |
 | `VEILLE_APP_NAME` | `APP_NAME` | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |
 | `VEILLE_RELEASE` | Git commit, none in Rust | Version of the application, shown with each request, job and issue |
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
@@ -112,3 +112,15 @@ SQL values are always masked. In the message of an error, the package masks by d
 
 The rest stays visible, such as a name without quotes, or the end of `password: two words`. With
 `VEILLE_MASK_MESSAGES=true`, nothing of the message is sent. Write `true` or `false`, not `on` or `off`.
+
+### Log before an error
+
+When a request, job, command or scheduled task fails, or meets an error, the package also sends the last 20 lines that
+the application wrote to its log before this error. The issue and the trace show them. Without an error, no line is
+sent.
+
+- Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In Go and Rust, neither are the lines of
+  Laravel itself below a warning.
+- A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
+  with the text stays in the application, except the error that a line of Go or Rust holds, which ends its text.
+- With `VEILLE_MASK_MESSAGES=true`, no line is sent.

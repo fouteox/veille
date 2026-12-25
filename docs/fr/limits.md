@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 07e01188cd45672b8fe7c05b82cf179f9f11db6b -->
+<!-- Translated from docs/limits.md, git blob fc593e1916b7b75579fec58a0b3a069c4620f6f7 -->
 
 # Limites connues
 
@@ -10,6 +10,7 @@ ce que chaque paquet n'enregistre pas.
 
 - Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Une erreur journalisée après la première, ou en plus d'une erreur signalée.
+- Le journal de l'application, sauf [ses dernières lignes avant une erreur](configuration.md#le-journal-avant-une-erreur).
 - Dans une requête, un job, une commande ou une tâche planifiée à plus de dix erreurs, celles entre la dixième et la
   dernière. Celles qui ont la même classe et la même pile ne comptent qu'une fois.
 

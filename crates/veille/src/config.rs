@@ -18,6 +18,7 @@ pub struct Veille {
 
     /// Values, addresses, secrets and long numbers are always masked in the messages of errors. A name written
     /// without quotes is not: enable this setting to mask the whole message. The type and the stack remain.
+    /// The lines of the log before an error are masked in the same way, and this setting sends none of them.
     #[env("VEILLE_MASK_MESSAGES", default = false)]
     pub mask_messages: bool,
 

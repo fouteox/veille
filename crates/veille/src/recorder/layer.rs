@@ -1,5 +1,11 @@
 use super::{launch, running::Running, schedule};
-use crate::{entry::Entry, masking::readable_message, trace::Trace, worker::Queue};
+use crate::{
+    entry::Entry,
+    masking::{self, readable_message},
+    trace::Trace,
+    worker::Queue,
+};
+use laravel::config::logging::Logging;
 use std::{
     fmt::{Debug, Write},
     time::Instant,
@@ -10,12 +16,12 @@ use tracing::{
     span::{Attributes, Id, Record},
 };
 use tracing_subscriber::{
-    Layer,
-    filter::filter_fn,
-    layer::Context,
+    EnvFilter, Layer,
+    filter::{FilterExt, filter_fn},
+    layer::{Context, Filter},
     registry::{LookupSpan, SpanRef},
 };
-use veille_protocol::{Kind, NO_ANSWER, UNMATCHED_ROUTE, flag};
+use veille_protocol::{Kind, NO_ANSWER, UNMATCHED_ROUTE, flag, level};
 
 /// Status of a request whose client left before its answer.
 const CLIENT_GONE: u16 = 499;
@@ -56,6 +62,7 @@ const DEPLOYMENT_COMMANDS: [&str; 14] = [
 struct Recorder {
     queue: Queue,
     sample_percent: u8,
+    keeps_log: bool,
 }
 
 /// What a span said of its failure. Its status comes from it when nothing else gives one.
@@ -69,16 +76,32 @@ struct OutgoingRequest {
     sent_at: Instant,
 }
 
-pub(crate) fn layer<S>(queue: Queue, sample_percent: u8) -> impl Layer<S>
+/// `log`: which lines the application writes, unless none of them must leave it.
+pub(crate) fn layer<S>(
+    queue: Queue,
+    sample_percent: u8,
+    log: Option<&Logging>,
+) -> impl Layer<S> + use<S>
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     let recorder = Recorder {
         queue,
         sample_percent,
+        keeps_log: log.is_some(),
     };
-    // Without this hint, `tracing` and the application would treat every level as enabled.
-    recorder.with_filter(filter_fn(is_watched).with_max_level_hint(Level::INFO))
+    // Without a hint, `tracing` and the application would treat every level as enabled.
+    let watched = filter_fn(is_watched).with_max_level_hint(Level::INFO);
+    let watched: Box<dyn Filter<S> + Send + Sync> = Box::new(watched);
+    let levels = log.into_iter().flat_map(|log| {
+        let channels = log.channels.iter();
+        channels.map(|channel| channel.level.as_ref().unwrap_or(&log.level))
+    });
+    recorder.with_filter(levels.fold(watched, |watched, level| {
+        let is_known = filter_fn(is_known).with_max_level_hint(Level::TRACE);
+        // As Laravel reads it for this channel.
+        Box::new(watched.or(EnvFilter::new(level.as_str()).and(is_known)))
+    }))
 }
 
 /// Any span may stand between that of an entry and what happens in it, on another thread for example. Without a
@@ -88,6 +111,27 @@ fn is_watched(metadata: &Metadata) -> bool {
         *metadata.level() <= Level::INFO
     } else {
         *metadata.level() == Level::ERROR && metadata.target() != REPORTED
+    }
+}
+
+/// The lines of the application, and the warnings of Laravel. Below, Laravel writes each query, and each request with
+/// its whole address. Nobody knows what the other dependencies write.
+fn is_known(metadata: &Metadata) -> bool {
+    let is_told = |file| {
+        let place = masking::place(file, 0);
+        let is_warning = *metadata.level() <= Level::WARN;
+        masking::is_application(&place) || (is_warning && masking::is_laravel(&place))
+    };
+    metadata.is_event() && metadata.target() != REPORTED && metadata.file().is_some_and(is_told)
+}
+
+/// The level of the protocol for one of `tracing`.
+fn level_of(level: Level) -> u16 {
+    match level {
+        Level::ERROR => level::ERROR,
+        Level::WARN => level::WARNING,
+        Level::INFO => level::INFO,
+        Level::DEBUG | Level::TRACE => level::DEBUG,
     }
 }
 
@@ -201,7 +245,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
             return;
         };
         let kind = entry.kind;
-        let running = Running::new(entry, self.queue.clone());
+        let running = Running::new(entry, self.queue.clone(), self.keeps_log);
         if kind == Kind::Request {
             let method = Method(field("otel.name").unwrap_or_default());
             span.extensions_mut().insert(method);
@@ -249,14 +293,11 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
         }
     }
 
-    /// An error that the application logs on its own.
+    /// A line of the log, which may be an error that the application logs on its own.
     fn on_event(&self, event: &Event, context: Context<S>) {
         let Some(running) = context.event_scope(event).and_then(Running::closest) else {
             return;
         };
-        if running.has_failed() {
-            return;
-        }
         // Written before the entry is locked: what the application formats may log too.
         let field = |name| read(name, |reader| event.record(reader));
         let mut message = field("message").unwrap_or_default();
@@ -264,12 +305,18 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
             let _ = write!(message, ": {error}");
         }
         let message = readable_message(&message).to_owned();
-        // The crate `log` gives its place in fields.
         let metadata = event.metadata();
+        let level = *metadata.level();
+        if level != Level::ERROR || running.has_failed() {
+            running.log(level_of(level), message);
+            return;
+        }
+        // The crate `log` gives its place in fields.
         let file = metadata.file().map(str::to_owned);
         let file = file.or_else(|| field("log.file")).unwrap_or_default();
         let line = metadata.line().or_else(|| field("log.line")?.parse().ok());
-        running.update(|entry| entry.log(message, file, line.unwrap_or(0)));
+        running.update(|entry| entry.log_error(message.clone(), file, line.unwrap_or(0)));
+        running.log(level::ERROR, message);
     }
 
     fn on_close(&self, id: Id, context: Context<S>) {

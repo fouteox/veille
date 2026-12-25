@@ -3,6 +3,7 @@ package veille
 import (
 	"cmp"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/fouteox/veille/go/internal/mask"
@@ -21,7 +22,8 @@ const unknown = "[unknown]"
 // encode masks a finished entry and writes its frames, then those of its queries and outgoing requests. It runs in the
 // goroutine that sends.
 func (e *entry) encode() []byte {
-	details, sent := e.encodeCalls()
+	log := e.encodeLog()
+	calls, sent := e.encodeCalls(protocol.MaxEntryBytes - protocol.MaxFrameBytes - len(log))
 	frame := protocol.Entry{
 		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, unknown), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
 		QueryCount: e.queryCount, QueryUS: microseconds(e.queryTime),
@@ -43,15 +45,41 @@ func (e *entry) encode() []byte {
 		frame.Flags |= protocol.Exception
 	}
 
-	return append(frame.Append(nil), details...)
+	return slices.Concat(frame.Append(nil), log, calls)
 }
 
-// encodeCalls returns the frames of the calls, and how many there are.
-func (e *entry) encodeCalls() (frames []byte, sent uint64) {
+// labels are those already sent in the entry: after that, their key is enough.
+type labels map[uint64]bool
+
+func (l labels) once(label protocol.Label) protocol.Label {
+	if l[label.Key] {
+		label.Text = ""
+	}
+	l[label.Key] = true
+
+	return label
+}
+
+// encodeLog returns the frames of the lines that precede the error. They come before those of the calls, which can fill
+// the entry.
+func (e *entry) encodeLog() (frames []byte) {
+	known := labels{}
+	for _, line := range e.lines {
+		text, cut := mask.Message(line.message, e.recorder.root)
+		label := protocol.NewLabel(text, mask.MaxMessage)
+		label.Cut = cut
+		frames = protocol.Detail(e.header(protocol.Log, known.once(label), line.level, line.at, 0, protocol.IsDetail)).Append(frames)
+	}
+
+	return frames
+}
+
+// encodeCalls returns the frames of the calls that fit in maxBytes, and how many there are.
+func (e *entry) encodeCalls(maxBytes int) (frames []byte, sent uint64) {
 	if !e.trace.kept {
 		return nil, 0
 	}
-	known := map[uint64]bool{}
+	known := labels{}
 	for _, c := range e.calls {
 		if c.status == 0 {
 			// It has not ended yet.
@@ -61,14 +89,9 @@ func (e *entry) encodeCalls() (frames []byte, sent uint64) {
 		if c.query != nil {
 			kind, label = protocol.Query, e.recorder.queryLabel(c.query.queryText)
 		}
-		if known[label.Key] {
-			// A label is sent once per entry. After that, its key is enough.
-			label.Text = ""
-		}
-		known[label.Key] = true
 		size := len(frames)
-		frames = protocol.Detail(e.header(kind, label, int(c.status), c.startedAt, c.duration, protocol.IsDetail)).Append(frames)
-		if len(frames) > protocol.MaxEntryBytes-protocol.MaxFrameBytes {
+		frames = protocol.Detail(e.header(kind, known.once(label), int(c.status), c.startedAt, c.duration, protocol.IsDetail)).Append(frames)
+		if len(frames) > maxBytes {
 			return frames[:size], sent
 		}
 		sent++

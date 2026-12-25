@@ -1,4 +1,4 @@
-import type {Chart, Issue, Occurrence, TraceEvent} from './api/schemas.ts'
+import type {Chart, Issue, LogLine, Occurrence, TraceEvent} from './api/schemas.ts'
 
 // What the tests share, those of e2e included: answers of the API with nothing special in them.
 
@@ -75,6 +75,12 @@ export const occurrence = (more: Partial<Occurrence> = {}): Occurrence => ({
   repeats: 0,
   trace_id: '7',
   ...more
+})
+
+export const line = (message: string, level = 200, start_us = Date.parse(SEEN) * 1000): LogLine => ({
+  start_us,
+  level,
+  message
 })
 
 const DAY = 86_400

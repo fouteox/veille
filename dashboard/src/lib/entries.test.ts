@@ -1,7 +1,7 @@
 import {expect, test} from 'vite-plus/test'
 import {bits, statuses} from '../../../protocol/v1.json' with {type: 'json'}
 import type {EventKind} from './api/schemas.ts'
-import {answer, isRed, origin, outcome, spent} from './entries.ts'
+import {answer, isRed, levelName, origin, outcome, spent} from './entries.ts'
 
 test('only a request has a status in figures', () => {
   const said = (kind: EventKind, status: number) => outcome({kind, status, flags: 0})
@@ -30,6 +30,10 @@ test('an error sent on its own is not taken for the result of the run', () => {
 
 test('an outgoing request shows its status, or that nobody answered', () => {
   expect([204, 503, statuses.no_answer].map(answer)).toEqual(['204', '503', 'No answer'])
+})
+
+test('a level has the name Laravel gives it, or the closest one below', () => {
+  expect([0, 100, 249, 300, 599].map(levelName)).toEqual(['debug', 'debug', 'info', 'warning', 'emergency'])
 })
 
 test('red: a failure, or an error reported by the application', () => {

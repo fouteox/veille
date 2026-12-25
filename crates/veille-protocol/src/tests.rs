@@ -52,7 +52,7 @@ fn an_entry_follows_the_protocol() {
         },
     ];
     check(&sample, &good, true);
-    let bad: [Change; 31] = [
+    let bad: [Change; 32] = [
         |e| e.status = 99,
         |e| e.status = 600,
         |e| e.trace_id = 0,
@@ -66,6 +66,7 @@ fn an_entry_follows_the_protocol() {
         |e| (e.status, e.sample_percent) = (500, 10),
         |e| (e.flags, e.sample_percent) = (5, 10),
         |e| e.kind = Kind::Query,
+        |e| e.kind = Kind::Log,
         |e| e.label.clear(),
         |e| e.exception_class = "Error".into(),
         |e| e.label = "a\nb".into(),
@@ -112,7 +113,7 @@ fn a_frame_is_read_to_its_last_byte_and_no_further() {
     let kind = 5 + 2 + 1 + 1 + 1 + 5;
     assert_eq!(good[kind], Kind::Request as u8);
     let mut unknown = good;
-    unknown[kind] = 7;
+    unknown[kind] = 8;
     assert!(!is_valid(&unknown));
 }
 
@@ -139,16 +140,18 @@ fn a_detail_follows_the_protocol() {
         flags: flag::KEPT | flag::DETAIL,
         ..sample_event(200, 1)
     };
-    let good: [Change; 5] = [
+    let good: [Change; 6] = [
         |_| (),
+        |e| (e.kind, e.label) = (Kind::Log, "x".repeat(MAX_MESSAGE)),
         |e| e.label.clear(),
         |e| e.kind = Kind::Http,
         |e| (e.status, e.kind, e.sample_percent) = (503, Kind::Http, 10),
         |e| e.label = "x".repeat(MAX_DETAIL_LABEL),
     ];
     check(&sample, &good, true);
-    let bad: [Change; 7] = [
+    let bad: [Change; 8] = [
         |e| e.label = "x".repeat(MAX_DETAIL_LABEL + 1),
+        |e| (e.kind, e.label) = (Kind::Log, "x".repeat(MAX_MESSAGE + 1)),
         |e| e.kind = Kind::Request,
         |e| e.flags = flag::DETAIL,
         |e| e.flags |= flag::EXCEPTION,
@@ -157,6 +160,22 @@ fn a_detail_follows_the_protocol() {
         |e| e.flags |= flag::COUNTED,
     ];
     check(&sample, &bad, false);
+}
+
+#[test]
+fn a_line_of_the_log_never_fails_whatever_its_level() {
+    let line = Event {
+        kind: Kind::Log,
+        flags: flag::KEPT | flag::DETAIL,
+        ..sample_event(level::EMERGENCY, 0)
+    };
+    assert!(!line.failed());
+}
+
+#[test]
+fn a_level_that_the_application_added_has_the_name_of_the_one_below() {
+    let names = [100, 299, 300, 599].map(level::name);
+    assert_eq!(names, ["debug", "notice", "warning", "emergency"]);
 }
 
 /// The frame of a vector, after its length.
@@ -199,6 +218,7 @@ fn flags_kinds_and_names_are_those_of_the_schema() {
     assert_eq!(schema["statuses"], numbers(statuses));
     let kinds = Kind::ALL.map(|kind| (kind.name(), kind as u8));
     assert_eq!(schema["kinds"], numbers(kinds));
+    assert_eq!(schema["levels"], numbers(level::ALL));
     let labels = [
         ("unmatched_route", UNMATCHED_ROUTE),
         ("masked_message", MASKED_MESSAGE),
@@ -215,6 +235,7 @@ fn the_limits_and_the_stream_vectors_are_those_of_the_schema() {
         ("max_details", MAX_DETAILS),
         ("max_detail_label_bytes", MAX_DETAIL_LABEL),
         ("max_bytes", MAX_ENTRY),
+        ("max_log_lines", MAX_LOG_LINES),
     ];
     assert_eq!(schema["trace"], numbers(trace));
     let slow = schema["thresholds"]["slow_us"].as_u64().unwrap();

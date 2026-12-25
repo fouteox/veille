@@ -51,6 +51,10 @@ pub(crate) fn is_application(line: &str) -> bool {
     !line.starts_with('[') && !line.starts_with("vendor/")
 }
 
+pub(crate) fn is_laravel(line: &str) -> bool {
+    line.starts_with("vendor/laravel-rust")
+}
+
 /// A function that the application did not name ends with `{closure}`.
 fn function(name: &str) -> String {
     let mut named = name;

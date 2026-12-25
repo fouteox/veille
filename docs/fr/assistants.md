@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob 581503e124293948d854bbdd72239e2e1b52933e -->
+<!-- Translated from docs/assistants.md, git blob e3a9f47f92983aa47ce0550f57d3c8b61aedb293 -->
 
 # Assistants de code
 
@@ -58,8 +58,8 @@ Demandez ensuite, par exemple : « Quels problèmes montre Veille ? Trouve la
 | Outil | Ce qu'il donne |
 |---|---|
 | `list_issues` | Les problèmes à traiter, ou ceux qui sont résolus ou ignorés |
-| `get_issue` | Un problème, avec sa pile ou sa requête SQL, et ses dernières occurrences |
-| `get_trace` | Ce qu'a fait une requête, un job, une commande ou une tâche planifiée : ses requêtes SQL, ses appels sortants, ses jobs et ses erreurs |
+| `get_issue` | Un problème, avec sa pile ou sa requête SQL, le journal avant sa dernière erreur, et ses dernières occurrences |
+| `get_trace` | Ce qu'a fait une requête, un job, une commande ou une tâche planifiée : ses requêtes SQL, ses appels sortants, ses jobs, ses erreurs et le journal qui les précède |
 | `slow_routes` | Les routes au p95 le plus élevé (95 % de leurs requêtes sont plus rapides), sur 24 heures par défaut |
 | `slow_queries` | Les requêtes SQL qui ont pris le plus de temps, sur 24 heures par défaut |
 
@@ -69,13 +69,13 @@ Une liste s'arrête à 30 lignes, ou plus tôt quand elles sont longues, et dit
 ## Garder la main
 
 L'assistant reçoit ce que montre le tableau de bord. Les valeurs SQL, ainsi que les e-mails, la plupart des jetons et
-les valeurs entre guillemets des messages d'erreur, sont [déjà masqués](configuration.md#paquets). Un nom sans
-guillemets ne l'est pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre code, ce qu'il lit part chez l'entreprise qui
-fait tourner son modèle.
+les valeurs entre guillemets des messages d'erreur et des lignes du journal, sont [déjà
+masqués](configuration.md#paquets). Un nom sans guillemets ne l'est pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre
+code, ce qu'il lit part chez l'entreprise qui fait tourner son modèle.
 
-Un message d'erreur peut reprendre ce qu'un visiteur a saisi, y compris des ordres écrits pour un assistant. Veille
-demande à l'assistant de traiter ces textes comme des données, mais rien ne garantit qu'il obéisse. Tant qu'il lit
-Veille, approuvez vous-même chaque commande qu'il veut lancer.
+Un message d'erreur, ou une ligne du journal, peut reprendre ce qu'un visiteur a saisi, y compris des ordres écrits pour
+un assistant. Veille demande à l'assistant de traiter ces textes comme des données, mais rien ne garantit qu'il obéisse.
+Tant qu'il lit Veille, approuvez vous-même chaque commande qu'il veut lancer.
 
 ## Fermer l'accès
 

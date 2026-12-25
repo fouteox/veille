@@ -6,6 +6,7 @@ namespace Veille\Entries;
 
 use Veille\Masking\ErrorReport;
 use Veille\Masking\HostMasker;
+use Veille\Masking\MessageMasker;
 use Veille\Masking\StackFormatter;
 use Veille\Masking\Text;
 
@@ -44,10 +45,12 @@ final readonly class EntryEncoder
         $this->ids = "\xcf".pack('J', $entry->trace->id)."\xcf".pack('J', $entry->id);
     }
 
-    public function encode(int $status, int $durationUs, ?ErrorReport $error): EncodedEntry
+    /** @param list<array{string, string, int}> $log level, message and time of the lines that precede the error */
+    public function encode(int $status, int $durationUs, ?ErrorReport $error, array $log = []): EncodedEntry
     {
         $entry = $this->entry;
-        [$details, $sent] = $entry->trace->kept ? $this->details() : ['', 0];
+        [$lines, $logged] = $this->lines($log);
+        [$details, $sent] = $entry->trace->kept ? $this->details(self::MAX_BYTES - self::MAX_ENTRY_BYTES - strlen($lines)) : ['', 0];
         $repeated = $this->mostRepeated();
         $label = Label::of(new Text($entry->label), self::MAX_LABEL);
         $flags = $label->flags
@@ -81,11 +84,30 @@ final readonly class EntryEncoder
             $frame .= self::text(Text::line($text, self::MAX_SHORT_TEXT)->value);
         }
 
-        return new EncodedEntry(self::withLength($frame).$details, 1 + $sent);
+        return new EncodedEntry(self::withLength($frame).$lines.$details, 1 + $logged + $sent);
     }
 
-    /** @return array{string, int} the frames of the details, and how many there are */
-    private function details(): array
+    /**
+     * The frames of the lines of the log, and how many there are. They come before the queries, which can fill the
+     * stream.
+     *
+     * @param  list<array{string, string, int}>  $log
+     * @return array{string, int}
+     */
+    private function lines(array $log): array
+    {
+        $frames = '';
+        $known = [];
+        foreach ($log as [$level, $message, $timeUs]) {
+            $label = Label::of(MessageMasker::message($message, $this->entry->origin->root), MessageMasker::MAX_SENT_BYTES);
+            $frames .= $this->detail(EntryKind::Log, $label, Entry::LEVELS[$level] ?? Entry::LEVELS['info'], $timeUs, 0, $known);
+        }
+
+        return [$frames, count($log)];
+    }
+
+    /** @return array{string, int} the frames of the queries and outgoing requests, and how many there are */
+    private function details(int $maxBytes): array
     {
         $frames = '';
         $sent = 0;
@@ -94,19 +116,26 @@ final readonly class EntryEncoder
             [$kind, $label] = is_string($subject)
                 ? [EntryKind::Http, $hosts[$subject] ??= Label::of(new Text(HostMasker::mask($subject)), self::MAX_SHORT_TEXT)]
                 : [EntryKind::Query, $subject->label()];
-            $frame = self::DETAIL
-                .$this->header($kind, $label->key, $status, $startUs, $durationUs, Flag::KEPT | Flag::DETAIL | $label->flags)
-                // A label is sent once per entry. After that, its key is enough.
-                .self::text(isset($known[$label->key]) ? '' : $label->text);
-            $known[$label->key] = true;
-            if (strlen($frames) + strlen($frame) + 2 > self::MAX_BYTES - self::MAX_ENTRY_BYTES) {
+            $frame = $this->detail($kind, $label, $status, $startUs, $durationUs, $known);
+            if (strlen($frames) + strlen($frame) > $maxBytes) {
                 break;
             }
-            $frames .= self::withLength($frame);
+            $frames .= $frame;
             $sent++;
         }
 
         return [$frames, $sent];
+    }
+
+    /** @param array<string, true> $known the labels already sent in the entry: after that, their key is enough */
+    private function detail(EntryKind $kind, Label $label, int $status, int $startUs, int $durationUs, array &$known): string
+    {
+        $text = isset($known[$label->key]) ? '' : $label->text;
+        $known[$label->key] = true;
+
+        return self::withLength(self::DETAIL
+            .$this->header($kind, $label->key, $status, $startUs, $durationUs, Flag::KEPT | Flag::DETAIL | $label->flags)
+            .self::text($text));
     }
 
     private function mostRepeated(): ?RecordedQuery

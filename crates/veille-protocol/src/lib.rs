@@ -30,6 +30,8 @@ pub const MAX_NAME: usize = 255;
 pub const MAX_DETAIL_LABEL: usize = 12 << 10;
 /// Queries and outgoing requests sent with an entry.
 pub const MAX_DETAILS: usize = 1000;
+/// Lines of the log sent with an entry that fails: the last ones before its error.
+pub const MAX_LOG_LINES: usize = 20;
 /// An entry with its details, each after its length.
 pub const MAX_ENTRY: usize = 128 << 10;
 
@@ -62,6 +64,39 @@ pub mod flag {
     pub const COUNTED: u8 = 128;
 }
 
+/// The levels of a line of the log. Those of PHP have these numbers, except the last one.
+pub mod level {
+    pub const DEBUG: u16 = 100;
+    pub const INFO: u16 = 200;
+    pub const NOTICE: u16 = 250;
+    pub const WARNING: u16 = 300;
+    pub const ERROR: u16 = 400;
+    pub const CRITICAL: u16 = 500;
+    pub const ALERT: u16 = 550;
+    pub const EMERGENCY: u16 = 599;
+
+    /// From the least to the most serious.
+    pub const ALL: [(&str, u16); 8] = [
+        ("debug", DEBUG),
+        ("info", INFO),
+        ("notice", NOTICE),
+        ("warning", WARNING),
+        ("error", ERROR),
+        ("critical", CRITICAL),
+        ("alert", ALERT),
+        ("emergency", EMERGENCY),
+    ];
+
+    /// The name of this level, or of the nearest one below for a level that the application added.
+    #[must_use]
+    pub fn name(level: u16) -> &'static str {
+        let mut known = ALL.into_iter().rev();
+        known
+            .find(|(_, known)| *known <= level)
+            .map_or("debug", |(name, _)| name)
+    }
+}
+
 /// The key of a label, never zero.
 #[must_use]
 pub fn key(label: &str) -> u64 {
@@ -81,16 +116,19 @@ pub enum Kind {
     Http = 5,
     /// A scheduled task.
     Task = 6,
+    /// A line that the application wrote to its log. Its status is its [`level`].
+    Log = 7,
 }
 
 impl Kind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Request,
         Self::Job,
         Self::Command,
         Self::Query,
         Self::Http,
         Self::Task,
+        Self::Log,
     ];
 
     #[must_use]
@@ -102,6 +140,7 @@ impl Kind {
             Self::Query => "query",
             Self::Http => "http",
             Self::Task => "task",
+            Self::Log => "log",
         }
     }
 }

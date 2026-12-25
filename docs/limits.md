@@ -7,6 +7,7 @@ and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each packa
 
 - What runs after the response, except its errors.
 - An error logged after the first one, or in addition to a reported error.
+- The log of the application, except [its last lines before an error](configuration.md#log-before-an-error).
 - In a request, job, command or scheduled task with more than ten errors, those between the tenth and the last. Errors
   with the same class and stack trace count once.
 

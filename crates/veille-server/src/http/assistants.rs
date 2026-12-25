@@ -1,6 +1,9 @@
 //! What a coding assistant reads, with the Model Context Protocol. It changes nothing.
 use super::{api::stored, overriding};
-use crate::storage::{Applications, IssuePage, List, Period, Rows, State, Storage, TraceEvent};
+use crate::{
+    protocol::{Kind, level},
+    storage::{Applications, List, LogLine, Period, Rows, State, Storage, TraceEvent},
+};
 use anyhow::Result;
 use axum::{
     Router,
@@ -125,6 +128,10 @@ struct Page {
 }
 
 impl Page {
+    fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
     /// At least one row, even a huge one.
     fn new<T: Serialize>(rows: impl IntoIterator<Item = T>, max_size: usize) -> Result<Self> {
         let mut page = Self {
@@ -143,6 +150,31 @@ impl Page {
             page.rows.push(row);
         }
         Ok(page)
+    }
+
+    /// The last lines of a log, in the order of time: the nearest to the error say the most.
+    fn log(lines: Vec<LogLine>) -> Result<Self> {
+        let mut page = Self::new(lines.into_iter().rev().map(Logged::from), MAX_PART)?;
+        page.rows.reverse();
+        Ok(page)
+    }
+}
+
+/// A line of the log. Its level is a word, which an assistant understands without a legend.
+#[derive(Serialize)]
+struct Logged {
+    start_us: u64,
+    level: &'static str,
+    message: String,
+}
+
+impl From<LogLine> for Logged {
+    fn from(line: LogLine) -> Self {
+        Self {
+            start_us: line.start_us,
+            level: level::name(line.level),
+            message: line.message,
+        }
     }
 }
 
@@ -206,6 +238,9 @@ struct Entry {
     query_us: u64,
     http_count: u32,
     http_us: u64,
+    /// What the application logged before the error, only known then.
+    #[serde(skip_serializing_if = "Page::is_empty")]
+    log: Page,
     details: Page,
 }
 
@@ -213,6 +248,9 @@ struct Entry {
 #[derive(Serialize)]
 struct Occurred {
     issue: Box<RawValue>,
+    /// Before the last occurrence.
+    #[serde(skip_serializing_if = "Page::is_empty")]
+    log: Page,
     occurrences: Page,
 }
 
@@ -226,7 +264,7 @@ struct Detail {
 }
 
 impl Entry {
-    fn new(event: TraceEvent, mut details: Vec<Detail>) -> Result<Self> {
+    fn new(event: TraceEvent, log: Vec<LogLine>, mut details: Vec<Detail>) -> Result<Self> {
         details.sort_by_key(|detail| Reverse(detail.total_us));
         // The storage leaves out the last texts of a huge trace.
         details.retain(|detail| !detail.label.is_empty());
@@ -248,6 +286,7 @@ impl Entry {
             query_us: event.query_us,
             http_count: event.http_count,
             http_us: event.http_us,
+            log: Page::log(log)?,
             details,
         })
     }
@@ -256,9 +295,19 @@ impl Entry {
 /// The entry that started the trace, then those that failed: a long trace is cut at its end.
 fn entries(trace: Vec<TraceEvent>) -> Result<Vec<Entry>> {
     let mut entries = Vec::new();
+    let mut logs = HashMap::<_, Vec<_>>::new();
+    let mut texts = HashMap::new();
     let mut details = HashMap::<_, BTreeMap<_, Detail>>::new();
     for event in trace {
-        if event.is_detail {
+        if event.kind == Kind::Log.name() {
+            // A text only comes with its first line.
+            let text = texts.entry(event.key).or_insert_with(|| event.label);
+            logs.entry(event.entry_id).or_default().push(LogLine {
+                start_us: event.start_us,
+                level: event.status,
+                message: text.clone(),
+            });
+        } else if event.is_detail {
             let same = details.entry(event.entry_id).or_default();
             let detail = same.entry((event.kind, event.key)).or_insert(Detail {
                 kind: event.kind,
@@ -280,8 +329,9 @@ fn entries(trace: Vec<TraceEvent>) -> Result<Vec<Entry>> {
         others.sort_by_key(|entry| !entry.failed);
     }
     let entries = entries.into_iter().map(|event| {
+        let log = logs.remove(&event.entry_id).unwrap_or_default();
         let details = details.remove(&event.entry_id).unwrap_or_default();
-        Entry::new(event, details.into_values().collect())
+        Entry::new(event, log, details.into_values().collect())
     });
     entries.collect()
 }
@@ -340,21 +390,23 @@ impl Assistant {
         page::<IssueRow>(read(issues.and_then(|rows| parse(&rows)))?)
     }
 
-    /// Read an issue: its stack trace or its query, the releases where it was seen, and its last occurrences with
-    /// their `trace_id`.
+    /// Read an issue: its stack trace or its query, the last lines that the application logged before the error, the
+    /// releases where it was seen, and its last occurrences with their `trace_id`.
     #[tool(annotations(read_only_hint = true))]
     async fn get_issue(&self, Parameters(asked): Parameters<Issue>) -> Answer {
         let storage = self.storage(asked.application)?;
         let issue = read(storage.issue(asked.id, Period::Month).await)?;
-        let IssuePage { issue, occurrences } =
-            issue.ok_or("No issue has this number: list_issues gives them.")?;
-        let occurrences = read(Page::new(occurrences, MAX_PART))?;
-        answer(&Occurred { issue, occurrences })
+        let page = issue.ok_or("No issue has this number: list_issues gives them.")?;
+        answer(&Occurred {
+            issue: page.issue,
+            log: read(Page::log(page.log))?,
+            occurrences: read(Page::new(page.occurrences, MAX_PART))?,
+        })
     }
 
     /// Read a trace: a request, job, command or scheduled task, the jobs it started, the errors, and the SQL queries
-    /// and outgoing requests of each one. What started the trace comes first, then what failed. Identical queries are
-    /// grouped, with how many times they ran.
+    /// and outgoing requests of each one. What started the trace comes first, then what failed, with the last lines
+    /// that the application logged before the error. Identical queries are grouped, with how many times they ran.
     #[tool(annotations(read_only_hint = true))]
     async fn get_trace(&self, Parameters(asked): Parameters<Trace>) -> Answer {
         let storage = self.storage(asked.application)?;
@@ -464,6 +516,49 @@ mod tests {
             json!({"rows": [query(8, 1, 35), query(7, 2, 30)], "more": false})
         );
         assert_eq!(entries[1]["details"]["rows"], json!([query(7, 1, 5)]));
+    }
+
+    #[test]
+    fn a_trace_tells_what_was_logged_before_an_error_in_the_order_of_time() {
+        let line = |start_us, status, key, label: &str| TraceEvent {
+            start_us,
+            status,
+            label: label.into(),
+            kind: Kind::Log.name(),
+            ..event(1, flag::DETAIL, key, 0)
+        };
+        let entries = entries(vec![
+            event(1, 0, 1, 90),
+            line(5, 300, 7, "Stock is low"),
+            line(6, 200, 8, "Paid"),
+            // The text of a line that comes again is only sent once.
+            line(7, 300, 7, ""),
+            event(1, flag::DETAIL, 9, 10),
+        ]);
+        let entry = &read_back(&entries.unwrap())[0];
+        assert_eq!(
+            entry["log"],
+            json!({"rows": [
+                {"start_us": 5, "level": "warning", "message": "Stock is low"},
+                {"start_us": 6, "level": "info", "message": "Paid"},
+                {"start_us": 7, "level": "warning", "message": "Stock is low"},
+            ], "more": false})
+        );
+        assert_eq!(entry["details"]["rows"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_long_log_keeps_its_last_lines() {
+        let lines = (0..20).map(|start_us| LogLine {
+            start_us,
+            level: level::INFO,
+            message: "x".repeat(1024),
+        });
+        let log = read_back(&Page::log(lines.collect()).unwrap());
+        assert_eq!(log["more"], true);
+        let rows = log["rows"].as_array().unwrap();
+        let starts = rows.iter().map(|row| row["start_us"].as_u64().unwrap());
+        assert!(starts.eq(9..20));
     }
 
     #[test]

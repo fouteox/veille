@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob c4c61e80ce9d960b1233a66902799dba962a7fdf -->
+<!-- Translated from docs/laravel-rust.md, git blob 523784e4e84b9bde99f2f5d30777d6635388ff5c -->
 
 # Laravel for Rust
 
@@ -90,6 +90,8 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - Ce qui s'exécute dans une tâche `tokio::spawn`. Utilisez `laravel::task::spawn`, qui garde le lien avec la requête.
 - Le travail d'une commande déclarée `long_running`, erreurs comprises.
 - Un appel sortant qui ne passe pas par le client HTTP de Laravel.
+- En dessous d'une erreur, une ligne qu'une dépendance écrit dans le journal, ou que l'application écrit avec le crate
+  `log` au lieu de `tracing`.
 - L'erreur d'un job dont le contenu est illisible, et une requête SQL en échec dont l'application ne signale pas
   l'erreur.
 - La durée d'une requête SQL qui échoue.

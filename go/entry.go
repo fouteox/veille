@@ -24,14 +24,16 @@ const (
 	maxLocated = 16
 	// maxFollowUps is how many errors are sent on their own for one entry. A loop must not send thousands.
 	maxFollowUps = 10
-	// entryBytes, callBytes and reportBytes are about the memory of an entry alone, of a call and of an error.
+	// entryBytes, callBytes, reportBytes and lineBytes are about the memory of an entry alone, of a call, of an error and
+	// of a line of the log.
 	entryBytes  = 1024
 	callBytes   = 128
 	reportBytes = 8 << 10
+	lineBytes   = 48
 )
 
 // An entry is a request, job, command or scheduled task in progress, with its queries and outgoing requests. Several
-// goroutines may work for it. Once finished, it does not change any more: the goroutine that sends reads it then.
+// goroutines may work for it. Once finished, nothing that the goroutine that sends reads changes any more.
 type entry struct {
 	recorder  *recorder
 	id        uint64
@@ -67,6 +69,16 @@ type entry struct {
 	locations map[string]string
 	errors    []*report
 	followUps int
+	// log is the last lines of the log, which also precede what fails after the entry, and lines those that are sent with
+	// it.
+	log, lines []line
+}
+
+// A line is what the application wrote to its log, without its attributes.
+type line struct {
+	at      time.Time
+	level   int
+	message string
 }
 
 // failedQuery is the status of a query that failed.
@@ -313,6 +325,11 @@ func (e *entry) finish() {
 	if len(e.errors) > 0 || e.status >= 500 || e.duration > protocol.SlowUS*time.Microsecond {
 		e.trace.samplePercent, e.trace.kept = 100, true
 	}
+	if len(e.errors) > 0 {
+		e.lines = e.errors[len(e.errors)-1].lines
+	} else if e.status >= 500 {
+		e.lines = slices.Clip(e.log)
+	}
 	last := max(len(e.errors)-1, 0)
 	others := e.errors[:last]
 	// What waits holds only what it counts: its own error, whose text the locations repeat.
@@ -332,12 +349,12 @@ func (e *entry) sendAlone(r *report) {
 	trace.samplePercent, trace.kept = 100, true
 	e.recorder.send(&entry{
 		recorder: e.recorder, id: newID(), startedAt: r.at, trace: trace, kind: e.kind, label: e.label, job: e.job,
-		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, errors: []*report{r}, finished: true,
+		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, errors: []*report{r}, lines: r.lines, finished: true,
 	})
 }
 
 func (r *recorder) send(e *entry) {
-	events := 1
+	events := 1 + len(e.lines)
 	if e.trace.kept {
 		events += len(e.calls)
 	}
@@ -346,6 +363,9 @@ func (r *recorder) send(e *entry) {
 		// It may hold the whole response of another service.
 		r.err = nil
 		size += reportBytes + len(r.message)
+	}
+	for _, line := range slices.Concat(e.log, e.lines) {
+		size += lineBytes + len(line.message)
 	}
 	r.transport.Send(transport.Message{Events: events, Bytes: size, Encode: e.encode})
 }

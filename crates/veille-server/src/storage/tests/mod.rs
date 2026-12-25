@@ -26,7 +26,7 @@ use crate::{
     clock::{DAY, HOUR, MINUTE},
     ingest::QueuedBatch,
     protocol::{
-        ERROR_ONLY, Envelope, Event, Kind, Schedule, Share, flag, key, testing::sample_event,
+        ERROR_ONLY, Envelope, Event, Kind, Schedule, Share, flag, key, level, testing::sample_event,
     },
 };
 use anyhow::Result;
@@ -245,6 +245,18 @@ fn http(trace_id: u64, host: &str, status: u16) -> Event {
         trace_id,
         label: host.into(),
         ..query(NOW, key(host))
+    }
+}
+
+/// A line of the log of the entry of this trace.
+fn line(at: u64, trace_id: u64, status: u16, text: &str) -> Event {
+    Event {
+        kind: Kind::Log,
+        status,
+        duration_us: 0,
+        trace_id,
+        label: text.into(),
+        ..query(at, key(text))
     }
 }
 

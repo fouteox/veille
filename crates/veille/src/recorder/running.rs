@@ -14,7 +14,7 @@ use tracing_subscriber::{
     Registry,
     registry::{LookupSpan, Scope, SpanRef},
 };
-use veille_protocol::{ERROR_ONLY, Kind};
+use veille_protocol::{ERROR_ONLY, Kind, level};
 
 /// Where the trace is, among the hidden values of the context of Laravel. They go with the queued jobs.
 const TRACE: &str = "veille";
@@ -38,6 +38,7 @@ pub(super) struct Running(Arc<Shared>);
 struct Shared {
     state: Mutex<State>,
     queue: Queue,
+    keeps_log: bool,
 }
 
 struct State {
@@ -47,12 +48,16 @@ struct State {
 }
 
 impl Running {
-    pub fn new(entry: Entry, queue: Queue) -> Self {
+    pub fn new(entry: Entry, queue: Queue, keeps_log: bool) -> Self {
         let state = Mutex::new(State {
             entry,
             follow_ups_left: None,
         });
-        Self(Arc::new(Shared { state, queue }))
+        Self(Arc::new(Shared {
+            state,
+            queue,
+            keeps_log,
+        }))
     }
 
     pub fn current() -> Option<Self> {
@@ -129,7 +134,15 @@ impl Running {
     pub fn report(&self, error: &laravel::Error) {
         let message = format!("{error:#}");
         let message = readable_message(&message).to_owned();
-        drop(self.update(|entry| entry.report(error.clone(), message)));
+        drop(self.update(|entry| entry.report(error.clone(), message.clone())));
+        self.log(level::ERROR, message);
+    }
+
+    /// Keeps a line of the log for the next error. After its own error, which it does not precede.
+    pub fn log(&self, level: u16, message: String) {
+        if self.0.keeps_log {
+            self.update(|entry| entry.log(level, message));
+        }
     }
 
     /// Only the first end counts: the span may last longer.

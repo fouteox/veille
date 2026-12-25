@@ -87,6 +87,8 @@ Besides [what no package records](limits.md#what-no-package-records):
 - What runs in a `tokio::spawn` task. Use `laravel::task::spawn`, which keeps the link with the request.
 - The work of a command declared `long_running`, errors included.
 - An outgoing request that does not use the HTTP client of Laravel.
+- Below an error, a line that a dependency writes to the log, or that the application writes with the crate `log` instead
+  of `tracing`.
 - The error of a job whose payload cannot be read, and a failed query whose error the application does not report.
 - The duration of a query that fails.
 - A deployment command that succeeds, such as `migrate`.

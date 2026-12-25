@@ -31,6 +31,7 @@ test('an entry gives the expected bytes', function (Entry $entry, int $status, s
 })->with([
     'entry' => [fn () => orders(), 200, 'entry'],
     'entry that is not kept' => [fn () => orders(kept: false), 200, 'discarded'],
+    'line of the log' => [fn () => withLog(), 500, 'entry_failed', 'log'],
     'queries' => [fn () => withQueries(), 200, 'entry_with_queries', 'query_first', 'query_repeated'],
     'failed query' => [fn () => withFailedQuery(), 500, 'exception', 'query_refused'],
     'outgoing requests' => [fn () => withOutgoingRequests(), 200, 'entry_with_http', 'http', 'http_unanswered'],
@@ -66,6 +67,14 @@ test('a name gives the expected bytes, on one line', function () {
 function orders(bool $kept = true, Origin $origin = new Origin): Entry
 {
     return new Entry(EntryKind::Request, 'GET /orders', new TraceContext(9, $kept ? 100 : 0, $kept), $origin);
+}
+
+function withLog(): Entry
+{
+    $entry = orders();
+    $entry->log('warning', 'Stock is low, one left');
+
+    return $entry;
 }
 
 function withQueries(): Entry

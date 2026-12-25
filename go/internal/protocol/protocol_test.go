@@ -23,6 +23,7 @@ type schema struct {
 	Labels   map[string]string          `json:"labels"`
 	Fields   map[string]json.RawMessage `json:"fields"`
 	Kinds    map[string]int             `json:"kinds"`
+	Levels   map[string]int             `json:"levels"`
 	Bits     map[string]int             `json:"bits"`
 	Vectors  map[string]string          `json:"stream_vectors"`
 }
@@ -46,6 +47,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 	kinds := map[string]int{
 		"request": int(protocol.Request), "job": int(protocol.Job), "command": int(protocol.Command),
 		"query": int(protocol.Query), "http": int(protocol.HTTP), "task": int(protocol.Task),
+		"log": int(protocol.Log),
 	}
 	bits := map[string]int{
 		"kept": int(protocol.Kept), "detail": int(protocol.IsDetail), "exception": int(protocol.Exception),
@@ -54,6 +56,15 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 	}
 	trace := map[string]int{
 		"max_details": protocol.MaxDetails, "max_detail_label_bytes": protocol.MaxQuery, "max_bytes": protocol.MaxEntryBytes,
+		"max_log_lines": protocol.MaxLogLines,
+	}
+	// The logs of Go have no other level.
+	for name, level := range map[string]int{
+		"debug": protocol.Debug, "info": protocol.Info, "warning": protocol.Warning, "error": protocol.Error,
+	} {
+		if s.Levels[name] != level {
+			t.Errorf("%s: %d in the protocol, %d here", name, s.Levels[name], level)
+		}
 	}
 	for name, sides := range map[string][2]any{
 		"kinds":      {s.Kinds, kinds},
@@ -113,11 +124,14 @@ func TestFramesAreThoseOfTheProtocol(t *testing.T) {
 
 		return protocol.Detail(h)
 	}
+	failed := entry
+	failed.Status = 500
 	known := query
 	known.Text = ""
 
 	for name, frame := range map[string][]byte{
 		"entry":              entry.Append(nil),
+		"entry_failed":       failed.Append(nil),
 		"entry_with_queries": queries.Append(nil),
 		"entry_with_http":    calls.Append(nil),
 		"job":                job.Append(nil),
@@ -126,6 +140,7 @@ func TestFramesAreThoseOfTheProtocol(t *testing.T) {
 		"query_repeated":     detail(protocol.Query, known, 200, 3, start+97).Append(nil),
 		"query_refused":      detail(protocol.Query, query, 500, 0, start).Append(nil),
 		"http":               detail(protocol.HTTP, host, 204, 40, start).Append(nil),
+		"log":                detail(protocol.Log, protocol.NewLabel("Stock is low, one left", mask.MaxMessage), protocol.Warning, 0, start).Append(nil),
 		"application":        protocol.AppendApplication(nil, "Shop"),
 		"schedule": protocol.AppendSchedule(nil, start, []protocol.ScheduledTask{
 			{Name: "backup", Next: 1_700_006_400}, {Name: "artisan report", Next: 1_700_000_060},

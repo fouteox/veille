@@ -16,7 +16,7 @@ preceded by its length, from 1 to 16,384, as two bytes in network order. Nothing
 | Type | Frame | Contents |
 |---|---|---|
 | 1 | Entry | A request, job, command or scheduled task. Always sent, even if its trace is not kept |
-| 2 | Detail | A SQL query or an outgoing request. Sent only if its entry is kept, in the same write |
+| 2 | Detail | A SQL query, an outgoing request, or a line of the log that precedes an error. Sent only if its entry is kept, in the same write |
 | 3 | Schedule | Sent by each run of the scheduler before it starts any task: the start time, then the name and next run date of each task that can run on this machine |
 | 4 | Application | The name of the application that sends the next frames of this connection, until another name. Optional |
 
@@ -34,11 +34,11 @@ installation, as do those of the packages up to version 0.2.0, which have no nam
 | `query_count`, `query_us` | Number and total duration of all queries of the entry, including those that were not sent |
 | `repeat_max`, `repeat_key`, `repeat_location` | The most repeated query: how many times, its key and, from five times, the line of the application that repeats it |
 | `http_count`, `http_us` | Number and total duration of all outgoing requests of the entry |
-| `status` | HTTP status. Other entries use 200 for success and 500 for failure. 599 means an outgoing request got no response. 100 means an error sent on its own, while another entry gives the result |
+| `status` | HTTP status. Other entries use 200 for success and 500 for failure. 599 means an outgoing request got no response. 100 means an error sent on its own, while another entry gives the result. For a line of the log, its level: those of Laravel are under `levels` in the schema, and another number has the name of the closest one below |
 | `attempt`, `waited_us` | For a job, the attempt number from 1, and how long the job was available before a worker took it, 0 if unknown. Both are 0 for any other entry |
 | `user` | Fingerprint of the signed-in user, 0 if unknown |
 | `queue`, `server`, `release` | Queue of the job, name of the machine, version of the application |
-| `label` | Route, job, command, scheduled task, masked SQL or host. Within an entry, details with the same key send the text only once. The labels that Veille defines itself are under `labels` in the schema |
+| `label` | Route, job, command, scheduled task, masked SQL, host or text of the log. Within an entry, details of the same kind with the same key send the text only once. The labels that Veille defines itself are under `labels` in the schema |
 
 | Flag | Meaning |
 |---|---|
@@ -79,6 +79,8 @@ Every package that implements this protocol must mask data before it leaves the 
   is masked entirely.
 - An error is sent with its class, its message and its stack trace. Quoted values, emails, IP addresses, tokens, long
   numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments.
+- A line of the log is sent only with an error that follows it, and is masked like the message of an error. The data that
+  comes with it is not read, except the error that it holds.
 - For an outgoing request, only the host is sent, with its port when it is unusual (never in Rust). A part of the host
   that looks like an account number or a token becomes `*`.
 - For a user, only the first eight bytes of an HMAC-SHA256 of the type of user and its identifier are sent, signed with
@@ -99,6 +101,7 @@ masked. Laravel never writes its values this way.
 | Application, queue, server, release, scheduled task, `repeat_location` | 255 bytes | Truncated |
 | Label of a detail | 12,288 bytes | Truncated, flag 16 |
 | Details of an entry | 1,000 details, and 128 KiB for the whole write | The rest is dropped, flag 8. `query_count` stays exact |
+| Lines of the log | The last 20 before each error, and 1,024 bytes each | The older ones are not sent. A long line is truncated, flag 16 |
 | Batch | 1,024 events, and 256 KiB before compression | A new batch starts |
 
 ### Losses

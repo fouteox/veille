@@ -209,9 +209,17 @@ final class EntryTracker
         }
     }
 
+    public function logError(string $level, string $message): void
+    {
+        $this->current?->logError($level, $message, self::masksMessages());
+    }
+
+    /** Entirely masked, a line would say nothing. */
     public function log(string $level, string $message): void
     {
-        $this->current?->log($level, $message, self::masksMessages());
+        if ($this->current !== null && ! self::masksMessages()) {
+            $this->current->log($level, $message);
+        }
     }
 
     /** Called first when the process ends, see shutdown.php. */

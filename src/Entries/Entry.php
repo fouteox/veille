@@ -16,9 +16,9 @@ use Veille\Masking\StackFormatter;
 use WeakMap;
 
 /**
- * A request, job, command or scheduled task, with its queries and outgoing requests. The queries, hosts and
- * logged errors are masked at the end, when nobody waits for the application any more. An exception is masked
- * at once: kept until then, it would hold in memory all that it refers to.
+ * A request, job, command or scheduled task, with its queries and outgoing requests. The queries, hosts, lines of
+ * the log and logged errors are masked at the end, when nobody waits for the application any more. An exception is
+ * masked at once: kept until then, it would hold in memory all that it refers to.
  */
 final class Entry
 {
@@ -32,6 +32,15 @@ final class Entry
 
     /** Errors sent on their own for the same execution. A loop must not send thousands. */
     public const int MAX_FOLLOW_UPS = 10;
+
+    /** The levels of a line of the log, sent as its status. */
+    public const array LEVELS = [
+        'debug' => 100, 'info' => 200, 'notice' => 250, 'warning' => 300,
+        'error' => 400, 'critical' => 500, 'alert' => 550, 'emergency' => 599,
+    ];
+
+    /** Lines of the log kept in memory, then sent with an error: the last ones say the most. */
+    private const int MAX_LOG_LINES = 20;
 
     private const int SLOW_US = 1_000_000;
 
@@ -111,14 +120,17 @@ final class Entry
 
     private int $locations = 0;
 
-    /** @var array<string, array{ErrorReport, int}> by class and stack, each with its time in Unix microseconds */
+    /** @var list<array{string, string, int}> level and message of the last lines of the log, with their time in Unix microseconds */
+    private array $log = [];
+
+    /** @var array<string, array{ErrorReport, int, list<array{string, string, int}>}> by class and stack, each with its time and the lines that precede it */
     private array $exceptions = [];
 
     /** @var ?WeakMap<Throwable, array{string, string}> the key of the report that holds it, then of the one about it alone */
     private ?WeakMap $reported = null;
 
-    /** @var ?Closure(): ErrorReport */
-    private ?Closure $loggedError = null;
+    /** @var ?array{Closure(): ErrorReport, list<array{string, string, int}>} with the lines that precede it */
+    private ?array $loggedError = null;
 
     /** @param ?float $startedAt Unix seconds, now by default */
     public function __construct(
@@ -198,7 +210,7 @@ final class Entry
         $key = $reported[$error][0] ?? '';
         $report = $this->exceptions[$key] ?? null;
         if ($report === null) {
-            $report = [ErrorReport::fromException($error, $this->origin->root, $maskMessage), $this->startUs + $this->elapsedUs()];
+            $report = [ErrorReport::fromException($error, $this->origin->root, $maskMessage), $this->startUs + $this->elapsedUs(), $this->log];
             $key = $report[0]->class.' '.$report[0]->stack;
             for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
                 if ($cause instanceof QueryException && ! isset($reported[$cause])) {
@@ -218,7 +230,7 @@ final class Entry
      * An error logged without an exception. Only the first is kept, so that a loop costs nothing, and an
      * exception replaces it: it is often the same error, with its real origin.
      */
-    public function log(string $level, string $message, bool $maskMessage = false): void
+    public function logError(string $level, string $message, bool $maskMessage = false): void
     {
         if ($this->hasFailed()) {
             return;
@@ -226,7 +238,18 @@ final class Entry
         $message = substr($message, 0, MessageMasker::MAX_BYTES + 1);
         $frames = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
         $root = $this->origin->root;
-        $this->loggedError = static fn (): ErrorReport => ErrorReport::fromLog($level, $message, $frames, $root, $maskMessage);
+        $report = static fn (): ErrorReport => ErrorReport::fromLog($level, $message, $frames, $root, $maskMessage);
+        $this->loggedError = [$report, $this->log];
+    }
+
+    /** Any line of the log, once its own error is known: it does not precede itself. */
+    public function log(string $level, string $message): void
+    {
+        if (count($this->log) === self::MAX_LOG_LINES) {
+            array_shift($this->log);
+        }
+        // One byte too many tells the masker that the text is truncated.
+        $this->log[] = [$level, substr($message, 0, MessageMasker::MAX_BYTES + 1), $this->startUs + $this->elapsedUs()];
     }
 
     public function hasException(): bool
@@ -242,7 +265,7 @@ final class Entry
 
     public function error(): ?ErrorReport
     {
-        return array_last($this->exceptions)[0] ?? ($this->loggedError === null ? null : ($this->loggedError)());
+        return array_last($this->exceptions)[0] ?? ($this->loggedError === null ? null : $this->loggedError[0]());
     }
 
     /** What the jobs and commands started by this entry must know. */
@@ -259,7 +282,9 @@ final class Entry
             $this->trace = new TraceContext($this->trace->id, 100, true);
         }
 
-        return new EntryEncoder($this)->encode($status, $durationUs, $error);
+        $log = array_last($this->exceptions)[2] ?? $this->loggedError[1] ?? ($status >= 500 ? $this->log : []);
+
+        return new EntryEncoder($this)->encode($status, $durationUs, $error, $log);
     }
 
     /**
@@ -288,6 +313,7 @@ final class Entry
         $next->onlyFailure = true;
         $next->queue = $this->queue;
         $next->attempt = $this->attempt;
+        $next->log = $this->log;
 
         return $next;
     }

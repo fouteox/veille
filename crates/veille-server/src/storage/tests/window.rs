@@ -78,3 +78,15 @@ fn no_screen_reads_every_entry_of_a_day() {
         assert!(!plan.contains("ORDER BY"), "{plan}");
     }
 }
+
+#[test]
+fn the_log_of_an_issue_is_found_without_reading_its_day() {
+    let store = Store::new();
+    let db = store.files.read_durable().unwrap();
+    store.files.attach(&db, NOW / DAY, "day").unwrap();
+    let sql = include_str!("../queries/last_details.sql").replace("?1", "1");
+    let plan = plan(&db, &sql);
+    let index = "INDEX detail_entry (trace_id=? AND entry_id=?)";
+    assert!(plan.contains(index), "{plan}");
+    assert!(!plan.contains("SCAN"), "{plan}");
+}

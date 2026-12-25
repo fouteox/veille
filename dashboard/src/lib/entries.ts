@@ -1,5 +1,5 @@
 import {m} from '#lib/paraglide/messages.js'
-import {bits, statuses} from '../../../protocol/v1.json' with {type: 'json'}
+import {bits, levels, statuses} from '../../../protocol/v1.json' with {type: 'json'}
 import type {EventKind, TraceEvent} from './api/schemas.ts'
 import {duration} from './format.ts'
 
@@ -11,7 +11,8 @@ export const kindName: Record<EventKind, () => string> = {
   command: m.kind_command,
   query: m.kind_query,
   http: m.kind_http,
-  task: m.kind_task
+  task: m.kind_task,
+  log: m.kind_log
 }
 
 type Result = Pick<TraceEvent, 'kind' | 'status' | 'flags'>
@@ -30,6 +31,10 @@ export function outcome({kind, status, flags}: Result): string {
   const well = has(flags, 'requeued') ? m.outcome_requeued() : m.outcome_succeeded()
   return has(flags, 'exception') ? m.outcome_reported({outcome: well}) : well
 }
+
+/** The name Laravel gives to a level of the log, or to the closest one below. */
+export const levelName = (level: number): string =>
+  Object.entries(levels).findLast(([, least]) => level >= least)?.[0] ?? 'debug'
 
 export const answer = (status: number): string =>
   status === statuses.no_answer ? m.outcome_no_answer() : String(status)

@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob 416a1275d9d87554a5126236933b1fa7df06af44 -->
+<!-- Translated from docs/protocol.md, git blob b53b582d7328b3f19f9596eccd86344d9d490717 -->
 
 # Protocole
 
@@ -20,7 +20,7 @@ acquitté.
 | Type | Trame | Contenu |
 |---|---|---|
 | 1 | Entrée | Une requête, un job, une commande ou une tâche planifiée. Toujours envoyée, même si sa trace n'est pas gardée |
-| 2 | Détail | Une requête SQL ou un appel sortant. Envoyé seulement si son entrée est gardée, dans la même écriture |
+| 2 | Détail | Une requête SQL, un appel sortant, ou une ligne du journal qui précède une erreur. Envoyé seulement si son entrée est gardée, dans la même écriture |
 | 3 | Planification | Envoyée à chaque passage du planificateur, avant qu'il ne lance la première tâche : l'heure de début, puis le nom et la prochaine date d'exécution de chaque tâche qui peut tourner sur cette machine |
 | 4 | Application | Le nom de l'application qui envoie les trames suivantes de cette connexion, jusqu'à un autre nom. Facultative |
 
@@ -38,11 +38,11 @@ l'installation, comme celles des paquets jusqu'à la version 0.2.0, qui n'ont pa
 | `query_count`, `query_us` | Nombre et durée totale de toutes les requêtes SQL de l'entrée, y compris celles qui n'ont pas été envoyées |
 | `repeat_max`, `repeat_key`, `repeat_location` | La requête SQL la plus répétée : combien de fois, sa clé et, à partir de cinq fois, la ligne de l'application qui la répète |
 | `http_count`, `http_us` | Nombre et durée totale de tous les appels sortants de l'entrée |
-| `status` | Statut HTTP. Les autres entrées utilisent 200 pour un succès et 500 pour un échec. 599 signifie qu'un appel sortant n'a pas eu de réponse. 100 signifie une erreur envoyée seule, dont le résultat est donné par une autre entrée |
+| `status` | Statut HTTP. Les autres entrées utilisent 200 pour un succès et 500 pour un échec. 599 signifie qu'un appel sortant n'a pas eu de réponse. 100 signifie une erreur envoyée seule, dont le résultat est donné par une autre entrée. Pour une ligne du journal, son niveau : ceux de Laravel sont sous `levels` dans le schéma, et un autre nombre porte le nom du plus proche en dessous |
 | `attempt`, `waited_us` | Pour un job, le numéro d'essai à partir de 1, et le temps pendant lequel le job était disponible avant qu'un worker ne le prenne, 0 si inconnu. Les deux valent 0 pour toute autre entrée |
 | `user` | Empreinte de l'utilisateur connecté, 0 si inconnu |
 | `queue`, `server`, `release` | File du job, nom de la machine, version de l'application |
-| `label` | Route, job, commande, tâche planifiée, SQL masqué ou hôte. Au sein d'une entrée, les détails de même clé n'envoient le texte qu'une fois. Les libellés définis par Veille elle-même sont sous `labels` dans le schéma |
+| `label` | Route, job, commande, tâche planifiée, SQL masqué, hôte ou texte du journal. Au sein d'une entrée, les détails de même type et de même clé n'envoient le texte qu'une fois. Les libellés définis par Veille elle-même sont sous `labels` dans le schéma |
 
 | Drapeau | Signification |
 |---|---|
@@ -85,6 +85,8 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
 - Une erreur est envoyée avec sa classe, son message et sa pile. Dans le message, les valeurs entre guillemets, les
   e-mails, les adresses IP, les jetons, les longs nombres et tout ce qui suit l'hôte dans une URL sont masqués, et la
   pile n'a pas d'arguments.
+- Une ligne du journal n'est envoyée qu'avec une erreur qui la suit, et elle est masquée comme le message d'une erreur.
+  Les données qui l'accompagnent ne sont pas lues, sauf l'erreur qu'elle porte.
 - Pour un appel sortant, seul l'hôte est envoyé, avec son port s'il est inhabituel (jamais en Rust). Une partie de l'hôte
   qui ressemble à un numéro de compte ou à un jeton devient `*`.
 - Pour un utilisateur, seuls sont envoyés les huit premiers octets d'un HMAC-SHA256 de son type et de son identifiant,
@@ -105,6 +107,7 @@ et n'est alors pas masquée. Laravel n'écrit jamais ses valeurs ainsi.
 | Application, file, serveur, version, tâche planifiée, `repeat_location` | 255 octets | Tronqués |
 | Libellé d'un détail | 12 288 octets | Tronqué, drapeau 16 |
 | Détails d'une entrée | 1 000 détails, et 128 Kio pour toute l'écriture | Le reste est abandonné, drapeau 8. `query_count` reste exact |
+| Lignes du journal | Les 20 dernières avant chaque erreur, de 1 024 octets chacune | Les plus anciennes ne sont pas envoyées. Une ligne trop longue est tronquée, drapeau 16 |
 | Lot | 1 024 événements, et 256 Kio avant compression | Un nouveau lot commence |
 
 ### Pertes

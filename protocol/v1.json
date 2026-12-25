@@ -3,7 +3,7 @@
   "encoding": "MessagePack",
   "stream": {"length_prefix": "uint16be", "max_event_bytes": 16384, "default_socket": "/run/veille/events.sock"},
   "batch": {"max_events": 1024, "max_plain_bytes": 262144, "max_losses": 16},
-  "trace": {"max_details": 1000, "max_detail_label_bytes": 12288, "max_bytes": 131072},
+  "trace": {"max_details": 1000, "max_detail_label_bytes": 12288, "max_bytes": 131072, "max_log_lines": 20},
   "key": {"hash": "XXH3-64", "seed": 0, "order": "big-endian", "zero_becomes": 1, "input": "kind-independent, text before truncation"},
   "statuses": {"error_only": 100, "no_answer": 599},
   "thresholds": {"slow_us": 1000000, "repeats": 5},
@@ -17,7 +17,7 @@
     "trace_id": ["uint64", 1, 18446744073709551615],
     "entry_id": ["uint64", 1, 18446744073709551615],
     "start_us": ["uint64", 1, 4294967295000000],
-    "kind": ["uint8", 1, 6],
+    "kind": ["uint8", 1, 7],
     "key": ["uint64", 1, 18446744073709551615],
     "sample_percent": ["uint8", 0, 100],
     "flags": ["uint8", 0, 255],
@@ -49,7 +49,8 @@
   },
   "envelope": ["version", "sender_id", "sequence", "losses", "events"],
   "losses": {"agent": 1, "invalid": 2, "relay": 3, "refused": 4, "storage": 5},
-  "kinds": {"request": 1, "job": 2, "command": 3, "query": 4, "http": 5, "task": 6},
+  "kinds": {"request": 1, "job": 2, "command": 3, "query": 4, "http": 5, "task": 6, "log": 7},
+  "levels": {"debug": 100, "info": 200, "notice": 250, "warning": 300, "error": 400, "critical": 500, "alert": 550, "emergency": 599},
   "bits": {"kept": 1, "detail": 2, "exception": 4, "missing_details": 8, "cut_text": 16, "requeued": 32, "background": 64, "counted": 128},
   "stream_vectors": {
     "entry": "0096dc001c0101cd00c8ce000003e8cf0000000000000009cf0000000000000007cf00060a24181e400001cff9c7ab1e30b5547f6401da000b474554202f6f7264657273ce00000000cf0000000000000000ce00000000cf0000000000000000ce00000000cf0000000000000000cd0000cf0000000000000000cf0000000000000000da0000da0000da0000da0000da0000da0000da0000",
@@ -66,6 +67,8 @@
     "entry_with_http": "0096dc001c0101cd00c8ce000003e8cf0000000000000009cf0000000000000007cf00060a24181e400001cff9c7ab1e30b5547f6401da000b474554202f6f7264657273ce00000000cf0000000000000000ce00000000cf0000000000000000ce00000002cf0000000000000050cd0000cf0000000000000000cf0000000000000000da0000da0000da0000da0000da0000da0000da0000",
     "http": "00449c0102cd00ccce00000028cf0000000000000009cf0000000000000007cf00060a24181e400005cfaec90a9076fd835d6403da000f2a2e6170692e746573743a38343433",
     "http_unanswered": "00359c0102cd0257ce00000028cf0000000000000009cf0000000000000007cf00060a24181e402805cfaec90a9076fd835d6403da0000",
+    "entry_failed": "0096dc001c0101cd01f4ce000003e8cf0000000000000009cf0000000000000007cf00060a24181e400001cff9c7ab1e30b5547f6401da000b474554202f6f7264657273ce00000000cf0000000000000000ce00000000cf0000000000000000ce00000000cf0000000000000000cd0000cf0000000000000000cf0000000000000000da0000da0000da0000da0000da0000da0000da0000",
+    "log": "004b9c0102cd012cce00000000cf0000000000000009cf0000000000000007cf00060a24181e400007cfae3f7efd7ea540886403da001653746f636b206973206c6f772c206f6e65206c656674",
     "missing_details": "0096dc001c0101cd00c8ce000003e8cf0000000000000009cf0000000000000007cf00060a24181e400001cff9c7ab1e30b5547f6409da000b474554202f6f7264657273ce000003e9cf0000000000000000ce000003e9cf61a0463a1c92eb55ce00000000cf0000000000000000cd0000cf0000000000000000cf0000000000000000da0000da0000da0000da0000da0000da0000da0000"
   },
   "batch_vectors": {

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Monolog\Handler\TestHandler;
 use Psr\Log\LoggerInterface;
 use Veille\Entries\Entry;
+use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 
 const ERROR = Flag::KEPT | Flag::EXCEPTION;
@@ -84,3 +86,54 @@ it('starts the stack of a logged error in the application', function (Closure $l
     'helper' => [fn () => logger()->error('Refused')],
     'injected' => [fn () => app(LoggerInterface::class)->error('Refused')],
 ]);
+
+it('sends what the application logged before an error', function (Closure $action, array $expected) {
+    Route::get('/log', function () use ($action) {
+        Log::channel('null')->info('Order received from '.CANARY.'@example.test', ['customer' => CANARY]);
+        Log::warning('Stock is low, one left');
+        $action();
+
+        return 'ok';
+    });
+
+    $this->visit('/log');
+
+    expect($this->frames()->details(EntryKind::Log)->rows('status', 'label'))->toBe($expected)
+        ->and($this->veille->bytes())->not->toContain(CANARY);
+})->with(function (): array {
+    $before = [[200, 'Order received from [email]'], [300, 'Stock is low, one left']];
+    $refuse = fn () => throw new LogicException('No stock');
+
+    return [
+        'nothing' => [fn () => null, []],
+        'thrown' => [$refuse, $before],
+        'logged' => [refund(...), $before],
+        'without an exception' => [fn () => abort(503), $before],
+        'after the response' => [fn () => defer($refuse), $before],
+    ];
+});
+
+it('sends nothing that the application does not write to its log', function () {
+    config(['logging.channels.quiet' => ['driver' => 'monolog', 'handler' => TestHandler::class, 'level' => 'info']]);
+    Route::get('/log', function () {
+        Log::channel('quiet')->debug('Hidden');
+        Log::channel('quiet')->info('Written');
+        throw new LogicException('No stock');
+    });
+
+    $this->visit('/log');
+
+    expect($this->frames()->details(EntryKind::Log)->rows('label'))->toBe([['Written']]);
+});
+
+it('sends no line when messages are masked entirely', function () {
+    config(['veille.mask_messages' => true]);
+    Route::get('/log', function () {
+        Log::info('A customer called Martin');
+        throw new LogicException('No stock');
+    });
+
+    $this->visit('/log');
+
+    expect($this->frames()->details())->toBeEmpty();
+});

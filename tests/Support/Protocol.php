@@ -12,6 +12,7 @@ final readonly class Protocol
      * @param  array<string, int>  $trace  limits that the package keeps by itself
      * @param  array<int, list<string>>  $arrays  names of the fields, by type of frame
      * @param  array<string, int>  $kinds
+     * @param  array<string, int>  $levels  status of a line of the log
      * @param  array<string, int>  $bits
      * @param  array<string, int>  $statuses  those that no server sends
      * @param  array<string, int>  $thresholds  what the package and the server judge the same way
@@ -24,6 +25,7 @@ final readonly class Protocol
         public array $trace,
         public array $arrays,
         public array $kinds,
+        public array $levels,
         public array $bits,
         public array $statuses,
         public array $thresholds,
@@ -37,12 +39,12 @@ final readonly class Protocol
         if ($protocol instanceof self) {
             return $protocol;
         }
-        /** @var array{stream: array{max_event_bytes: int}, trace: array{max_details: int, max_detail_label_bytes: int, max_bytes: int}, fields: array<string, array{mixed, mixed, 2?: int}>, arrays: array<int, list<string>>, kinds: array<string, int>, bits: array<string, int>, statuses: array<string, int>, thresholds: array<string, int>, labels: array<string, string>, stream_vectors: array<string, non-empty-string>} $json */
+        /** @var array{stream: array{max_event_bytes: int}, trace: array{max_details: int, max_detail_label_bytes: int, max_bytes: int, max_log_lines: int}, fields: array<string, array{mixed, mixed, 2?: int}>, arrays: array<int, list<string>>, kinds: array<string, int>, levels: array<string, int>, bits: array<string, int>, statuses: array<string, int>, thresholds: array<string, int>, labels: array<string, string>, stream_vectors: array<string, non-empty-string>} $json */
         $json = json_decode((string) file_get_contents(__DIR__.'/../../protocol/v1.json'), true, flags: JSON_THROW_ON_ERROR);
 
         $texts = array_filter($json['fields'], static fn (array $field): bool => $field[0] === 'utf8');
         $maxBytes = ['detail' => $json['trace']['max_detail_label_bytes'], ...array_map(static fn (array $field): int => $field[2] ?? 0, $texts)];
 
-        return $protocol = new self($json['stream']['max_event_bytes'], $maxBytes, $json['trace'], $json['arrays'], $json['kinds'], $json['bits'], $json['statuses'], $json['thresholds'], $json['labels'], $json['stream_vectors']);
+        return $protocol = new self($json['stream']['max_event_bytes'], $maxBytes, $json['trace'], $json['arrays'], $json['kinds'], $json['levels'], $json['bits'], $json['statuses'], $json['thresholds'], $json['labels'], $json['stream_vectors']);
     }
 }

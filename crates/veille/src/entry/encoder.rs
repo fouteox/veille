@@ -1,11 +1,12 @@
-use super::{Detail, Entry, Finished, Query, QueryKey, Subject, label::Label, micros};
+use super::{Detail, Entry, Finished, Query, QueryKey, Subject, label::Label, log::Log, micros};
 use crate::masking::{self, Text};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
 };
 use veille_protocol::{
-    Event, Kind, MAX_DETAIL_LABEL, MAX_ENTRY, MAX_EVENT, MAX_LABEL, MAX_NAME, REPEATED, flag,
+    Event, Kind, MAX_DETAIL_LABEL, MAX_ENTRY, MAX_EVENT, MAX_LABEL, MAX_MESSAGE, MAX_NAME,
+    REPEATED, flag,
 };
 
 /// Masked queries that a thread keeps.
@@ -68,13 +69,15 @@ impl Origin {
             entry,
             status,
             duration,
+            log,
         } = finished;
-        let failure = entry.failures.first();
-        let report = failure.map(|(failure, _)| failure.report(self));
+        let report = entry.failures.first();
+        let report = report.map(|known| known.failure.report(self));
+        let lines = self.lines(entry, log);
         let labels = entry.trace.kept.then(|| entry.labels());
         let details = labels
             .as_ref()
-            .map_or_default(|labels| entry.details(labels));
+            .map_or_default(|labels| entry.details(labels, lines.bytes.len()));
         let all = entry.query_count.saturating_add(entry.http_count);
         let is_missing_details = entry.trace.kept && details.count < all;
         let label = if entry.label.is_empty() {
@@ -120,11 +123,31 @@ impl Origin {
             ..entry.event(entry.kind, entry.start_us)
         };
         let mut frames = Frames::one(event.encode());
-        frames.bytes.extend_from_slice(&details.bytes);
-        frames.count += details.count;
+        for others in [lines, details] {
+            frames.bytes.extend_from_slice(&others.bytes);
+            frames.count += others.count;
+        }
+        frames
+    }
+
+    /// The lines of the log come before the queries, which can fill the entry.
+    fn lines(&self, entry: &Entry, log: &Log) -> Frames {
+        let mut frames = Frames::default();
+        let mut known = Known::default();
+        for line in log.lines() {
+            let label = Label::of(&masking::message(&line.message, &self.root), MAX_MESSAGE);
+            let event = Event {
+                status: line.level,
+                ..entry.detail_event(Kind::Log, line.start_us, &label, &mut known)
+            };
+            frames.push(event.encode(), MAX_ENTRY);
+        }
         frames
     }
 }
+
+/// The keys of the labels already sent in an entry. After that, their key is enough.
+type Known = HashSet<u64>;
 
 /// The query that an entry ran the most.
 #[derive(Default)]
@@ -151,10 +174,24 @@ impl Entry {
         self.queries.iter().map(Query::label).collect()
     }
 
-    /// Room is left for the entry itself, whatever its texts.
-    fn details(&self, labels: &[Label]) -> Frames {
+    /// A detail, without its status and its duration.
+    fn detail_event(&self, kind: Kind, start_us: u64, label: &Label, known: &mut Known) -> Event {
+        Event {
+            key: label.key,
+            flags: flag::KEPT | flag::DETAIL | label.flags,
+            label: if known.insert(label.key) {
+                label.text.clone()
+            } else {
+                String::new()
+            },
+            ..self.event(kind, start_us)
+        }
+    }
+
+    /// Room is left for the entry itself, whatever its texts, and for what is already `taken`.
+    fn details(&self, labels: &[Label], taken: usize) -> Frames {
         let mut frames = Frames::default();
-        let mut known = HashSet::new();
+        let mut known = Known::default();
         let mut hosts = HashMap::new();
         for detail in &self.details {
             let Detail {
@@ -176,20 +213,11 @@ impl Entry {
             let event = Event {
                 status: *status,
                 duration_us: micros(*duration).try_into().unwrap_or(u32::MAX),
-                key: label.key,
-                flags: flag::KEPT | flag::DETAIL | label.flags,
-                // A label is sent once per entry. After that, its key is enough.
-                label: if known.contains(&label.key) {
-                    String::new()
-                } else {
-                    label.text.clone()
-                },
-                ..self.event(kind, *start_us)
+                ..self.detail_event(kind, *start_us, label, &mut known)
             };
-            if !frames.push(event.encode(), MAX_ENTRY - MAX_EVENT) {
+            if !frames.push(event.encode(), MAX_ENTRY - MAX_EVENT - taken) {
                 break;
             }
-            known.insert(label.key);
         }
         frames
     }
@@ -206,7 +234,7 @@ impl Entry {
         for (index, query) in self.queries.iter().enumerate() {
             let place = masking::caller(query.location);
             // Laravel repeats its own queries, for its cache or its sessions: nobody can fix it.
-            if place.starts_with("vendor/laravel-rust") {
+            if masking::is_laravel(&place) {
                 continue;
             }
             let group = key(index).unwrap_or(index as u64);

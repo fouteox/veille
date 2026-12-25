@@ -95,6 +95,11 @@ impl Agent {
         self.write(&entry_with("entry", route, values)).unwrap();
     }
 
+    /// A line of the log, before the error of an entry.
+    pub fn log(&self, values: &Value) {
+        self.write(&frame("log", values)).unwrap();
+    }
+
     /// The same, from an application that says its name.
     pub fn send_from(&self, application: &str, route: &str) {
         self.write(&[name(application), entry("entry", route)].concat())

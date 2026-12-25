@@ -35,7 +35,7 @@ use support::Received;
 use tokio::runtime::Runtime;
 use tracing::{Instrument, Span, level_filters::LevelFilter};
 use veille::laravel::VeilleServiceProvider;
-use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag};
+use veille_protocol::{ERROR_ONLY, Event, Frame, Kind, NO_ANSWER, flag, level};
 
 impl Received {
     fn entry(&self, kind: Kind, label: &str) -> Event {
@@ -214,7 +214,7 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
         ("APP_ENV", "local"),
         ("APP_NAME", "Shop"),
         ("CACHE_STORE", "memory"),
-        ("LOG_LEVEL", "error"),
+        ("LOG_LEVEL", "error,recording=info,laravel::request=info"),
         ("QUEUE_CONNECTION", "database"),
         ("VEILLE_RELEASE", "abc123"),
         ("VEILLE_SERVER_NAME", "web-1"),
@@ -308,6 +308,18 @@ fn routes(route: &mut laravel::routing::Router) {
     route.get("/logged", async || {
         tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
         "shown"
+    });
+    route.get("/restock", async || {
+        tracing::debug!("Not written to the log");
+        tracing::info!(customer = "Ada", "Order received from ada@example.test");
+        tracing::warn!(error = "timed out for 'Ada'", "Stock is low");
+        laravel::task::background(async {
+            // After the response, which Laravel writes to the log with the address of the page.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            tracing::info!("Restocking");
+            Err(std::io::Error::other("the supplier is away").into())
+        })?;
+        Err::<&str, laravel::Error>(std::io::Error::other("no stock left").into())
     });
     route.get("/logged-by-the-crate-log", async || {
         log::error!("The printer stopped");
@@ -519,6 +531,36 @@ fn a_logged_error_is_recorded_with_its_line() {
         );
         assert!(!request.message.contains("10.0.0.1"));
         assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+    });
+}
+
+#[test]
+fn an_error_comes_with_what_the_application_logged_before() {
+    run(async |app, received| {
+        app.get("/restock?token=secret").await.assert_status(500);
+        let late = received.event(|event| event.message == "the supplier is away");
+        let request = received.entry(Kind::Request, "GET /restock");
+        let lines = |entry: &Event| {
+            let frames = received.0.0.lock().unwrap();
+            let lines = frames.iter().filter_map(|frame| match frame {
+                Frame::Event(line) if line.is_detail() && line.entry_id == entry.entry_id => {
+                    Some((line.status, line.label.clone()))
+                }
+                _ => None,
+            });
+            lines.collect::<Vec<_>>()
+        };
+        let line = |level, text: &str| (level, text.to_owned());
+        let before = [
+            line(level::INFO, "Order received from [email]"),
+            line(level::WARNING, "Stock is low: timed out for ?"),
+        ];
+        assert_eq!(lines(&request), before);
+        let after = [
+            line(level::ERROR, "no stock left"),
+            line(level::INFO, "Restocking"),
+        ];
+        assert_eq!(lines(&late), [before, after].concat());
     });
 }
 

@@ -288,6 +288,8 @@
       {"context": {"session_id": 1, "cookie": 2, "csrf": 3, "signature": 4, "Authorization": 5, "ratio": 0.123456}, "line": "session_id=? cookie=? csrf=? signature=? Authorization=? ratio=0.1235"},
       {"context": {"credentials": {"user": 1, "id": 2}}, "line": "credentials=?"},
       {"context": {"card_id": 12, "shipping": 12, "total_tokens": 4096, "token_count": 9}, "line": "card_id=12 shipping=12 total_tokens=4096 token_count=9"},
+      {"context": {"maxOutputTokens": 4096, "cached_input_tokens": 7, "tokens_used": 8, "api_token_limit": 5}, "line": "maxOutputTokens=4096 cached_input_tokens=7 tokens_used=8 api_token_limit=5"},
+      {"context": {"recovery_tokens": [482913, 381924], "password_tokens": 482913, "tokens": [482913], "recovery_tokens_used": [482913]}, "line": "recovery_tokens=? password_tokens=? tokens=? recovery_tokens_used=?"},
       {"context": {"john@example.com": 1, "two words": 2, "0612345678": 3}, "line": "?=1 ?=2 ?=3"},
       {"context": {"phone_as_number": 612345678, "sent": 1735155682}, "line": "phone_as_number=? sent=?"},
       {"context": {"pm_last_four": 4242, "smsCode": 482913, "zipcode": 75001, "order_code": 7}, "line": "pm_last_four=? smsCode=? zipcode=? order_code=7"},

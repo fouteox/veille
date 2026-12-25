@@ -307,6 +307,21 @@ fn a_trace_shows_every_line_of_its_log_once() {
 }
 
 #[test]
+fn a_job_that_took_days_keeps_its_first_lines() {
+    let mut store = Store::new();
+    store.insert(vec![logged(NOW, 9, level::INFO, "Import started")]);
+    store.now += 4 * DAY;
+    store.insert(vec![Event {
+        trace_id: 9,
+        ..entry(NOW, 1)
+    }]);
+    assert_eq!(
+        pick_all(&store.trace(9), ["label"]),
+        [json!(["GET /1"]), json!(["Import started"])]
+    );
+}
+
+#[test]
 fn a_line_that_was_lost_is_found_before_an_error() {
     let mut store = Store::new();
     let of = |entry_id, event| Event {

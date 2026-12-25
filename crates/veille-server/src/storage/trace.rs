@@ -3,7 +3,10 @@ use super::{
     details, log,
     window::{Reader, Rows},
 };
-use crate::protocol::{Event, Kind, level};
+use crate::{
+    clock::DAY,
+    protocol::{Event, Kind, level},
+};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
@@ -242,12 +245,15 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
 /// Every line of the log, when the application sends them. Those that came with an error only replace the ones that were
 /// lost: the same line has the same time.
 fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
-    // A line can leave the day before its entry, or belong to a job that follows it by days and never ends.
-    let known = |(_, db): &&_| first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
-    let known = days.iter().find(known).map_or(0, |(day, _)| *day);
+    // Without any entry, they can be of any day. Otherwise none comes before the first one starts, but the clock of its
+    // machine may be ahead.
+    let starts = first.0.iter().map(|found| found.event.start_us);
+    let start = starts
+        .min()
+        .map_or(0, |start_us| start_us / 1_000_000 / DAY);
     let mut lines = First::default();
     for (day, db) in days {
-        if day + 1 >= known {
+        if day + 1 >= start {
             log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
         }
     }

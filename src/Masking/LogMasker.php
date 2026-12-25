@@ -25,8 +25,11 @@ final class LogMasker
     /** Stands for the JSON while the text around it is masked. Unicode promises that it is never a character. */
     private const string PLACE = "[\u{FDD0}]";
 
-    /** Counts of tokens say nothing of the tokens. */
-    private const string SECRET_KEY = '~\A(?!.*tokens(?:\z|_)|(?:.*_)?token_(?:count|limit|usage)\z)'
+    /** How many tokens a language model or a limit counts, which says nothing of a token. */
+    private const string TOKEN_COUNT = '(?:.*_)?tokens?_(?:count|limit|usage)\z'
+        .'|(?:(?:total|max|min|input|output|prompt|completion|cached|reasoning|remaining)_)+tokens\z|tokens_used\z';
+
+    private const string SECRET_KEY = '~\A(?!'.self::TOKEN_COUNT.')'
         .'.*(?:'.MessageMasker::SECRETS.'|authorization|cookie|session|signature|csrf|'.MessageMasker::PRIVATE_NUMBERS.')~iu';
 
     /** Everything from the first brace, or bracket before a text or a brace, to the last one. */

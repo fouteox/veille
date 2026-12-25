@@ -12,6 +12,13 @@ impl Store {
         store
     }
 
+    /// These data come from Veille 0.4.
+    fn update(&mut self) {
+        self.downgrade(3);
+        self.files = Files::open(self.folder.path().into()).unwrap();
+        self.track();
+    }
+
     /// Its issue, whatever its state.
     fn standing(&self) -> Value {
         let mut issues = [State::Todo, State::Resolved]
@@ -181,10 +188,7 @@ fn the_versions_of_the_kept_days_are_known_after_an_update_of_veille() {
         released("v2", refusal(NOW - 60)),
         released("v1", refusal(NOW)),
     ]);
-    // Veille 0.4.
-    store.downgrade(3);
-    store.files = Files::open(store.folder.path().into()).unwrap();
-    store.track();
+    store.update();
     store.choose(Choice::NextDeployment);
     assert_eq!(store.issues(State::Resolved)[0]["newest_release"], "v1");
     store.now += 60;
@@ -194,6 +198,22 @@ fn the_versions_of_the_kept_days_are_known_after_an_update_of_veille() {
     assert_eq!(store.standing(), json!(["next_deployment", false, 6]));
     store.receive(vec![released("v3", refusal(store.now))]);
     assert_eq!(store.standing(), json!(["todo", true, 7]));
+}
+
+#[test]
+fn a_version_keeps_the_place_of_its_first_day_after_an_update_of_veille() {
+    let mut store = Store::new();
+    store.now = NOW - DAY;
+    store.receive(vec![
+        released("v1", refusal(store.now)),
+        released("v2", entry(store.now, 7)),
+    ]);
+    // A server of the version before still answers.
+    store.now = NOW;
+    store.receive(vec![released("v1", refusal(NOW))]);
+    store.update();
+    store.choose(Choice::NextDeployment);
+    assert_eq!(store.issues(State::Resolved)[0]["newest_release"], "v2");
 }
 
 #[test]

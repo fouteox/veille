@@ -217,9 +217,10 @@ func TestOnlyTheLastLinesAreKeptAndEachTextIsSentOnce(t *testing.T) {
 	long := strings.Repeat("word ", 4000)
 	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
 		slog.InfoContext(r, "Too old")
-		for range 19 {
+		for range 18 {
 			slog.InfoContext(r, "Retry")
 		}
+		slog.InfoContext(r, "Refused '"+long+"'")
 		slog.InfoContext(r, long)
 
 		return web.Fail(errors.New("no stock"))
@@ -235,6 +236,10 @@ func TestOnlyTheLastLinesAreKeptAndEachTextIsSentOnce(t *testing.T) {
 	}
 	if last := lines[19]; !last.has("cut_text") || len(last.text("label")) > mask.MaxMessage {
 		t.Errorf("got %v", last)
+	}
+	// Short once masked, it is cut all the same.
+	if masked := lines[18]; !masked.has("cut_text") || masked.text("label") != "Refused ?" {
+		t.Errorf("got %v", masked)
 	}
 }
 

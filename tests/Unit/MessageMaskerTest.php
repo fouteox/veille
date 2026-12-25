@@ -12,11 +12,16 @@ use League\Flysystem\Local\LocalFilesystemAdapter;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Veille\Masking\MessageMasker;
+use Veille\Masking\Text;
 use Veille\Tests\Support\MaskingVectors;
 
 test('a message loses what looks like data', function (string $raw, string $masked) {
     expect(MessageMasker::message($raw, MaskingVectors::read()->messages['root'])->value)->toBe($masked);
 })->with([...MaskingVectors::read()->messages['common'], ...MaskingVectors::read()->messages['php']]);
+
+test('the end of a long message shows no value', function (string $raw, string $masked) {
+    expect(MessageMasker::message($raw))->toEqual(new Text($masked, true));
+})->with(MaskingVectors::read()->long_messages);
 
 test('without a known root, no path is removed', function (string $root) {
     expect(MessageMasker::message('File /srv/app/a.csv is unreadable', $root)->value)->toBe('File /srv/app/a.csv is unreadable');

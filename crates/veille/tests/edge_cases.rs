@@ -190,6 +190,7 @@ fn an_error_with_a_huge_text_is_recorded() {
         let request = HARNESS.received.event(|event| {
             event.kind == Kind::Request && event.label.strip_prefix("GET ") == Some(path)
         });
-        assert!(request.message.starts_with("the reservation xxx"), "{path}");
+        // Nothing tells what its endless word was.
+        assert_eq!(request.message, "the reservation", "{path}");
     }
 }

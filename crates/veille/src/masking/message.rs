@@ -137,6 +137,12 @@ pub(crate) fn readable_message(raw: &str) -> &str {
     start(raw, MAX_BYTES + char::MAX_LEN_UTF8).0
 }
 
+/// Without the last word, which the cut may have left unrecognizable: half of an email looks like a name.
+fn without_cut_word(text: &str) -> &str {
+    text.rfind([' ', '\t', '\r', '\n'])
+        .map_or(MASKED_MESSAGE, |space| text.split_at(space).0)
+}
+
 /// Without what Laravel copies, the query that failed, nor the values that the message of the database quotes. `None`
 /// when a text is too long to search.
 fn without_copies(read: &str, is_cut: bool) -> Option<String> {
@@ -156,6 +162,11 @@ fn without_copies(read: &str, is_cut: bool) -> Option<String> {
 /// `root` is the folder of the application, removed from the paths.
 pub(crate) fn message(raw: &str, root: &str) -> Text {
     let (text, is_unread) = start(raw, MAX_BYTES);
+    let text = if is_unread {
+        without_cut_word(text)
+    } else {
+        text
+    };
     let text = without_copies(text, is_unread);
     let text = text.map(|text| match root {
         "" => text,

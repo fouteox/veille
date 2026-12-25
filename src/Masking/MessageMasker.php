@@ -135,7 +135,8 @@ final class MessageMasker
     /** @param array<non-empty-string, string> $patterns */
     private static function read(array $patterns, string $raw, string $root): Text
     {
-        $text = mb_scrub(substr($raw, 0, self::MAX_BYTES), 'UTF-8');
+        $truncated = strlen($raw) > self::MAX_BYTES;
+        $text = mb_scrub($truncated ? self::withoutCutWord($raw) : $raw, 'UTF-8');
         // An exception written as a text brings its stack, with arguments.
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
         // The application may have copied the message of Laravel in its own exception.
@@ -166,7 +167,16 @@ final class MessageMasker
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
         $line = Text::line(self::replace($patterns, $text), self::MAX_SENT_BYTES);
 
-        return new Text(trim($line->value), $line->truncated || strlen($raw) > self::MAX_BYTES);
+        return new Text(trim($line->value), $line->truncated || $truncated);
+    }
+
+    /**
+     * What is read of a long message, without its last word, which the cut may have left unrecognizable: half of an
+     * email looks like a name.
+     */
+    private static function withoutCutWord(string $raw): string
+    {
+        return preg_match('~^.*[ \t\r\n]~s', substr($raw, 0, self::MAX_BYTES), $read) === 1 ? $read[0] : self::MASKED;
     }
 
     /** @param array<non-empty-string, string> $patterns */

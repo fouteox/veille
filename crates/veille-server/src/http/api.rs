@@ -204,7 +204,7 @@ async fn chart(
 }
 
 async fn trace(Store(storage): Store, Path(id): Path<u64>) -> Answer<Vec<TraceEvent>> {
-    stored(storage.trace(id).await).map(Json)
+    stored(storage.trace(id, true).await).map(Json)
 }
 
 async fn log(Store(storage): Store, Query(search): Query<Search>) -> Answer<LogPage> {

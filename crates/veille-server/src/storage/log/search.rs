@@ -46,7 +46,7 @@ pub struct Words {
 
 impl Words {
     pub fn new(query: &str) -> Self {
-        let query = query.to_lowercase();
+        let query = filter::fold(query);
         let mut words = query.split_whitespace().take(MAX_WORDS).collect::<Vec<_>>();
         words.sort_by_key(|word| std::cmp::Reverse(word.len()));
         Self {
@@ -65,7 +65,7 @@ impl Words {
 
     /// The lines of this block that hold every word, each with its place.
     pub fn lines<'a>(&self, block: &'a Block) -> Vec<(i64, Line<'a>)> {
-        let texts = block.texts().to_lowercase();
+        let texts = filter::fold(block.texts());
         // A block read for nothing is known at once: line by line, it would take four times longer.
         if !self.are_in(&texts) {
             return Vec::new();
@@ -87,6 +87,7 @@ mod tests {
             "Timeout after 30s for v12b",
             "Order 29025 paid",
             "İstanbul 290255",
+            "ΤΥΠΟΣ:Α",
         ];
         let lines = texts.map(|text| Line {
             text,
@@ -96,21 +97,22 @@ mod tests {
         let words = Words::new(query);
         let found = words.lines(&block).into_iter().map(|(place, _)| place);
         let found = found.collect::<Vec<_>>();
-        let filter = filter::write(filter::tokens(&texts.join("\n").to_lowercase()).collect());
+        let filter = filter::write(filter::tokens(&filter::fold(&texts.join("\n"))).collect());
         assert!(found.is_empty() || words.may_be_in(&filter), "{query}");
         found
     }
 
     #[test]
     fn a_line_holds_every_word_in_any_order_and_case() {
-        assert_eq!(search(""), [0, 1, 2, 3, 4]);
-        assert_eq!(search(" \t"), [0, 1, 2, 3, 4]);
+        assert_eq!(search(""), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(search(" \t"), [0, 1, 2, 3, 4, 5]);
         assert_eq!(search("ORDER"), [0, 1, 3]);
         assert_eq!(search("paid order"), [0, 3]);
         assert_eq!(search("order refused"), [1]);
         assert_eq!(search("été"), [1]);
         assert_eq!(search("imeou"), [2]);
         assert_eq!(search("İstanbul"), [4]);
+        assert_eq!(search("τυπος"), [5]);
         assert_eq!(search("order missing"), [] as [i64; 0]);
         // Too many words: the last ones are left out.
         assert_eq!(search(&("paid ".repeat(15) + "4821 missing")), [0]);

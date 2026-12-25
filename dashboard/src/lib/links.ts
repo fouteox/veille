@@ -12,11 +12,17 @@ const App = fallback(pipe(string(), regex(/^[1-9]\d{0,9}$/)), FIRST_APP)
 /** The number of the application on the screen. */
 export const appOf = (url: Asked): string => parse(App, url.searchParams.get('app'))
 
+/** What an address does not say. */
+const defaults = new Map([
+  ['app', FIRST_APP],
+  ['period', DEFAULT_PERIOD]
+])
+
 /** An address with only the parameters that say something. `from`: the parameters to start with. */
 function address(path: string, changes: Search, from: string = ''): string {
   const search = new URLSearchParams(from)
   for (const [name, value] of Object.entries(changes))
-    if (value === '' || value === (name === 'app' ? FIRST_APP : DEFAULT_PERIOD)) search.delete(name)
+    if (value === '' || value === defaults.get(name)) search.delete(name)
     else search.set(name, value)
   return search.size ? `${path}?${search}` : path
 }

@@ -52,13 +52,13 @@ final class EntryTracker
 
     private bool $processEnding = false;
 
-    private readonly Journal $journal;
+    /** Created by the first line: most applications send none. */
+    private ?Journal $journal = null;
 
     public function __construct(
         private readonly Transport $transport,
         private readonly Origin $origin,
     ) {
-        $this->journal = new Journal($transport, $origin->root);
         $this->reported = new WeakMap;
     }
 
@@ -165,7 +165,7 @@ final class EntryTracker
                 $this->transport->send($encoded->bytes, $encoded->events);
             }
         }
-        $this->journal->flush();
+        $this->journal?->flush();
 
         return $entry;
     }
@@ -225,12 +225,19 @@ final class EntryTracker
      */
     public function log(string $level, string $message, array $context): void
     {
-        if (self::masksMessages()) {
+        // Read at once: an application can write thousands of lines.
+        $settings = (array) config('veille');
+        if ((bool) ($settings['mask_messages'] ?? false)) {
             return;
         }
         $this->current?->log($level, $message);
-        if (filter_var(config('veille.logs'), FILTER_VALIDATE_BOOL)) {
+        if (filter_var($settings['logs'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $this->journal ??= new Journal($this->transport, $this->origin->root);
             $this->journal->write($this->current, $level, $message, $context);
+            if ($this->processEnding) {
+                // Written by a destructor, or by another shutdown function: nothing else may come to send it.
+                $this->journal->flush();
+            }
         }
     }
 
@@ -259,7 +266,7 @@ final class EntryTracker
         $status = http_response_code();
         $this->finish(is_int($status) && $status >= 100 && $status <= 599 ? $status : $this->status);
         // Even without any entry in progress.
-        $this->journal->flush();
+        $this->journal?->flush();
     }
 
     /**

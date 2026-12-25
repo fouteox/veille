@@ -194,7 +194,7 @@ impl Store {
     }
 
     fn trace(&self, id: u64) -> Vec<Value> {
-        to_rows(self.reader().trace(id).unwrap())
+        to_rows(self.reader().trace(id, true).unwrap())
     }
 
     fn issues(&self, state: State) -> Vec<Value> {

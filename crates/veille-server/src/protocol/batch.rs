@@ -1,7 +1,7 @@
 //! A batch of frames, from a relay to the server.
 use super::{
-    Event, Frame, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule, encode_application,
-    parse_frame, read_frames,
+    Event, Frame, Kind, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule,
+    encode_application, parse_frame, read_frames,
 };
 use rmp::{
     decode::{read_array_len, read_int},
@@ -189,6 +189,21 @@ impl Envelope {
 
     pub fn event_count(&self) -> usize {
         self.shares.iter().map(Share::event_count).sum()
+    }
+
+    pub fn has_lines(&self) -> bool {
+        let events = self.shares.iter().flat_map(|share| &share.events);
+        events.into_iter().any(|event| event.kind == Kind::Line)
+    }
+
+    /// Counts the lines of the log as lost.
+    pub fn drop_lines(&mut self) {
+        let before = self.event_count();
+        for share in &mut self.shares {
+            share.events.retain(|event| event.kind != Kind::Line);
+        }
+        let dropped = before - self.event_count();
+        self.losses.push((Loss::Storage, dropped as u64));
     }
 
     #[cfg(test)]

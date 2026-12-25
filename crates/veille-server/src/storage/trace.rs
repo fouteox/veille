@@ -3,12 +3,15 @@ use super::{
     details, log,
     window::{Reader, Rows},
 };
-use crate::protocol::{Event, Kind, level};
+use crate::protocol::{Event, Kind, flag, level};
 use anyhow::{Result, anyhow};
 use rusqlite::{Connection, Row};
 use serde::Serialize;
 use serde_json::value::RawValue;
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 /// Beyond, the next texts of a trace are empty, to bound the answer. In bytes.
 const MAX_TEXTS: usize = 700_000;
@@ -140,8 +143,9 @@ impl First {
 }
 
 impl Reader<'_> {
-    /// A job can follow its request by several days: search every file.
-    pub fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
+    /// A job can follow its request by several days: search every file. `every_line`: of the log, and not only those
+    /// before an error.
+    pub fn trace(&self, id: u64, every_line: bool) -> Result<Vec<TraceEvent>> {
         let mut first = First::default();
         let mut days = Vec::new();
         for day in self.files.days()? {
@@ -151,7 +155,9 @@ impl Reader<'_> {
             find(&db, id, &mut first)?;
             days.push((day, db));
         }
-        find_lines(&days, id, &mut first)?;
+        if every_line {
+            find_lines(&days, id, &mut first)?;
+        }
         first.cut();
         for (_, db) in days {
             self.find_issues(&db, id, &mut first)?;
@@ -233,20 +239,27 @@ fn find(db: &Rc<Connection>, id: u64, first: &mut First) -> Result<()> {
     Ok(())
 }
 
-/// Every line of the log, when the application sends them. Those that came with an error are then the same.
+/// Every line of the log, when the application sends them. Those that came with an error are then the same, unless its
+/// own were lost.
 fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Result<()> {
-    // A line leaves with its entry, or before it. Outside any entry, nothing tells its day.
+    // A line can leave the day before its entry, or belong to a job that follows it by days and never ends.
     let known = |(_, db): &&_| first.0.iter().any(|found| Rc::ptr_eq(&found.db, db));
-    let known = days.iter().filter(known).map(|(day, _)| *day);
-    let known = known.collect::<Vec<_>>();
+    let known = days.iter().find(known).map_or(0, |(day, _)| *day);
     let mut lines = First::default();
     for (day, db) in days {
-        if known.is_empty() || known.iter().any(|known| known.abs_diff(*day) <= 1) {
+        if day + 1 >= known {
             log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
         }
     }
     if !lines.0.is_empty() {
-        first.0.retain(|found| found.event.kind != Kind::Log);
+        // What follows an entry repeats the last lines of that one.
+        let repeats = |found: &&Found| found.event.has(flag::COUNTED);
+        let known = first.0.iter().filter(repeats).chain(&lines.0);
+        let known = known.map(|found| found.event.entry_id);
+        let known = known.collect::<HashSet<_>>();
+        first.0.retain(|Found { event, .. }| {
+            event.kind != Kind::Log || !known.contains(&event.entry_id)
+        });
         first.0.append(&mut lines.0);
     }
     Ok(())

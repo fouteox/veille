@@ -1,6 +1,7 @@
 <script lang="ts">
-  import {goto} from '$app/navigation'
+  import {goto, snapshot} from '$app/navigation'
   import {page} from '$app/state'
+  import {tick} from 'svelte'
   import {advice} from '#lib/api/advice.ts'
   import Level from '#lib/components/Level.svelte'
   import Note from '#lib/components/Note.svelte'
@@ -19,8 +20,14 @@
   let pages = $derived([first])
   let last = $derived(pages.at(-1) ?? first)
   let lines = $derived(pages.flatMap(({lines: found}) => found))
-  let wanted = $derived(data.search.q)
-  let failure = $state('')
+  // Nor is its search: what is being typed stays too.
+  let asked = $derived(data.search)
+  let wanted = $derived(asked.q)
+  // Another search forgets it.
+  let failure = $derived.by(() => {
+    void first
+    return ''
+  })
   let reading = $state(false)
 
   function search(event: SubmitEvent) {
@@ -38,11 +45,21 @@
       // Another search may have started in the meantime.
       if (start === first) pages = [...pages, more]
     } catch (cause) {
-      failure = advice(cause)
+      if (start === first) failure = advice(cause)
     } finally {
       reading = false
     }
   }
+
+  // The button "back" of the browser finds as many lines as before, at the same place.
+  snapshot({
+    capture: () => ({pages: pages.length, y: scrollY}),
+    restore: async left => {
+      for (let count = pages.length; count < left.pages; count++) await older()
+      await tick()
+      scrollTo(0, left.y)
+    }
+  })
 </script>
 
 <Screen title={m.logs_title()} periods>

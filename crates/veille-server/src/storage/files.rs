@@ -69,6 +69,11 @@ impl Files {
         Ok(())
     }
 
+    /// The log stops first: it must not take the room of the errors. An unreadable volume is for the write to tell.
+    pub fn has_room_for_lines(&self) -> bool {
+        volume(&self.folder).map_or(true, |(_, free)| free / 2 >= self.kept_free)
+    }
+
     /// Since when a missing entry says something about the application. Before its start, or on a full disk, Veille
     /// was the silent one. A date to come is that of a clock that was ahead.
     pub fn attentive_since(&self, now: u64, started: u64) -> u64 {

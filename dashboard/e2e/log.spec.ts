@@ -70,6 +70,41 @@ test('older lines are asked for once, and forgotten when another search starts',
   await expect(page.locator('tbody tr')).toHaveCount(3)
 })
 
+test('what is typed stays when the traffic is read again', async ({page}) => {
+  await page.goto('/log')
+  const field = page.getByRole('searchbox')
+  await field.fill('order 29')
+  const read = page.waitForResponse('**/api/traffic')
+  await page.clock.runFor(60_000)
+  await read
+  await settled(page)
+  await expect(field).toHaveValue('order 29')
+})
+
+test('the button back finds the older lines, and another search forgets a failure', async ({page, api}) => {
+  const last = {lines: [logged('The first of all', 'debug', 0)], next: null, reached_us: 0, any: true}
+  api.answers['log?before=20000-101'] = last
+  await page.goto('/log')
+  const rows = page.locator('tbody tr')
+  const older = page.getByRole('button', {name: 'Show older lines'})
+  await older.click()
+  await expect(rows).toHaveCount(4)
+  await rows.last().getByRole('link').click()
+  await expect(page.getByRole('heading', {name: 'GET /blog', level: 1})).toBeVisible()
+  await page.goBack()
+  await expect(rows).toHaveCount(4)
+
+  await page.goto('/log?q=order')
+  api.failures['log'] = 429
+  await older.click()
+  await expect(page.getByText('Too many reads at the same time.')).toBeVisible()
+  delete api.failures['log']
+  api.answers['log'] = {lines: [], next: null, reached_us: null, any: true}
+  await page.getByRole('searchbox').fill('absent')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('No line found in this period.')).toBeVisible()
+})
+
 test('an empty screen says why', async ({page, api}) => {
   const empty = {lines: [], next: null, reached_us: null, any: false}
   api.answers['log'] = empty
@@ -89,4 +124,9 @@ test('lines written outside of any request make a trace of their own', async ({p
   await page.goto('/traces/8')
   await expect(page.getByText('Worker started')).toBeVisible()
   await expect(page.getByText('No summary received')).toHaveCount(0)
+  // A job that was killed follows its request, and never said how it ended.
+  api.answers['traces/8'] = [event('request'), event('log', {flags: 3, status: 200, label: 'Importing', entry_id: '2'})]
+  await page.goto('/traces/8?again')
+  await expect(page.getByText('Importing')).toBeVisible()
+  await expect(page.getByText('No summary received')).toBeVisible()
 })

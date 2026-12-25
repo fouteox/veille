@@ -215,3 +215,14 @@ it('sends what is logged outside any entry at the end of the process', function 
 
     expect($this->frames()->rows('kind', 'label'))->toBe([[EntryKind::Line->value, 'Worker started by artisan']]);
 });
+
+it('sends at once what a destructor logs when the process ends', function () {
+    config(['veille.logs' => true]);
+    $tracker = app(EntryTracker::class);
+    $tracker->discard();
+    $tracker->processEnding();
+    $tracker->processEnded();
+    Log::info('File closed');
+
+    expect($this->frames()->rows('label'))->toBe([['File closed']]);
+});

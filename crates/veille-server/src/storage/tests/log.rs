@@ -307,6 +307,47 @@ fn a_trace_shows_every_line_of_its_log_once() {
 }
 
 #[test]
+fn an_entry_whose_lines_were_lost_keeps_those_before_its_error() {
+    let mut store = Store::new();
+    let of = |entry_id, event| Event {
+        trace_id: 9,
+        entry_id,
+        ..event
+    };
+    let repeated = Event {
+        flags: FAILED | flag::COUNTED,
+        ..entry(NOW + 9, 2)
+    };
+    store.insert(vec![
+        of(1, entry(NOW, 1)),
+        of(1, line(NOW, 9, level::INFO, "before the error of 1")),
+        of(2, repeated),
+        of(2, line(NOW, 9, level::INFO, "before the error of 1")),
+        of(1, logged(NOW, 9, level::INFO, "line of 1")),
+        of(3, refusal(NOW)),
+        of(3, line(NOW + 1, 9, level::INFO, "before the error of 3")),
+    ]);
+    // A job that runs three days later, and never ends.
+    store.now += 3 * DAY;
+    store.insert(vec![of(
+        4,
+        logged(NOW + 3 * DAY, 9, level::INFO, "line of 4"),
+    )]);
+    let texts = |every_line| {
+        let events = store.reader().trace(9, every_line).unwrap().into_iter();
+        let logs = events.filter(|event| event.kind == "log");
+        logs.map(|event| event.label).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        texts(true),
+        ["before the error of 3", "line of 1", "line of 4"]
+    );
+    // An assistant only reads what explains an error. The second text is that of the first one, sent once.
+    assert_eq!(texts(false).len(), 3);
+    assert!(!texts(false).iter().any(|text| text.starts_with("line")));
+}
+
+#[test]
 fn a_talkative_trace_keeps_its_entries_and_its_warnings() {
     let mut store = Store::new();
     let lines = (0..3000).map(|n| {

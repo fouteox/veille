@@ -30,10 +30,13 @@ test('an object gives its class, and a record its number', function () {
     {
         public function __construct(public string $name) {}
     };
-    $context = ['by' => $user(7), 'new' => $user(null), 'kind' => EntryKind::Job, 'round' => RoundingMode::HalfEven, 'at' => new ArrayObject(['Smith']), 'any' => $secret, 'exception' => new LogicException('Smith'), 'file' => STDIN];
+    // Without its number, a strict application throws when somebody asks for it.
+    User::preventAccessingMissingAttributes();
+    $partial = new User()->newFromBuilder(['name' => 'Smith']);
+    $context = ['by' => $user(7), 'new' => $user(null), 'partial' => $partial, 'kind' => EntryKind::Job, 'round' => RoundingMode::HalfEven, 'at' => new ArrayObject(['Smith']), 'any' => $secret, 'exception' => new LogicException('Smith'), 'file' => STDIN];
 
-    expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
-});
+    expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) partial=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
+})->after(fn () => User::preventAccessingMissingAttributes(false));
 
 test('a context has bounds', function () {
     $loop = ['id' => 1];

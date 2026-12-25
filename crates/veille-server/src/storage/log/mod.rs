@@ -89,7 +89,7 @@ fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<(
         let mut tokens = Vec::new();
         for line in lines {
             tokens.push(filter::trace_token(line.trace_id));
-            tokens.extend(filter::tokens(&line.text.to_lowercase()));
+            tokens.extend(filter::tokens(&filter::fold(line.text)));
         }
         filter::write(tokens)
     });

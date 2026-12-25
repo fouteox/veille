@@ -45,9 +45,11 @@
     {#if events.length > TRACE_LIMIT}<p class="warning">{m.trace_cut({count: TRACE_LIMIT})}</p>{/if}
     {#each list.slice(0, shown) as entry (entry.id)}
       {const {summary, lines, missing, received} = $derived(entry)}
-      <!-- Without anything but its log, the lines were written outside any request or job. -->
+      <!-- Lines written outside any request or job have a trace of their own, and nothing else is missing. -->
       {#if !summary}
-        {#if lines.some(({first}) => first.kind !== 'log')}<p class="warning">{m.trace_no_summary()}</p>{/if}
+        {#if list.length > 1 || lines.some(({first}) => first.kind !== 'log')}<p class="warning">
+            {m.trace_no_summary()}
+          </p>{/if}
       {:else if missing}
         <p class="warning">
           {summary === main

@@ -246,7 +246,7 @@
       {"raw": "Call +33 6 12 34 56 78, 0612345678 or 555-0123", "masked": "Call +?, ? or ?"},
       {"raw": "Card 4111 1111 1111 1111 or 4111111111111111 refused", "masked": "Card ? or ? refused"},
       {"raw": "card ending in 4242, tel: 91234567, phone=5550123", "masked": "card ending in ?, tel: ?, phone=?"},
-      {"raw": "Card (4242), cvv 123, code de vérification : 482913, order `290255`", "masked": "Card ?), cvv ?, code de vérification : ?, order `290255`"},
+      {"raw": "Card (4242), cvv 123, code de vérification : 482913, order `290255`", "masked": "Card (?), cvv ?, code de vérification : ?, order `290255`"},
       {"raw": "Allowed memory size of 134217728 bytes exhausted", "masked": "Allowed memory size of 134217728 bytes exhausted"},
       {"raw": "Your verification code is 482913, PIN 1234, otp: \"9911\"", "masked": "Your verification code is ?, PIN ?, otp: \"?\""},
       {"raw": "card_id=4821 phone_id: 12 shipping 12 hotel 34 error code: 500", "masked": "card_id=4821 phone_id: 12 shipping 12 hotel 34 error code: 500"},
@@ -260,7 +260,19 @@
       {"raw": "Cut {\"name\":\"Smith\",\"a\":", "masked": "Cut {?:?,?:"},
       {"raw": "Payment https://api.example.com/v1/customers/42 answered 404", "masked": "Payment https://api.example.com/? answered 404"},
       {"raw": "SQLSTATE[23000]: Duplicate entry 'bob' for key 'users.email'", "masked": "SQLSTATE[23000]: Duplicate entry ?"},
-      {"raw": "GET /orders/290255 took 120 ms", "masked": "GET /orders/290255 took 120 ms"}
+      {"raw": "GET /orders/290255 took 120 ms", "masked": "GET /orders/290255 took 120 ms"},
+      {"raw": "$_POST[\"password\"] => hunter2", "masked": "$_POST{0=?} => ?"},
+      {"raw": "Cookie: prefs={\"theme\":1}; remember hunter2", "masked": "Cookie: ?"},
+      {"raw": "refused: '{\"id\":1} John Smith' is not valid", "masked": "refused: ? is not valid"},
+      {"raw": "The answer of the shop {\"id\":7} took 12 ms", "masked": "The answer of the shop {id=7} took 12 ms"},
+      {"raw": "[Shop] {\"otp\":482913,\"password\":12345678,\"id\":7}", "masked": "[Shop] {?:?,?:?,?:7}"},
+      {"raw": "where `password` = 12345678", "masked": "where ? =?"},
+      {"raw": "Your password is 482913, invalid token 482913 for user 5", "masked": "Your password is ?, invalid token ? for user 5"},
+      {"raw": "OTP code 482913, code de validation est 482913, exit code is 1", "masked": "OTP code ?, code de validation est ?, exit code is 1"},
+      {"raw": "last4=4242 phones: 91234567 session=4821.aGVsbG8", "masked": "last4=? phones: ? session=?"},
+      {"raw": "Batch a1b2c3d4-cb12-4e5f-9a0c-0305e82c3301 by johnsmith-19850312", "masked": "Batch [token] by [token]"},
+      {"raw": "Call +1415555, then +2 items", "masked": "Call +?, then +2 items"},
+      {"raw": "Paid=12. Total=12.50, id=7.", "masked": "Paid=12. Total=12.50, id=7."}
     ],
     "contexts": [
       {"context": {"order_id": 290255, "total": 40.04, "paid": true, "coupon": null, "status": "paid"}, "line": "order_id=290255 total=40.04 paid=true coupon=null status=?"},
@@ -271,7 +283,9 @@
       {"context": {"credentials": {"user": 1, "id": 2}}, "line": "credentials=?"},
       {"context": {"card_id": 12, "shipping": 12, "total_tokens": 4096, "token_count": 9}, "line": "card_id=12 shipping=12 total_tokens=4096 token_count=9"},
       {"context": {"john@example.com": 1, "two words": 2, "0612345678": 3}, "line": "?=1 ?=2 ?=3"},
-      {"context": {"phone_as_number": 612345678, "sent": 1735155682}, "line": "phone_as_number=? sent=?"}
+      {"context": {"phone_as_number": 612345678, "sent": 1735155682}, "line": "phone_as_number=? sent=?"},
+      {"context": {"pm_last_four": 4242, "smsCode": 482913, "zipcode": 75001, "order_code": 7}, "line": "pm_last_four=? smsCode=? zipcode=? order_code=7"},
+      {"context": {"key_51HabcDEF456ghiJKL789": 1, "user_0612345678": 2, "fe80::1": 3, "oauth2_client_2": 4}, "line": "?=1 ?=2 ?=3 oauth2_client_2=4"}
     ]
   }
 }

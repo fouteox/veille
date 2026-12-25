@@ -18,7 +18,23 @@ pub fn trace_token(id: u64) -> u64 {
     token(&id.to_le_bytes())
 }
 
-/// The tokens of a text in lowercase.
+/// Many lines as they are compared, whatever their case. By itself, `to_lowercase` is twenty times slower from the first
+/// accent to the end: it only gets the lines that hold one.
+pub fn fold(texts: &str) -> String {
+    let mut folded = String::with_capacity(texts.len());
+    for line in texts.split_inclusive('\n') {
+        if line.is_ascii() {
+            folded.push_str(line);
+        } else {
+            // A final sigma depends on what follows it: a word must not.
+            folded.push_str(&line.to_lowercase().replace('ς', "σ"));
+        }
+    }
+    folded.make_ascii_lowercase();
+    folded
+}
+
+/// The tokens of a folded text.
 pub fn tokens(text: &str) -> impl Iterator<Item = u64> {
     let words = text.as_bytes().split(u8::is_ascii_whitespace);
     let runs =

@@ -19,8 +19,11 @@ final class LogMasker
 
     private const int MAX_DEPTH = 5;
 
-    /** Names of keys that a developer writes. Any other one may be a value, such as an address. */
-    private const string KEY = '~\A(?:[a-z_][\w.:-]{0,63}|\d{1,8})\z~iD';
+    /** Names of keys that a developer writes. Any other one may be a value: an address, a long number, a token. */
+    private const string KEY = '~\A(?!.*(?:\d{9}|::)|(?=(?:\D*+\d){4}).{16})(?:[a-z_][\w.:-]{0,63}|\d{1,8})\z~iD';
+
+    /** Stands for the JSON while the text around it is masked. Unicode promises that it is never a character. */
+    private const string PLACE = "[\u{FDD0}]";
 
     /** Counts of tokens say nothing of the tokens. */
     private const string SECRET_KEY = '~\A(?!.*tokens(?:\z|_)|(?:.*_)?token_(?:count|limit|usage)\z)'
@@ -60,11 +63,11 @@ final class LogMasker
         if (! is_array($values)) {
             return MessageMasker::logLine($message, $root);
         }
-        $before = MessageMasker::logLine($parts['before'], $root);
-        $after = MessageMasker::logLine($parts['after'], $root);
-        $line = Text::line(trim("$before->value {".self::context($values)."} $after->value"), MessageMasker::MAX_SENT_BYTES);
+        // In one piece: what comes before may announce a secret, or open a quote, that ends after.
+        $around = MessageMasker::logLine($parts['before'].self::PLACE.$parts['after'], $root);
+        $line = Text::line(trim(str_replace(self::PLACE, '{'.self::context($values).'}', $around->value)), MessageMasker::MAX_SENT_BYTES);
 
-        return new Text($line->value, $before->truncated || $after->truncated || $line->truncated);
+        return new Text($line->value, $around->truncated || $line->truncated);
     }
 
     /**
@@ -101,7 +104,8 @@ final class LogMasker
             $value === [] => '[]',
             $value instanceof BackedEnum => (string) $value->value,
             $value instanceof UnitEnum => $value->name,
-            $value instanceof Model => self::shortName($value).'('.self::value($value->getKey()).')',
+            // Not getKey(), which runs the code of the application, and may throw.
+            $value instanceof Model => self::shortName($value).'('.self::value($value->getAttributes()[$value->getKeyName()] ?? null).')',
             is_object($value) => self::shortName($value),
             default => '?',
         };

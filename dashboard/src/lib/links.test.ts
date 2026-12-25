@@ -13,6 +13,7 @@ test('an address only has the parameters that say something', () => {
   expect(change(url('/routes?period=7d&order=errors'), {key: '5'})).toBe('/routes?period=7d&order=errors&key=5')
   expect(change(url('/routes?period=7d&key=5'), {key: ''})).toBe('/routes?period=7d')
   expect(change(url('/routes?period=7d&key=5'), {period: '24h'})).toBe('/routes?key=5')
+  expect(change(url('/log'), {q: '24h'})).toBe('/log?q=24h')
 })
 
 test('a link stays in the same application, unless it leads to another one', () => {

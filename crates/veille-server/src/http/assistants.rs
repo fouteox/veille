@@ -416,7 +416,8 @@ impl Assistant {
         let storage = self.storage(asked.application)?;
         let id = asked.id.parse();
         let id = id.map_err(|_| "Expected the trace_id of another answer.")?;
-        let trace = read(storage.trace(id).await)?;
+        // The whole log could fill the answer, and hide the lines that explain an error.
+        let trace = read(storage.trace(id, false).await)?;
         if trace.is_empty() {
             return Err("This trace does not exist, or no longer.".into());
         }

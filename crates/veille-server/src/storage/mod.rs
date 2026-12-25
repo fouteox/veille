@@ -257,8 +257,12 @@ impl Storage {
             .await
     }
 
-    pub async fn trace(&self, id: u64) -> Result<Vec<TraceEvent>> {
-        self.read(move |reader| reader.trace(id)).await
+    pub async fn trace(&self, id: u64, every_line: bool) -> Result<Vec<TraceEvent>> {
+        self.read(move |reader| reader.trace(id, every_line)).await
+    }
+
+    pub fn has_room_for_lines(&self) -> bool {
+        self.inner.files.has_room_for_lines()
     }
 
     pub async fn log(&self, search: Search) -> Result<LogPage> {

@@ -78,8 +78,20 @@ test('a long entry sends its lines before its end', function (int $lines, string
     'many lines' => [500, 'Order paid', 0],
     'long lines' => [8, str_repeat('word ', 2000), 0],
     'long contexts' => [20, 'Order paid', 0, array_fill_keys(array_map(static fn (int $i): string => str_repeat('k', 60).$i, range(10, 59)), 10)],
-    'old lines' => [2, 'Order paid', 10_000_001],
+    'a long entry' => [2, 'Order paid', 1_000_001],
 ]);
+
+test('a long entry sends its lines at once, but not one by one', function () {
+    $write = function (string $message, int $afterUs): int {
+        Clock::advance($afterUs);
+        $this->journal->write($this->entry, 'info', $message, []);
+
+        return count($this->veille->frames());
+    };
+    expect($write('a', 1_000_001))->toBe(1)
+        ->and($write('b', 500_000))->toBe(1)
+        ->and($write('c', 500_001))->toBe(3);
+});
 
 test('a text too long to be read whole is said to be cut, whatever is left of it', function () {
     $this->journal->write($this->entry, 'info', 'https://example.com/'.str_repeat('x', 9000), ['id' => 1]);
@@ -105,7 +117,8 @@ test('a forked process leaves its lines to its parent', function () {
 
 test('lines that Veille does not receive are counted', function () {
     $this->journal = new Journal(new Transport("$this->directory/absent.sock"));
-    foreach (['a', 'b'] as $message) {
+    // An empty line is never sent.
+    foreach (['a', '', 'b'] as $message) {
         $this->journal->write($this->entry, 'info', $message, []);
     }
     $this->journal->flush();

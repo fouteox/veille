@@ -85,20 +85,22 @@ final class MessageMasker
     public const string PLAIN_TEXT = '~\A(?:-?\d{1,8}(?:\.\d{1,4})?|'.self::DATE.'|'.self::REFERENCE.')\z~';
 
     /** Key words that announce a private number, even a short one. That of a record stays: "card_id". */
-    public const string PRIVATE_NUMBERS = '(?<![\pL\d])(?:otp|pin|cvv2?|cvc2?|csc|iban|ssn|tel|t[ée]l[ée]phone|phone|mobile|portable|fax|card|carte|cb|passcode'
-        .'|(?:verification|confirmation|security|login|access|auth|reset|one[ _-]time|2fa|mfa)[ _-]code|code[ _]de[ _](?:v[ée]rification|s[ée]curit[ée]|confirmation|connexion)'
-        .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip|postal|postcode)(?!\pL|[ _-]?id(?!\pL))';
+    public const string PRIVATE_NUMBERS = '(?<![\pL\d])(?:(?:otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
+        .'|(?:verif(?:ication|y)|validation|activation|recovery|sms|confirmation|security|login|access|auth|reset|one[ _-]time|two[ _-]factor|2fa|mfa)[ _-]code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
+        .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?id(?!\pL))';
 
     /** A line of the log is read to follow an order or a user: numbers up to eight digits stay. */
     private const array LINE = [
+        // The name of a secret is about to disappear with its quotes, and its number would stay.
+        '~(["\'`])[\w.\h-]{0,64}?(?:'.self::SECRETS.'|'.self::PRIVATE_NUMBERS.')[\w.\h-]{0,64}\1\]?\s*+(?:=>|[:=;])\s*+(?:int\(|i:|s:\d+:)?["\']?\K\d[\d.]*+~iu' => '?',
         '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',
         ...self::ADDRESSES_AND_SECRETS,
-        '~'.self::PRIVATE_NUMBERS.'(?:[_-][\w-]{0,64}+)?(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\K[+(]?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
-        '~(?<=[\pL\pN_\]])(\s*+=)(?![=>])(?!\s*+(?:'.self::PLAIN_VALUE.')(?:[\s,;&).]|\z))\s*+[^\s,;&)]++~u' => '$1?',
-        '~'.self::REFERENCE.'(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
+        '~(?-i:'.self::REFERENCE.')(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\(?\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        '~(?<=[\pL\pN_\]?])(\s*+=)(?![=>])(?!\s*+(?:'.self::PLAIN_VALUE.')(?:[\s,;&)]|\.?(?:\s|\z)))\s*+[^\s,;&)]++~u' => '$1?',
         self::IPV6 => '?',
         // As in an error, except for what is short, and joined to no other number: the end of a phone number is short too.
-        '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?:'.self::DATE.'|'.self::REFERENCE.'|(?<!\d)\d{1,8}(?:\.\d{1,4})?(?!\d|[\h./-]\d))(*SKIP)(*F)'
+        '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?:'.self::DATE.'|'.self::REFERENCE.'|(?<![\d+])\d{1,8}(?:\.\d{1,4})?(?!\d|[\h./-]\d))(*SKIP)(*F)'
         .'|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}~u' => '?',
     ];
 

@@ -121,6 +121,16 @@ fn a_slow_route_examined_in_the_next_minute_still_comes_back() {
 }
 
 #[test]
+fn slow_requests_of_an_unknown_version_count_even_before_a_deployment() {
+    let mut store = Store::waiting(slow);
+    let at = store.now;
+    store.now += 5 * MINUTE;
+    let deployed = released("v2", entry(store.now, 8));
+    store.receive([vec![released("", slow(at)); 5], vec![deployed]].concat());
+    assert_eq!(store.standing(), json!(["todo", true, 10]));
+}
+
+#[test]
 fn a_version_is_known_among_many_servers_of_the_next_one() {
     let mut store = Store::new();
     let server = |n| from_source(refusal(NOW), ["", &format!("web-{n}"), "v2"]);

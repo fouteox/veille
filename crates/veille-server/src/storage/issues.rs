@@ -181,9 +181,10 @@ fn track_missed_tasks(tx: &Transaction, known: u64, now: u64, started: u64) -> R
 fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) -> Result<()> {
     let from = now.saturating_sub(DAY) / MINUTE * MINUTE;
     let mut waiting = db.prepare(
-        "SELECT id, entry_key, max(?1, choice_us / 60000000 * 60, coalesce((
-             SELECT min(first_us) / 60000000 * 60 FROM deployment WHERE deployment.id > after_deployment
-         ), 0)) FROM issue
+        // "fifth" comes first when the requests that count have no version.
+        "SELECT id, entry_key, max(?1, choice_us / 60000000 * 60, coalesce(min(fifth, (
+             SELECT min(first_us) FROM deployment WHERE deployment.id > after_deployment
+         )) / 60000000 * 60, 0)) FROM issue
          WHERE type = 3 AND frequent AND raised_us < counted_us AND fifth >= ?1 * 1000000",
     )?;
     let waiting = waiting.query_map([from], |row| row.try_into())?;

@@ -94,10 +94,10 @@ test('a long entry sends its lines at once, but not one by one', function () {
 });
 
 test('a text too long to be read whole is said to be cut, whatever is left of it', function () {
-    $this->journal->write($this->entry, 'info', 'https://example.com/'.str_repeat('x', 9000), ['id' => 1]);
+    $this->journal->write($this->entry, 'info', 'Read '.str_repeat('x', 9000), ['id' => 1]);
     $this->journal->flush();
 
-    expect($this->veille->frames()->rows('flags', 'label'))->toBe([[Flag::KEPT | Flag::DETAIL | Flag::CUT_TEXT, 'https://example.com/? id=1']]);
+    expect($this->veille->frames()->rows('flags', 'label'))->toBe([[Flag::KEPT | Flag::DETAIL | Flag::CUT_TEXT, 'Read id=1']]);
 });
 
 test('a forked process leaves its lines to its parent', function () {

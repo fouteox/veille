@@ -93,7 +93,8 @@ impl Store {
         let undo = [
             "DROP TABLE application",
             "DROP INDEX issue_waiting; DROP INDEX issue_last; DROP TABLE deployment;
-             ALTER TABLE issue DROP COLUMN counted_us; ALTER TABLE issue DROP COLUMN after_deployment",
+             ALTER TABLE issue DROP COLUMN counted_us; ALTER TABLE issue DROP COLUMN after_deployment;
+             ALTER TABLE tracked DROP COLUMN source",
         ];
         for undo in &undo[migrations as usize - 2..] {
             old.execute_batch(undo).unwrap();

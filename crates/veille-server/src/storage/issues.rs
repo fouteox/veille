@@ -65,8 +65,9 @@ pub struct LogLine {
     pub cut: bool,
 }
 
-/// The last entry and the last run of the scheduler examined in a file.
-type Examined = (u64, u64);
+/// The last entry, the last run of the scheduler and the last source examined in a file. No source: an older Veille
+/// examined it.
+type Examined = (u64, u64, Option<u64>);
 
 /// The identifiers of the issues that wait for a decision.
 pub fn todo(db: &Connection) -> Result<Vec<u64>> {
@@ -83,13 +84,13 @@ pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
         row.get(0)
     })?;
     for day in files.days()? {
-        let known = db
-            .prepare_cached("SELECT entry, schedule FROM tracked WHERE day = ?1")?
+        let known: Option<Examined> = db
+            .prepare_cached("SELECT entry, schedule, source FROM tracked WHERE day = ?1")?
             .query_row([day], |row| row.try_into())
             .optional()?;
         // The other days, already read, receive nothing more. The last one may have been read in part if Veille
         // stopped, and that of yesterday has just finished.
-        if known.is_none() || day >= last_day || day + 1 >= now / DAY {
+        if known.is_none_or(|known| known.2.is_none()) || day >= last_day || day + 1 >= now / DAY {
             track_day(files, &mut db, now, started, day, known.unwrap_or_default())?;
         }
     }
@@ -115,7 +116,8 @@ fn track_day(
 ) -> Result<()> {
     files.attach(db, day, "day")?;
     let last: Examined = db.query_row(
-        "SELECT (SELECT coalesce(max(id), 0) FROM day.entry), (SELECT coalesce(max(id), 0) FROM day.schedule)",
+        "SELECT (SELECT coalesce(max(id), 0) FROM day.entry), (SELECT coalesce(max(id), 0) FROM day.schedule),
+             (SELECT coalesce(max(id), 0) FROM day.source)",
         [],
         |row| row.try_into(),
     )?;
@@ -123,12 +125,12 @@ fn track_day(
         // Neither "IMMEDIATE" nor a read first: the first write only locks the durable file, and the reception
         // keeps that of the day.
         let tx = db.transaction()?;
-        // The rows of a new version are the last ones. Whoever invents versions does not slow this down.
+        // Whoever invents versions does not slow this down.
         tx.execute(
             "INSERT OR IGNORE INTO deployment (release, seen_at) SELECT release, ?1 FROM (
-                 SELECT release FROM day.source ORDER BY id DESC LIMIT ?2
+                 SELECT release FROM day.source WHERE id > ?2 ORDER BY id DESC LIMIT ?3
              ) WHERE release <> ''",
-            [now, MAX_DEPLOYMENTS],
+            [now, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
         )?;
         tx.execute(
             "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
@@ -146,8 +148,8 @@ fn track_day(
         )?;
         track_missed_tasks(&tx, known.1, now, started)?;
         tx.execute(
-            "INSERT OR REPLACE INTO tracked VALUES (?1, ?2, ?3)",
-            params![day, last.0, last.1],
+            "INSERT OR REPLACE INTO tracked VALUES (?1, ?2, ?3, ?4)",
+            params![day, last.0, last.1, last.2],
         )?;
         tx.commit()?;
     }

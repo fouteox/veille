@@ -112,8 +112,12 @@ fn a_slow_route_is_judged_from_the_deployment_it_waits_for() {
 }
 
 #[test]
-fn the_versions_of_the_issues_are_known_after_an_update_of_veille() {
+fn the_versions_of_the_kept_days_are_known_after_an_update_of_veille() {
     let mut store = Store::new();
+    // Healthy, and replaced days ago.
+    store.now = NOW - 3 * DAY;
+    store.receive(vec![released("old", entry(store.now, 7))]);
+    store.now = NOW;
     store.receive(vec![
         released("v1", refusal(NOW - 60)),
         released("v2", refusal(NOW)),
@@ -123,15 +127,15 @@ fn the_versions_of_the_issues_are_known_after_an_update_of_veille() {
     // Veille 0.4.
     store.downgrade(3);
     store.files = Files::open(store.folder.path().into()).unwrap();
-    store.receive(vec![released("v2", entry(NOW, 7))]);
+    store.track();
     store.choose(Choice::NextDeployment);
     store.now += 60;
-    for release in ["v0", "v1", "v2"] {
+    for release in ["old", "v0", "v1", "v2"] {
         store.receive(vec![released(release, refusal(store.now))]);
     }
-    assert_eq!(store.standing(), json!(["next_deployment", false, 5]));
+    assert_eq!(store.standing(), json!(["next_deployment", false, 6]));
     store.receive(vec![released("v3", refusal(store.now))]);
-    assert_eq!(store.standing(), json!(["todo", true, 6]));
+    assert_eq!(store.standing(), json!(["todo", true, 7]));
 }
 
 #[test]

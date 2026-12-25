@@ -6,6 +6,9 @@ INSERT INTO deployment (release, seen_at)
 SELECT release, 0 FROM (SELECT first_release AS release FROM issue UNION SELECT last_release FROM issue)
 WHERE release <> '';
 
+-- The last source whose version was read in the file of each day. Null, the file is read again for its versions alone.
+ALTER TABLE tracked ADD COLUMN source INTEGER;
+
 -- The last version met when the issue was resolved at the next deployment: the later ones alone can bring it back.
 -- Null for any other choice.
 ALTER TABLE issue ADD COLUMN after_deployment INTEGER;

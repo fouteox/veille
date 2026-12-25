@@ -80,17 +80,7 @@ impl Repository {
     fn new(path: &str) -> Option<Self> {
         let address = Url::parse(&format!("{SCHEME}{}", path.trim())).ok()?;
         let segments = address.path_segments()?.filter(|part| !part.is_empty());
-        let mut segments: Vec<_> = segments.collect();
-        // What Git clones from a Bitbucket Data Center. Its pages are elsewhere.
-        let clone =
-            |part: &[&str]| matches!(part, ["scm", _, name] if name.strip_suffix(".git").is_some());
-        let clone = segments.windows(3).position(clone);
-        if let Some(start) = clone
-            && let Some(prefix) = segments.get_mut(start)
-        {
-            *prefix = "projects";
-            segments.insert(start + 2, "repos");
-        }
+        let segments: Vec<_> = segments.collect();
         let (service, length) = recognize(address.host_str()?, &segments);
         let (repository, folder) = segments.split_at_checked(length)?;
         if repository.len() < 2 {
@@ -109,7 +99,15 @@ impl Repository {
         };
         // Without the user and the password.
         let origin = address.origin().ascii_serialization();
-        let repository = repository.join("/");
+        let repository = match (service, repository) {
+            // What Git clones. Its pages are elsewhere.
+            (Service::BitbucketDataCenter, [server @ .., "scm", key, name]) if is_git(name) => {
+                [server, &["projects", key, "repos", name]]
+                    .concat()
+                    .join("/")
+            }
+            _ => repository.join("/"),
+        };
         let repository = repository.strip_suffix(".git").unwrap_or(&repository);
         Some(Self {
             service,
@@ -119,19 +117,25 @@ impl Repository {
     }
 }
 
+fn is_git(name: &str) -> bool {
+    name.strip_suffix(".git").is_some()
+}
+
 /// The service, and how many parts of the path name the repository. An unknown server is a GitHub Enterprise one, unless
 /// its address has the shape of another service.
 fn recognize(host: &str, path: &[&str]) -> (Service, usize) {
     // GitLab ends the name of a project with `/-/`, because its groups can hold other groups.
     let dash = path.iter().position(|part| *part == "-");
-    let data_center = |part: &[&str]| matches!(part, ["projects" | "users", _, "repos", _]);
-    let data_center = path.windows(4).position(data_center);
-    match (host.trim_start_matches("www."), dash, data_center) {
+    let page = |part: &[&str]| matches!(part, ["projects" | "users", _, "repos", _]);
+    let page = path.windows(4).position(page).map(|start| start + 4);
+    let clone = |part: &[&str]| matches!(part, ["scm", _, name] if is_git(name));
+    let clone = path.windows(3).position(clone).map(|start| start + 3);
+    match (host.trim_start_matches("www."), dash, page.or(clone)) {
         ("github.com", ..) => (Service::Github, 2),
         ("bitbucket.org", ..) => (Service::Bitbucket, 2),
         (_, Some(end), _) => (Service::Gitlab, end),
         _ if host.contains("gitlab") => (Service::Gitlab, path.len()),
-        (_, _, Some(start)) => (Service::BitbucketDataCenter, start + 4),
+        (_, _, Some(end)) => (Service::BitbucketDataCenter, end),
         _ => (Service::Github, 2),
     }
 }
@@ -203,6 +207,7 @@ mod tests {
                     "git.test/acme/shop",
                     "apps/api",
                 ),
+                ("github.com/acme/shop/scm/a/b.git", shop, "scm/a/b.git"),
                 // These names say nothing of another service.
                 (
                     "github.com/gitlab/-/projects/a/repos/b",
@@ -225,6 +230,11 @@ mod tests {
                 (
                     "my-gitlab.test:8443/a/shop",
                     "my-gitlab.test:8443/a/shop",
+                    "",
+                ),
+                (
+                    "gitlab.com/scm/acme/shop.git",
+                    "gitlab.com/scm/acme/shop",
                     "",
                 ),
                 // Nothing else tells that this server is a GitLab.

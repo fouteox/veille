@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 3fbf779a36bb8e2927c31e19a745b500906d59aa -->
+<!-- Translated from docs/laravel.md, git blob 6505983015e54db5d61bf3e4085cf31bfe73e233 -->
 
 # Laravel for PHP
 
@@ -107,8 +107,8 @@ Mettez à jour Veille et ses relais avant d'activer ce réglage : une version p
   [masqué](configuration.md#le-masquage-des-messages) comme le message d'une erreur. Dans le contexte, tout autre texte
   devient `?`, mais les noms de ses clés restent.
 - Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
-  `['otp' => 482913]`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets : placez ces valeurs dans le
-  contexte.
+  `['otp' => 482913]`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets ou un mot de passe écrit dans
+  une phrase : placez ces valeurs dans le contexte.
 - Les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes, quand il en
   écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont perdues.
 - Un million de lignes prend de 10 à 40 Mo selon leur longueur. Elles sont supprimées avec leur jour, après

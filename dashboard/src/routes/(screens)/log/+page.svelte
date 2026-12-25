@@ -62,21 +62,26 @@
   })
 </script>
 
-<Screen title={m.logs_title()} periods>
-  <div class="tools">
-    <form role="search" onsubmit={search}>
-      <input type="search" aria-label={m.logs_search()} placeholder={m.logs_search()} bind:value={wanted} />
-      <button>{m.logs_go()}</button>
-    </form>
-    <Tabs
-      label={m.logs_level()}
-      tabs={[
-        {text: m.logs_all(), level: ''},
-        {text: m.logs_warnings(), level: 'warning'},
-        {text: m.column_errors(), level: 'error'}
-      ].map(({text, level}) => ({text, changes: {level}, current: level === data.search.level}))}
-    />
-  </div>
+<Screen title={m.logs_title()} periods={last.any}>
+  {#if last.any}
+    <div class="tools">
+      <form role="search" onsubmit={search}>
+        <input type="search" aria-label={m.logs_search()} placeholder={m.logs_search()} bind:value={wanted} />
+        <button>{m.logs_go()}</button>
+      </form>
+      <Tabs
+        label={m.logs_level()}
+        tabs={[
+          {text: m.logs_all(), level: ''},
+          {text: m.logs_warnings(), level: 'warning'},
+          {text: m.column_errors(), level: 'error'}
+        ].map(({text, level}) => ({text, changes: {level}, current: level === data.search.level}))}
+      />
+    </div>
+  {:else}
+    <p>{m.logs_off()}</p>
+    <p>{m.logs_masking()}</p>
+  {/if}
   {#if lines.length}
     <div class="table">
       <table>
@@ -103,7 +108,7 @@
     {#if failure}<p>{failure}</p>
     {:else if last.next !== null && !last.lines.length && last.reached_us !== null}
       <p>{m.logs_reached({at: m.date_minute({at: last.reached_us / 1000})})}</p>
-    {:else if !lines.length}<p>{last.any ? m.logs_no_match() : m.logs_off()}</p>{/if}
+    {:else if last.any && !lines.length}<p>{m.logs_no_match()}</p>{/if}
   </div>
   {#if last.next !== null}
     <button class="more" aria-disabled={reading} onclick={older}>

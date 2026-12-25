@@ -107,15 +107,23 @@ test('another search forgets a failure', async ({page, api}) => {
   await expect(page.getByText('No line found in this period.')).toBeVisible()
 })
 
-test('an empty screen says why', async ({page, api}) => {
-  const empty = {lines: [], next: null, reached_us: null, any: false}
-  api.answers['log'] = empty
-  await page.goto('/log')
+test('the log says how to turn it on, and what stays visible in it', async ({page, api}) => {
+  api.answers['log'] = {lines: [], next: null, reached_us: null, any: false}
+  await page.goto('/')
+  await page.getByRole('link', {name: 'Log', exact: true}).click()
   await expect(page.getByText('VEILLE_LOGS=true')).toBeVisible()
-  api.answers['log'] = {...empty, any: true}
+  await expect(page.getByText('The rest stays visible: names')).toBeVisible()
+  // There is nothing to search.
+  await expect(page.getByRole('searchbox')).toHaveCount(0)
+  await expect(page.getByRole('link', {name: /^(Warnings and errors|7 days)$/})).toHaveCount(0)
+})
+
+test('an empty screen says why', async ({page, api}) => {
+  const empty = {lines: [], next: null, reached_us: null, any: true}
+  api.answers['log'] = empty
   await page.goto('/log?q=absent')
   await expect(page.getByText('No line found in this period.')).toBeVisible()
-  api.answers['log'] = {...empty, next: '20000-1', reached_us: 1_766_000_000_000_000, any: true}
+  api.answers['log'] = {...empty, next: '20000-1', reached_us: 1_766_000_000_000_000}
   await page.goto('/log?q=rare')
   await expect(page.getByText('Searched back to Dec 17, 20:33.')).toBeVisible()
   await expect(page.getByRole('button', {name: 'Show older lines'})).toBeVisible()

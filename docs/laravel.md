@@ -97,7 +97,8 @@ before you turn this on: an older one refuses the lines.
   [masked](configuration.md#masking-of-messages) like the message of an error. In the context, any other text becomes
   `?`, but the names of its keys stay.
 - A phone, card or one-time code is recognized by the word before it, as in `phone: 91234567` or `['otp' => 482913]`.
-  `Code 482913 sent` stays visible, as does a name without quotes: put such values in the context.
+  `Code 482913 sent` stays visible, as do a name without quotes and a password written in a sentence: put such values in
+  the context.
 - The lines leave after the response. A request or a job that lasts sends them about every second, when it writes a new
   one. If it is killed, those that it wrote since it last sent some are lost.
 - A million lines take from 10 to 40 MB, depending on their length. They are deleted with their day, after

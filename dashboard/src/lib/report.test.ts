@@ -76,6 +76,8 @@ test('it only says what is about the issue', () => {
   } as const
   const text = report({...alone, issue: repeated})
   expect(text).toMatch(/^N\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/)
+  // A logged error can have none.
+  expect(report({...alone, issue: {...refusal, stack: ''}})).not.toContain('Stack:')
   // The stack is that of an exception that happened in the same request.
   expect(text).not.toContain('Stack:')
   expect(text).toMatch(/\n\nRepeated SQL query:\n````\nselect ```9```\n````\n\nhttp:.*$/)
@@ -116,7 +118,7 @@ ${address}`)
 })
 
 test('GitHub accepts its address, however long the issue', () => {
-  const query = `select "${'é'.repeat(9000)}"`
+  const query = `select "\`\`\`${'é'.repeat(9000)}"`
   const repeated = {
     ...refusal,
     type: 'n_plus_one',
@@ -127,10 +129,26 @@ test('GitHub accepts its address, however long the issue', () => {
   const {length, body} = form(repeated)
   expect(length).toBeGreaterThan(5900)
   expect(length).toBeLessThanOrEqual(6000)
-  // The code block ends, and the links are still there.
-  expect(body).toMatch(/é\n…\n```\n\nhttps:.*\/blob\/HEAD\/app\/Blog\.php#L14\nhttp:.*$/)
+  // The code block ends as it began, and the links are still there.
+  expect(body).toMatch(/é\n…\n````\n\nhttps:.*\/blob\/HEAD\/app\/Blog\.php#L14\nhttp:.*$/)
   const long = form({...refusal, message: `${'😀'.repeat(3000)}\nsecond line`})
   expect(Array.from(long.title ?? '')).toHaveLength(200)
   expect(long.length).toBeLessThanOrEqual(6000)
   expect(long.body).toMatch(/😀\n…\n```\n\nhttps:.*#L14\nhttp:.*$/)
+  // A line that is no path does not take all the room.
+  const odd = form({...refusal, stack: `${'é'.repeat(4000)}.php:3`})
+  expect(odd.length).toBeLessThanOrEqual(6000)
+  expect(odd.body.endsWith(`\n\n${address}`)).toBe(true)
+})
+
+test('a text hides nothing from who copies it or opens a ticket', () => {
+  const hidden = 'a\u{e0041}\u202e\u200b\ufeffb 👩‍💻 ❤️'
+  const texts = {...whole, issue: {...refusal, message: hidden, stack: hidden}}
+  expect(report(texts)).toContain('ab 👩‍💻 ❤️')
+  expect(report(texts)).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
+  const ticket = newIssue({...texts, code: codeLinks('https://github.com/acme/shop', '')})
+  expect(decodeURIComponent(ticket)).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
+  // Once joined again, these backticks do not close the block.
+  const split = {...alone, issue: {...refusal, stack: 'a\n``\u200b`\n@name'}}
+  expect(report(split)).toContain('````\na\n```\n@name\n````')
 })

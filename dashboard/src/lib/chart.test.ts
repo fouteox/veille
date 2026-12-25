@@ -36,11 +36,12 @@ test('a scale stops at a round number', () => {
 test('the marks are on round hours, and midnight gives the date', () => {
   const texts = (period: Period, start: number, step: number, length: number) =>
     marks(chart({start, step, now: start + length}), period).map(({text}) => text)
-  expect(texts('24h', NOON - HOUR / 2, 900, DAY)).toEqual(['16:00', '20:00', 'Oct 5', '04:00', '08:00', '12:00'])
+  // The last one, 12:00, would be cut at the edge.
+  expect(texts('24h', NOON - 1.5 * HOUR, 900, DAY)).toEqual(['16:00', '20:00', 'Oct 5', '04:00', '08:00'])
   // On March 29, 2026, 02:10 does not exist here: no mark is set twice.
   const spring = seconds('2026-03-29T00:55:00Z')
   expect(texts('1h', spring, 60, HOUR)).toEqual(['03:00', '03:10', '03:20', '03:30', '03:40', '03:50'])
-  // On October 25, 02:10 exists twice: the second one has its marks as well. That of 02:00, at the edge, would be cut.
+  // On October 25, 02:10 exists twice: the second one has its marks as well. That of 02:00 would be cut.
   const autumn = seconds('2026-10-25T00:57:00Z')
   expect(texts('1h', autumn, 60, HOUR)).toEqual(['02:10', '02:20', '02:30', '02:40', '02:50'])
   // Over a month, one mark per week.
@@ -57,7 +58,7 @@ test('a day of 25 hours keeps its marks at midnight', () => {
 
 test('an incomplete period says so', () => {
   expect(gap(chart())).toBe('')
-  expect(gap(chart({events_since: NOON + 60}))).toBe('Losses are only known since Oct 4, 14:01.')
+  expect(gap(chart({events_since: NOON + 60}))).toBe('Lost events have only been counted since Oct 4, 14:01.')
   expect(gap(chart({events_since: NOON + 60}), true)).toMatch(/^Runs kept since Oct 4, 14:01\./)
   expect(gap(chart({retained_since: NOON + 60, events_since: NOON + 60}))).toBe('Data kept since Oct 4, 14:01 only.')
 })

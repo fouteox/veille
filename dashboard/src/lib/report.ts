@@ -17,8 +17,16 @@ const states: Record<IssueState, () => string> = {
   ignored: m.report_ignored
 }
 
+/**
+ * Nobody sees these characters before sending the text, and an assistant that reads it does. The four others join
+ * letters or choose the look of an emoji: see `is_hidden` in assistants.rs.
+ */
+const HIDDEN = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu
+
 /** A code block. Without it, a ticket would read `*`, `_` or `<` as formatting. */
-function quoted(code: string): string {
+function quoted(text: string): string {
+  // Before the fence is chosen: a hidden character can split a longer run of backticks.
+  const code = text.replace(HIDDEN, '')
   const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map(run => run.length))
   const fence = '`'.repeat(longest + 1)
   return [fence, code, fence].join('\n')
@@ -40,12 +48,13 @@ interface Report {
 
 type Lines = (string | false)[]
 
-/** Paragraphs, without what is empty. */
+/** Paragraphs, without what is empty, nor what is hidden. */
 const joined = (parts: Lines[]): string =>
   parts
     .map(lines => lines.filter(Boolean).join('\n'))
     .filter(Boolean)
     .join('\n\n')
+    .replace(HIDDEN, '')
 
 /** What happened, how often, and what shows it. */
 function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]} {
@@ -66,7 +75,7 @@ function describe(issue: Issue): {event: Lines; facts: Lines; evidence: Lines[]}
     evidence: [
       issue.query ? [m.report_query(), quoted(issue.query)] : [],
       // The stack of the last occurrence explains neither a slow route nor an N+1.
-      issue.exception_class ? [m.report_stack(), quoted(issue.stack)] : []
+      issue.exception_class && issue.stack ? [m.report_stack(), quoted(issue.stack)] : []
     ]
   }
 }
@@ -107,6 +116,9 @@ const LONGEST_LINK = 6000
 /** GitHub refuses more than 256. */
 const LONGEST_TITLE = 200
 
+/** The path of a file is shorter: beyond, the text around it has its place in the form. */
+const LONGEST_FILE_LINK = 1000
+
 /** How many characters a text takes in the parameters of an address. */
 const cost = (text: string) => new URLSearchParams({'': text}).toString().length - 1
 
@@ -133,10 +145,11 @@ export function newIssue({issue, address, code}: Pick<Report, 'issue' | 'address
   const {event, facts, evidence} = describe(issue)
   // A type says little without its message. A message already in the name needs nothing more.
   const name = [title(issue), title(issue) === issue.exception_class && issue.message].filter(Boolean).join(': ')
-  const links = joined([[code.lineOf(faultyLine(issue)), address]])
+  const file = code.lineOf(faultyLine(issue))
+  const links = joined([[file.length <= LONGEST_FILE_LINK && file, address]])
   // In a code block, an `@name` sent by the application calls nobody.
   const body = joined([[quoted(joined([event, facts]))], ...evidence])
-  const [firstLine = ''] = name.split('\n', 1)
+  const [firstLine = ''] = name.replace(HIDDEN, '').split('\n', 1)
   const short = Array.from(firstLine).slice(0, LONGEST_TITLE).join('')
   const form = (content: string) => code.newIssue({title: short, body: content})
   const room = LONGEST_LINK - form(`\n\n${links}`).length

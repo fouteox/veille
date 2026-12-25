@@ -1,11 +1,15 @@
-import type {Route} from '@playwright/test'
+import type {Page, Route} from '@playwright/test'
 import {SEEN} from '#lib/testing.ts'
 import protocol from '../../protocol/v1.json' with {type: 'json'}
-import {chart, cost, issues, occurrence, total, traffic} from './data.ts'
+import {chart, cost, event, issues, occurrence, run, total, traffic} from './data.ts'
 import {attributes, expect, firstRow, settled, test} from './fixtures.ts'
 
 const minute = 60_000
 const phone = {width: 360, height: 740}
+
+/** As wide as the fonts of phones: those of a computer can be much wider. */
+const writeAsPhones = (page: Page) =>
+  page.locator('html').evaluate(root => (root.style.fontFamily = 'Liberation Sans, Arial'))
 
 test('the lamp tells the traffic, and explains it on a click', async ({page, api}) => {
   await page.goto('/issues')
@@ -26,9 +30,15 @@ test('the lamp tells the traffic, and explains it on a click', async ({page, api
   await expect(told).toBeHidden()
   await expect(lamp).toBeFocused()
   // One read per minute, without touching anything.
-  api.answers['traffic'] = {...traffic, level: 0}
-  await page.clock.runFor(minute)
-  await expect(lamp).toHaveText('Calm traffic')
+  for (const [read, title] of [
+    [{level: 0}, 'Calm traffic'],
+    [{level: null, peak: null}, 'Veille is learning'],
+    [{silent_since: SEEN}, 'No more requests']
+  ] as const) {
+    api.answers['traffic'] = {...traffic, ...read}
+    await page.clock.runFor(minute)
+    await expect(lamp).toHaveText(title)
+  }
   // Without an answer, it does not pretend that all is calm.
   api.failures['traffic'] = 502
   await page.clock.runFor(minute)
@@ -83,13 +93,15 @@ test('a loss can be dismissed for good, until the next one', async ({page, api})
   api.answers['losses'] = [{reason: 'agent', events: 1, last_seen: '2026-12-21T23:12:11Z'}]
   await page.getByRole('link', {name: '7 days'}).click()
   await expect(banner).toContainText('1 event lost in the last 7 days.')
-  // Each loss of the protocol has its own words.
+  // Each loss of the protocol has its own words, and its own advice.
   const reasons = Object.keys(protocol.losses)
   api.answers['losses'] = reasons.map(reason => ({reason, events: 1, last_seen: '2026-12-21T23:12:12Z'}))
   await refresh.click()
   await banner.locator('summary').click()
-  await expect(banner.getByRole('term')).toHaveCount(reasons.length)
-  expect(new Set(await banner.getByRole('term').allTextContents()).size).toBe(reasons.length)
+  for (const role of ['term', 'definition'] as const) {
+    await expect(banner.getByRole(role)).toHaveCount(reasons.length)
+    expect(new Set(await banner.getByRole(role).allTextContents()).size).toBe(reasons.length)
+  }
 })
 
 test('a browser that refuses its storage only forgets what was dismissed', async ({page, api}) => {
@@ -143,13 +155,13 @@ test.describe('on a phone', () => {
           occurrences: [occurrence(word, {release: word})]
         }
         api.answers['issues/6'] = {issue: {...issues.repeated, ...long}, occurrences: [occurrence(word)]}
+        api.answers['runs/job/3'] = [{...run(200, 5, '7'), release: word}]
         api.answers['queries'] = [cost('4', word)]
         api.answers['charts/queries?key=4'] = {...chart, label: word}
         await page.goto(path)
         await settled(page)
         await expect(page.locator('.table').first()).toBeVisible()
-        // As wide as the fonts of phones: those of a computer can be much wider.
-        await page.locator('html').evaluate(root => (root.style.fontFamily = 'Liberation Sans, Arial'))
+        await writeAsPhones(page)
         // Not innerWidth: a phone zooms out to show what sticks out.
         const wide = await page.evaluate(
           width => ({
@@ -203,12 +215,17 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('slider')).toBeFocused()
     // What a finger points at stays, once it is lifted.
     await page.getByRole('slider').tap({position: {x: 5, y: 60}})
-    await expect(page.locator('.reading')).toContainText('20:31')
+    await expect(page.locator('.reading')).toContainText('19:59')
     await rows.nth(40).scrollIntoViewIfNeeded()
     await expect(page.getByRole('columnheader', {name: 'p95'})).toBeInViewport({ratio: 1})
     // That of an issue is what the screen is about: it does not wait.
     await page.goto('/issues/3')
     await expect(page.getByRole('slider')).toBeVisible()
+    // Without a chart, nothing to show.
+    api.failures['charts'] = 500
+    await page.goto('/routes')
+    await expect(page.getByText('Chart unavailable.')).toBeVisible()
+    await expect(page.getByRole('button', {name: 'Show the chart'})).toHaveCount(0)
   })
 
   test('the buttons of an issue are in sight, and the bar at the bottom hides nothing', async ({page}) => {
@@ -226,6 +243,11 @@ test.describe('on a phone', () => {
     await expect(lamp).toBeInViewport({ratio: 1})
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await expect(lamp).not.toBeInViewport()
+    // Nor does the keyboard reach it out of sight. The browser only shows the focus after a key.
+    await page.keyboard.press('Shift')
+    await lamp.focus()
+    await expect(lamp).toBeInViewport({ratio: 1})
+    await lamp.blur()
     const end = await page.evaluate(
       () => innerHeight - (document.querySelector('main footer')?.getBoundingClientRect().bottom ?? 0)
     )
@@ -234,6 +256,40 @@ test.describe('on a phone', () => {
     await expect(lamp).toBeInViewport({ratio: 1})
     await lamp.click()
     await expect(page.locator('#traffic')).toBeInViewport({ratio: 1})
+  })
+})
+
+// Smaller windows, and larger ones enlarged by the reader.
+for (const width of [1024, 960, 768])
+  test(`the buttons of an issue are in sight, ${width} pixels wide`, async ({page}) => {
+    await page.setViewportSize({width, height: 768})
+    await page.goto('/issues')
+    for (const name of ['Resolve', 'Ignore'])
+      await expect(page.getByRole('button', {name}).first()).toBeInViewport({ratio: 1})
+  })
+
+test.describe('in a French browser', () => {
+  test.use({locale: 'fr-FR'})
+  // A phone on its side. The words are longer.
+  test('the buttons of an issue are in sight', async ({page}) => {
+    await page.setViewportSize({width: 667, height: 375})
+    await page.goto('/issues')
+    await writeAsPhones(page)
+    for (const name of ['Résoudre', 'Ignorer'])
+      await expect(page.getByRole('button', {name}).first()).toBeInViewport({ratio: 1})
+  })
+
+  test('the longest outcome does not cover the bars of a trace', async ({page, api}) => {
+    api.answers['traces/7'] = [event('job', {label: 'App\\Jobs\\Send', flags: 1 | 4 | 32})]
+    await page.setViewportSize({width: 650, height: 375})
+    await page.goto('/traces/7')
+    const right = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate(node => node.getBoundingClientRect().right)
+    await expect(page.locator('.outcome')).toHaveText('Remis en file, erreur signalée')
+    expect(await right('.outcome')).toBeLessThanOrEqual(await right('td.text'))
   })
 })
 
@@ -287,5 +343,8 @@ test('zoomed four times, the explanation of the traffic can still be read', asyn
   await page.setViewportSize({width: 320, height: 256})
   await page.goto('/issues')
   await page.locator('.lamp').click()
-  await expect(page.locator('#traffic')).toBeInViewport({ratio: 1})
+  const told = page.locator('#traffic')
+  await expect(told).toBeInViewport({ratio: 1})
+  // More than a line of it.
+  expect((await told.boundingBox())?.height).toBeGreaterThan(130)
 })

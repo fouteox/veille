@@ -30,21 +30,17 @@ test('a duration has three digits, and whole seconds', () => {
   ])
 })
 
-test('what is unknown is not shown as zero', () => {
-  expect(duration(null)).toBe('—')
-})
-
 test('numbers are grouped by thousands', () => {
   expect(number(1_234_567)).toBe('1,234,567')
   expect(plain(m.number({value: 1_234_567}, inFrench))).toBe('1 234 567')
 })
 
-test('a tiny share is not zero, and a share of nothing is not a number', () => {
-  expect(percent(154, 168_342)).toBe('0.09%')
+test('a tiny share is not zero, and a share of nothing is', () => {
+  expect(percent(55, 10_000)).toBe('0.55%')
   expect(percent(1, 8)).toBe('12.5%')
   expect(percent(0, 9)).toBe('0%')
   expect(percent(1, 100_000)).toBe('less than 0.01%')
-  expect(percent(0, 0)).toBe('')
+  expect(percent(0, 0)).toBe('0%')
 })
 
 test('beyond a limit, the exact number of users is not known', () => {

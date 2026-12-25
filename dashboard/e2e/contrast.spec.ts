@@ -130,8 +130,10 @@ for (const colorScheme of ['light', 'dark'] as const)
       expect(contrast(rgb(faded.join(' ')), color('page')), front).toBeGreaterThanOrEqual(TEXT)
     }
 
-    // The errors of a chart are red.
+    // The errors of a chart are red, and those of a list.
     await page.goto('/routes')
     await settled(page)
+    expect(rgb(await computed(page, 'td.red', 'color'))).toEqual(color('danger'))
     expect(rgb(await computed(page, '.chart .failed', 'fill'))).toEqual(color('danger'))
+    expect(rgb(await computed(page, '.chart text', 'fill'))).toEqual(color('muted'))
   })

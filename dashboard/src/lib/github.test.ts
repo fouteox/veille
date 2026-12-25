@@ -28,7 +28,7 @@ test('what the repository does not hold leads nowhere', () => {
     'app/../../../evil/a.php:3'
   ])
     expect(lineOf(line)).toBe('')
-  expect(codeLinks('https://github.com/acme/shop', '../..').lineOf('app/a.php:3')).toBe('')
+  expect(codeLinks('https://github.com/acme/shop', '..').lineOf('app/a.php:3')).toBe('')
   // Dots alone in a name are only a name.
   expect(lineOf('app/..a.php:3')).toMatch(/\/app\/\.\.a\.php#L3$/)
 })

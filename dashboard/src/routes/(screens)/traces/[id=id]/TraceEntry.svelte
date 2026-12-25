@@ -27,7 +27,7 @@
     <div class="panel">
       <strong class="red"><ErrorIcon /> {name}</strong>
       <p>{rest}</p>
-      <Stack text={summary.stack} />
+      {#if summary.stack}<Stack text={summary.stack} />{/if}
     </div>
   {/if}
   <table class="flow">

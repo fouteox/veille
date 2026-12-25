@@ -34,13 +34,15 @@
   // One unit wide per step, a hundred high. A small value stays visible.
   let viewBox = $derived(`0 0 ${values.length} 100`)
   const height = (value: number, scale: number) => Math.max(1.5, (value / scale) * 100)
-  // A line through the middle of each step, which stops where nothing was measured. A measure alone is a dot.
+  const known = (step?: {p95: number | null}) => (step?.p95 ?? null) !== null
+  // A line through the middle of each step, which stops where nothing was measured. A measure alone is as wide as its bar.
   let delay = $derived(
     values
       .map(({p95}, x) => {
         if (p95 === null) return ''
-        const known = (values[x - 1]?.p95 ?? null) !== null
-        return `${known ? 'L' : 'M'}${x + 0.5} ${100 - height(p95, slowest)}h0`
+        const y = 100 - height(p95, slowest)
+        if (known(values[x - 1])) return `L${x + 0.5} ${y}`
+        return known(values[x + 1]) ? `M${x + 0.5} ${y}` : `M${x + 0.1} ${y}h.8`
       })
       .join('')
   )

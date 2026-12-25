@@ -15,7 +15,7 @@
 <Screen
   title={sectionOf(page.url.pathname)?.title() ?? m.error_title()}
   {back}
-  periods={page.route.id !== null && back === undefined}
+  periods={page.route.id !== null && back === undefined && page.route.id !== '/(screens)/issues'}
 >
   <p role="alert">{page.error?.message}</p>
 </Screen>

@@ -116,7 +116,7 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
 
     test('a page of the documentation keeps its diagram, its links and its source', async ({page}) => {
       // The address without a page leads to the first one.
-      await page.goto(docs.slice(0, -1))
+      await page.goto(docs)
       await expect(page).toHaveURL(`${docs}installation/`)
       await page.goto(`${docs}architecture/`)
       await expect(page.locator('.diagram').getByText('SQLite').first()).toBeVisible()
@@ -136,7 +136,7 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
       expect(internal.length).toBeGreaterThan(10)
       for (const target of internal) {
         const [address = '', anchor = ''] = target.split('#')
-        expect(address.startsWith(docs) || address === home || `${address}/` === home, target).toBe(true)
+        expect(address.startsWith(docs) || address === home, target).toBe(true)
         const answer = await request.get(address)
         expect(answer.status(), address).toBe(200)
         expect(await answer.text()).toContain(anchor && `id="${anchor}"`)
@@ -144,6 +144,24 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
     })
   })
 }
+
+for (const width of [360, 1280]) {
+  test(`what each setting does can be read without scrolling its table, ${width} px wide`, async ({page}) => {
+    await page.setViewportSize({width, height: 740})
+    await page.goto('/docs/configuration/')
+    const cut = await page
+      .getByRole('table')
+      .evaluateAll(tables => tables.filter(e => e.scrollWidth > e.clientWidth).length)
+    expect(cut).toBe(0)
+  })
+}
+
+test('the search finds N+1, whose sign it would drop by itself', async ({page}) => {
+  await page.goto('/')
+  await page.getByRole('button', {name: 'Search'}).click()
+  await page.getByRole('textbox', {name: 'Search'}).fill('N+1')
+  await expect(page.getByRole('dialog').getByRole('link', {name: 'Alerts'}).first()).toBeVisible()
+})
 
 test('a phone can change the language from the home page', async ({page}) => {
   await page.setViewportSize({width: 360, height: 740})

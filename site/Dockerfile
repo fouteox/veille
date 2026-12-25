@@ -15,6 +15,8 @@ RUN cp /usr/bin/caddy /caddy
 
 FROM scratch
 COPY --from=server /caddy /caddy
+# Its license asks to come with it.
+COPY --from=site /usr/share/common-licenses/Apache-2.0 /usr/share/licenses/caddy/LICENSE
 COPY site/Caddyfile /Caddyfile
 COPY --from=site /src/site/dist /srv
 USER 65532:65532

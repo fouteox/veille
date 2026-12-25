@@ -72,7 +72,7 @@
           <CircleDot />{m.github_issue()}
         </a>
       {/if}
-      <IssueActions {issue} {readAt} />
+      <IssueActions {issue} {readAt} alone />
     </div>
     {#if said}<p>{said}</p>{/if}
     {#if issue.exception_class}

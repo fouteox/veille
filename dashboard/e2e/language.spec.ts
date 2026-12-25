@@ -46,7 +46,10 @@ test.describe('in a French browser', () => {
   test('another language can be chosen, and is remembered', async ({page}) => {
     await page.goto('/routes?period=7d')
     await expect(page.getByRole('heading', {level: 1})).toHaveText('Routes')
-    await page.getByRole('complementary').getByRole('button', {name: 'English'}).click()
+    const english = page.getByRole('complementary').getByRole('button', {name: 'English'})
+    // A screen reader says its name in its own language.
+    await expect(english).toHaveAttribute('lang', 'en')
+    await english.click()
     await expect(page.getByText('Calls per 2 hours')).toBeVisible()
     await expect(page).toHaveURL('/routes?period=7d')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')

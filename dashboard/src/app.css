@@ -112,6 +112,14 @@ mark {
   white-space: nowrap;
 }
 
+/* Colors imposed by the system: Chromium keeps the text of a mark black, on a background that can be black too. */
+@media (forced-colors: active) {
+  mark {
+    color: CanvasText;
+    background: Canvas;
+  }
+}
+
 /* Buttons, those that lead to another site included, and fields */
 button,
 .button,
@@ -312,7 +320,7 @@ td div {
   margin-top: 5px;
 }
 td.text {
-  min-width: 260px;
+  min-width: 120px;
   padding-block: 11px;
   text-align: left;
   white-space: normal;
@@ -326,10 +334,22 @@ td.text div {
   font-size: 13px;
 }
 /* Room for a date or a share, without a line break. */
-.text ~ td {
-  min-width: 124px;
+@media (min-width: 1200px) {
+  td.text {
+    min-width: 200px;
+  }
+  .text ~ td {
+    min-width: 124px;
+  }
 }
-.text ~ td small {
+/* On a narrower screen, the columns come closer: the last ones, with their buttons, stay in sight. */
+@media (max-width: 1199px) {
+  :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 8px;
+  }
+}
+/* The version of an application is often the 40 characters of a commit. */
+.text ~ td:has(time) small {
   overflow-wrap: anywhere;
 }
 .table .type mark {

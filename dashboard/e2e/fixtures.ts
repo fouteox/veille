@@ -53,11 +53,10 @@ export async function checkAccessibility(page: Page): Promise<void> {
   await settled(page)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({colorScheme, reducedMotion: 'reduce'})
-    const {violations} = await new AxeBuilder({page}).analyze()
-    expect(violations, `${page.url()} ${colorScheme}`).toEqual([])
-    // What axe cannot judge would pass in silence. The texts of a chart are in contrast.spec.ts.
-    const {incomplete} = await new AxeBuilder({page}).exclude('.chart svg').withRules('color-contrast').analyze()
-    expect(incomplete, `${page.url()} ${colorScheme}`).toEqual([])
+    // The texts of a chart, whose contrasts axe cannot judge, are in contrast.spec.ts.
+    const {violations, incomplete} = await new AxeBuilder({page}).exclude('.chart svg').analyze()
+    // What axe cannot judge would pass in silence.
+    expect({violations, incomplete}, `${page.url()} ${colorScheme}`).toEqual({violations: [], incomplete: []})
   }
 }
 

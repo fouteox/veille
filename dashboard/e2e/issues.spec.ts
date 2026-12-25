@@ -17,6 +17,8 @@ test('the first screen gathers what is to do, without a period or a chart', asyn
     'N+1',
     'Missed task'
   ])
+  // What only slows things down is not in red.
+  await expect(rows(page).locator('.type.red')).toHaveText([/^ ?Error/, 'Failure', 'Missed task'])
   const list = await texts(rows(page))
   expect(list[1]).toContain('Status 502, api.test answered 503')
   expect(list[2]).toContain('1.54s last time, threshold 1s')
@@ -178,10 +180,11 @@ test('new issues are announced without moving the list', async ({page, api}) => 
   // An issue resolved here that came back is a new one.
   await rows(page).nth(1).getByRole('button', {name: 'Resolve'}).click()
   await expect(rows(page).nth(1).getByRole('status')).toHaveText('Resolved')
-  api.answers['traffic'] = {...traffic, todo: [3, 4, 5, 6, 7, 8]}
+  api.answers['traffic'] = {...traffic, todo: [3, 4, 5, 6, 7, 8, 9]}
   await page.clock.runFor(minute)
-  await expect(news).toHaveText('2 new issues, refresh')
+  await expect(news).toHaveText('3 new issues, refresh')
   await expect(rows(page)).toHaveCount(5)
+  // Somebody else resolved the last one meanwhile: the list knows it before the menu.
   api.answers['issues?state=todo'] = [3, 4, 5, 6, 7, 8].map(id => issue(id, 'failure', {label: `GET /${id}`}))
   await news.focus()
   await page.keyboard.press('Enter')
@@ -191,6 +194,24 @@ test('new issues are announced without moving the list', async ({page, api}) => 
   await expect(page.getByRole('heading', {level: 1})).toBeFocused()
 })
 
+test('an issue just decided is not a new one, while the menu counts again', async ({page, api}) => {
+  // Opened from another screen, the list is read before the traffic.
+  await page.goto('/routes')
+  await page.getByRole('link', {name: 'Issues'}).click()
+  await expect(rows(page)).toHaveCount(5)
+  await settled(page)
+  const held = Promise.withResolvers<Route>()
+  await page.route('**/api/traffic', route => held.resolve(route))
+  await rows(page).first().getByRole('button', {name: 'Resolve'}).click()
+  const route = await held.promise
+  await expect(rows(page).first().getByRole('status')).toHaveText('Resolved')
+  await expect(page.getByText('new issue')).toHaveCount(0)
+  // One that arrived meanwhile is announced.
+  api.answers['traffic'] = {...traffic, todo: [4, 5, 6, 7, 8]}
+  await route.fallback()
+  await expect(page.getByText('1 new issue, refresh')).toBeVisible()
+})
+
 test('an issue missing from a list is not always a new one', async ({page, api}) => {
   const ids = Array.from({length: 101}, (_, index) => index + 1)
   api.answers['issues?state=todo'] = ids.slice(1).map(id => issue(id, 'failure'))
@@ -198,7 +219,14 @@ test('an issue missing from a list is not always a new one', async ({page, api})
   await page.goto('/issues')
   await expect(page.getByText('First 100 results only')).toBeVisible()
   await expect(count(page)).toHaveText('101')
+  // Only what is read after the list can announce something.
+  api.answers['traffic'] = {...traffic, todo: [...ids, 102]}
+  await page.clock.runFor(minute)
+  await expect(count(page)).toHaveText('102')
   await expect(page.getByText('new issue')).toHaveCount(0)
+  // The filter only reads these ones, and says how many it keeps.
+  await page.getByLabel('Filter').fill('get')
+  await expect(page.getByText('100 rows among the first 100', {exact: true})).toBeVisible()
   // Nor are the issues to do, in the list of the ignored ones.
   api.answers['issues?state=ignored'] = [issue(9, 'failure', {state: 'ignored'})]
   await page.getByRole('link', {name: 'Ignored'}).click()
@@ -217,9 +245,19 @@ test('a list is only good news once something was received', async ({page, api})
   await page.goto('/issues')
   await expect(page.getByText('Nothing received yet.')).toBeVisible()
   await expect(count(page)).toHaveCount(0)
-  api.answers['applications'] = [{...shop, received: true}]
+  api.answers['applications'] = [
+    {...shop, received: true},
+    {...shop, id: 2, received: false}
+  ]
   await page.clock.runFor(minute)
   await expect(page.getByText('Nothing to do.')).toBeVisible()
+})
+
+test('without its list, the screen does not offer a period, which it does not have', async ({page, api}) => {
+  api.failures['issues'] = 500
+  await page.goto('/issues')
+  await expect(page.getByRole('alert')).toContainText('The storage does not answer.')
+  await expect(page.getByRole('group', {name: 'Period'})).toHaveCount(0)
 })
 
 test('an empty list fills itself, except in a hidden tab', async ({page, api}) => {

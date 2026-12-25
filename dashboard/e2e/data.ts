@@ -57,7 +57,8 @@ export const total = (
   failures,
   client_errors: 0,
   client_errors_by_status: {},
-  mean_us: 1500,
+  // An average is rarely a whole number.
+  mean_us: 1500.4,
   p95_us: 999_999,
   trace_id: '7',
   ...more
@@ -75,7 +76,7 @@ export const cost = (key: string, label: string | null, failures = 2): Cost => (
   trace_id: '7'
 })
 
-const run = (
+export const run = (
   status: number,
   flags: number,
   trace_id: string | null,
@@ -101,11 +102,11 @@ export const detail = (kind: 'query' | 'http', after_us: number, more: Partial<T
   event(kind, {flags: 3, start_us: TRACE_START + after_us, duration_us: 2000, ...more})
 
 // Three steps: ten calls, none, then four, one of them with an error, in the current step.
-const CHART_NOW = Math.floor(1_766_000_000 / 60) * 60 + 5
-const START = CHART_NOW - 5 - 2 * 60
+// It starts at 19:59 in Paris: 20:00 is a mark of its axis.
+const START = Date.UTC(2025, 11, 17, 18, 59) / 1000
 export const chart: Chart = neutral.chart({
   start: START,
-  now: CHART_NOW,
+  now: START + 125,
   retained_since: START,
   events_since: START,
   points: [
@@ -134,6 +135,7 @@ export const issues = {
     stack: 'app/A.php:1\nvendor/a.php:2',
     reopened: true,
     users: 101,
+    entry_kind: null,
     first_release: 'v1',
     last_release: 'v2'
   }),
@@ -147,10 +149,15 @@ export const issues = {
     stack: 'app/Other.php:9',
     query_location: 'app/Blog.php:14'
   }),
-  missed: issue(7, 'missed_task', {entry_kind: 'task', scheduled_at: SEEN, trace_id: null})
+  missed: issue(7, 'missed_task', {
+    entry_kind: 'task',
+    scheduled_at: SEEN,
+    next_run_at: '2026-12-22T23:12:09Z',
+    trace_id: null
+  })
 }
 
-const repeated = {label: 'GET /a', kind: 'request', query: 'select 9', entries: 2, median: 7, max: 12, total: 19}
+const repeated = {label: 'GET /a', kind: 'request', entries: 2, median: 7, max: 12, total: 19, trace_id: '7'}
 
 /** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
 export const answers = (): Record<string, unknown> => ({
@@ -159,16 +166,23 @@ export const answers = (): Record<string, unknown> => ({
   'issues?state=ignored': [],
   'issues/3': {
     issue: issues.exception,
-    occurrences: [occurrence('balance'), occurrence('another', {kind: 'job', label: 'App\\Jobs\\Send', trace_id: null})]
+    occurrences: [
+      occurrence('balance'),
+      occurrence('another', {kind: 'job', label: 'App\\Jobs\\Send', flags: 4, repeats: 3, trace_id: null})
+    ]
   },
   'issues/4': {issue: issues.failure, occurrences: []},
   losses: [],
   exceptions: [exception('Alpha'), exception('Beta')],
-  'n-plus-one': ['app/Blog.php:14', ''].map(query_location => ({...repeated, query_location, trace_id: '7'})),
+  // The events that carried the texts of the second one were lost.
+  'n-plus-one': [
+    {...repeated, query: 'select 9', query_location: 'app/Blog.php:14'},
+    {...repeated, query: null, query_location: ''}
+  ],
   routes: [total('request', '5', 'GET /a', 1234, 1200, {client_errors: 34, client_errors_by_status: {404: 34}})],
   'slow-requests': [
     {label: 'GET /slow', status: 500, duration_us: 1_540_000, occurred_at: SEEN, trace_id: '7'},
-    {label: 'GET /long', status: 404, duration_us: 1_020_000, occurred_at: SEEN, trace_id: null}
+    {label: 'GET /long', status: 404, duration_us: 1_020_000, occurred_at: SEEN, trace_id: '8'}
   ],
   // The event that carried the text of the second one was lost.
   queries: [cost('4', 'select 9'), cost('9', null)],
@@ -181,7 +195,7 @@ export const answers = (): Record<string, unknown> => ({
   ],
   // The wait in the second queue is unknown.
   queues: [total('queue', '1', 'high', 12, 2), total('queue', '2', 'slow', 1, 0, {mean_us: null, p95_us: null})],
-  'runs/job/3': [run(200, 4, '7'), run(500, 4 | 32, null), run(500, 68, null, 0)],
+  'runs/job/3': [run(200, 5, '7'), run(500, 4 | 32, null), run(500, 68, null, 0)],
   'runs/task/3': [],
   'traces/7': [
     event('job', {...origin, label: 'App\\Jobs\\Send', flags: 33, user: '00ff00ff00ff00ff', repeat_key: null})
@@ -220,7 +234,8 @@ export const answers = (): Record<string, unknown> => ({
   ],
   traffic,
   applications: [{id: 1, name: 'Shop', todo: 5, received: true, repository: ''}],
-  'charts/exceptions?period=30d': {...chart, retained_since: START + 60, events_since: START + 60},
+  // From the middle of the second step.
+  'charts/exceptions?period=30d': {...chart, retained_since: START + 90, events_since: START + 90},
   'charts/routes?key=5': {...chart, label: 'GET /a'},
   'charts/runs-job': {...chart, label: 'App\\Jobs\\Send', events_since: START + 60},
   charts: chart

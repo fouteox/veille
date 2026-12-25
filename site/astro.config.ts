@@ -4,12 +4,12 @@ import {defineConfig} from 'astro/config'
 import starlightLinksValidator from 'starlight-links-validator'
 import {codeThemes} from './src/code-themes.ts'
 import {githubMarkdown} from './src/markdown.ts'
+import {sidebar} from './src/sidebar.ts'
 
 export default defineConfig({
   site: 'https://veille.fadogen.app',
+  trailingSlash: 'always',
   redirects: {'/docs': '/docs/installation/', '/fr/docs': '/fr/docs/installation/'},
-  // Without it, Astro removes the space between the end of a line and a link.
-  compressHTML: true,
   markdown: {processor: satteri({mdastPlugins: [githubMarkdown]})},
   integrations: [
     starlight({
@@ -17,6 +17,8 @@ export default defineConfig({
       locales: {root: {label: 'English', lang: 'en'}, fr: {label: 'Français', lang: 'fr'}},
       // The page after Laravel is Laravel for Go, which nobody reads next.
       pagination: false,
+      // The search drops every sign that it is not told to keep, and N+1 became n1.
+      pagefind: {index: {includeCharacters: '+'}},
       logo: {src: '../dashboard/static/favicon.svg'},
       customCss: ['./src/styles/theme.css'],
       expressiveCode: {
@@ -35,26 +37,7 @@ export default defineConfig({
         ThemeProvider: './src/components/ThemeProvider.astro',
         ThemeSelect: './src/components/Nothing.astro'
       },
-      sidebar: [
-        'docs/installation',
-        // One page for each framework: the rest of the documentation is the same for all of them.
-        {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
-        {
-          label: 'Run Veille',
-          translations: {fr: 'Exploiter Veille'},
-          items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/limits']
-        },
-        {
-          label: 'Customize',
-          translations: {fr: 'Personnaliser'},
-          items: ['docs/configuration', 'docs/alerts', 'docs/assistants']
-        },
-        {
-          label: 'Internals',
-          translations: {fr: 'Fonctionnement interne'},
-          items: ['docs/architecture', 'docs/protocol', 'docs/benchmarking']
-        }
-      ],
+      sidebar,
       plugins: [starlightLinksValidator({errorOnInconsistentLocale: true})]
     })
   ]

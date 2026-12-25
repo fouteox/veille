@@ -66,6 +66,17 @@ starlight-lang-select select {
   letter-spacing: -0.015em;
 }
 
+/* A long value continues on the next line: otherwise the last column is cut, or starts outside the screen of a phone. */
+.sl-markdown-content td code {
+  overflow-wrap: anywhere;
+}
+/* With enough room, only the last column gives way: a name and a default value stay whole. */
+@media (min-width: 40rem) {
+  .sl-markdown-content td:not(:last-child) code {
+    overflow-wrap: normal;
+  }
+}
+
 /* The page that is open: a gray background, as in the menu of the dashboard. */
 .sidebar-content a[aria-current='page'] {
   color: var(--text);

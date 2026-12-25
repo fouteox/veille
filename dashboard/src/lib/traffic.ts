@@ -42,7 +42,7 @@ export function describe(traffic: Traffic | null): Told {
       light: null,
       level: null,
       title: m.traffic_silent(),
-      text: m.traffic_silent_help({time: m.date_time({at: silent_since})})
+      text: m.traffic_silent_help({time: m.date_minute({at: silent_since})})
     }
   if (level === null) return {light: 0, level, title: m.traffic_learning(), text: m.traffic_learning_help()}
   const byHour = Math.max(hourly, peak ?? 0) < PER_MINUTE

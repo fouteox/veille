@@ -132,8 +132,27 @@ test('the other issues say what they are about', async ({page, api}) => {
   }
   await page.goto('/issues/6')
   await expect(page.getByRole('heading', {name: 'N+1 in GET /a', level: 1})).toBeVisible()
+  await expect(panel(page).locator('p')).toHaveText('12 times in the last request')
   await expect(panel(page)).toContainText('select 9')
+  await expect(panel(page).locator('.stack')).toHaveText('app/Blog.php:14')
   await expect(rows(page).first()).toContainText('12 times')
+
+  // An exception of an HTTP client: its message, then the service that caused it.
+  const refused = {...issues.exception, cause_host: 'api.test', cause_status: 503}
+  api.answers['issues/3'] = {issue: refused, occurrences: []}
+  await page.goto('/issues/3')
+  await expect(panel(page).locator('p')).toHaveText(['balance', 'api.test answered 503', 'Last seen in GET /a'])
+})
+
+test('an issue that is no longer to do says so', async ({page, api}) => {
+  for (const [state, text] of [
+    ['resolved', 'Resolved'],
+    ['ignored', 'Ignored']
+  ] as const) {
+    api.answers['issues/3'] = {issue: {...issues.exception, state}, occurrences: []}
+    await page.goto('/issues/3')
+    await expect(panel(page).locator('.actions')).toHaveText(new RegExp(`Reopen\\s*${text}$`))
+  }
 })
 
 test('with a repository, an issue leads to its code and to a form on GitHub', async ({page, api}) => {
@@ -144,6 +163,7 @@ test('with a repository, an issue leads to its code and to a form on GitHub', as
   await expect(panel(page).locator('.stack a')).toHaveCount(0)
 
   api.answers['applications'] = [
+    {id: 2, name: 'Blog', todo: 0, received: true, repository: 'https://github.com/acme/blog'},
     {id: 1, name: 'Shop', todo: 5, received: true, repository: 'https://github.com/acme/shop'}
   ]
   await page.goto('/issues/3?period=7d')

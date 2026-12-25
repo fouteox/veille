@@ -15,7 +15,8 @@ const en = {
   issues: {
     title: 'Issues to resolve or ignore',
     text: 'Errors, slow routes, N+1 queries and scheduled tasks that did not run are grouped into issues. A resolved issue comes back if it happens again.',
-    image: 'The issues of an application'
+    image:
+      'The issues of an application: an error that came back, a failure, a slow route, an N+1 query and a missed task'
   },
   trace: {
     title: 'A request, and everything it caused',
@@ -27,7 +28,7 @@ const en = {
     points: [
       {
         name: 'Masking',
-        text: 'SQL values are masked in your application, before anything is sent. So are quoted values, emails, tokens, IP addresses and long numbers in error messages. An unquoted name stays visible, unless you <a href="/docs/configuration/#packages">mask the whole message</a>.'
+        text: 'SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP addresses and long numbers in error messages. An unquoted name stays visible, unless you <a href="/docs/configuration/#packages">mask the whole message</a>.'
       },
       {
         name: 'When Veille is down',
@@ -45,7 +46,10 @@ const en = {
         name: 'Size and backup',
         text: 'Veille is one program of about 14 MB. To back it up, stop it and copy one folder.'
       },
-      {name: 'Data', text: 'It stays on your server, except in the alerts that you set up.'}
+      {
+        name: 'Data',
+        text: 'It stays on your server, except what you choose to send: alerts, what a coding assistant reads and GitHub issues.'
+      }
     ]
   },
   frameworks: {
@@ -82,7 +86,8 @@ const fr: typeof en = {
   issues: {
     title: 'Des problèmes à résoudre ou à ignorer',
     text: 'Les erreurs, les routes lentes, les N+1 et les tâches planifiées non lancées sont regroupés en problèmes. Un problème résolu réapparaît s’il se reproduit.',
-    image: 'Les problèmes d’une application'
+    image:
+      'Les problèmes d’une application : une erreur réapparue, un échec, une route lente, un N+1 et une tâche non lancée'
   },
   trace: {
     title: 'Une requête, et tout ce qu’elle a provoqué',
@@ -94,7 +99,7 @@ const fr: typeof en = {
     points: [
       {
         name: 'Masquage',
-        text: 'Les valeurs SQL sont masquées dans votre application, avant tout envoi. Dans les messages d’erreur, les valeurs entre guillemets, les e-mails, les jetons, les adresses IP et les longs nombres le sont aussi. Un nom sans guillemets reste visible, sauf si vous <a href="/fr/docs/configuration/#paquets">masquez tout le message</a>.'
+        text: 'Les valeurs SQL sont masquées dans votre application, avant tout envoi. Dans les messages d’erreur, les valeurs entre guillemets, les e-mails, la plupart des jetons, les adresses IP et les longs nombres le sont aussi. Un nom sans guillemets reste visible, sauf si vous <a href="/fr/docs/configuration/#paquets">masquez tout le message</a>.'
       },
       {
         name: 'Quand Veille est arrêtée',
@@ -112,7 +117,10 @@ const fr: typeof en = {
         name: 'Taille et sauvegarde',
         text: 'Veille est un seul programme d’environ 14 Mo. Pour la sauvegarder, arrêtez-la et copiez un dossier.'
       },
-      {name: 'Données', text: 'Elles restent sur votre serveur, sauf dans les alertes que vous configurez.'}
+      {
+        name: 'Données',
+        text: 'Elles restent sur votre serveur, sauf ce que vous choisissez d’envoyer : les alertes, ce que lit un assistant de code et les issues GitHub.'
+      }
     ]
   },
   frameworks: {

@@ -7,6 +7,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   expect(await texts(page.locator('.figures'))).toEqual([
     'Duration 1s Status 200 SQL queries 14 26ms Outgoing requests 2 4ms'
   ])
+  await expect(page.getByRole('heading', {name: 'Timeline'})).toContainText('December 17, 2025 at 20:33:20 GMT+1')
   const tables = page.getByRole('table')
   await expect(tables).toHaveCount(2)
   const rows = tables.first().locator('tbody tr')
@@ -36,6 +37,7 @@ test('a trace shows its entries, their queries and their outgoing requests', asy
   await expect(page.getByText('Truncated trace')).toHaveCount(0)
   // The exception of the job, above its own table.
   await expect(page.getByText('DomainException')).toBeVisible()
+  await expect(page.getByText('No model')).toBeVisible()
   await expect(page.getByText('app/Jobs/Send.php:12')).toBeVisible()
   await expect(page.getByText('attempt 2 · queue high · web-1 · version 4f1c · waited 1.5ms')).toBeVisible()
   // Its query, cut by the agent, is placed on the length of this job, not of the trace.
@@ -58,6 +60,8 @@ test('what is unfolded stays open, and keeps the keyboard, when the traffic is r
   await settled(page)
   await expect(rows).toHaveCount(6 + 12)
   await expect(page.getByRole('button', {name: 'Collapse', expanded: true})).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(rows).toHaveCount(6)
 })
 
 test('a job has a result in place of an HTTP status', async ({page}) => {
@@ -84,7 +88,14 @@ test('what is missing from a trace is said', async ({page, api}) => {
     ),
     // The summary of this entry was not received.
     {...detail('query', 5000, {key: '22', label: 'select 3'}), entry_id: '2'},
-    event('command', {entry_id: '3', label: 'artisan report', flags: 1 | 8, start_us: 1_766_000_002_000_000}),
+    // Nor was the stack of this error.
+    event('command', {
+      entry_id: '3',
+      label: 'artisan report',
+      flags: 1 | 4 | 8,
+      start_us: 1_766_000_002_000_000,
+      exception_class: 'Log::error'
+    }),
     event('job', {entry_id: '4', label: 'App\\Jobs\\Send', query_count: 3, start_us: 1_766_000_003_000_000})
   ]
   await page.goto('/traces/9')
@@ -95,6 +106,8 @@ test('what is missing from a trace is said', async ({page, api}) => {
     'Truncated trace: 0 of 3 SQL queries shown for App\\Jobs\\Send. Others, repeated or not, may be missing below.'
   ])
   await expect(page.locator('.figures .red')).toHaveText('500')
+  await expect(page.getByText('Log::error')).toBeVisible()
+  await expect(page.locator('.stack')).toHaveCount(0)
   // The summary knows the real count of the most repeated query only.
   await expect(page.locator('mark')).toHaveText(['× 1,200', 'at least 5'])
   await expect(page.getByRole('button', {name: 'Show the 6 runs received'})).toBeVisible()
@@ -111,6 +124,16 @@ test('an endless trace is cut, and says so', async ({page, api}) => {
   await expect(page.getByRole('table')).toHaveCount(200)
   await page.getByRole('table').last().scrollIntoViewIfNeeded()
   await expect(page.getByRole('table')).toHaveCount(400)
+
+  // So do the lines of a single one.
+  api.answers['traces/9'] = [
+    event('request'),
+    ...Array.from({length: 250}, (_, index) => detail('http', index, {key: String(index)}))
+  ]
+  await page.goto('/traces/9')
+  await expect(page.locator('tbody tr')).toHaveCount(201)
+  await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
+  await expect(page.locator('tbody tr')).toHaveCount(251)
 })
 
 test('an unknown trace or a wrong address is not an empty page', async ({page, api}) => {

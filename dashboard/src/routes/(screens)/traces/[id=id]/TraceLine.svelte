@@ -126,11 +126,11 @@
     color: var(--muted);
   }
   .outcome {
+    display: inline-block;
     margin-left: 8px;
     font-size: 13px;
     font-weight: 600;
     color: var(--muted);
-    white-space: nowrap;
   }
   .outcome.red {
     color: var(--danger);

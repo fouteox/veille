@@ -120,9 +120,10 @@
       width: 20px;
       height: 20px;
     }
+    /* It starts at the right of the icon, however long it is. */
     small {
       position: absolute;
-      translate: 16px -14px;
+      translate: calc(50% + 6px) -14px;
       min-width: 18px;
       padding: 1px 5px;
       color: var(--page);

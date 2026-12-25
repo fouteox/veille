@@ -41,9 +41,13 @@ const origin = {
   release: v.string()
 }
 
-const Issue = v.object({
+/** The number of an issue, null when there is none. */
+const issueId = v.nullable(v.number())
+const IssueType = v.picklist(['exception', 'failure', 'slow_request', 'n_plus_one', 'missed_task'])
+
+const ListedIssue = v.object({
   id: v.number(),
-  type: v.picklist(['exception', 'failure', 'slow_request', 'n_plus_one', 'missed_task']),
+  type: IssueType,
   state: Decision,
   /** The last version of the application that Veille met, in any issue or none. Empty when unknown. */
   newest_release: v.string(),
@@ -53,7 +57,6 @@ const Issue = v.object({
   label: Label,
   exception_class: v.string(),
   message: v.string(),
-  stack: v.string(),
   query: v.string(),
   /** The line of the application that repeats a query. */
   query_location: v.string(),
@@ -76,8 +79,13 @@ const Issue = v.object({
   scheduled_at: v.nullable(v.string()),
   next_run_at: v.nullable(v.string())
 })
+export type ListedIssue = v.InferOutput<typeof ListedIssue>
+/** `more`: the server left the last ones out, only when their texts are too long for one answer. */
+export const Issues = v.object({issues: v.array(ListedIssue), more: v.boolean()})
+
+/** The stack is long: only the page of an issue has it. */
+const Issue = v.object({...ListedIssue.entries, stack: v.string()})
 export type Issue = v.InferOutput<typeof Issue>
-export const Issues = v.array(Issue)
 
 /** The request, job or command where an issue happened. */
 const Occurrence = v.object({
@@ -119,7 +127,8 @@ export const Exceptions = v.array(
     users: count,
     distinct_messages: count,
     last_seen: v.string(),
-    trace_id: traceId
+    trace_id: traceId,
+    issue: issueId
   })
 )
 
@@ -133,7 +142,8 @@ export const RepeatedQueries = v.array(
     median: count,
     max: count,
     total: count,
-    trace_id: traceId
+    trace_id: traceId,
+    issue: issueId
   })
 )
 
@@ -222,7 +232,9 @@ const TraceEvent = v.object({
   exception_class: v.string(),
   label: Label,
   message: v.string(),
-  stack: v.string()
+  stack: v.string(),
+  /** The issues it belongs to. None for a detail. */
+  issues: v.array(v.object({id: v.number(), type: IssueType}))
 })
 export type TraceEvent = v.InferOutput<typeof TraceEvent>
 export const Trace = v.array(TraceEvent)

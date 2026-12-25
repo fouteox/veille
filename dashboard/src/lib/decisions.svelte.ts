@@ -1,5 +1,5 @@
 import {SvelteMap} from 'svelte/reactivity'
-import type {Decision, Issue} from './api/schemas.ts'
+import type {Decision, ListedIssue} from './api/schemas.ts'
 
 /**
  * The states chosen on this page, by issue. An issue stays in place once it is resolved: the reader sees what changed
@@ -16,7 +16,7 @@ class Decisions {
   }
 
   /** The state of an issue read at this moment, or the one chosen since. */
-  stateOf(app: string, {id, state}: Issue, readAt: number): Decision {
+  stateOf(app: string, {id, state}: ListedIssue, readAt: number): Decision {
     const decision = this.#made.get(Decisions.#key(app, id))
     return decision && decision.at > readAt ? decision.state : state
   }

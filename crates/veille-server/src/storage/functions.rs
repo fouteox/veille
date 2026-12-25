@@ -109,6 +109,18 @@ fn kind_name(kind: u16) -> Option<&'static str> {
     Some(kind.name())
 }
 
+/// `issue_type(type)`: the name of the column `type` of the issues.
+const fn issue_type(number: u8) -> Option<&'static str> {
+    Some(match number {
+        1 => "exception",
+        2 => "failure",
+        3 => "slow_request",
+        4 => "n_plus_one",
+        5 => "missed_task",
+        _ => return None,
+    })
+}
+
 pub fn register(db: &Connection) -> Result<()> {
     let pure = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
     db.create_aggregate_function("merge_sketches", 1, pure, MergeSketches)?;
@@ -116,5 +128,6 @@ pub fn register(db: &Connection) -> Result<()> {
     db.create_aggregate_function("arg_max", 2, pure, ArgMax)?;
     db.create_aggregate_function("last_five", 1, pure, LastFive)?;
     db.create_aggregate_function("worst_request", 1, pure, WorstRequest)?;
-    db.create_scalar_function("kind_name", 1, pure, |row| Ok(kind_name(row.get(0)?)))
+    db.create_scalar_function("kind_name", 1, pure, |row| Ok(kind_name(row.get(0)?)))?;
+    db.create_scalar_function("issue_type", 1, pure, |row| Ok(issue_type(row.get(0)?)))
 }

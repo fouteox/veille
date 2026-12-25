@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChartPanel from '#lib/components/ChartPanel.svelte'
+  import IssueLink from '#lib/components/IssueLink.svelte'
   import List from '#lib/components/List.svelte'
   import Screen from '#lib/components/Screen.svelte'
   import Stack from '#lib/components/Stack.svelte'
@@ -16,7 +17,7 @@
 {#snippet cells(exception: PageProps['data']['rows'][number])}
   {const [name, rest] = $derived(nameAndRest(exception))}
   <td class="text">
-    <strong>{name}</strong>
+    <IssueLink id={exception.issue}><strong>{name}</strong></IssueLink>
     <p>{rest}</p>
     {#if exception.distinct_messages > 1}
       <div>{m.exceptions_messages({count: exception.distinct_messages})}</div>

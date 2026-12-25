@@ -80,6 +80,32 @@ fn no_screen_reads_every_entry_of_a_day() {
 }
 
 #[test]
+fn the_issues_of_a_trace_are_found_without_reading_its_day_nor_the_others() {
+    let store = Store::new();
+    let db = store.files.read_day(NOW / DAY).unwrap();
+    store.files.attach_durable(&db).unwrap();
+    let sql = include_str!("../queries/issues_of_trace.sql").replace("?1", "1");
+    let plan = plan(&db, &sql);
+    let entries = "SEARCH entry USING INDEX entry_trace (trace_id=?)";
+    assert_eq!(plan.matches(entries).count(), 3, "{plan}");
+    assert!(plan.contains("SEARCH durable.issue USING INDEX"), "{plan}");
+    assert!(!plan.contains("SCAN entry"), "{plan}");
+    assert!(!plan.contains("SCAN durable.issue"), "{plan}");
+}
+
+/// On a full disk too, the dashboard answers.
+#[test]
+fn the_texts_of_the_issues_are_not_sorted() {
+    let store = Store::new();
+    let sql = include_str!("../queries/issues.sql").replace('$', "state = 0");
+    let sql = sql.replace("?1", "1").replace("?2", "false");
+    let plan = plan(&store.files.read_durable().unwrap(), &sql);
+    let sort = plan.find("USE TEMP B-TREE FOR ORDER BY").unwrap();
+    let texts = plan.find("SEARCH issue USING INTEGER PRIMARY KEY");
+    assert!(texts.is_some_and(|texts| sort < texts), "{plan}");
+}
+
+#[test]
 fn the_log_of_an_issue_is_found_without_reading_its_day() {
     let store = Store::new();
     let db = store.files.read_durable().unwrap();

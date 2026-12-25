@@ -53,9 +53,57 @@ fn an_event_shows_all_that_is_known() {
             "query_count": 3, "query_us": 30, "repeat_max": 2, "repeat_key": u64::MAX.to_string(),
             "http_count": 0, "http_us": 0, "attempt": 0, "waited_us": 0, "user": null,
             "label": "GET /1", "exception_class": "Refused", "message": "no", "stack": "app/A.php:1",
-            "queue": "", "server": "", "release": ""})
+            "queue": "", "server": "", "release": "", "issues": []})
         ]
     );
+}
+
+#[test]
+fn a_trace_leads_to_the_issues_of_its_entries() {
+    let mut store = Store::new();
+    let sent = |event| Event {
+        trace_id: 9,
+        ..event
+    };
+    let failed = Event {
+        repeat_max: 5,
+        repeat_key: 9,
+        duration_us: 2_000_000,
+        ..sent(refusal(NOW - 3))
+    };
+    store.receive(vec![
+        failed.clone(),
+        sent(query(NOW - 3, 9)),
+        sent(job(error(NOW - 2, ["Refused", "no", "app/A.php:1"]))),
+        sent(entry(NOW - 1, 7)),
+    ]);
+    let issues = |store: &Store| {
+        let entries = store.trace(9).into_iter();
+        let issues = entries.map(|event| pick_all(event["issues"].as_array().unwrap(), ["type"]));
+        issues.collect::<Vec<_>>()
+    };
+    let named = |types: &[&str]| types.iter().map(|name| json!([name])).collect::<Vec<_>>();
+    // Once, neither the slowness nor the repeated query is an issue.
+    let [exception, failure] = [named(&["exception"]), named(&["failure"])];
+    assert_eq!(issues(&store), [exception, failure.clone(), vec![], vec![]]);
+    store.receive(vec![failed; 4]);
+    let all = named(&["exception", "slow_request", "n_plus_one"]);
+    let first = vec![all; 5];
+    assert_eq!(
+        issues(&store),
+        [first, vec![failure, vec![], vec![]]].concat()
+    );
+
+    // Each number opens the page of this issue, whatever was decided about it.
+    let request = &store.trace(9)[0]["issues"];
+    store.choose(Choice::Resolved);
+    assert_eq!(&store.trace(9)[0]["issues"], request);
+    for issue in request.as_array().unwrap() {
+        let id = issue["id"].as_u64().unwrap().try_into().unwrap();
+        let page = store.reader().issue(id, Period::Day).unwrap().unwrap();
+        let page = serde_json::from_str::<Value>(page.issue.get()).unwrap();
+        assert_eq!(page["type"], issue["type"]);
+    }
 }
 
 #[test]

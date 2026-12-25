@@ -5,6 +5,8 @@ import type {
   EventKind,
   Exceptions,
   Issue,
+  Issues,
+  ListedIssue,
   LiveCounts,
   Occurrence,
   Runs,
@@ -39,6 +41,7 @@ export const exception = (
   distinct_messages: 21,
   last_seen: SEEN,
   trace_id: '7',
+  issue: 3,
   ...more
 })
 
@@ -160,11 +163,13 @@ export const issues = {
 
 const repeated = {label: 'GET /a', kind: 'request', entries: 2, median: 7, max: 12, total: 19, trace_id: '7'}
 
+export const listed = (list: ListedIssue[], more = false): InferOutput<typeof Issues> => ({issues: list, more})
+
 /** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
 export const answers = (): Record<string, unknown> => ({
-  'issues?state=todo': Object.values(issues),
-  'issues?state=resolved': [],
-  'issues?state=ignored': [],
+  'issues?state=todo': listed(Object.values(issues)),
+  'issues?state=resolved': listed([]),
+  'issues?state=ignored': listed([]),
   'issues/3': {
     issue: issues.exception,
     occurrences: [
@@ -182,8 +187,8 @@ export const answers = (): Record<string, unknown> => ({
   exceptions: [exception('Alpha'), exception('Beta')],
   // The events that carried the texts of the second one were lost.
   'n-plus-one': [
-    {...repeated, query: 'select 9', query_location: 'app/Blog.php:14'},
-    {...repeated, query: null, query_location: ''}
+    {...repeated, query: 'select 9', query_location: 'app/Blog.php:14', issue: 6},
+    {...repeated, query: null, query_location: '', issue: null}
   ],
   routes: [total('request', '5', 'GET /a', 1234, 1200, {client_errors: 34, client_errors_by_status: {404: 34}})],
   'slow-requests': [
@@ -215,7 +220,11 @@ export const answers = (): Record<string, unknown> => ({
       repeat_max: 12,
       repeat_key: '20',
       http_count: 2,
-      http_us: 4000
+      http_us: 4000,
+      issues: [
+        {id: 5, type: 'slow_request'},
+        {id: 6, type: 'n_plus_one'}
+      ]
     }),
     detail('query', 1000, {key: '19', label: 'select * from "posts"'}),
     ...Array.from({length: 12}, (_, index) =>
@@ -233,7 +242,8 @@ export const answers = (): Record<string, unknown> => ({
       flags: 5,
       exception_class: 'DomainException',
       message: 'No model',
-      stack: 'app/Jobs/Send.php:12\nvendor/a.php:2'
+      stack: 'app/Jobs/Send.php:12\nvendor/a.php:2',
+      issues: [{id: 3, type: 'exception'}]
     }),
     detail('log', 1_600_000, {entry_id: '2', key: '25', label: 'Stock is low, one left', status: 300, duration_us: 0}),
     detail('log', 1_700_000, {entry_id: '2', key: '26', label: 'Bank unreachable', status: 400, duration_us: 0}),

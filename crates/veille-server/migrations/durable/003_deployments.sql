@@ -1,8 +1,8 @@
--- The versions of the application, numbered in the order in which Veille met them. "seen_at": when, in seconds.
-CREATE TABLE deployment (id INTEGER PRIMARY KEY, release TEXT NOT NULL UNIQUE, seen_at INTEGER NOT NULL);
+-- The versions of the application, numbered in the order in which Veille met them, with their first entry.
+CREATE TABLE deployment (id INTEGER PRIMARY KEY, release TEXT NOT NULL UNIQUE, first_us INTEGER NOT NULL);
 
 -- Those that the issues already know.
-INSERT INTO deployment (release, seen_at)
+INSERT INTO deployment (release, first_us)
 SELECT release, 0 FROM (SELECT first_release AS release FROM issue UNION SELECT last_release FROM issue)
 WHERE release <> '';
 

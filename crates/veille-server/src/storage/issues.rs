@@ -22,7 +22,7 @@ const SECOND: u64 = 1_000_000;
 /// Beyond, the oldest ones go. No application has so many different errors.
 const MAX_ISSUES: u64 = 10_000;
 /// Beyond, the oldest ones go: back to one of them, the application would seem to have a new version.
-const MAX_DEPLOYMENTS: u64 = 1000;
+pub const MAX_DEPLOYMENTS: u64 = 1000;
 
 /// Where an issue stands. The numbers are those of the column `choice`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
@@ -125,12 +125,13 @@ fn track_day(
         // Neither "IMMEDIATE" nor a read first: the first write only locks the durable file, and the reception
         // keeps that of the day.
         let tx = db.transaction()?;
-        // Whoever invents versions does not slow this down.
+        // Each source is only read once: whoever invents versions does not slow this down.
         tx.execute(
-            "INSERT OR IGNORE INTO deployment (release, seen_at) SELECT release, ?1 FROM (
-                 SELECT release FROM day.source WHERE id > ?2 ORDER BY id DESC LIMIT ?3
-             ) WHERE release <> ''",
-            [now, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
+            "INSERT OR IGNORE INTO deployment (release, first_us)
+             SELECT release, min(?1, coalesce(min(start_us), ?1))
+             FROM day.source LEFT JOIN day.entry ON entry.source = source.id AND entry.id > ?2
+             WHERE source.id > ?3 AND release <> '' GROUP BY release ORDER BY max(source.id) DESC LIMIT ?4",
+            [now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS],
         )?;
         tx.execute(
             "DELETE FROM deployment WHERE id <= (SELECT max(id) FROM deployment) - ?1",
@@ -181,7 +182,7 @@ fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) ->
     let from = now.saturating_sub(DAY) / MINUTE * MINUTE;
     let mut waiting = db.prepare(
         "SELECT id, entry_key, max(?1, choice_us / 60000000 * 60, coalesce((
-             SELECT min(seen_at) / 60 * 60 FROM deployment WHERE deployment.id > after_deployment
+             SELECT min(first_us) / 60000000 * 60 FROM deployment WHERE deployment.id > after_deployment
          ), 0)) FROM issue
          WHERE type = 3 AND frequent AND raised_us < counted_us AND fifth >= ?1 * 1000000",
     )?;

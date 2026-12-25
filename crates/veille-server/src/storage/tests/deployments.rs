@@ -1,5 +1,5 @@
 //! The issues resolved at the next deployment, and the versions that bring them back or not.
-use super::{issues::repeated, *};
+use super::{super::issues::MAX_DEPLOYMENTS, issues::repeated, *};
 
 impl Store {
     /// Another entry of an issue known in `v1`, then resolved at the next deployment.
@@ -109,6 +109,31 @@ fn a_slow_route_is_judged_from_the_deployment_it_waits_for() {
     assert_eq!(store.standing(), json!(["resolved", false, 60]));
     store.receive(vec![released("v2", slow(at)); 5]);
     assert_eq!(store.standing(), json!(["todo", true, 65]));
+}
+
+#[test]
+fn a_slow_route_examined_in_the_next_minute_still_comes_back() {
+    let mut store = Store::waiting(slow);
+    let at = store.now + 50;
+    store.now += 65;
+    store.receive(vec![released("v2", slow(at)); 5]);
+    assert_eq!(store.standing(), json!(["todo", true, 10]));
+}
+
+#[test]
+fn a_version_is_known_among_many_servers_of_the_next_one() {
+    let mut store = Store::new();
+    let server = |n| from_source(refusal(NOW), ["", &format!("web-{n}"), "v2"]);
+    let servers = (0..MAX_DEPLOYMENTS).map(server);
+    store.receive(
+        iter::once(released("v1", entry(NOW, 7)))
+            .chain(servers)
+            .collect(),
+    );
+    store.choose(Choice::NextDeployment);
+    store.now += 60;
+    store.receive(vec![released("v1", refusal(store.now))]);
+    assert_eq!(store.standing(), json!(["next_deployment", false, 1001]));
 }
 
 #[test]

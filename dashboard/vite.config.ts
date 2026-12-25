@@ -21,6 +21,27 @@ const paraglideLicense: Plugin = {
   }
 }
 
+/**
+ * For a single file, SvelteKit sets `codeSplitting` to false. Rolldown then wraps every module in a function, as each
+ * screen is imported on demand. One group with every module, in the file of the entry, is a tenth smaller.
+ */
+const oneGroup: Plugin = {
+  name: 'one-group',
+  config: () => ({
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            // Otherwise the entry stays alone in a second file, which delays the first screen.
+            preserveEntrySignatures: 'allow-extension',
+            output: {codeSplitting: {groups: [{name: 'dashboard'}]}}
+          }
+        }
+      }
+    }
+  })
+}
+
 // The running Veille whose data the development server shows: the link that it prints, with its password.
 const veille = new URL(process.env['VEILLE_URL'] ?? 'http://127.0.0.1:8345')
 
@@ -84,7 +105,8 @@ export default defineConfig(({mode}) => ({
       version: {name: version},
       ...(mode === 'demo' && demo)
     }),
-    paraglideLicense
+    paraglideLicense,
+    oneGroup
   ],
   build: {license: {fileName: LICENSES}},
   server: {proxy: {'/api': {target: veille.origin, auth: `${veille.username}:${veille.password}`}}},

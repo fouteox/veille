@@ -44,16 +44,17 @@
     <h2>{m.trace_timeline()} <span>{m.date_full({at: began / 1000})}</span></h2>
     {#if events.length > TRACE_LIMIT}<p class="warning">{m.trace_cut({count: TRACE_LIMIT})}</p>{/if}
     {#each list.slice(0, shown) as entry (entry.id)}
-      {const {summary, missing, received} = $derived(entry)}
-      {#if !summary}
+      {const {summary, lines, missing, received} = $derived(entry)}
+      <!-- Without anything but its log, the lines were written outside any request or job. -->
+      {#if !summary && lines.some(({first}) => first.kind !== 'log')}
         <p class="warning">{m.trace_no_summary()}</p>
-      {:else if missing}
+      {:else if summary && missing}
         <p class="warning">
           {summary === main
             ? m.trace_truncated_queries({shown: received, total: summary.query_count})
             : m.trace_truncated_queries_of({shown: received, total: summary.query_count, label: summary.label})}
         </p>
-      {:else if has(summary.flags, 'missing_details')}
+      {:else if summary && has(summary.flags, 'missing_details')}
         <p class="warning">{m.trace_truncated()}</p>
       {/if}
       <TraceEntry {entry} {began} />

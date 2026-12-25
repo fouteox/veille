@@ -2,6 +2,7 @@ import Activity from '@lucide/svelte/icons/activity'
 import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right'
 import Database from '@lucide/svelte/icons/database'
 import Layers from '@lucide/svelte/icons/layers'
+import ScrollText from '@lucide/svelte/icons/scroll-text'
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
 import SquareCheckBig from '@lucide/svelte/icons/square-check-big'
 import type {Component} from 'svelte'
@@ -43,6 +44,7 @@ export const sections: Section[] = [
   {path: '/jobs', title: m.jobs_title, short: m.jobs_short, icon: Layers, details: '/runs'},
   {path: '/queries', title: m.queries_title, icon: Database},
   {path: '/outgoing-requests', title: m.outgoing_title, short: m.outgoing_short, icon: ArrowUpRight},
+  {path: '/log', title: m.logs_title, icon: ScrollText},
   {path: '/live', title: m.live_title, short: m.live_short, icon: Activity}
 ]
 

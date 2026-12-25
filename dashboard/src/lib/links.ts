@@ -2,7 +2,7 @@ import {fallback, parse, pipe, regex, string} from 'valibot'
 import {Id} from './api/schemas.ts'
 import {DEFAULT_PERIOD, type Period} from './period.ts'
 
-type Search = {period?: Period} & {[name in 'app' | 'key' | 'order' | 'state']?: string}
+type Search = {period?: Period} & {[name in 'app' | 'key' | 'level' | 'order' | 'q' | 'state']?: string}
 type Asked = {searchParams: Pick<URLSearchParams, 'get'>}
 
 /** The application of an address that names none. */
@@ -25,7 +25,7 @@ function address(path: string, changes: Search, from: string = ''): string {
 export const link = (url: Asked, path: string, changes: Search = {}): string =>
   address(path, {app: appOf(url), ...changes})
 
-/** The same screen, with another period, order, line or state. */
+/** The same screen, with another period, order, line, state or search. */
 export const change = (url: Pick<URL, 'pathname' | 'search'>, changes: Search): string =>
   address(url.pathname, changes, url.search)
 

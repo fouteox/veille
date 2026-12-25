@@ -43,6 +43,7 @@ test('every screen is found under an entry of the menu', () => {
     ['/issues/3', '/issues'],
     ['/slow-requests', '/routes'],
     ['/runs/job/3?order=errors', '/jobs'],
+    ['/log?q=290255', '/log'],
     ['/live', '/live']
   ] as const)
     expect(sectionOf(address)?.path).toBe(section)

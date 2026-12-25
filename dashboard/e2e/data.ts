@@ -8,6 +8,7 @@ import type {
   Issues,
   ListedIssue,
   LiveCounts,
+  LogPage,
   Occurrence,
   Runs,
   Total,
@@ -16,6 +17,7 @@ import type {
 } from '#lib/api/schemas.ts'
 import * as neutral from '#lib/testing.ts'
 import {SEEN} from '#lib/testing.ts'
+import protocol from '../../protocol/v1.json' with {type: 'json'}
 
 // The answers of a small, imaginary application. The clock of the browser is stopped at NOW.
 
@@ -166,6 +168,20 @@ const repeated = {label: 'GET /a', kind: 'request', entries: 2, median: 7, max: 
 export const listed = (list: ListedIssue[], more = false): InferOutput<typeof Issues> => ({issues: list, more})
 
 /** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
+/** A line of the log, that many seconds after the others began. */
+export const logged = (
+  message: string,
+  level: keyof typeof protocol.levels,
+  second: number,
+  trace = '8'
+): LogPage['lines'][0] => ({
+  start_us: (Date.parse(SEEN) + second * 1000) * 1000,
+  level: protocol.levels[level],
+  message,
+  cut: false,
+  trace_id: trace
+})
+
 export const answers = (): Record<string, unknown> => ({
   'issues?state=todo': listed(Object.values(issues)),
   'issues?state=resolved': listed([]),
@@ -208,6 +224,17 @@ export const answers = (): Record<string, unknown> => ({
   queues: [total('queue', '1', 'high', 12, 2), total('queue', '2', 'slow', 1, 0, {mean_us: null, p95_us: null})],
   'runs/job/3': [run(200, 5, '7'), run(500, 4 | 32, null), run(500, 68, null, 0)],
   'runs/task/3': [],
+  // Written by a request, then outside of any entry.
+  log: {
+    lines: [
+      logged('Order 290255 refused', 'error', 3),
+      logged(`Stock is low, ${'one left '.repeat(40)}`, 'warning', 2),
+      logged('Order 290255 received from [email] user_id=4821', 'info', 1, '7')
+    ],
+    next: '20000-101',
+    reached_us: Date.parse(SEEN) * 1000,
+    any: true
+  },
   'traces/7': [
     event('job', {...origin, label: 'App\\Jobs\\Send', flags: 33, user: '00ff00ff00ff00ff', repeat_key: null})
   ],

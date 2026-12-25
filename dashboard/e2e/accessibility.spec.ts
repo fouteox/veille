@@ -16,6 +16,8 @@ const screens = [
   '/queries',
   '/outgoing-requests',
   '/traces/8',
+  '/log',
+  '/log?q=absent&level=error',
   '/live'
 ]
 const sizes = {desktop: {width: 1340, height: 852}, phone: {width: 360, height: 740}}

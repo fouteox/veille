@@ -111,6 +111,19 @@ const LogLine = v.object({
   cut: v.boolean()
 })
 export type LogLine = v.InferOutput<typeof LogLine>
+
+/** Lines found by a search, the last ones first. */
+export const LogPage = v.object({
+  lines: v.array(v.object({...LogLine.entries, trace_id: traceId})),
+  /** Where to go on. Null once the whole period was read. */
+  next: v.nullable(v.string()),
+  /** The time of the oldest line looked at. */
+  reached_us: v.nullable(v.number()),
+  /** False as long as the application sends no line. */
+  any: v.boolean()
+})
+export type LogPage = v.InferOutput<typeof LogPage>
+
 export const IssueDetails = v.object({
   issue: Issue,
   occurrences: v.array(Occurrence),

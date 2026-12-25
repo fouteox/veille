@@ -284,6 +284,11 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
     }
 });
 
+async fn stopped_import() -> &'static str {
+    tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
+    "shown"
+}
+
 fn routes(route: &mut laravel::routing::Router) {
     route.get("/users/{user}", async || {
         for _ in 0..2 {
@@ -310,10 +315,7 @@ fn routes(route: &mut laravel::routing::Router) {
         db::query!("select * from missing").select().await?;
         Ok::<_, laravel::Error>("found")
     });
-    route.get("/logged", async || {
-        tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
-        "shown"
-    });
+    route.get("/logged", stopped_import);
     route.get("/restock", async || {
         tracing::debug!("Not written to the log");
         tracing::info!(customer = "Ada", "Order received from ada@example.test");
@@ -526,7 +528,7 @@ fn an_error_after_the_response_follows_its_request() {
 }
 
 #[test]
-fn a_logged_error_is_recorded_with_its_line() {
+fn a_logged_error_is_recorded_with_its_line_and_its_function() {
     run(async |app, received| {
         app.get("/logged").await.assert_ok();
         let request = received.entry(Kind::Request, "GET /logged");
@@ -537,7 +539,12 @@ fn a_logged_error_is_recorded_with_its_line() {
                 .starts_with("The import stopped: no route to ")
         );
         assert!(!request.message.contains("10.0.0.1"));
-        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+        let calls = request.stack.lines().take(2).collect::<Vec<_>>();
+        assert!(calls[0].contains("tests/recording.rs:"), "{request:?}");
+        assert!(
+            calls[1].ends_with(" recording::stopped_import"),
+            "{request:?}"
+        );
     });
 }
 
@@ -584,7 +591,9 @@ fn an_error_of_the_crate_log_is_recorded_with_its_line() {
         app.get("/logged-by-the-crate-log").await.assert_ok();
         let request = received.entry(Kind::Request, "GET /logged-by-the-crate-log");
         assert_eq!(request.message, "The printer stopped");
-        assert!(request.stack.contains("tests/recording.rs:"), "{request:?}");
+        let calls = request.stack.lines().take(2).collect::<Vec<_>>();
+        assert!(calls[0].contains("tests/recording.rs:"), "{request:?}");
+        assert!(calls[1].contains(" recording::routes"), "{request:?}");
     });
 }
 

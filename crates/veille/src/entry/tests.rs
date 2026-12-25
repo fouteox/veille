@@ -46,6 +46,11 @@ fn select(entry: &mut Entry, sql: &str) {
     entry.query(sql, Driver::Postgres, Location::caller(), 200, MS);
 }
 
+fn log_error(entry: &mut Entry, message: &str, line: u32) {
+    let [file, module] = ["src/a.rs", "app"].map(str::to_owned);
+    entry.log_error(message.to_owned(), Site::new(file, line, module));
+}
+
 #[test]
 fn an_entry_is_sent_with_its_masked_details() {
     let mut entry = request();
@@ -127,7 +132,7 @@ fn an_error_or_a_slowness_is_always_kept() {
     let mut reported = entry();
     reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = entry();
-    logged.log_error("refused".to_owned(), "src/a.rs".to_owned(), 1);
+    log_error(&mut logged, "refused", 1);
     for (entry, status) in [(entry(), 500), (slow, 200), (reported, 200), (logged, 200)] {
         let entry = &sent(entry, status)[0][0];
         assert_eq!(entry.sample_percent, 100);
@@ -259,7 +264,7 @@ fn an_error_weighs_what_it_holds() {
     let mut reported = request();
     reported.report(laravel::Error::msg("refused"), "refused".to_owned());
     let mut logged = request();
-    logged.log_error("a".repeat(20_000), "src/a.rs".to_owned(), 1);
+    log_error(&mut logged, &"a".repeat(20_000), 1);
     assert!(weight(reported) > weight(request()) + 5_000);
     let refused = refused_by_a_server("a".repeat(50_000));
     for error in [refused.clone().into(), NotPaid(refused).into()] {
@@ -267,7 +272,8 @@ fn an_error_weighs_what_it_holds() {
         refused.report(error, "b".repeat(20_000));
         assert!(weight(refused) > weight(request()) + 70_000);
     }
-    assert!(weight(logged) > weight(request()) + 19_000);
+    // The message, and the calls that led to it.
+    assert!(weight(logged) > weight(request()) + 20_100);
 }
 
 #[test]
@@ -336,12 +342,12 @@ fn each_error_has_the_lines_that_precede_it() {
     entry.log(level::INFO, "first".to_owned());
     entry.report(laravel::Error::msg("a"), "a".to_owned());
     entry.log(level::ERROR, "a".to_owned());
-    entry.log_error("b".to_owned(), "src/a.rs".to_owned(), 1);
+    log_error(&mut entry, "b", 1);
     entry.report(laravel::Error::msg("b"), "b".to_owned());
     entry.log(level::ERROR, "b".to_owned());
     // What still runs after the response goes on from there.
     let mut next = entry.follow_up();
-    next.log_error("c".to_owned(), "src/a.rs".to_owned(), 1);
+    log_error(&mut next, "c", 1);
     let sends = sent(entry, 200);
     let [first, a, b] = [(200, "first"), (400, "a"), (400, "b")];
     assert_eq!(lines(&sends[0]), [first, a]);
@@ -466,8 +472,8 @@ fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
 #[test]
 fn a_logged_error_gives_way_to_a_reported_one() {
     let mut entry = request();
-    entry.log_error("first".to_owned(), "src/a.rs".to_owned(), 3);
-    entry.log_error("again".to_owned(), "src/a.rs".to_owned(), 4);
+    log_error(&mut entry, "first", 3);
+    log_error(&mut entry, "again", 4);
     let logged = &sent(entry, 200)[0][0];
     assert_eq!(
         (&*logged.exception_class, &*logged.message),
@@ -476,9 +482,9 @@ fn a_logged_error_gives_way_to_a_reported_one() {
     assert_eq!(logged.stack, "src/a.rs:3");
 
     let mut entry = request();
-    entry.log_error("first".to_owned(), "src/a.rs".to_owned(), 3);
+    log_error(&mut entry, "first", 3);
     entry.report(laravel::Error::msg("second"), "second".to_owned());
-    entry.log_error("third".to_owned(), "src/a.rs".to_owned(), 3);
+    log_error(&mut entry, "third", 3);
     let sends = sent(entry, 500);
     assert_eq!((sends.len(), &*sends[0][0].message), (1, "second"));
 }

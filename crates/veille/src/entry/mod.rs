@@ -5,11 +5,13 @@ mod encoder;
 mod failure;
 mod label;
 mod log;
+mod site;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use encoder::{Frames, Origin};
 pub(crate) use failure::Failure;
+pub(crate) use site::Site;
 
 use crate::{
     masking,
@@ -217,13 +219,9 @@ impl Entry {
 
     /// An error logged on its own. Only the first is kept, so that a loop costs nothing, and a reported error
     /// replaces it: it is often the same one, with its real origin.
-    pub fn log_error(&mut self, message: String, file: String, line: u32) {
+    pub fn log_error(&mut self, message: String, site: Site) {
         if self.failures.is_empty() {
-            let failure = Failure::Log {
-                message,
-                file,
-                line,
-            };
+            let failure = Failure::Log { message, site };
             self.failures.push(Reported {
                 failure,
                 at: self.now_us(),

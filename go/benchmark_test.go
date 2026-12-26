@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -24,13 +25,13 @@ import (
 	"github.com/fouteox/veille/go/internal/testsocket"
 )
 
-// BenchmarkRequest compares a request with and without Veille. The time of an operation is what the user waits, and
-// cpu-ns/op adds what the background does.
+// BenchmarkRequest compares a request without Veille, with it, and with the whole log. The time of an operation is what
+// the user waits, and cpu-ns/op adds what the background does.
 func BenchmarkRequest(b *testing.B) {
-	for _, queries := range []int{0, 10} {
-		for _, installed := range []bool{false, true} {
-			b.Run(fmt.Sprintf("queries=%d/veille=%t", queries, installed), func(b *testing.B) {
-				app := benchmarked(b, queries, installed)
+	for _, work := range []struct{ queries, lines int }{{}, {queries: 10}, {lines: 10}} {
+		for _, veille := range []string{"none", "default", "logs"} {
+			b.Run(fmt.Sprintf("queries=%d/lines=%d/veille=%s", work.queries, work.lines, veille), func(b *testing.B) {
+				app := benchmarked(b, work.queries, work.lines, veille)
 				request := httptest.NewRequest(http.MethodGet, "http://localhost/api/orders", nil)
 				app.ServeHTTP(httptest.NewRecorder(), request)
 				before := cpuTime(b)
@@ -43,7 +44,7 @@ func BenchmarkRequest(b *testing.B) {
 	}
 }
 
-func benchmarked(b *testing.B, queries int, installed bool) *laravel.App {
+func benchmarked(b *testing.B, queries, lines int, settings string) *laravel.App {
 	b.Helper()
 	socket := testsocket.New(b)
 	listener, err := net.Listen("unix", socket)
@@ -62,10 +63,11 @@ func benchmarked(b *testing.B, queries int, installed bool) *laravel.App {
 	}()
 	options := laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},
-		Logger:  slog.New(slog.DiscardHandler),
+		Logger:  slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "production", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://localhost",
 			"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "cookie", "CACHE_STORE": "memory", "VEILLE_SOCKET": socket,
+			"VEILLE_LOGS": strconv.FormatBool(settings == "logs"),
 		}),
 		Routes: laravel.Routes{API: func(route *routing.Router, _ *config.Config) {
 			route.Get("/orders", func(r *web.Request) *web.Response {
@@ -75,11 +77,16 @@ func benchmarked(b *testing.B, queries int, installed bool) *laravel.App {
 					}
 				}
 
+				for i := range lines {
+					slog.InfoContext(r, "Order paid by ada@example.test", "id", i, "customer", "Smith")
+				}
+
 				return web.NoContent()
 			})
 		}},
 	}
-	if installed {
+	options = writingTheLogs(b, options)
+	if settings != "none" {
 		options = veille.Monitor(options)
 	}
 	app, err := laravel.New(options)

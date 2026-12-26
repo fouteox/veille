@@ -37,7 +37,7 @@ impl Frames {
     }
 
     /// Nothing changes when there is not enough room.
-    fn push(&mut self, frame: Option<Vec<u8>>, max_bytes: usize) -> bool {
+    pub fn push(&mut self, frame: Option<Vec<u8>>, max_bytes: usize) -> bool {
         let Some(frame) = frame else {
             return false;
         };

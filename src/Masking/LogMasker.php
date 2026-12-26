@@ -88,13 +88,25 @@ final class LogMasker
                 continue;
             }
             $name = $parent.(preg_match(self::KEY, (string) $key) === 1 ? $key : '?');
-            $isSecret = preg_match(self::SECRET_KEY, preg_replace('~(?<=[a-z\d])(?=[A-Z])~', '_', (string) $key) ?? '') === 1;
+            $isSecret = self::isSecret((string) $key) || self::isSecretInside($parent.$key);
             if (is_array($value) && ! $isSecret && $value !== [] && $depth > 1) {
                 self::collect($value, $name.'.', $depth - 1, $pairs);
             } else {
                 $pairs[] = $name.'='.($isSecret ? '?' : self::value($value));
             }
         }
+    }
+
+    private static function isSecret(string $key): bool
+    {
+        // "resetToken" has two words, as "reset_token".
+        return preg_match(self::SECRET_KEY, preg_replace('~(?<=[a-z\d])(?=[A-Z])~', '_', $key) ?? '') === 1;
+    }
+
+    /** "verification.code" and "verification.0.code" are secrets, not "code". How many tokens "usage.input_tokens" counts says nothing. */
+    private static function isSecretInside(string $path): bool
+    {
+        return str_contains($path, '.') && stripos($path, 'token') === false && self::isSecret(preg_replace('~\.(?:\d+\.)*~', '_', $path) ?? '');
     }
 
     private static function value(mixed $value): string

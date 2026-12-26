@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 mod config;
 mod entry;
+mod journal;
 mod masking;
 mod provider;
 mod recorder;

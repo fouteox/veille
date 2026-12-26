@@ -3,7 +3,7 @@ use veille_protocol::{flag, key};
 
 /// The name of an entry or of a detail, and the key that groups those with the same name.
 #[derive(Clone)]
-pub(super) struct Label {
+pub(crate) struct Label {
     pub text: String,
     pub key: u64,
     pub flags: u8,

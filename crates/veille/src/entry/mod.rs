@@ -11,9 +11,11 @@ mod tests;
 
 pub(crate) use encoder::{Frames, Origin};
 pub(crate) use failure::Failure;
+pub(crate) use label::Label;
 pub(crate) use site::Site;
 
 use crate::{
+    journal::Place,
     masking,
     trace::{Trace, random},
 };
@@ -44,6 +46,8 @@ pub(crate) struct Entry {
     /// A success teaches nothing and is not worth sending.
     pub only_failure: bool,
     id: u64,
+    /// The entry to which the lines of the log belong: this one, or the one that it follows.
+    log_id: u64,
     start_us: u64,
     clock: Instant,
     query_count: u32,
@@ -112,6 +116,7 @@ pub(crate) fn now_us() -> u64 {
 
 impl Entry {
     pub fn new(kind: Kind, label: String, trace: Trace) -> Self {
+        let id = random();
         Self {
             kind,
             label,
@@ -120,7 +125,8 @@ impl Entry {
             attempt: 0,
             flags: 0,
             only_failure: false,
-            id: random(),
+            id,
+            log_id: id,
             start_us: now_us(),
             clock: Instant::now(),
             query_count: 0,
@@ -230,13 +236,16 @@ impl Entry {
         }
     }
 
-    /// Any line of the log, once its own error is known: it does not precede itself.
-    pub fn log(&mut self, level: u16, message: String) {
+    /// Any line of the log, once its own error is known: it does not precede itself. This gives back where and when it
+    /// was written, by which Veille knows it again in the whole log.
+    pub fn log(&mut self, level: u16, message: String) -> (Place, u64) {
+        let start_us = self.now_us();
         self.log.push(Line {
             level,
             message,
-            start_us: self.now_us(),
+            start_us,
         });
+        ((self.trace.id, self.log_id), start_us)
     }
 
     pub fn has_failed(&self) -> bool {
@@ -276,6 +285,7 @@ impl Entry {
             flags: flag::COUNTED,
             only_failure: true,
             log: self.log.clone(),
+            log_id: self.log_id,
             ..Self::new(self.kind, self.label.clone(), self.trace)
         }
     }

@@ -34,8 +34,7 @@ its queries, its outgoing requests and the jobs that it started.
 
 - One installation monitors [several applications](https://veille.fadogen.app/docs/installation/#several-applications),
   whatever their framework.
-- With Laravel for PHP, Veille can also keep [the whole log](https://veille.fadogen.app/docs/laravel/#the-whole-log) and
-  search it.
+- Veille can also keep [the whole log](https://veille.fadogen.app/docs/configuration/#the-whole-log) and search it.
 - Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
   scheduler stops or requests stop arriving.
 - SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP

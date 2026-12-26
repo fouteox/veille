@@ -2,10 +2,12 @@
 //! application only leave their entries in its queue.
 use crate::{
     entry::{Finished, Frames, Origin},
+    journal::{Batch, Line},
     transport::Transport,
 };
 use std::{
-    iter,
+    collections::VecDeque,
+    iter, mem,
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
@@ -30,6 +32,7 @@ const PAUSE: Duration = Duration::from_millis(20);
 
 enum Message {
     Entry(Box<Finished>),
+    Line(Box<Line>),
     Schedule(Schedule),
     /// Answered once everything before it is sent.
     Flush(mpsc::Sender<()>),
@@ -43,6 +46,14 @@ struct Pressure {
     waiting: AtomicU32,
     /// Events that did not enter it.
     lost: AtomicU32,
+}
+
+impl Pressure {
+    /// What was sent leaves its room.
+    fn release(&self, weight: usize, events: u32) {
+        self.queued.fetch_sub(weight, Relaxed);
+        self.waiting.fetch_sub(events, Relaxed);
+    }
 }
 
 /// Where the application leaves its entries. It never waits.
@@ -65,12 +76,14 @@ pub(crate) struct LastEntries {
 pub(crate) fn start(transport: Transport, origin: Origin) -> Queue {
     let (messages, received) = mpsc::channel();
     let pressure = Arc::<Pressure>::default();
-    let work = {
-        let pressure = pressure.clone();
-        move || {
-            work(&received, &pressure, &origin, transport);
-        }
+    let worker = Worker {
+        pressure: pressure.clone(),
+        origin,
+        transport,
+        waiting: VecDeque::new(),
+        lines: Batch::default(),
     };
+    let work = move || worker.run(&received);
     let started = thread::Builder::new().name("veille".to_owned()).spawn(work);
     Queue {
         messages,
@@ -81,20 +94,31 @@ pub(crate) fn start(transport: Transport, origin: Origin) -> Queue {
 
 impl Queue {
     pub fn send(&self, finished: Finished) {
+        let (weight, events) = (finished.weight(), finished.event_count());
+        self.push(Message::Entry(finished.into()), weight, events, MAX_QUEUED);
+    }
+
+    /// The lines are lost first, when half of the queue is taken: the entries matter more.
+    pub fn line(&self, line: Line) {
+        if line.is_blank() {
+            return;
+        }
+        let weight = line.weight();
+        self.push(Message::Line(line.into()), weight, 1, MAX_QUEUED / 2);
+    }
+
+    fn push(&self, message: Message, weight: usize, events: u32, room: usize) {
         let Pressure {
             queued,
             waiting,
             lost,
         } = &*self.pressure;
-        let (weight, events) = (finished.weight(), finished.event_count());
         waiting.fetch_add(events, Relaxed);
-        if queued.fetch_add(weight, Relaxed) + weight <= MAX_QUEUED
-            && self.messages.send(Message::Entry(finished.into())).is_ok()
+        if queued.fetch_add(weight, Relaxed) + weight <= room && self.messages.send(message).is_ok()
         {
             return;
         }
-        queued.fetch_sub(weight, Relaxed);
-        waiting.fetch_sub(events, Relaxed);
+        self.pressure.release(weight, events);
         lost.fetch_add(events, Relaxed);
     }
 
@@ -131,42 +155,79 @@ impl Drop for LastEntries {
     }
 }
 
-fn work(
-    messages: &mpsc::Receiver<Message>,
-    pressure: &Pressure,
-    origin: &Origin,
-    mut transport: Transport,
-) {
-    while let Ok(first) = messages.recv() {
-        // The application stops, and waits. The wake-up that ends the pause may be lost with that of this message.
-        if !matches!(first, Message::Flush(_)) {
-            thread::park_timeout(PAUSE);
-        }
-        for message in iter::once(first).chain(messages.try_iter()) {
-            handle(message, pressure, origin, &mut transport);
-        }
-    }
+/// The thread that sends.
+struct Worker {
+    pressure: Arc<Pressure>,
+    origin: Origin,
+    transport: Transport,
+    /// They wait here for the entries to leave, which matter more.
+    waiting: VecDeque<Box<Line>>,
+    /// They gather with those of the other entries.
+    lines: Batch,
 }
 
-fn handle(message: Message, pressure: &Pressure, origin: &Origin, transport: &mut Transport) {
-    match message {
-        Message::Entry(finished) => {
-            let (weight, events) = (finished.weight(), finished.event_count());
-            // Whatever happens to one entry, the next ones are sent.
-            let encode = AssertUnwindSafe(|| origin.encode(*finished));
-            match catch_unwind(encode) {
-                Ok(sends) => sends.iter().for_each(|frames| transport.send(frames)),
-                Err(_) => transport.lose(events),
+impl Worker {
+    fn run(mut self, messages: &mpsc::Receiver<Message>) {
+        while let Ok(first) = messages.recv() {
+            // The application stops, and waits. The wake-up that ends the pause may be lost with that of this message.
+            if !matches!(first, Message::Flush(_)) {
+                thread::park_timeout(PAUSE);
             }
-            pressure.queued.fetch_sub(weight, Relaxed);
-            pressure.waiting.fetch_sub(events, Relaxed);
-        }
-        Message::Schedule(schedule) => transport.send(&Frames::one(schedule.encode())),
-        Message::Flush(done) => {
-            let _ = done.send(());
+            for message in iter::once(first).chain(messages.try_iter()) {
+                self.handle(message);
+            }
+            while let Some(line) = self.waiting.pop_front() {
+                self.mask(&line);
+                for message in messages.try_iter() {
+                    self.handle(message);
+                }
+            }
+            self.send_lines();
         }
     }
-    transport.lose(pressure.lost.swap(0, Relaxed));
+
+    fn handle(&mut self, message: Message) {
+        match message {
+            Message::Entry(finished) => {
+                let (weight, events) = (finished.weight(), finished.event_count());
+                // Whatever happens to one entry, the next ones are sent.
+                let encode = AssertUnwindSafe(|| self.origin.encode(*finished));
+                match catch_unwind(encode) {
+                    Ok(sends) => sends.iter().for_each(|frames| self.transport.send(frames)),
+                    Err(_) => self.transport.lose(events),
+                }
+                self.pressure.release(weight, events);
+            }
+            Message::Line(line) => self.waiting.push_back(line),
+            Message::Schedule(schedule) => self.transport.send(&Frames::one(schedule.encode())),
+            Message::Flush(done) => {
+                while let Some(line) = self.waiting.pop_front() {
+                    self.mask(&line);
+                }
+                self.send_lines();
+                // The process may end as soon as it is answered.
+                self.transport.lose(self.pressure.lost.swap(0, Relaxed));
+                let _ = done.send(());
+            }
+        }
+        self.transport.lose(self.pressure.lost.swap(0, Relaxed));
+    }
+
+    fn mask(&mut self, line: &Line) {
+        self.lines.push(line, &self.origin.root);
+        if self.lines.is_full() {
+            self.send_lines();
+        }
+    }
+
+    fn send_lines(&mut self) {
+        let lines = mem::take(&mut self.lines);
+        if lines.count() > 0 {
+            self.transport.send(&lines.frames);
+            self.transport.lose(lines.lost);
+            self.pressure.release(lines.weight, lines.count());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -179,6 +240,10 @@ mod tests {
     fn finished(label: &str) -> Finished {
         let entry = Entry::new(Kind::Request, label.to_owned(), Trace::start(100));
         entry.finish(200).unwrap()
+    }
+
+    fn line(message: &str) -> Line {
+        Line::outside(200, message.to_owned(), Vec::new())
     }
 
     #[test]
@@ -205,6 +270,82 @@ mod tests {
         client.read_to_end(&mut read).unwrap();
         assert!(read.windows(7).any(|bytes| bytes == b"GET /99"));
         assert!(read.windows(6).any(|bytes| bytes == b"backup"));
+    }
+
+    #[test]
+    fn the_lines_of_the_log_are_sent_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("events.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        // The socket holds less than these lines on some systems.
+        let reading = thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut read = Vec::new();
+            client.read_to_end(&mut read).unwrap();
+            read
+        });
+        let queue = start(Transport::new(path.clone(), ""), Origin::default());
+        let last_entries = queue.last_entries(path);
+        // More than one write to Veille.
+        for index in 0..3000 {
+            queue.line(line(&format!("Order {index}")));
+        }
+        queue.line(line(" "));
+        let pressure = queue.pressure.clone();
+        drop((queue, last_entries));
+        assert_eq!(pressure.queued.load(Relaxed), 0);
+        assert_eq!(pressure.waiting.load(Relaxed), 0);
+        let read = reading.join().unwrap();
+        let orders = read.windows(6).filter(|bytes| bytes == b"Order ");
+        assert_eq!(orders.count(), 3000);
+    }
+
+    #[test]
+    fn the_entries_leave_before_the_lines_that_precede_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("events.sock");
+        let listener = UnixListener::bind(&path).unwrap();
+        let (messages, received) = mpsc::channel();
+        // More than what leaves at once.
+        for _ in 0..3000 {
+            messages.send(Message::Line(line("Order").into())).unwrap();
+        }
+        messages
+            .send(Message::Entry(finished("GET /").into()))
+            .unwrap();
+        drop(messages);
+        let worker = Worker {
+            pressure: Arc::default(),
+            origin: Origin::default(),
+            transport: Transport::new(path, ""),
+            waiting: VecDeque::new(),
+            lines: Batch::default(),
+        };
+        let sending = thread::spawn(move || worker.run(&received));
+        let (mut client, _) = listener.accept().unwrap();
+        let mut read = Vec::new();
+        client.read_to_end(&mut read).unwrap();
+        sending.join().unwrap();
+        let place = |text: &[u8]| read.windows(text.len()).position(|bytes| bytes == text);
+        assert!(place(b"GET /").unwrap() < place(b"Order").unwrap());
+    }
+
+    #[test]
+    fn the_lines_of_the_log_leave_half_of_the_queue_to_the_entries() {
+        let (messages, received) = mpsc::channel();
+        let queue = Queue {
+            messages,
+            pressure: Arc::default(),
+            thread: None,
+        };
+        let weight = line("Order").weight();
+        for _ in 0..=MAX_QUEUED / 2 / weight {
+            queue.line(line("Order"));
+        }
+        assert_eq!(received.try_iter().count(), MAX_QUEUED / 2 / weight);
+        assert_eq!(queue.pressure.lost.load(Relaxed), 1);
+        queue.send(finished("GET /"));
+        assert_eq!(received.try_iter().count(), 1);
     }
 
     #[test]

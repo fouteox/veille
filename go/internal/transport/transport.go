@@ -41,6 +41,8 @@ type Message struct {
 	Events int
 	// Bytes is about the memory that Encode holds until then.
 	Bytes int
+	// GivesWay says that it leaves after the others, and is lost first, when half of the room is taken: they matter more.
+	GivesWay bool
 	// Encode returns the frames. It runs in the background.
 	Encode func() []byte
 }
@@ -51,6 +53,8 @@ type Transport struct {
 	// greeting begins each connection.
 	greeting []byte
 	waiting  chan Message
+	// lines are the messages that give way.
+	lines chan Message
 
 	// mu guards the counts, so that an event is lost only once.
 	mu sync.Mutex
@@ -79,6 +83,7 @@ func New(path string, greeting []byte) *Transport {
 		path:     path,
 		greeting: greeting,
 		waiting:  make(chan Message, maxWaiting),
+		lines:    make(chan Message, maxWaiting/8),
 		stopping: make(chan struct{}),
 		stopped:  make(chan struct{}),
 	}
@@ -89,15 +94,17 @@ func (t *Transport) Send(message Message) {
 	t.start.Do(func() { go t.run() })
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.held+message.Bytes <= maxWaitingBytes {
-		select {
-		case t.waiting <- message:
-			t.unsent += message.Events
-			t.held += message.Bytes
+	waiting, room := t.waiting, maxWaitingBytes
+	if message.GivesWay {
+		waiting, room = t.lines, room/2
+	}
+	if t.held+message.Bytes <= room && len(waiting) < cap(waiting) {
+		// Nothing else fills the channel: this never waits.
+		waiting <- message
+		t.unsent += message.Events
+		t.held += message.Bytes
 
-			return
-		default:
-		}
+		return
 	}
 	t.lost += message.Events
 }
@@ -134,12 +141,18 @@ func (t *Transport) run() {
 		select {
 		case message := <-t.waiting:
 			t.deliver(message)
+			continue
+		default:
+		}
+		select {
+		case message := <-t.waiting:
+			t.deliver(message)
+		case message := <-t.lines:
+			t.deliver(message)
 		case <-t.stopping:
-			for len(t.waiting) > 0 && !t.abandoned.Load() {
-				t.deliver(<-t.waiting)
+			if len(t.waiting)+len(t.lines) == 0 {
+				return
 			}
-
-			return
 		}
 	}
 }

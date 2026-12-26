@@ -22,6 +22,12 @@ pub struct Veille {
     #[env("VEILLE_MASK_MESSAGES", default = false)]
     pub mask_messages: bool,
 
+    /// Sends every line of the log to Veille, which can then search them. They are masked like the message of an error,
+    /// except that numbers up to eight digits stay: they lead to an order or a user. The texts of the fields become "?".
+    /// A name without quotes in a message is sent as it is.
+    #[env("VEILLE_LOGS", default = false)]
+    pub logs: bool,
+
     /// Name of the application in Veille, which shows each one apart. By default, that of Laravel: `APP_NAME`.
     #[env("VEILLE_APP_NAME")]
     pub app_name: Option<String>,
@@ -62,6 +68,7 @@ mod tests {
                 socket: socket.map(PathBuf::from),
                 sample_percent: 100,
                 mask_messages: false,
+                logs: false,
                 app_name: None,
                 server_name: None,
                 release: String::new(),

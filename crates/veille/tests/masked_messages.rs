@@ -18,6 +18,7 @@ async fn no_line_of_the_log_leaves_with_an_error() {
     let env = [
         ("APP_ENV", "local"),
         ("CACHE_STORE", "memory"),
+        ("VEILLE_LOGS", "true"),
         ("VEILLE_MASK_MESSAGES", "true"),
         ("VEILLE_SOCKET", socket.to_str().unwrap()),
     ];
@@ -34,17 +35,20 @@ async fn no_line_of_the_log_leaves_with_an_error() {
                     Err::<&str, laravel::Error>(std::io::Error::other("no stock").into())
                 });
                 route.get("/last", async || "shown");
+                route.get("/end", async || "shown");
             });
         })
         .create();
     let _logs = app.init_logging().unwrap();
     app.get("/api/orders").await.assert_status(500);
-    app.get("/api/last").await.assert_ok();
-    // What Veille receives comes in order.
-    received.event(|event| event.label == "GET /api/last");
+    // What Veille receives comes in order, the lines after the entries that left with them.
+    for last in ["last", "end"] {
+        app.get(format!("/api/{last}")).await.assert_ok();
+        received.event(|event| event.label == format!("GET /api/{last}"));
+    }
     let error = received.event(|event| event.label == "GET /api/orders");
     assert_eq!(error.message, MASKED_MESSAGE);
     let frames = received.0.0.lock().unwrap();
-    let is_line = |frame: &Frame| matches!(frame, Frame::Event(event) if event.kind == Kind::Log);
+    let is_line = |frame: &Frame| matches!(frame, Frame::Event(event) if matches!(event.kind, Kind::Log | Kind::Line));
     assert!(!frames.iter().any(is_line), "{frames:?}");
 }

@@ -7,8 +7,8 @@ and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each packa
 
 - What runs after the response, except its errors.
 - An error logged after the first one, or in addition to a reported error.
-- The log of the application, except [its last lines before an error](configuration.md#log-before-an-error). Laravel for
-  PHP can send [all of it](laravel.md#the-whole-log).
+- The log of the application, except [its last lines before an error](configuration.md#log-before-an-error). You can ask
+  for [all of it](configuration.md#the-whole-log).
 - In a request, job, command or scheduled task with more than ten errors, those between the tenth and the last. Errors
   with the same class and stack trace count once.
 
@@ -28,8 +28,8 @@ lines are all different. The lost events are counted for all the applications to
 - Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
   still answers. If its own data takes the room, lower `VEILLE_RETENTION_DAYS` and restart Veille. If the disk is
   completely full, Veille does not start: free some space first.
-- [The whole log](laravel.md#the-whole-log) gives way to the rest: Veille refuses its lines when less than 10% of its
-  volume is free, or less than 2 GiB on a large one, and when they arrive faster than it can write them.
+- [The whole log](configuration.md#the-whole-log) gives way to the rest: Veille refuses its lines when less than 10% of
+  its volume is free, or less than 2 GiB on a large one, and when they arrive faster than it can write them.
 - If the clock of the machine is ahead, Veille deletes the days that look too old, one every 30 seconds. Beyond 90 days,
   it also deletes the hourly totals and the issues.
 - If the file of a day is damaged, the traces and errors of this day disappear from the dashboard. Its hourly totals and

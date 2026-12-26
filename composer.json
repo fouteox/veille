@@ -1,6 +1,6 @@
 {
     "name": "fouteox/veille",
-    "description": "Self-hosted monitoring for Laravel: requests, jobs, commands, scheduled tasks, SQL queries and errors",
+    "description": "Self-hosted monitoring for Laravel, an open source alternative to Nightwatch: requests, jobs, commands, scheduled tasks, SQL queries and errors",
     "keywords": ["laravel", "monitoring", "observability", "apm", "performance", "self-hosted"],
     "homepage": "https://veille.fadogen.app",
     "license": "MIT",

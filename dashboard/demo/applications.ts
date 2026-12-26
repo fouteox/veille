@@ -58,7 +58,7 @@ export interface Application {
   servers: string[]
   /** The version of today, and the one before. */
   releases: [string, string]
-  /** It sends its whole log, which only the package of Laravel for PHP does yet. */
+  /** It sends its whole log, which its package does only when asked. */
   logs?: boolean
   entries: Entry[]
 }

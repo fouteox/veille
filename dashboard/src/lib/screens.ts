@@ -6,6 +6,7 @@ import ScrollText from '@lucide/svelte/icons/scroll-text'
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
 import SquareCheckBig from '@lucide/svelte/icons/square-check-big'
 import type {Component} from 'svelte'
+import {pathOf} from '#lib/links.ts'
 import {m} from '#lib/paraglide/messages.js'
 
 /** An entry of the menu. */
@@ -50,7 +51,7 @@ export const sections: Section[] = [
 
 /** The entry of the menu that leads to an address. */
 export function sectionOf(address: string): Section | undefined {
-  const top = `/${address.split(/[/?]/, 2)[1]}`
+  const top = `/${pathOf(address).split(/[/?]/, 2)[1]}`
   return sections.find(({path, views, details}) =>
     [path, details, ...(views ?? []).map(view => view.path)].includes(top)
   )

@@ -8,6 +8,7 @@
 !dashboard
 dashboard/.svelte-kit
 dashboard/build
+dashboard/build-demo
 dashboard/e2e
 dashboard/node_modules
 dashboard/playwright-report

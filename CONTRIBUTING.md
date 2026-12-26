@@ -49,6 +49,15 @@ write there what `git hash-object docs/<page>.md` prints: the tests of the site 
 the words of the French dashboard, in `dashboard/messages/fr.json`. If you do not write French, say so in the pull
 request, and someone else does it before the merge.
 
+The demo of the site is the dashboard itself, built a second time with `dashboard/demo/`, which answers in the page
+instead of a server. Its applications are imaginary: never put there what comes from a real one. When an
+answer of the API gains a field, `npm run check` fails until the demo gives it too. A new address needs its line in
+`dashboard/demo/api.ts`, and a test next to it. The demo also shows the dashboard without a running Veille, at `/demo/`:
+
+```bash
+npm run dev --prefix dashboard -- --mode demo
+```
+
 ## Checks
 
 Install what they use once, from the root:
@@ -124,5 +133,5 @@ crates, then the binaries with the tag that Packagist reads. If one of these ste
 never all of them: until then, no new version is proposed.
 
 The image of the site has no version. `.github/workflows/site.yml` publishes it after each change of `site/` and after each
-release. Its web server has a fixed version, which Dependabot updates in a pull request. It takes the documentation of
-the last release, so that the site never describes what nobody can install yet.
+release. Its web server has a fixed version, which Dependabot updates in a pull request. It takes the documentation
+and the demo of the last release, so that the site never shows what nobody can install yet.

@@ -16,6 +16,6 @@
     "allowUnusedLabels": false,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "e2e", "*.ts", "node_modules/$app/types"],
+  "include": ["src", "demo", "e2e", "*.ts", "node_modules/$app/types"],
   "exclude": ["src/lib/paraglide"]
 }

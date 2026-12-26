@@ -1,6 +1,16 @@
 # From the root of the repository: docker build --file site/Dockerfile .
 # Everything here has a fixed version, so that only a merge changes the site. Dependabot proposes the next ones.
-FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS site
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
+
+FROM node AS demo
+WORKDIR /src/dashboard
+COPY dashboard/package.json dashboard/package-lock.json dashboard/.npmrc ./
+RUN npm ci --ignore-scripts
+COPY protocol ../protocol
+COPY dashboard ./
+RUN npm run build:demo
+
+FROM node AS site
 WORKDIR /src/site
 COPY site/package.json site/package-lock.json site/.npmrc ./
 RUN npm ci --ignore-scripts
@@ -19,6 +29,7 @@ COPY --from=server /caddy /caddy
 COPY --from=site /usr/share/common-licenses/Apache-2.0 /usr/share/licenses/caddy/LICENSE
 COPY site/Caddyfile /Caddyfile
 COPY --from=site /src/site/dist /srv
+COPY --from=demo /src/dashboard/build-demo /srv/demo
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/caddy", "run", "--config", "/Caddyfile"]

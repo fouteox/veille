@@ -6,7 +6,8 @@ const en = {
   hero: {
     intro:
       'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite.',
-    guide: 'Read the installation guide'
+    guide: 'Read the installation guide',
+    demo: 'Try the demo'
   },
   lamp: {
     legend: 'The lamp of the dashboard compares your traffic with a usual day',
@@ -77,7 +78,8 @@ const fr: typeof en = {
   hero: {
     intro:
       'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite.',
-    guide: 'Lire le guide d’installation'
+    guide: 'Lire le guide d’installation',
+    demo: 'Essayer la démonstration'
   },
   lamp: {
     legend: 'La lampe du tableau de bord compare votre trafic à un jour habituel',

@@ -17,7 +17,8 @@ export default defineConfig({
     launchOptions: CHROMIUM_PATH === undefined ? {} : {executablePath: CHROMIUM_PATH}
   },
   projects: [
-    {name: 'interface', testIgnore: 'server.spec.ts', use: {baseURL: 'http://127.0.0.1:4173'}},
+    {name: 'interface', testIgnore: ['demo.spec.ts', 'server.spec.ts'], use: {baseURL: 'http://127.0.0.1:4173'}},
+    {name: 'demo', testMatch: 'demo.spec.ts', use: {baseURL: 'http://127.0.0.1:4174/demo/'}},
     // Only against a real server, whose link gives the address and the password.
     ...(server === undefined
       ? []
@@ -34,9 +35,12 @@ export default defineConfig({
           }
         ])
   ],
-  webServer: {
-    command: 'npm run build && npx vp preview --config e2e/vite.config.ts',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: CI === undefined
-  }
+  // One after the other: both builds use the same folder.
+  webServer: [
+    {command: 'npm run build && npx vp preview --config e2e/vite.config.ts', url: 'http://127.0.0.1:4173'},
+    {
+      command: 'npm run build:demo && npx vp preview --config e2e/vite.config.ts --mode demo',
+      url: 'http://127.0.0.1:4174/demo/'
+    }
+  ].map(served => ({...served, reuseExistingServer: CI === undefined}))
 })

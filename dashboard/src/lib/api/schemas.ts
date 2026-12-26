@@ -29,7 +29,7 @@ export const IssueState = v.picklist(['todo', 'resolved', 'ignored'])
 export type IssueState = v.InferOutput<typeof IssueState>
 
 /** What was decided about an issue. One that waits for the next deployment is in the list of the resolved ones. */
-const Decision = v.picklist([...IssueState.options, 'next_deployment'])
+export const Decision = v.picklist([...IssueState.options, 'next_deployment'])
 export type Decision = v.InferOutput<typeof Decision>
 
 /** Where an entry comes from. Empty or zero: unknown, or without object. */

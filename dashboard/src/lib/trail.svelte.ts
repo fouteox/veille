@@ -1,4 +1,4 @@
-import {FIRST_APP, appOf, link} from './links.ts'
+import {FIRST_APP, ROOT, appOf, link} from './links.ts'
 import {DEFAULT_PERIOD, periodOf, type Period} from './period.ts'
 
 const pathOf = (address: string) => address.split('?', 1).join('')
@@ -13,7 +13,7 @@ class Trail {
   /** Where an issue or a trace goes back. */
   back = $derived(this.steps.at(-2) ?? link({searchParams: new URLSearchParams({app: this.app})}, '/issues'))
   /** A trace belongs to the screen it was opened from. */
-  screen = $derived(this.steps.findLast(step => !step.startsWith('/traces/')) ?? '/issues')
+  screen = $derived(this.steps.findLast(step => !step.startsWith(`${ROOT}traces/`)) ?? `${ROOT}issues`)
 
   /** Remembers the screen just opened. */
   visit(route: string | null, url: URL): void {

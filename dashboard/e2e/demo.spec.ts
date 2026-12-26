@@ -75,6 +75,20 @@ test('the banner says that it is a demo, to everyone, and leads to the guide in 
   await expect(page.getByRole('link', {name: 'Installer Veille'})).toHaveAttribute('href', '/fr/docs/installation/')
 })
 
+test('the site opens it in the language of its page, and the reader may choose another', async ({page}) => {
+  const html = page.locator('html')
+  await page.goto('?lang=fr')
+  await expect(page).toHaveURL(/\/demo\/issues$/)
+  await expect(html).toHaveAttribute('lang', 'fr')
+  await page.goto('issues?lang=de')
+  await expect(page.getByRole('main')).toBeVisible()
+  await expect(html).toHaveAttribute('lang', 'fr')
+  await page.goto('routes?app=2&lang=fr')
+  await page.getByRole('button', {name: 'English'}).first().click()
+  await expect(html).toHaveAttribute('lang', 'en')
+  await expect(page).toHaveURL(/\/demo\/routes\?app=2$/)
+})
+
 test('the banner takes nothing from the menu, whose lamp stays in sight', async ({page}) => {
   await page.goto('routes')
   await settled(page)

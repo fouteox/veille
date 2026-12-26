@@ -109,6 +109,8 @@ export default defineConfig(({mode}) => ({
     oneGroup
   ],
   build: {license: {fileName: LICENSES}},
+  // The development server forgets the last slash of a folder, which links.ts counts on.
+  ...(mode === 'demo' && {define: {'import.meta.env.BASE_URL': JSON.stringify(`${demo.paths.base}/`)}}),
   server: {proxy: {'/api': {target: veille.origin, auth: `${veille.username}:${veille.password}`}}},
   // The clocks change in this time zone: UTC+1 in winter, UTC+2 in summer.
   test: {include: ['{demo,src}/**/*.test.ts'], env: {TZ: 'Europe/Paris'}}

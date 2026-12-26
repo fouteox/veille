@@ -156,12 +156,14 @@ fn is_named_laravel(metadata: &Metadata) -> bool {
     crates.any(|name| name == Some("laravel"))
 }
 
-/// A folder such as "serde-1.0.2", where only a dependency is.
+/// Whether the folder of a crate has its version, as in "serde-1.0.2": it is a dependency. Cargo leaves out the folder of
+/// the application, but not what leads to a crate next to it.
 fn is_versioned(file: &str) -> bool {
     let is_number = |part: &&str| part.starts_with(|char: char| char.is_ascii_digit());
     let is_version = |text: &str| text.split('.').take(3).filter(is_number).count() == 3;
-    file.split('/')
-        .any(|folder| folder.split('-').skip(1).any(is_version))
+    let folder = file.rsplit_once("/src/").map_or("", |(folder, _)| folder);
+    let name = folder.rsplit('/').next().unwrap_or(folder);
+    name.split('-').skip(1).any(is_version)
 }
 
 /// The level of the protocol for one of `tracing`.
@@ -476,6 +478,12 @@ mod tests {
             ("src/main.rs", Level::DEBUG, false, true),
             ("/srv/2026-12-25/src/a.rs", Level::INFO, false, true),
             ("app-2.0/src/v1.2.3.rs", Level::INFO, false, true),
+            (
+                "/build/shop-1.2.3/shared/src/lib.rs",
+                Level::INFO,
+                false,
+                true,
+            ),
             (
                 "/cargo/registry/src/index/rustls-0.23.1/src/lib.rs",
                 Level::WARN,

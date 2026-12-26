@@ -133,7 +133,9 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
       await page.goto(home)
       const links = await page.locator('.home a, .hero a, header a, footer a').all()
       const targets = await Promise.all(links.map(async link => (await link.getAttribute('href')) ?? ''))
-      const internal = targets.filter(target => target.startsWith('/') && target !== demo)
+      const opened = `${demo}?lang=${language}`
+      expect(targets).toContain(opened)
+      const internal = targets.filter(target => target.startsWith('/') && target !== opened)
       expect(internal.length).toBeGreaterThan(10)
       for (const target of internal) {
         const [address = '', anchor = ''] = target.split('#')

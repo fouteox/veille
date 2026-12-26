@@ -1,6 +1,7 @@
 import type {ClientInit} from '@sveltejs/kit/hooks'
 import {mount} from 'svelte'
 import {ROOT} from '#lib/links.ts'
+import {isLocale, setLocale} from '#lib/paraglide/runtime.js'
 import {init as start} from '../src/hooks.client.ts'
 import {Api} from './api.ts'
 import Banner from './Banner.svelte'
@@ -32,6 +33,15 @@ export const init: ClientInit = async () => {
   if (!location.pathname.startsWith(ROOT)) {
     location.replace(ROOT)
     await new Promise(() => {})
+  }
+  // The site opens the demo in the language of its own page, which may not be that of the browser.
+  const address = new URL(location.href)
+  const language = address.searchParams.get('lang')
+  if (isLocale(language)) {
+    void setLocale(language, {reload: false})
+    // Left there, it would undo the choice of another language.
+    address.searchParams.delete('lang')
+    history.replaceState(history.state, '', address)
   }
   await start()
   const network = globalThis.fetch

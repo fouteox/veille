@@ -37,7 +37,7 @@ const {title, hero} = textsIn(lang)
         <a class="button" href={getRelativeLocaleUrl(lang, 'docs/installation/')}>
           {hero.guide}
         </a>
-        <a href={demo}>{hero.demo}</a>
+        <a href={`${demo}?lang=${lang}`}>{hero.demo}</a>
       </div>
     </div>
     <Lamp />

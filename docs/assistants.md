@@ -64,9 +64,10 @@ applications](installation.md#several-applications), the assistant gives the nam
 
 ## Keep control
 
-The assistant receives what the dashboard shows. SQL values, and the emails, most tokens and the quoted values of error
-messages and of the lines of the log, are [already masked](configuration.md#packages). A name without quotes is not,
-unless you set `VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the company that runs its model.
+The assistant receives what the dashboard shows, except [the whole log](configuration.md#the-whole-log): it only reads
+the lines before an error. SQL values, and the emails, most tokens and the quoted values of error messages and of the
+lines of the log, are [already masked](configuration.md#packages). A name without quotes is not, unless you set
+`VEILLE_MASK_MESSAGES`. Like your code, what it reads goes to the company that runs its model.
 
 An error message, or a line of the log, can repeat what a visitor typed, including orders written for an assistant.
 Veille tells the assistant to treat these texts as data, but nothing guarantees that it obeys. While it reads Veille,

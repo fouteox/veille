@@ -284,7 +284,10 @@ func (h logHandler) read(e *entry, record slog.Record, isWritten bool) {
 		return
 	}
 	reported, location, message := false, "", record.Message
-	attributes := make([]slog.Attr, 0, record.NumAttrs())
+	var attributes []slog.Attr
+	if h.recorder.journal != nil {
+		attributes = make([]slog.Attr, 0, record.NumAttrs())
+	}
 	record.Attrs(func(a slog.Attr) bool {
 		switch a.Key {
 		case "type":
@@ -301,7 +304,9 @@ func (h logHandler) read(e *entry, record slog.Record, isWritten bool) {
 				return true
 			}
 		}
-		attributes = append(attributes, a)
+		if h.recorder.journal != nil {
+			attributes = append(attributes, a)
+		}
 
 		return true
 	})

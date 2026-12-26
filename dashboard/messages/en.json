@@ -375,7 +375,7 @@
   "loss_invalid": "Unknown format",
   "loss_invalid_help": "The package in the application and Veille probably have different versions.",
   "loss_relay": "Kept too long",
-  "loss_relay_help": "The server stayed out of reach and the relay hit its limit of 5 minutes or 32 MiB.",
+  "loss_relay_help": "The server stayed out of reach and the relay hit its limit of 5 minutes or 32 MiB, half of it for the lines of the log.",
   "loss_refused": "Refused by the server",
   "loss_refused_help": "Check that the relay has the right key and the same version as the server. Veille follows at most 50 applications.",
   "loss_storage": "Write not confirmed",

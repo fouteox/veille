@@ -380,7 +380,7 @@ fn a_line_that_was_lost_is_found_before_an_error() {
 }
 
 #[test]
-fn a_talkative_trace_keeps_its_entries_its_warnings_and_what_precedes_an_error() {
+fn a_talkative_trace_keeps_its_entries_its_warnings_its_queries_and_what_precedes_an_error() {
     let mut store = Store::new();
     let lines = (0..3000).map(|n| {
         logged(
@@ -398,16 +398,17 @@ fn a_talkative_trace_keeps_its_entries_its_warnings_and_what_precedes_an_error()
         logged(NOW + 1, 9, level::INFO, "order 290255"),
         line(NOW + 1, 9, level::INFO, "order ?"),
     ];
-    let entry = entry(NOW + 60, 7);
-    store.insert(lines.chain(before_error).chain([entry]).collect());
+    let after = [entry(NOW + 60, 7), query(NOW + 60, 9)];
+    store.insert(lines.chain(before_error).chain(after).collect());
     let events = store.trace(9);
     assert_eq!(events.len(), 2001);
     assert_eq!(
-        pick_all(&events[..3], ["label"]),
+        pick_all(&events[..4], ["label"]),
         [
             json!(["GET /7"]),
             json!(["line 2999"]),
-            json!(["order 290255"])
+            json!(["order 290255"]),
+            json!(["select 9"])
         ]
     );
 }

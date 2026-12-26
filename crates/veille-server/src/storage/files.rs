@@ -69,9 +69,10 @@ impl Files {
         Ok(())
     }
 
-    /// The log stops first: it must not take the room of the errors. An unreadable volume is for the write to tell.
+    /// The log stops first, a quarter before the end of a small volume: only the removal of a day gives room back, and
+    /// until then, the errors need theirs. An unreadable volume is for the write to tell.
     pub fn has_room_for_lines(&self) -> bool {
-        volume(&self.folder).map_or(true, |(_, free)| free / 2 >= self.kept_free)
+        volume(&self.folder).map_or(true, |(_, free)| free / 5 >= self.kept_free)
     }
 
     /// Since when a missing entry says something about the application. Before its start, or on a full disk, Veille

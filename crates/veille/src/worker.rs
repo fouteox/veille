@@ -277,6 +277,13 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("events.sock");
         let listener = UnixListener::bind(&path).unwrap();
+        // The socket holds less than these lines on some systems.
+        let reading = thread::spawn(move || {
+            let (mut client, _) = listener.accept().unwrap();
+            let mut read = Vec::new();
+            client.read_to_end(&mut read).unwrap();
+            read
+        });
         let queue = start(Transport::new(path.clone(), ""), Origin::default());
         let last_entries = queue.last_entries(path);
         // More than one write to Veille.
@@ -288,9 +295,7 @@ mod tests {
         drop((queue, last_entries));
         assert_eq!(pressure.queued.load(Relaxed), 0);
         assert_eq!(pressure.waiting.load(Relaxed), 0);
-        let (mut client, _) = listener.accept().unwrap();
-        let mut read = Vec::new();
-        client.read_to_end(&mut read).unwrap();
+        let read = reading.join().unwrap();
         let orders = read.windows(6).filter(|bytes| bytes == b"Order ");
         assert_eq!(orders.count(), 3000);
     }

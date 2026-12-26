@@ -3,6 +3,7 @@ import type {StarlightUserConfig} from '@astrojs/starlight/types'
 // Apart from the configuration, because the site takes it from the last release, with the pages that it names.
 export const sidebar: StarlightUserConfig['sidebar'] = [
   'docs/installation',
+  'docs/alternatives',
   // One page for each framework: the rest of the documentation is the same for all of them.
   {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
   {

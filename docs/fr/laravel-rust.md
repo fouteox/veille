@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob 29dd6249be676e3297c711bbc11eaac63b01a7ca -->
+<!-- Translated from docs/laravel-rust.md, git blob ebbb997726073a831e0c20e8c340b9c8b71a40e4 -->
 
 # Laravel for Rust
 

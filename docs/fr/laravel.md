@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 6505983015e54db5d61bf3e4085cf31bfe73e233 -->
+<!-- Translated from docs/laravel.md, git blob 9338e9a398ff04510529973ad724eacebc4d21a7 -->
 
 # Laravel for PHP
 

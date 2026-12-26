@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 66500f17d3d3b57fef76f86834f0c92aa699df3f -->
+<!-- Translated from docs/architecture.md, git blob 7a04b2fed85ca435e6f003ebdb4461992481587b -->
 
 # Architecture
 

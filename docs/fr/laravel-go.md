@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-go.md, git blob 07f4ed22ce34ff60fc163b2792c1de2aa5c7b3c9 -->
+<!-- Translated from docs/laravel-go.md, git blob 088dc237757193a1c913a3b3b8e7122ba44bbf61 -->
 
 # Laravel for Go
 

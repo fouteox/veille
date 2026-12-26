@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 47f011a54a9ed7be98dbe9b3f2c4477300581b1c -->
+<!-- Translated from docs/limits.md, git blob f4299d00d459623e6dd6da94385dd54ec4d13847 -->
 
 # Limites connues
 

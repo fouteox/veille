@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 07b2f673c740e4e0e725d914abfb0985e89bdf34 -->
+<!-- Translated from docs/configuration.md, git blob fc8248bfe4a985effa224a8e0855867f571b53e3 -->
 
 # Configuration
 

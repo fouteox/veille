@@ -78,32 +78,12 @@ to the relay. The log of the relay says whether it reaches Veille.
 Set them in the `.env` file of the application, or publish `config/veille.php` with
 `php artisan vendor:publish --tag=veille-config`. The [settings common to all packages](configuration.md#packages)
 apply. An empty `VEILLE_SOCKET` turns the package off, and `VEILLE_RELEASE` defaults to the commit seen by the last
-`composer install`: set it empty to show none. Laravel for PHP has three more settings:
+`composer install`: set it empty to show none. Laravel for PHP has two more settings:
 
 | Setting | Default | What it does |
 |---|---|---|
 | `VEILLE_FPM_PERSISTENT` | `false` | Keeps the connection to Veille open between two PHP-FPM requests. Each process then holds one |
-| `VEILLE_LOGS` | `false` | `true` sends every line of the log. See [The whole log](#the-whole-log) |
 | `VEILLE_BINARY` | downloaded | Path of a program that you compiled, for `php artisan veille` |
-
-## The whole log
-
-With `VEILLE_LOGS=true`, Veille keeps every line that your application writes to its log. The Log screen searches them,
-and each line leads to its trace, which shows the lines of the same request, job or command. Update Veille and its relays
-before you turn this on: an older one refuses the lines.
-
-- Only what your log keeps is sent, with its context: `LOG_LEVEL` applies. The data of the `Context` facade is not sent.
-- Numbers up to eight digits stay visible: they lead to an order or a user. The rest is
-  [masked](configuration.md#masking-of-messages) like the message of an error. In the context, any other text becomes
-  `?`, but the names of its keys stay.
-- A phone, card or one-time code is recognized by the word before it, as in `phone: 91234567` or `['otp' => 482913]`.
-  `Code 482913 sent` stays visible, as do a name without quotes and a password written in a sentence: put such values in
-  the context.
-- The lines leave after the response. A request or a job that lasts sends them about every second, when it writes a new
-  one. If it is killed, those that it wrote since it last sent some are lost.
-- A million lines take from 10 to 40 MB, depending on their length. They are deleted with their day, after
-  `VEILLE_RETENTION_DAYS`.
-- With `VEILLE_MASK_MESSAGES=true`, no line is sent.
 
 ## Packages that use Guzzle
 

@@ -77,7 +77,7 @@ const (
 	Query Kind = 4
 	HTTP  Kind = 5
 	Log   Kind = 7
-	// Line is a line of the log that is sent whatever happens to its entry. This package does not send any yet.
+	// Line is a line of the log that is sent whatever happens to its entry.
 	Line Kind = 8
 )
 

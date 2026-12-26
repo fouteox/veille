@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob 29dd6249be676e3297c711bbc11eaac63b01a7ca -->
+<!-- Translated from docs/laravel-rust.md, git blob ebbb997726073a831e0c20e8c340b9c8b71a40e4 -->
 
 # Laravel for Rust
 
@@ -91,6 +91,7 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - Quoi que ce soit sous Windows : l'application s'y compile, mais le crate n'enregistre rien.
 - L'attente d'un job. Laravel for Rust ne la donne pas.
 - Ce qui s'exécute dans une tâche `tokio::spawn`. Utilisez `laravel::task::spawn`, qui garde le lien avec la requête.
+  [Tout le journal](configuration.md#tout-le-journal) a aussi les lignes de cette tâche, mais sans lien avec leur requête.
 - Le travail d'une commande déclarée `long_running`, erreurs comprises.
 - Un appel sortant qui ne passe pas par le client HTTP de Laravel.
 - En dessous d'une erreur, une ligne qu'une dépendance écrit dans le journal, ou que l'application écrit avec le crate

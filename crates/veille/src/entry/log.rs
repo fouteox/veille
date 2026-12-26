@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, sync::Arc};
 use veille_protocol::MAX_LOG_LINES;
 
-/// A line that the application wrote to its log.
+/// A line that the application wrote to its log, kept for the next error.
 pub(super) struct Line {
     /// Among those of [`veille_protocol::level`].
     pub level: u16,

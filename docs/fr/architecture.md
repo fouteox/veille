@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 66500f17d3d3b57fef76f86834f0c92aa699df3f -->
+<!-- Translated from docs/architecture.md, git blob 7a04b2fed85ca435e6f003ebdb4461992481587b -->
 
 # Architecture
 
@@ -39,8 +39,9 @@ La première entrée d'une trace, qui est une requête, un job, une commande ou 
 du reste de la trace.
 
 Le paquet garde en mémoire les 20 dernières lignes du journal, et ne les masque et ne les envoie que si [une erreur
-suit](configuration.md#le-journal-avant-une-erreur). Quand il envoie [tout le journal](laravel.md#tout-le-journal), il
-masque les lignes à la fin de l'entrée, ou environ toutes les secondes dans une entrée longue.
+suit](configuration.md#le-journal-avant-une-erreur). Quand il envoie [tout le
+journal](configuration.md#tout-le-journal), il masque les lignes à la fin de l'entrée, ou environ toutes les secondes
+dans une entrée longue.
 
 Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
 classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un
@@ -61,7 +62,8 @@ ferait d'une même requête SQL plusieurs requêtes différentes : les commenta
 paramètres.
 
 Une goroutine d'arrière-plan masque, encode et écrit les entrées. Sa file en garde jusqu'à 1 024, ou
-8 Mo. Les suivantes sont comptées comme perdues.
+8 Mo. Les suivantes sont comptées comme perdues. Les lignes de [tout le journal](configuration.md#tout-le-journal) s'y
+regroupent pendant 20 ms, et sont perdues en premier, quand la file est à moitié pleine.
 
 ### Laravel for Rust
 
@@ -72,8 +74,9 @@ contiennent pas le texte des requêtes SQL ni des erreurs : le crate l'obtient 
 n'ajoute aucun middleware, car Laravel for Rust est plus rapide quand il n'y en a aucun.
 
 Un thread masque, encode et écrit. Il se réveille au plus toutes les 20 ms, car le réveiller à chaque requête coûterait
-plus cher que d'enregistrer la requête. Sa file contient 8 Mo. Au-delà, les entrées sont comptées comme perdues. Quand le
-processus s'arrête, le thread a cinq secondes pour envoyer ce qui reste.
+plus cher que d'enregistrer la requête. Sa file contient 8 Mo. Au-delà, les entrées sont comptées comme perdues. Les
+lignes de [tout le journal](configuration.md#tout-le-journal) sont perdues en premier, quand la file est à moitié
+pleine. Quand le processus s'arrête, le thread a cinq secondes pour envoyer ce qui reste.
 
 ## Veille
 

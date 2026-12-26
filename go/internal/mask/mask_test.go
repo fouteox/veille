@@ -36,6 +36,14 @@ type vectors struct {
 		Raw    [][2]any
 		Masked string
 	} `json:"long_messages"`
+	Log struct {
+		Root     string
+		Messages struct{ Common []pair }
+		Contexts []struct {
+			Context json.RawMessage
+			Line    string
+		}
+	}
 }
 
 // repeated is a long text, of which the file only says how many times each part comes.

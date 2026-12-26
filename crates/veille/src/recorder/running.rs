@@ -1,6 +1,8 @@
 use crate::{
     entry::{Entry, MAX_FOLLOW_UPS},
-    masking::readable_message,
+    journal::Line,
+    masking::{Field, readable_message},
+    recorder::Lines,
     trace::Trace,
     worker::Queue,
 };
@@ -14,7 +16,7 @@ use tracing_subscriber::{
     Registry,
     registry::{LookupSpan, Scope, SpanRef},
 };
-use veille_protocol::{ERROR_ONLY, Kind, level};
+use veille_protocol::{ERROR_ONLY, Kind};
 
 /// Where the trace is, among the hidden values of the context of Laravel. They go with the queued jobs.
 const TRACE: &str = "veille";
@@ -38,7 +40,7 @@ pub(super) struct Running(Arc<Shared>);
 struct Shared {
     state: Mutex<State>,
     queue: Queue,
-    keeps_log: bool,
+    lines: Lines,
 }
 
 struct State {
@@ -47,8 +49,13 @@ struct State {
     follow_ups_left: Option<usize>,
 }
 
+/// The text of an error, with those that caused it.
+pub(super) fn message_of(error: &laravel::Error) -> String {
+    readable_message(&format!("{error:#}")).to_owned()
+}
+
 impl Running {
-    pub fn new(entry: Entry, queue: Queue, keeps_log: bool) -> Self {
+    pub fn new(entry: Entry, queue: Queue, lines: Lines) -> Self {
         let state = Mutex::new(State {
             entry,
             follow_ups_left: None,
@@ -56,7 +63,7 @@ impl Running {
         Self(Arc::new(Shared {
             state,
             queue,
-            keeps_log,
+            lines,
         }))
     }
 
@@ -131,17 +138,29 @@ impl Running {
         }
     }
 
-    pub fn report(&self, error: &laravel::Error) {
-        let message = format!("{error:#}");
-        let message = readable_message(&message).to_owned();
-        drop(self.update(|entry| entry.report(error.clone(), message.clone())));
-        self.log(level::ERROR, message);
-    }
-
-    /// Keeps a line of the log for the next error. After its own error, which it does not precede.
-    pub fn log(&self, level: u16, message: String) {
-        if self.0.keeps_log {
-            self.update(|entry| entry.log(level, message));
+    /// Keeps a line of the log for the next error, and sends it when the application asks for them all. After its own
+    /// error, which it does not precede.
+    pub fn log(&self, level: u16, message: String, fields: Vec<Field>) {
+        let Shared { lines, queue, .. } = &*self.0;
+        match lines {
+            Lines::None => {}
+            Lines::BeforeAnError => {
+                self.update(|entry| entry.log(level, message));
+            }
+            Lines::All => {
+                if self.kind() == Kind::Job && Context::current().is_some() {
+                    // It leaves before the end of the job, which gives its trace to the others.
+                    self.adopt_shared_trace();
+                }
+                let (place, start_us) = self.update(|entry| entry.log(level, message.clone()));
+                queue.line(Line {
+                    place: Some(place),
+                    level,
+                    start_us,
+                    message,
+                    fields,
+                });
+            }
         }
     }
 

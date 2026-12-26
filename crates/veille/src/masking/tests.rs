@@ -2,19 +2,39 @@
 use super::*;
 use laravel::db::Driver;
 use serde::Deserialize;
-use std::iter;
+use serde_json::value::RawValue;
+use std::{borrow::Cow, collections::HashSet, iter};
 
 #[derive(Deserialize)]
 struct Vectors {
     canary: String,
     sql: Vec<Query>,
-    sql_values: Vec<Value>,
+    sql_values: Vec<SqlValue>,
     long_sql: Vec<LongQuery>,
     long_messages: Vec<LongMessage>,
     messages: Messages,
     queues: Vec<Case>,
     hosts: Vec<Case>,
     lines: Vec<Shortened>,
+    log: LogCases,
+}
+
+#[derive(Deserialize)]
+struct LogCases {
+    root: String,
+    messages: LogMessages,
+    contexts: Vec<LogContext>,
+}
+
+#[derive(Deserialize)]
+struct LogMessages {
+    common: Vec<Case>,
+}
+
+#[derive(Deserialize)]
+struct LogContext {
+    context: Box<RawValue>,
+    line: String,
 }
 
 #[derive(Deserialize)]
@@ -25,7 +45,7 @@ struct Query {
 }
 
 #[derive(Deserialize)]
-struct Value {
+struct SqlValue {
     dialect: String,
     value: String,
 }
@@ -310,5 +330,104 @@ fn a_line_has_no_control_character_and_no_half_character() {
         };
         let line = Text::line(&raw, case.max_bytes);
         assert_eq!((line.value, line.is_cut), (case.line, case.cut));
+    }
+}
+
+#[test]
+fn a_line_keeps_the_numbers_that_lead_to_an_order_or_a_user() {
+    let LogCases { root, messages, .. } = vectors().log;
+    for case in messages.common {
+        assert_eq!(
+            line(&case.raw, &[], &root).value,
+            case.masked,
+            "{}",
+            case.raw
+        );
+    }
+}
+
+#[test]
+fn data_gives_its_names_its_numbers_and_nothing_of_its_texts() {
+    for case in vectors().log.contexts {
+        let raw = case.context.get();
+        let masked = line(&format!("Order {raw}"), &[], "");
+        assert_eq!(masked.value, format!("Order {{{}}}", case.line), "{raw}");
+    }
+}
+
+#[test]
+fn a_line_hides_at_least_what_an_error_hides_except_short_numbers() {
+    let words = |text: &str| -> HashSet<String> {
+        let words = text.split(|char: char| !char.is_alphabetic());
+        words.map(str::to_owned).collect()
+    };
+    for case in vectors().messages.common {
+        let shown = words(&line(&case.raw, &[], "").value);
+        let known = words(&message(&case.raw, "").value);
+        assert!(shown.is_subset(&known), "{}: {shown:?}", case.raw);
+    }
+}
+
+fn number(key: impl Into<Cow<'static, str>>) -> Field {
+    Field {
+        key: key.into(),
+        value: Value::Text("1".to_owned()),
+    }
+}
+
+#[test]
+fn the_data_of_a_line_has_bounds() {
+    let many: Vec<_> = (0..1000).map(|index| number(format!("k{index}"))).collect();
+    let masked = line("", &many, "").value;
+    assert_eq!(masked.split(' ').count(), MAX_FIELDS);
+    assert!(masked.ends_with("k49=1"));
+    let deep = (0..10).fold(number("id"), |field, _| Field {
+        key: "in".into(),
+        value: Value::Fields(vec![field]),
+    });
+    assert_eq!(line("", &[deep], "").value, "in.in.in.in.in=?");
+}
+
+#[test]
+fn a_line_is_cut_with_its_data() {
+    let long: Vec<_> = (0..40)
+        .map(|index| number(format!("{}{index}", "k".repeat(60))))
+        .collect();
+    let masked = line("Order paid", &long, "");
+    assert!(masked.value.starts_with("Order paid kkk"));
+    assert_eq!((masked.value.len(), masked.is_cut), (1024, true));
+    assert!(line(&format!("{{\"id\":1}}{}", " ".repeat(9000)), &[], "").is_cut);
+}
+
+#[test]
+fn a_text_that_is_not_json_is_read_as_text() {
+    for (raw, masked) in [
+        (r#"Sent {"id":7,"name":"Smith""#, "Sent {?:7,?:?"),
+        (r#"Sent {"id" 7} ]"#, "Sent {? 7} ]"),
+        (r#"Sent {"a":[1,{"id":7}}"#, "Sent {?:[1,{?:7}}"),
+        (r#"Sent {"id":7]"#, "Sent {?:7]"),
+    ] {
+        assert_eq!(line(raw, &[], "").value, masked);
+    }
+    let nested = format!("Sent {}{}", "[".repeat(4000), "]".repeat(4000));
+    assert!(line(&nested, &[], "").value.len() <= 1024);
+}
+
+#[test]
+fn no_hint_misses_what_its_pattern_replaces() {
+    let Vectors {
+        messages,
+        queues,
+        log,
+        ..
+    } = vectors();
+    let cases = [messages.common, queues, log.messages.common];
+    let texts: Vec<_> = cases.iter().flatten().map(|case| &*case.raw).collect();
+    // What a pattern leaves may also be next to another text.
+    let pairs = texts.windows(2).map(<[&str]>::concat);
+    for text in pairs.chain(texts.iter().map(|&text| text.to_owned())) {
+        for patterns in [&message::COPIES, &message::DATA, &log::LINE] {
+            assert_eq!(patterns.missed(&text), None, "{text}");
+        }
     }
 }

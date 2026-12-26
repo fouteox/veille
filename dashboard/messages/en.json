@@ -334,7 +334,7 @@
   "logs_older": "Show older lines",
   "logs_reached": "Searched back to {at}.",
   "logs_no_match": "No line found in this period.",
-  "logs_off": "This application does not send its whole log. With Laravel for PHP, add VEILLE_LOGS=true to its .env file, then deploy it again. With VEILLE_MASK_MESSAGES=true, nothing is sent.",
+  "logs_off": "This application does not send its whole log. Add VEILLE_LOGS=true to its .env file, then deploy it again. With VEILLE_MASK_MESSAGES=true, nothing is sent.",
   "logs_masking": "Emails, quoted texts, long numbers and secrets, as in password=…, are masked before they leave the application. The rest stays visible: names, postal addresses, numbers up to eight digits, a password written in a sentence.",
   "logs_note": "A line must hold every word, in any order. A part of a word is enough, but a number is searched whole: 290 does not find 290255. What the application masks cannot be searched: quoted texts, addresses, passwords, long numbers. The time of a line opens its trace.",
   "live_title": "Live activity",

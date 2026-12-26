@@ -1,7 +1,7 @@
 use crate::{
     config::Veille,
     entry::Origin,
-    recorder::{self, schedule},
+    recorder::{self, Lines, schedule},
     transport::Transport,
     worker,
 };
@@ -71,16 +71,21 @@ impl ServiceProvider for VeilleServiceProvider {
             root: app.config().app.base_path.to_string_lossy().into_owned(),
             masks_messages: settings.mask_messages,
         };
+        let lines = match (settings.mask_messages, settings.logs) {
+            // Entirely masked, a line would say nothing.
+            (true, _) => Lines::None,
+            (_, false) => Lines::BeforeAnError,
+            (_, true) => Lines::All,
+        };
         let queue = worker::start(Transport::new(socket.clone(), &name), origin);
-        // Entirely masked, a line would say nothing.
-        let log = (!settings.mask_messages).then_some(&app.config().logging);
-        let layer = recorder::layer(queue.clone(), settings.sample_percent, log);
+        let logging = &app.config().logging;
+        let layer = recorder::layer(queue.clone(), settings.sample_percent, lines, logging);
         // Dropped with the application.
         app.instance(queue.last_entries(socket));
         app.logging().layer(layer);
         app.errors()
             .capture_backtraces(true)
-            .report_all(recorder::report);
+            .report_all(recorder::reporter(queue.clone(), lines));
         let events = app.events();
         events
             .listen_at_dispatch(recorder::job_processed)

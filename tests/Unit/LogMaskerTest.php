@@ -10,7 +10,7 @@ use Veille\Tests\Support\MaskingVectors;
 
 test('a line keeps the numbers that lead to an order or a user', function (string $raw, string $masked) {
     expect(LogMasker::line($raw, root: MaskingVectors::read()->log['root'])->value)->toBe($masked);
-})->with(MaskingVectors::read()->log['messages']);
+})->with([...MaskingVectors::read()->log['messages']['common'], ...MaskingVectors::read()->log['messages']['php']]);
 
 test('a context gives its names, its numbers and nothing of its texts', function (array $context, string $line) {
     expect(LogMasker::context($context))->toBe($line);

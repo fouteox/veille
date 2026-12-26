@@ -36,8 +36,8 @@ The first entry of a trace, which is a request, job, command or scheduled task, 
 entry that fails or takes more than a second keeps its own details in any case, but not those of the rest of the trace.
 
 The package keeps the last 20 lines of the log in memory, and masks and sends them only if [an error
-follows](configuration.md#log-before-an-error). When it sends [the whole log](laravel.md#the-whole-log), it masks the
-lines at the end of the entry, or about every second in a long one.
+follows](configuration.md#log-before-an-error). When it sends [the whole log](configuration.md#the-whole-log), it
+masks the lines at the end of the entry, or about every second in a long one.
 
 An error is a 5xx response, or an error that the application reports or logs. Veille groups errors by class and by
 function of the application. The message can change each time, and the line at each deployment. A failed job, command or
@@ -56,7 +56,8 @@ Laravel for Go masks the SQL first, with the grammar of each database. The packa
 query into several: comments, list lengths and parameter names.
 
 A background goroutine masks, encodes and writes the entries. Up to 1,024 of them, or 8 MB, can wait in its queue.
-The next ones are counted as lost.
+The next ones are counted as lost. The lines of [the whole log](configuration.md#the-whole-log) gather there for 20 ms,
+and are lost first, when half of the queue is taken.
 
 ### Laravel for Rust
 
@@ -67,7 +68,8 @@ contain the text of queries and errors, so the crate gets it from the hooks of L
 for Rust runs faster without any.
 
 A thread masks, encodes and writes. It wakes up at most every 20 ms, because waking it for each request would cost more
-than recording the request. Its queue holds 8 MB. Beyond that, entries are counted as lost. When the process stops, the
+than recording the request. Its queue holds 8 MB. Beyond that, entries are counted as lost. The lines of [the
+whole log](configuration.md#the-whole-log) are lost first, when half of the queue is taken. When the process stops, the
 thread has five seconds to send what remains.
 
 ## Veille

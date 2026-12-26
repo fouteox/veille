@@ -50,6 +50,7 @@ Besides [what no package records](limits.md#what-no-package-records):
   reports, or where the job is declared. A panic, a query and an outgoing request do have their line.
 - What uses `net/http` or `database/sql` directly.
 - What is logged without the context of the request, job, command or task: use `slog.InfoContext`, not `slog.Info`.
+  [The whole log](configuration.md#the-whole-log) has these lines too, but without a link to their request.
 - The work of a command that never ends. If it declares `LongRunning`, the spans that it opens with `tracing.Start` are
   recorded.
 - How long a job waited after its first attempt. The first wait includes the delay that the application chose, and the

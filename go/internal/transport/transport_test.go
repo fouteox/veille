@@ -305,6 +305,55 @@ func TestTheMemoryOfWhatWaitsIsLimited(t *testing.T) {
 	}
 }
 
+func TestTheLinesOfTheLogLeaveHalfOfTheRoomToTheRest(t *testing.T) {
+	socket := newSocket(t)
+	// Veille is away, and the first message holds the background until all the others are sent.
+	sender, all := transport.New(socket, nil), make(chan struct{})
+	started := make(chan struct{})
+	sender.Send(transport.Message{Encode: func() []byte { close(started); <-all; return nil }})
+	<-started
+	encoded := map[bool]int{}
+	for _, givesWay := range []bool{true, false} {
+		for range 10 {
+			sender.Send(transport.Message{Events: 1, Bytes: 1 << 20, GivesWay: givesWay, Encode: func() []byte {
+				encoded[givesWay]++
+
+				return frame(1)
+			}})
+		}
+	}
+	close(all)
+	if err := sender.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if encoded[true] != 4 || encoded[false] != 4 {
+		t.Errorf("got %v", encoded)
+	}
+	if lost := losses(t, socket); lost != 20 {
+		t.Errorf("%d events are lost, want 20", lost)
+	}
+}
+
+func TestTheLinesOfTheLogLeaveAfterTheRest(t *testing.T) {
+	sender, all := transport.New(newSocket(t), nil), make(chan struct{})
+	started := make(chan struct{})
+	sender.Send(transport.Message{Encode: func() []byte { close(started); <-all; return nil }})
+	<-started
+	var order []bool
+	for _, givesWay := range []bool{true, true, false, false} {
+		sender.Send(transport.Message{GivesWay: givesWay, Encode: func() []byte {
+			order = append(order, givesWay)
+
+			return nil
+		}})
+	}
+	close(all)
+	shutdown(t, sender)
+	if !slices.Equal(order, []bool{false, false, true, true}) {
+		t.Errorf("got %v", order)
+	}
+}
+
 func TestAMessageTooLargeIsCountedEvenAlone(t *testing.T) {
 	socket := newSocket(t)
 	sender := transport.New(socket, nil)

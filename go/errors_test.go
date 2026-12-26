@@ -132,10 +132,10 @@ func TestALoggedErrorIsKeptUnlessAnotherOneIsReported(t *testing.T) {
 }
 
 // writingTheLogs lets the application write what goes to the default logger, until the end of the test.
-func writingTheLogs(t *testing.T, options laravel.Options) laravel.Options {
-	t.Helper()
+func writingTheLogs(tb testing.TB, options laravel.Options) laravel.Options {
+	tb.Helper()
 	previous := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	tb.Cleanup(func() { slog.SetDefault(previous) })
 	options.LogHandler = func(next slog.Handler, _ *config.Env) (slog.Handler, error) {
 		slog.SetDefault(slog.New(next))
 

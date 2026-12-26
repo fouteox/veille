@@ -365,6 +365,17 @@ fn a_write_never_takes_the_last_room_of_the_machine() {
 }
 
 #[test]
+fn the_log_leaves_room_to_the_errors_until_a_day_expires() {
+    let mut store = Store::new();
+    let (_, free) = volume(store.folder.path()).unwrap();
+    for (kept_free, has_room) in [(free / 4, false), (free / 6, true)] {
+        store.files.kept_free = kept_free;
+        store.files.ensure_room(NOW).unwrap();
+        assert_eq!(store.files.has_room_for_lines(), has_room);
+    }
+}
+
+#[test]
 fn a_small_volume_is_almost_all_for_the_events() {
     const GIB: u128 = 1 << 30;
     assert!((GIB / 100..GIB / 10).contains(&reserve(GIB)));

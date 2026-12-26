@@ -126,6 +126,34 @@ fn a_batch_keeps_the_events_of_each_application_apart() {
 }
 
 #[test]
+fn a_batch_loses_its_lines_and_nothing_else() {
+    let line = Event {
+        kind: Kind::Line,
+        flags: flag::KEPT | flag::DETAIL,
+        ..sample_event(200, 0)
+    };
+    let line = line.encode().unwrap();
+    let mut batch = batch_of(&[("Shop", 1)]);
+    let mut other = Batch::default();
+    for name in ["Blog", "Shop"] {
+        assert_eq!(batch.push(&name.into(), &line), Push::Added);
+        assert_eq!(other.push(&name.into(), &line), Push::Added);
+    }
+    assert!(other.append_if_fits(&batch_of(&[("Shop", 2), ("Blog", 3)])));
+    assert!(batch.append_if_fits(&other));
+    assert_eq!((batch.event_count(), batch.drop_lines()), (7, 4));
+    assert_eq!((batch.event_count(), batch.drop_lines()), (3, 0));
+    // Its places are still right for what comes next.
+    assert_eq!(batch.push(&"Blog".into(), &line), Push::Added);
+    assert!(batch.append_if_fits(&batch_of(&[("Shop", 4)])));
+    assert_eq!(batch.drop_lines(), 1);
+    assert_eq!(
+        received(batch),
+        [("Shop".into(), vec![1, 2, 4]), ("Blog".into(), vec![3])]
+    );
+}
+
+#[test]
 fn an_event_without_a_name_never_joins_the_application_before_it() {
     let event = sample_event(200, 9).encode().unwrap();
     let mut named = batch_of(&[("Shop", 1)]);

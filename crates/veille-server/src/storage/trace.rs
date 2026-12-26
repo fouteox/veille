@@ -130,11 +130,12 @@ impl First {
         }
     }
 
-    /// The entries first, then the log before their errors and its warnings, never to lose them at the limit.
+    /// The entries first, then the log before their errors and its warnings, never to lose them at the limit. Its other
+    /// lines come last: the Log screen has them too.
     fn cut(&mut self) {
         self.0.sort_by_key(|Found { event, .. }| {
             let rank = match event.kind {
-                Kind::Line if event.status < level::WARNING => 2,
+                Kind::Line if event.status < level::WARNING => 3,
                 Kind::Query | Kind::Http => 2,
                 Kind::Log | Kind::Line => 1,
                 Kind::Request | Kind::Job | Kind::Command | Kind::Task => 0,

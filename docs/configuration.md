@@ -129,7 +129,7 @@ The rest stays visible, such as a name without quotes, or the end of `password: 
 
 When a request, job, command or scheduled task fails, or meets an error, the package also sends the last 20 lines that
 the application wrote to its log before this error. The issue and the trace show them. Without an error, no line is
-sent.
+sent, unless you ask for [the whole log](#the-whole-log).
 
 - Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In PHP, neither are the
   deprecations, and in Go and Rust, the lines of Laravel itself below a warning. In Rust, neither are the lines of the
@@ -142,20 +142,23 @@ sent.
 
 With `VEILLE_LOGS=true`, Veille keeps every line that your application writes to its log. The Log screen searches them,
 and each line leads to its trace, which shows the lines of the same request, job or command. Update Veille and its relays
-before you turn this on: an older one refuses the lines.
+before you turn this on: an older relay refuses the lines, and an older Veille refuses everything that a newer relay
+sends with them, errors included.
 
 - The same lines as [before an error](#log-before-an-error) are sent, but all of them and with their data. That of
   `Context` in PHP, of Laravel's `log.With` in Go and of the spans in Rust stays in the application. In Go, that of
   `slog.With` is sent.
 - Numbers up to eight digits, dates and references such as `ORD-290255` stay visible: they lead to an order or a user.
   The rest is [masked](#masking-of-messages) like the message of an error. In the data, any other text becomes `?`, but
-  the names of its keys stay. In PHP, so do the value of an enum and the number of a model.
+  the names of its keys stay. In PHP, so do the value of an enum and the number of a model. In Rust, a list that is
+  written with `?`, such as `ids = ?ids`, becomes `?` too.
 - A phone, card or one-time code is recognized by the word before it, as in `phone: 91234567` or `otp=482913`.
   `Code 482913 sent` stays visible, as do a name without quotes and a password written in a sentence: put such values in
   the data.
-- In PHP, the lines leave after the response. A request or a job that lasts sends them about every second, when it
-  writes a new one. If it is killed, those that it wrote since it last sent some are lost. In Go and Rust, they leave
-  within a fraction of a second.
-- A million lines take from 10 to 40 MB, depending on their length. They are deleted with their day, after
-  `VEILLE_RETENTION_DAYS`.
+- In PHP, the lines leave after the response. A request or a job that lasts sends them about every second, or every
+  500 lines, when it writes a new one. If it is killed, those that it wrote since it last sent some are lost. In Go and
+  Rust, they leave within a fraction of a second.
+- A million short lines, of about 100 characters, take from 10 to 40 MB. Long ones, with a lot of data, can take 200 MB.
+  They are deleted with their day, after `VEILLE_RETENTION_DAYS`. When the volume is [three quarters
+  full](limits.md#lost-events), the new lines are refused until then.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.

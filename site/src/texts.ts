@@ -28,7 +28,7 @@ const en = {
     points: [
       {
         name: 'Masking',
-        text: 'SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP addresses and long numbers in error messages. An unquoted name stays visible, unless you <a href="/docs/configuration/#packages">mask the whole message</a>.'
+        text: 'SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP addresses and long numbers in error messages and in the log. An unquoted name stays visible, unless you <a href="/docs/configuration/#packages">mask the whole message</a>.'
       },
       {
         name: 'When Veille is down',
@@ -99,7 +99,7 @@ const fr: typeof en = {
     points: [
       {
         name: 'Masquage',
-        text: 'Les valeurs SQL sont masquées dans votre application, avant tout envoi. Dans les messages d’erreur, les valeurs entre guillemets, les e-mails, la plupart des jetons, les adresses IP et les longs nombres le sont aussi. Un nom sans guillemets reste visible, sauf si vous <a href="/fr/docs/configuration/#paquets">masquez tout le message</a>.'
+        text: 'Les valeurs SQL sont masquées dans votre application, avant tout envoi. Dans les messages d’erreur et dans le journal, les valeurs entre guillemets, les e-mails, la plupart des jetons, les adresses IP et les longs nombres le sont aussi. Un nom sans guillemets reste visible, sauf si vous <a href="/fr/docs/configuration/#paquets">masquez tout le message</a>.'
       },
       {
         name: 'Quand Veille est arrêtée',

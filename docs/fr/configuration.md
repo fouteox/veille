@@ -111,6 +111,7 @@ Les paquets de tous les frameworks lisent ces réglages dans l'environnement de 
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket de Veille. Laravel for PHP essaie d'abord celle de `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Pourcentage des traces qui gardent leurs requêtes SQL et leurs appels sortants. Les autres sont tout de même comptées, et une requête, un job, une commande ou une tâche qui échoue ou dépasse une seconde garde toujours les siens |
 | `VEILLE_MASK_MESSAGES` | `false` | `true` masque tout le message des erreurs, et n'envoie aucune ligne du journal. Voir [Le masquage des messages](#le-masquage-des-messages) |
+| `VEILLE_LOGS` | `false` | `true` envoie toutes les lignes du journal. Voir [Tout le journal](#tout-le-journal) |
 | `VEILLE_APP_NAME` | `APP_NAME` | Nom de l'application dans Veille, quand [plusieurs applications](installation.md#plusieurs-applications) la partagent |
 | `VEILLE_RELEASE` | commit Git, aucune en Rust | Version de l'application, affichée avec chaque requête, job et problème |
 | `VEILLE_SERVER_NAME` | nom d'hôte | Nom affiché pour ce serveur |
@@ -140,10 +141,32 @@ montrent. Sans erreur, aucune ligne n'est envoyée.
 
 - Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Ne le sont
   pas non plus, en PHP, les annonces d'obsolescence (*deprecations*) et, en Go et en Rust, les lignes de Laravel
-  lui-même en dessous d'un avertissement.
+  lui-même en dessous d'un avertissement. En Rust, les lignes des autres dépendances en dessous d'une erreur ne le sont
+  pas non plus.
 - Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
   accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go ou en Rust, qui termine son
   texte.
 - Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.
 
-Laravel for PHP peut aussi envoyer [tout le journal](laravel.md#tout-le-journal).
+### Tout le journal
+
+Avec `VEILLE_LOGS=true`, Veille garde toutes les lignes que votre application écrit dans son journal. L'écran Journal les
+recherche, et chaque ligne mène à sa trace, qui montre les lignes de la même requête, du même job ou de la même commande.
+Mettez à jour Veille et ses relais avant d'activer ce réglage : une version plus ancienne refuse ces lignes.
+
+- Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs données.
+  Celles de `Context` en PHP, du `log.With` de Laravel en Go et des spans en Rust restent dans l'application. En Go,
+  celles de `slog.With` sont envoyées.
+- Les nombres jusqu'à huit chiffres, les dates et les références comme `ORD-290255` restent visibles : ils mènent à une
+  commande ou à un utilisateur. Le reste est [masqué](#le-masquage-des-messages) comme le message d'une erreur. Dans les
+  données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum et le numéro
+  d'un modèle restent aussi.
+- Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
+  `otp=482913`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets ou un mot de passe écrit dans une
+  phrase : placez ces valeurs dans les données.
+- En PHP, les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes,
+  quand il en écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont perdues. En Go et en
+  Rust, elles partent en une fraction de seconde.
+- Un million de lignes prend de 10 à 40 Mo selon leur longueur. Elles sont supprimées avec leur jour, après
+  `VEILLE_RETENTION_DAYS`.
+- Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.

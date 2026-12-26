@@ -13,6 +13,7 @@
 //   - VEILLE_SAMPLE_PERCENT is the share of the traces that keep their queries and outgoing requests, 100 by default.
 //     Every entry is counted, and those that fail or take more than one second always keep theirs.
 //   - VEILLE_MASK_MESSAGES masks the whole message of the errors, and sends no line of the log before them.
+//   - VEILLE_LOGS sends every line of the log, which Veille can then search. Numbers up to eight digits stay in them.
 //   - VEILLE_APP_NAME is the name of the application in Veille, that of Laravel by default: APP_NAME.
 //   - VEILLE_SERVER_NAME is the name shown for this server, its host name by default.
 //   - VEILLE_RELEASE is the version shown with each entry. By default, it is the commit that Go keeps in the program.
@@ -52,7 +53,7 @@ func Monitor(options laravel.Options) laravel.Options {
 	provider := &tracerProvider{recorder: r, next: options.TracerProvider}
 	options.TracerProvider = provider
 	options.QueryListener = queryListener(options.QueryListener)
-	options.Packages = append(slices.Clip(options.Packages), &installation{r, provider})
+	options.Packages = append(slices.Clip(options.Packages), &installation{r, provider, options.Logger != nil})
 	middleware := options.Middleware
 	options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
 		if middleware != nil {
@@ -85,6 +86,8 @@ func queryListener(next db.Listener) db.Listener {
 type installation struct {
 	recorder *recorder
 	provider *tracerProvider
+	// hasLogger says that the application gives its own logger, which ignores the levels of each package.
+	hasLogger bool
 }
 
 // Register reads the settings, then listens to what the spans do not tell.
@@ -109,6 +112,9 @@ func (i *installation) Register(app *laravel.Registrar) error {
 	r.release, _ = mask.Line(env.String("VEILLE_RELEASE", revision()), protocol.MaxShortText)
 	r.root = cfg.App.BasePath
 	r.key = cfg.App.Key
+	if !i.hasLogger {
+		r.log = cfg.Log
+	}
 	r.environment = string(cfg.App.Env)
 	if socket = env.String("VEILLE_SOCKET", socket); socket == noSocket {
 		r.transport = nil
@@ -116,6 +122,9 @@ func (i *installation) Register(app *laravel.Registrar) error {
 	}
 	name, _ := mask.Line(env.String("VEILLE_APP_NAME", cfg.App.Name), protocol.MaxShortText)
 	r.transport = transport.New(socket, protocol.AppendApplication(nil, strings.TrimSpace(name)))
+	if env.Bool("VEILLE_LOGS", false) && !r.maskMessages {
+		r.journal = &journal{transport: r.transport, root: r.root}
+	}
 
 	app.Errors(web.Errors{Report: r.report})
 	app.LogHandler(r.logHandler)
@@ -133,6 +142,7 @@ func (i *installation) Register(app *laravel.Registrar) error {
 // A recorder turns what happens in one application into entries.
 type recorder struct {
 	transport     *transport.Transport // nil when nothing is recorded
+	journal       *journal             // nil without the whole log
 	stacks        *stack.Formatter
 	handlers      handlers
 	samplePercent uint8
@@ -141,6 +151,7 @@ type recorder struct {
 	release       string
 	root          string
 	key           string
+	log           config.Log
 	environment   string
 
 	pendingJobs
@@ -156,6 +167,9 @@ func (r *recorder) shutdown(ctx context.Context) error {
 		return nil
 	}
 	r.finishPendingJobs()
+	if r.journal != nil {
+		r.journal.flush()
+	}
 
 	return r.transport.Shutdown(ctx)
 }

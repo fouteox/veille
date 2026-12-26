@@ -3,8 +3,10 @@ package mask
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/dlclark/regexp2/v2"
 )
@@ -22,17 +24,88 @@ const (
 // secrets are the key words that announce a secret, in English and in French.
 const secrets = `pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential`
 
-// A rule replaces what its pattern finds. The patterns look around what they replace, which package regexp cannot do.
+// A rule replaces what its pattern finds, except what the group "keep" holds. The patterns look around what they
+// replace, which package regexp cannot do.
 type rule struct {
 	pattern     *regexp2.Regexp
 	replacement string
+	keeps       bool
+	hint        hint
 }
 
-func newRule(pattern, replacement string) rule {
+// A hint tells whether a pattern may find anything in a text. Most texts hold little, and trying every pattern on each
+// of them would take ten times longer. The text is in lower case: see [fold].
+type hint func(text string) bool
+
+func newRule(pattern, replacement string, hint hint) rule {
+	return rule{newPattern(pattern), replacement, strings.Contains(pattern, "(?<keep>"), hint}
+}
+
+// has finds one of these characters.
+func has(chars string) hint {
+	return func(text string) bool { return strings.ContainsAny(text, chars) }
+}
+
+func hasText(part string) hint {
+	return func(text string) bool { return strings.Contains(text, part) }
+}
+
+// fold returns a text in lower case. In this order, "ſ" becomes an "s", as in the patterns.
+func fold(text string) string { return strings.ToLower(strings.ToUpper(text)) }
+
+// hasPart finds one of these parts of words.
+func hasPart(parts ...string) hint {
+	return func(text string) bool {
+		return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(text, part) })
+	}
+}
+
+func all(hints ...hint) hint {
+	return func(text string) bool {
+		return !slices.ContainsFunc(hints, func(h hint) bool { return !h(text) })
+	}
+}
+
+func oneOf(hints ...hint) hint {
+	return func(text string) bool {
+		return slices.ContainsFunc(hints, func(h hint) bool { return h(text) })
+	}
+}
+
+func hasDigit(text string) bool { return strings.ContainsFunc(text, unicode.IsDigit) }
+
+// hasLongMix finds a word with a digit, as long as the shortest token.
+func hasLongMix(text string) bool {
+	for word := range strings.FieldsSeq(text) {
+		if len(word) >= 16 && hasDigit(word) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func hasIPv6(text string) bool { return strings.Contains(text, "::") || strings.Count(text, ":") >= 7 }
+
+func newPattern(pattern string) *regexp2.Regexp {
 	compiled := regexp2.MustCompile(pattern)
 	compiled.MatchTimeout = 100 * time.Millisecond
 
-	return rule{compiled, replacement}
+	return compiled
+}
+
+func (r rule) replace(text string) (string, error) {
+	if !r.keeps {
+		return r.pattern.Replace(text, r.replacement, -1, -1)
+	}
+
+	return r.pattern.ReplaceFunc(text, func(match regexp2.Match) string {
+		if keep := match.GroupByName("keep"); len(keep.Captures) > 0 {
+			return keep.String()
+		}
+
+		return r.replacement
+	}, -1, -1)
 }
 
 var (
@@ -40,58 +113,86 @@ var (
 	failedQuery = regexp.MustCompile(`(?s)\s*\((?:Connection|SQL): .*`)
 	// databaseQuotes go from the first quote to the last one, as a database does not escape those that a value holds:
 	// MySQL writes a value between apostrophes, and PostgreSQL at the end, after a colon.
-	databaseQuotes = newRule(`(?s)(?<![\p{Lu}\p{Ll}\p{N}])'.*'(?![\p{L}\p{N}])|(?<=:\s)["«»“„].*["«»”“]`, "?")
+	databaseQuotes = newRule(`(?s)(?<![\p{Lu}\p{Ll}\p{N}])'.*'(?![\p{L}\p{N}])|(?<=:\s)["«»“„].*["«»”“]`, "?", has(`'"«»“„`))
 	// cutQuotes is for a message whose end is not read: it may be that of a database.
-	cutQuotes = newRule(`(?s)(?<=:\s)["«»“„].*`, "?")
+	cutQuotes = newRule(`(?s)(?<=:\s)["«»“„].*`, "?", has(`"«»“„`))
 )
 
 // frameworkRules remove what Laravel or a database driver copies in its messages without any quote around it.
 var frameworkRules = []rule{
 	// The response of another service.
-	newRule(`(?s)(the request to \S+ returned \d{3}[^:]*): .*`, "$1"),
-	newRule(`(?s)(\(its body starts:).*`, "$1"),
+	newRule(`(?s)(the request to \S+ returned \d{3}[^:]*): .*`, "$1", hasText("the request to ")),
+	newRule(`(?s)(\(its body starts:).*`, "$1", hasText("(its body starts:")),
 	// All that a command printed.
-	newRule(`(?s)\s+(?:Error output|Output):\n.*`, ""),
+	newRule(`(?s)\s+(?:Error output|Output):\n.*`, "", hasText("utput:\n")),
 }
 
-// rules apply in this order: each one reads what the previous ones left.
-var rules = []rule{
-	// Quotes. An apostrophe inside a word does not open one, but scripts without upper and lower case may put no space
-	// before it. Without an end, everything that follows is masked.
-	newRule(`(?s)(["`+"`"+`])(?:\\.|[^\\])*?(?:\1(?![\p{L}\p{N}])|\\?\z)|(?<![\p{Lu}\p{Ll}\p{N}])'(?:\\.|[^\\])*?(?:'(?![\p{L}\p{N}])|\\?\z)|[«“„‘].*?(?:[»”“’](?![\p{L}\p{N}])|\z)|「[^」]*(?:」|\z)|『[^』]*(?:』|\z)`, "?"),
+const (
+	// quotes finds what is between them. An apostrophe inside a word does not open one, but scripts without upper and
+	// lower case may put no space before it. Without an end, it finds everything that follows.
+	quotes = `(["` + "`" + `])(?:\\.|[^\\])*?(?:\1(?![\p{L}\p{N}])|\\?\z)|(?<![\p{Lu}\p{Ll}\p{N}])'(?:\\.|[^\\])*?(?:'(?![\p{L}\p{N}])|\\?\z)|[«“„‘].*?(?:[»”“’](?![\p{L}\p{N}])|\z)|「[^」]*(?:」|\z)|『[^』]*(?:』|\z)`
+	// printedKey is the name of a value that PHP prints, after its bracket.
+	printedKey = `[^\[\]\r\n]*\]\s*=>`
+	// longMixes finds mixes of letters and digits.
+	longMixes    = `(?<![\w\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?>[\w-]{16,})(?!\\)`
+	ipv4         = `(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])`
+	phoneNumbers = `\d(?:[\p{Zs}\t./-]?\d){6,}`
+)
+
+var (
+	hasQuote  = has("\"'`«“„‘「『")
+	hasSign   = has("=:")
+	hasSecret = hasPart("pass", "pwd", "secret", "token", "jeton", "key", "clé", "credential")
+)
+
+// addressesAndSecrets are what the errors and the lines of the log hide in the same way, once the quotes are gone.
+var addressesAndSecrets = []rule{
 	// An address with an account, then the path and the parameters of any other.
-	newRule(`(?i)(?<![a-z\d+.-])((?>[a-z\d+.-]+)://)(?>[^\s@]*)@\S*`, "$1"+Masked),
-	newRule(`(?i)(?<![a-z\d+.-])((?>[a-z\d+.-]+)://(?>[^\s/?#]+))[/?#]\S*`, "$1/?"),
-	newRule(`%40`, "@"),
-	newRule(`(?>[^\s<>()\[\],;:=@]+)@[\p{L}\p{N}.-]+\.\p{L}{2,}`, "[email]"),
+	newRule(`(?i)(?<![a-z\d+.-])((?>[a-z\d+.-]+)://)(?>[^\s@]*)@\S*`, "$1"+Masked, all(hasText("://"), hasText("@"))),
+	newRule(`(?i)(?<![a-z\d+.-])((?>[a-z\d+.-]+)://(?>[^\s/?#]+))[/?#]\S*`, "$1/?", hasText("://")),
+	newRule(`%40`, "@", hasText("%40")),
+	newRule(`(?>[^\s<>()\[\],;:=@]+)@[\p{L}\p{N}.-]+\.\p{L}{2,}`, "[email]", hasText("@")),
 	// An account and its password without a scheme, as some drivers write them. Without a limit, a text made of many of
 	// them would be read again and again.
-	newRule(`(?<=[\p{L}\p{N}_.-]):(?![/:])(?:(?>[^\s@]{0,256})@){1,8}(?=[\w(\[])`, ":?@"),
+	newRule(`(?<=[\p{L}\p{N}_.-]):(?![/:])(?:(?>[^\s@]{0,256})@){1,8}(?=[\w(\[])`, ":?@", hasText("@")),
 	// A header goes to the end of its line.
-	newRule(`(?i)((?:authorization|cookie)s?\s*(?:=>|[:=]))[^\r\n]+`, "$1 ?"),
+	newRule(`(?i)((?:authorization|cookie)s?\s*(?:=>|[:=]))[^\r\n]+`, "$1 ?", all(hasSign, hasPart("authorization", "cookie"))),
+	// A value that PHP prints goes to the next key.
+	newRule(`(\](?>\s*)=>)(?!\r?\n)(?>(?:[^\[\r\n]+|\[(?!`+printedKey+`)|\r?\n(?>\s*)(?!\[`+printedKey+`|[()][\t\p{Zs}]*(?:\r?\n|\z)))+)`, "$1 ?", hasText("=>")),
 	// A secret in an XML element, whose end may be cut. A generic type is not one.
-	newRule(`(?is)(<[\w:.-]*(?:`+secrets+`)(?>[^<>]*)>)(?:(?>(?:[^<]|<(?!/))+)(?=</)|[^\s:;,.()>].*)`, "$1?"),
-	newRule(`(?i)((?:`+secrets+`)s?(?:[_-](?>[\w-]{0,64}))?\s*(?:=>|[:=]))\s*(?:(?:bearer|basic|digest)\s+)?\S+`, "$1 ?"),
-	newRule(`(?i)(?<![a-z\d_])(bearer|basic)\s+\S{8,}`, "$1 ?"),
+	newRule(`(?is)(<[\w:.-]*(?:`+secrets+`)(?>[^<>]*)>)(?:(?>(?:[^<]|<(?!/))+)(?=</)|[^\s:;,.()>].*)`, "$1?", hasText("<")),
+	newRule(`(?i)((?:`+secrets+`)s?(?:[_-](?>[\w-]{0,64}))?\s*(?:=>|[:=]))\s*(?:(?:bearer|basic|digest)\s+)?\S+`, "$1 ?", all(hasSign, hasSecret)),
+	newRule(`(?i)(?<![a-z\d_])(bearer|basic)\s+\S{8,}`, "$1 ?", hasPart("bearer", "basic")),
 	// JSON Web Tokens, then base64, whose end looks like the next pattern. A folder with an ordinary name is a path.
-	newRule(`(?<![A-Za-z\d_])eyJ[\w-]+\.[\w.-]+`, "[token]"),
-	newRule(`(?<![A-Za-z\d_+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])(?>[A-Za-z\d+/]{32,})={0,2}`, "[token]"),
-	newRule(`(?<=[\p{L}\p{N}_\]])(\s*=)(?![=>])\s*[^\s,;&)]+`, "$1?"),
-	// Long mixes of letters and digits.
-	newRule(`(?i)(?<![\w\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?>[\w-]{16,})(?!\\)`, "[token]"),
-	// IPv6, known by its "::" or its eight groups. A time or Type::method is not one.
-	newRule(`(?i)(?<![a-z\d_:])(?=[a-f:]*\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})(?>[\da-f:]+)(?:(?:\.\d{1,3}){3})?(?:%\w+)?`, "?"),
-	// IPv4, phone numbers and long numbers, but not the code of a database error.
-	newRule(`(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\p{Zs}\t./-]?\d){6,}|(?<!SQLSTATE[\[ ]|Error \d{4} \()\d{5,}`, "?"),
+	newRule(`(?<![A-Za-z\d_])eyJ[A-Za-z\d_-]+\.[A-Za-z\d_.-]+`, "[token]", hasText("eyj")),
+	newRule(`(?<![A-Za-z\d_+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])(?>[A-Za-z\d+/]{32,})={0,2}`, "[token]", hasLongMix),
 }
 
+// ipv6 is known by its "::" or its eight groups. A time or Type::method is not one.
+var ipv6 = newRule(`(?i)(?<![a-z\d_:])(?=[a-f:]*\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})(?>[\da-f:]+)(?:(?:\.\d{1,3}){3})?(?:%\w+)?`, "?", hasIPv6)
+
+// rules apply in this order: each one reads what the previous ones left.
+var rules = slices.Concat([]rule{newRule(`(?s)`+quotes, "?", hasQuote)}, addressesAndSecrets, []rule{
+	newRule(`(?<=[\p{L}\p{N}_\]])(\s*=)(?![=>])\s*[^\s,;&)]+`, "$1?", hasText("=")),
+	newRule(`(?i)`+longMixes, "[token]", hasLongMix),
+	ipv6,
+	// Then long numbers, but not the code of a database error.
+	newRule(ipv4+`|`+phoneNumbers+`|(?<!SQLSTATE[\[ ]|Error \d{4} \()\d{5,}`, "?", hasDigit),
+})
+
 func apply(rules []rule, text string) string {
+	folded := fold(text)
 	for _, r := range rules {
-		masked, err := r.pattern.Replace(text, r.replacement, -1, -1)
+		if !r.hint(folded) {
+			continue
+		}
+		masked, err := r.replace(text)
 		if err != nil {
 			return Masked
 		}
-		text = masked
+		if masked != text {
+			text, folded = masked, fold(masked)
+		}
 	}
 
 	return text
@@ -110,6 +211,10 @@ func withoutCutWord(text string) string {
 
 // Message returns the message of an error on one line, without the folder of the application, and whether it was cut.
 func Message(raw, root string) (string, bool) {
+	return masked(raw, root, rules)
+}
+
+func masked(raw, root string, rules []rule) (string, bool) {
 	isCut := len(raw) > MaxMessageRead
 	if isCut {
 		raw = withoutCutWord(raw[:MaxMessageRead])
@@ -117,7 +222,11 @@ func Message(raw, root string) (string, bool) {
 	read := strings.ToValidUTF8(raw, "?")
 	// First, as the copy of another message may hold a query too.
 	text := apply(frameworkRules, read)
-	if query := failedQuery.FindStringIndex(text); query != nil {
+	var query []int
+	if strings.Contains(text, "(Connection: ") || strings.Contains(text, "(SQL: ") {
+		query = failedQuery.FindStringIndex(text)
+	}
+	if query != nil {
 		text = apply([]rule{databaseQuotes}, text[:query[0]])
 	} else if isCut && text == read {
 		text = apply([]rule{cutQuotes}, text)
@@ -125,7 +234,7 @@ func Message(raw, root string) (string, bool) {
 	if root = strings.TrimRight(root, "/"); root != "" {
 		text = strings.ReplaceAll(text, root+"/", "")
 	}
-	line, cut := Line(Free(text), MaxMessage)
+	line, cut := Line(apply(rules, text), MaxMessage)
 
 	return strings.TrimSpace(line), cut || isCut
 }

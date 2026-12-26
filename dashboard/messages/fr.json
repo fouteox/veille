@@ -343,7 +343,7 @@
   "logs_older": "Voir les lignes plus anciennes",
   "logs_reached": "Recherche faite jusqu’au {at}.",
   "logs_no_match": "Aucune ligne trouvée sur cette période.",
-  "logs_off": "Cette application n’envoie pas tout son journal. Avec Laravel for PHP, ajoutez VEILLE_LOGS=true à son fichier .env, puis déployez-la de nouveau. Avec VEILLE_MASK_MESSAGES=true, rien n’est envoyé.",
+  "logs_off": "Cette application n’envoie pas tout son journal. Ajoutez VEILLE_LOGS=true à son fichier .env, puis déployez-la de nouveau. Avec VEILLE_MASK_MESSAGES=true, rien n’est envoyé.",
   "logs_masking": "Les e-mails, textes entre guillemets, longs numéros et secrets, comme dans password=…, sont masqués avant de quitter l’application. Le reste est visible : noms, adresses postales, nombres jusqu’à huit chiffres, mot de passe écrit dans une phrase.",
   "logs_note": "Une ligne doit contenir tous les mots, dans n’importe quel ordre. Un morceau de mot suffit, mais un numéro se cherche en entier : 290 ne trouve pas 290255. Ce que l’application masque ne se cherche pas : textes entre guillemets, adresses, mots de passe, longs numéros. L’heure d’une ligne ouvre sa trace.",
   "live_title": "Activité en direct",

@@ -11,7 +11,7 @@ ce que chaque paquet n'enregistre pas.
 - Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Une erreur journalisée après la première, ou en plus d'une erreur signalée.
 - Le journal de l'application, sauf [ses dernières lignes avant une erreur](configuration.md#le-journal-avant-une-erreur).
-  Laravel for PHP peut [l'envoyer en entier](laravel.md#tout-le-journal).
+  Vous pouvez demander [toutes les lignes](configuration.md#tout-le-journal).
 - Dans une requête, un job, une commande ou une tâche planifiée à plus de dix erreurs, celles entre la dixième et la
   dernière. Celles qui ont la même classe et la même pile ne comptent qu'une fois.
 
@@ -33,9 +33,9 @@ accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand c
   un grand volume. Le tableau de bord répond toujours. Si ce sont ses données qui prennent la place, baissez
   `VEILLE_RETENTION_DAYS` et redémarrez-la. Si le disque est complètement plein, Veille ne démarre pas : libérez d'abord
   un peu d'espace.
-- [Tout le journal](laravel.md#tout-le-journal) cède la place au reste : Veille refuse ses lignes quand il reste moins de
-  10 % de libre sur son volume, ou moins de 2 Gio sur un grand volume, et quand elles arrivent plus vite qu'elle ne peut
-  les écrire.
+- [Tout le journal](configuration.md#tout-le-journal) cède la place au reste : Veille refuse ses lignes quand il reste
+  moins de 10 % de libre sur son volume, ou moins de 2 Gio sur un grand volume, et quand elles arrivent plus vite
+  qu'elle ne peut les écrire.
 - Si l'horloge de la machine est en avance, Veille supprime les jours qui semblent trop vieux, un toutes les 30 secondes.
   Au-delà de 90 jours, elle supprime aussi les totaux par heure et les problèmes.
 - Si le fichier d'un jour est abîmé, les traces et les erreurs de ce jour disparaissent du tableau de bord. Ses totaux

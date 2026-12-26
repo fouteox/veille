@@ -53,7 +53,8 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
   signale, ou l'endroit où le job est déclaré. Une panique, une requête SQL et un appel sortant ont bien leur ligne.
 - Ce qui passe directement par `net/http` ou `database/sql`.
 - Ce qui est journalisé sans le contexte de la requête, du job, de la commande ou de la tâche : utilisez
-  `slog.InfoContext`, pas `slog.Info`.
+  `slog.InfoContext`, pas `slog.Info`. [Tout le journal](configuration.md#tout-le-journal) a aussi ces lignes, mais sans
+  lien avec leur requête.
 - Le travail d'une commande qui ne se termine jamais. Si elle déclare `LongRunning`, les spans qu'elle ouvre avec
   `tracing.Start` sont enregistrés.
 - L'attente d'un job après son premier essai. La première attente comprend le délai choisi par l'application et les jobs

@@ -92,19 +92,22 @@ final class MessageMasker
     /** What a form adds to the name of a field: "user[phone]", "otp[]", "phones.0", even encoded. */
     private const string INDEX = '(?:\]|%5D|\[\w{0,64}\]|%5B\w{0,64}%5D|\.\d{1,3}(?=\s*+[:=]))*+';
 
-    /** A list or an object, up to its end: in JSON, or as PHP exports, prints or serializes it. */
-    private const string GROUP = '(?<group>(?:array\s*+)?[\[{(](?:[^\[\](){}"\']++|"(?:\\\\.|[^"\\\\])*+"|\'(?:\\\\.|[^\'\\\\])*+\'|["\']|(?&group))*+(?:[\])}]|\z))';
+    /**
+     * A list or an object, up to its end: in JSON, or as a language prints it, sometimes after its type, as in
+     * "Some(1)", "map[a:1]" and "[]int{1}".
+     */
+    private const string GROUP = '(?<group>(?:array\s*|&?(?:\[[\w.]*\](?=[\w\[*{])|[\w.:*]){0,64}(?:\s?\{\}(?=[\[{(])|\s(?=\{))?)[\[{(](?:[^\[\](){}"\']++|"(?:\\\\.|[^"\\\\])*+"|\'(?:\\\\.|[^\'\\\\])*+\'|["\']|(?&group))*+(?:[\])}]|\z))';
 
     /** A line of the log is read to follow an order or a user: numbers up to eight digits stay. */
     private const array LINE = [
         // Several secrets under one name.
-        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_-](?!ids?\b)[\w-]{0,64}+)?[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
+        '~(?:(?:'.self::SECRETS.')s?(?!\pL)|'.self::PRIVATE_NUMBERS.')(?:[_-](?!ids?\b)[\w-]{0,64}+)?'.self::INDEX.'[\\\\"\'`]{0,2}\]?\s*+(?:=>|[:=;])\s*+(?:a:\d++:)?\K'.self::GROUP.'~isu' => '?',
         // The name of a secret is about to disappear with its quotes, and its number would stay.
         '~(["\'`])[\w.\h-]{0,64}?(?:'.self::SECRETS.'|'.self::PRIVATE_NUMBERS.')[\w.\h-]{0,64}\1\]?\s*+(?:=>|[:=;])\s*+(?:int\(|i:|s:\d+:)?["\']?\K\d[\d.]*+~iu' => '?',
         '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',
         ...self::ADDRESSES_AND_SECRETS,
         '~(?-i:'.self::REFERENCE.')(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
-        '~(?:'.self::PRIVATE_NUMBERS.'|(?:(?<!\pL)|(?<=%5B))(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?\(?\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        '~(?:'.self::PRIVATE_NUMBERS.'|(?:(?<!\pL)|(?<=%5B))(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?(?:(?:Some|Ok)?\(|&?\[){0,3}\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
         // "OTP for user 5: 482913", then an element of XML, then the end of a card.
         '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')(?!\pL))\s++(?:for|to|of|sent|generated|pour|de|envoyé)\s[^:=\r\n]{0,80}?[\d?\])]\s?[:=]\s*+\K\d{3,8}(?!\d)~iu' => '?',
         '~<(?:[\w.-]{1,64}:)?'.self::PRIVATE_NUMBERS.'[^<>]*+>\s*+\K[^<\s][^<]*+~iu' => '?',

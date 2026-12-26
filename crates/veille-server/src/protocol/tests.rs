@@ -143,6 +143,7 @@ fn a_batch_loses_its_lines_and_nothing_else() {
     assert!(batch.append_if_fits(&other));
     assert_eq!((batch.event_count(), batch.drop_lines()), (7, 4));
     assert_eq!((batch.event_count(), batch.drop_lines()), (3, 0));
+    assert_eq!(batch.allocated(), batch.bytes());
     // Its places are still right for what comes next.
     assert_eq!(batch.push(&"Blog".into(), &line), Push::Added);
     assert!(batch.append_if_fits(&batch_of(&[("Shop", 4)])));

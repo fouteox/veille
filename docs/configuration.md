@@ -159,6 +159,6 @@ sends with them, errors included.
   500 lines, when it writes a new one. If it is killed, those that it wrote since it last sent some are lost. In Go and
   Rust, they leave within a fraction of a second.
 - A million short lines, of about 100 characters, take from 10 to 40 MB. Long ones, with a lot of data, can take 200 MB.
-  They are deleted with their day, after `VEILLE_RETENTION_DAYS`. When the volume is [three quarters
+  They are deleted with their day, after `VEILLE_RETENTION_DAYS`. When the volume is [almost
   full](limits.md#lost-events), the new lines are refused until then.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.

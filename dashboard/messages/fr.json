@@ -381,7 +381,7 @@
   "loss_invalid": "Format inconnu",
   "loss_invalid_help": "Le paquet installé dans l’application et Veille n’ont sans doute pas la même version.",
   "loss_relay": "Gardés trop longtemps",
-  "loss_relay_help": "Le serveur est resté injoignable et le relais a atteint sa limite de 5 minutes ou de 32 Mio.",
+  "loss_relay_help": "Le serveur est resté injoignable et le relais a atteint sa limite de 5 minutes ou de 32 Mio, dont la moitié pour les lignes du journal.",
   "loss_refused": "Refusés par le serveur",
   "loss_refused_help": "Vérifiez que le relais a la bonne clé et la même version que le serveur. Veille suit 50 applications au plus.",
   "loss_storage": "Écriture non confirmée",

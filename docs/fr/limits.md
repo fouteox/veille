@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob b144e39aad532f0966269962ce10e0bc3fe2f87b -->
+<!-- Translated from docs/limits.md, git blob 4b06913480cd11d71847bd2d67724c2adb99ffa2 -->
 
 # Limites connues
 
@@ -56,6 +56,8 @@ accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand c
 ## Tableau de bord
 
 - Il demande un navigateur de mai 2024 ou plus récent.
+- Une trace montre ses 2 000 premiers événements. Au-delà, elle laisse d'abord de côté les lignes du journal en dessous
+  d'un avertissement, que l'écran Journal montre aussi.
 - L'écran Journal cherche un numéro en entier : `290` ne trouve pas `290255`. Il ne distingue pas les majuscules, mais
   distingue les accents.
 - Avec un taux d'échantillonnage inférieur à 100 %, le p95 des requêtes SQL et des appels sortants (95 % sont plus

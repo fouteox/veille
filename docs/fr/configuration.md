@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 6b6bb3bb2de9a85b51b18311819a58af3cf0f265 -->
+<!-- Translated from docs/configuration.md, git blob f80c419c4c3ca631920d69272f3de1f3f06a32ae -->
 
 # Configuration
 
@@ -170,5 +170,5 @@ plus ancienne refuse tout ce qu'un relais plus récent envoie avec elles, erreur
   perdues. En Go et en Rust, elles partent en une fraction de seconde.
 - Un million de lignes courtes, d'une centaine de caractères, prend de 10 à 40 Mo. Des lignes longues, avec beaucoup de
   données, peuvent prendre 200 Mo. Elles sont supprimées avec leur jour, après `VEILLE_RETENTION_DAYS`. Quand le volume
-  est [aux trois quarts plein](limits.md#événements-perdus), les nouvelles lignes sont refusées jusque-là.
+  est [presque plein](limits.md#événements-perdus), les nouvelles lignes sont refusées jusque-là.
 - Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.

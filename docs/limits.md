@@ -49,6 +49,8 @@ lines are all different. The lost events are counted for all the applications to
 ## Dashboard
 
 - It needs a browser from May 2024 or later.
+- A trace shows its first 2,000 events. Beyond, it first leaves out the lines of the log below a warning, which the Log
+  screen also has.
 - The Log screen searches a number as a whole: `290` does not find `290255`. It ignores the case, but not the accents.
 - With a sampling rate below 100%, the p95 of queries and outgoing requests (95% are faster) is too high, because slow
   traces are always kept. The totals, the errors and the means are corrected.

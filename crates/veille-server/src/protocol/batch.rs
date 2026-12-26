@@ -93,6 +93,9 @@ impl Batch {
         }
         // Nothing moves after the last one: without any line, this costs nothing.
         self.data.splice(..start, kept);
+        // The memory of a relay only counts what is left.
+        self.data.shrink_to_fit();
+        self.lines.shrink_to_fit();
         before - self.events
     }
 
@@ -303,6 +306,10 @@ pub(super) const LARGEST_ENVELOPE: usize = ENVELOPE;
 
 #[cfg(test)]
 impl Batch {
+    pub fn allocated(&self) -> usize {
+        self.data.capacity() + self.lines.capacity()
+    }
+
     /// So many events of this duration, without a name.
     pub fn of(events: usize, duration_us: u32) -> Self {
         let event = super::testing::sample_event(200, duration_us);

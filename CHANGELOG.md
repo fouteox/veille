@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/fouteox/veille/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* in Go and Rust, an error that `LOG_LEVEL` leaves out is still an issue, but it is no longer among the lines of the log before an error.
+* update Veille, then its relays, then the packages, and only then turn `VEILLE_LOGS` on. It is off by default. An older Veille refuses everything that a newer relay sends with the lines of the log, errors included. The data of 0.5 is kept, and 0.5 can still open it, without these lines.
+* Veille no longer starts with a GitLab address that holds a branch, such as `VEILLE_REPOSITORY=https://gitlab.com/acme/shop/-/tree/main/api`, whose links were wrong. Write `https://gitlab.com/acme/shop/-/api`.
+
+### Features
+
+* keep and search the whole log, with `VEILLE_LOGS=true` ([#78](https://github.com/fouteox/veille/issues/78)) ([4f73476](https://github.com/fouteox/veille/commit/4f734768aaabcbc4fb9abb01fd4feee12421fb4c))
+* link to the code on GitLab and Bitbucket, and open an issue already filled in on GitLab ([#69](https://github.com/fouteox/veille/issues/69)) ([f3df966](https://github.com/fouteox/veille/commit/f3df9668c4aa8e15beecc2921664590e10a0b1bc))
+* send the whole log from Laravel for Go and Laravel for Rust ([#80](https://github.com/fouteox/veille/issues/80)) ([583355e](https://github.com/fouteox/veille/commit/583355e27bfc06a4a92eec9c17da5ac4fb7bbca0))
+* **site:** add an online demo of the dashboard ([#70](https://github.com/fouteox/veille/issues/70)) ([e077bda](https://github.com/fouteox/veille/commit/e077bda7f9e1dd1f28da65d3f634574204abb3ca))
+
+
+### Bug Fixes
+
+* keep room for the errors when the whole log is long ([#81](https://github.com/fouteox/veille/issues/81)) ([db6c45f](https://github.com/fouteox/veille/commit/db6c45f65c701b55f277014365a419140888b2db))
+
 ## [0.5.0](https://github.com/fouteox/veille/compare/v0.4.0...v0.5.0) (2026-12-25)
 
 

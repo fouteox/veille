@@ -56,10 +56,18 @@ pub(super) struct Outbox {
 }
 
 impl Sink<Batch> for Outbox {
-    /// Without enough room, the new batch is counted as lost. The oldest ones stay.
-    fn offer(&self, batch: Batch) {
+    /// Without enough room, the new batch is counted as lost. The oldest ones stay. The log leaves the second half to
+    /// the rest: it must not hide the errors.
+    fn offer(&self, mut batch: Batch) {
         let start = Instant::now();
-        if self.bytes() + batch.bytes() > self.max_bytes {
+        let waiting = self.bytes();
+        if waiting + batch.bytes() > self.max_bytes / 2 {
+            self.lose(Loss::Relay, batch.drop_lines().into());
+            if batch.is_empty() {
+                return;
+            }
+        }
+        if waiting + batch.bytes() > self.max_bytes {
             self.lose(Loss::Relay, batch.event_count().into());
             return;
         }
@@ -259,7 +267,10 @@ impl Outbox {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::{Envelope, MAX_EVENTS, decode_wire};
+    use crate::protocol::{
+        Envelope, Event, Kind, MAX_EVENTS, Push, decode_wire, flag, testing::sample_event,
+    };
+    use std::sync::Arc;
 
     /// The next batch, or nothing after a second.
     async fn sent(queue: &Outbox) -> Option<Envelope> {
@@ -397,6 +408,34 @@ mod tests {
         // The admission moved the deadline. The write is still to be confirmed.
         tokio::time::advance(REPLAY.saturating_sub(Duration::from_secs(5))).await;
         assert!(matches!(queue.next().await.unwrap(), Job::Probe));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_log_leaves_half_of_the_memory_to_the_rest() {
+        let line = Event {
+            kind: Kind::Line,
+            flags: flag::KEPT | flag::DETAIL,
+            ..sample_event(200, 0)
+        };
+        let logged = |events| {
+            let mut batch = Batch::of(events, 1);
+            let line = line.encode().unwrap();
+            assert_eq!(batch.push(&Arc::default(), &line), Push::Added);
+            batch
+        };
+        let queue = Outbox::bounded(9, 3 * logged(1).bytes());
+        // The third one only holds a line.
+        for events in [1, 1, 0] {
+            queue.offer(logged(events));
+        }
+        let envelope = sent(&queue).await.unwrap();
+        assert_eq!((envelope.event_count(), envelope.has_lines()), (3, true));
+        assert_eq!(envelope.losses, [(Loss::Relay, 2)]);
+        queue.admitted(1);
+        queue.stored(1);
+        // Once the server has everything, the log passes again.
+        queue.offer(logged(0));
+        assert_eq!(sent(&queue).await.unwrap().event_count(), 1);
     }
 
     #[tokio::test(start_paused = true)]

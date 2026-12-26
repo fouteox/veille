@@ -7,7 +7,7 @@ use rmp::{
     decode::{read_array_len, read_int},
     encode::{write_array_len, write_uint},
 };
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 use zstd::bulk;
 
 const VERSION: u8 = 1;
@@ -30,6 +30,8 @@ pub struct Batch {
     /// Those that name an application included.
     frames: u16,
     events: u16,
+    /// Where the lines of the log are in the data.
+    lines: Vec<Range<usize>>,
     /// The first event comes from an application that gives no name.
     starts_unnamed: bool,
     /// Where the last event comes from.
@@ -55,6 +57,9 @@ impl Batch {
             && (!other.starts_unnamed || self.application.is_empty());
         if fits {
             self.starts_unnamed |= self.is_empty() && other.starts_unnamed;
+            let start = self.data.len();
+            let moved = |line: &Range<usize>| start + line.start..start + line.end;
+            self.lines.extend(other.lines.iter().map(moved));
             self.data.extend_from_slice(&other.data);
             self.frames += other.frames;
             self.events += other.events;
@@ -75,10 +80,29 @@ impl Batch {
         self.events == 0
     }
 
-    pub fn push(&mut self, application: &Arc<str>, data: &[u8]) -> Push {
-        if parse_frame(data).is_none() {
-            return Push::Invalid;
+    /// Gives how many lines of the log leave the batch.
+    pub fn drop_lines(&mut self) -> u16 {
+        let before = self.events;
+        let mut kept = Vec::new();
+        let mut start = 0;
+        for line in self.lines.drain(..) {
+            kept.extend_from_slice(self.data.get(start..line.start).unwrap_or_default());
+            start = line.end;
+            self.frames -= 1;
+            self.events -= 1;
         }
+        // Nothing moves after the last one: without any line, this costs nothing.
+        self.data.splice(..start, kept);
+        // The memory of a relay only counts what is left.
+        self.data.shrink_to_fit();
+        self.lines.shrink_to_fit();
+        before - self.events
+    }
+
+    pub fn push(&mut self, application: &Arc<str>, data: &[u8]) -> Push {
+        let Some(frame) = parse_frame(data) else {
+            return Push::Invalid;
+        };
         let name = if *application == self.application {
             Vec::new()
         } else if application.is_empty() {
@@ -92,7 +116,11 @@ impl Batch {
         }
         self.starts_unnamed |= self.is_empty() && application.is_empty();
         self.data.extend(name);
+        let start = self.data.len();
         self.data.extend_from_slice(data);
+        if matches!(frame, Frame::Event(event) if event.kind == Kind::Line) {
+            self.lines.push(start..self.data.len());
+        }
         self.frames += frames;
         self.events += 1;
         self.application = application.clone();
@@ -278,6 +306,10 @@ pub(super) const LARGEST_ENVELOPE: usize = ENVELOPE;
 
 #[cfg(test)]
 impl Batch {
+    pub fn allocated(&self) -> usize {
+        self.data.capacity() + self.lines.capacity()
+    }
+
     /// So many events of this duration, without a name.
     pub fn of(events: usize, duration_us: u32) -> Self {
         let event = super::testing::sample_event(200, duration_us);

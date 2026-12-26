@@ -24,11 +24,12 @@ func TestNoHintMissesWhatItsPatternReplaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	var texts []string
-	for i, v := range slices.Concat(vectors.Messages.Common, vectors.Queues, vectors.Log.Messages.Common) {
+	raw := slices.Concat(vectors.Messages.Common, vectors.Queues, vectors.Log.Messages.Common)
+	for i, v := range raw {
 		texts = append(texts, v.Raw)
 		if i > 0 {
 			// What a pattern leaves may also be next to another text.
-			texts = append(texts, texts[len(texts)-2]+v.Raw)
+			texts = append(texts, raw[i-1].Raw+v.Raw)
 		}
 	}
 	for _, chain := range [][]rule{frameworkRules, rules, logPatterns().rules, {databaseQuotes}, {cutQuotes}} {
@@ -36,7 +37,10 @@ func TestNoHintMissesWhatItsPatternReplaces(t *testing.T) {
 			// Each rule reads what the ones before it left.
 			for _, r := range chain {
 				replaced, err := r.replace(text)
-				if err != nil || replaced != text && !r.hint(fold(text)) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if replaced != text && !r.hint(fold(text)) {
 					t.Errorf("%q is missed by the hint of %s", text, r.pattern)
 				}
 				text = replaced

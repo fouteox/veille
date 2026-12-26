@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Auth\User;
 use Veille\Entries\EntryKind;
 use Veille\Masking\LogMasker;
@@ -37,6 +38,21 @@ test('an object gives its class, and a record its number', function () {
 
     expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) partial=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
 })->after(fn () => User::preventAccessingMissingAttributes(false));
+
+test('a date stays, whatever its class', function () {
+    $at = new DateTimeImmutable('2026-12-26 03:12:45.123456', new DateTimeZone('Europe/Paris'));
+    expect(LogMasker::context(['at' => $at, 'paid' => CarbonImmutable::instance($at)]))
+        ->toBe('at=2026-12-26T03:12:45+01:00 paid=2026-12-26T03:12:45+01:00');
+});
+
+test('a number that is not one stops nothing', function () {
+    set_error_handler(static fn (int $level, string $message) => throw new ErrorException($message));
+    expect(LogMasker::context(['order' => 12, 'ratio' => NAN, 'rate' => INF]))->toBe('order=12 ratio=? rate=?');
+})->after(fn () => restore_error_handler());
+
+test('a name in another encoding may announce a secret', function (string $key) {
+    expect(LogMasker::context([mb_convert_encoding($key, 'ISO-8859-1', 'UTF-8') => '4829', 'order' => 7]))->toBe('?=? order=7');
+})->with(['Téléphone portable', 'code sécurité pin', 'numéro']);
 
 test('a context has bounds', function () {
     $loop = ['id' => 1];

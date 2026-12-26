@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Veille\Masking;
 
 use BackedEnum;
+use DateTimeImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Throwable;
 use UnitEnum;
@@ -99,8 +101,8 @@ final class LogMasker
 
     private static function isSecret(string $key): bool
     {
-        // "resetToken" has two words, as "reset_token".
-        return preg_match(self::SECRET_KEY, preg_replace('~(?<=[a-z\d])(?=[A-Z])~', '_', $key) ?? '') === 1;
+        // "resetToken" has two words, as "reset_token". A name that cannot be read, in another encoding, may announce one.
+        return preg_match(self::SECRET_KEY, preg_replace('~(?<=[a-z\d])(?=[A-Z])~', '_', $key) ?? '') !== 0;
     }
 
     /** "verification.code" and "verification.0.code" are secrets, not "code". How many tokens "usage.input_tokens" counts says nothing. */
@@ -114,11 +116,14 @@ final class LogMasker
         return match (true) {
             $value === null => 'null',
             is_bool($value) => $value ? 'true' : 'false',
-            is_float($value) => self::plain((string) round($value, 4)),
+            // PHP warns when it writes one that is not a number, and Laravel makes an exception of it.
+            is_float($value) => is_nan($value) ? '?' : self::plain((string) round($value, 4)),
             is_int($value), is_string($value) => self::plain((string) $value),
             $value === [] => '[]',
             $value instanceof BackedEnum => (string) $value->value,
             $value instanceof UnitEnum => $value->name,
+            // Not its own method, which the application may have changed.
+            $value instanceof DateTimeInterface => DateTimeImmutable::createFromInterface($value)->format(DATE_ATOM),
             // Not getKey(), which runs the code of the application, and may throw.
             $value instanceof Model => self::shortName($value).'('.self::value($value->getAttributes()[$value->getKeyName()] ?? null).')',
             is_object($value) => self::shortName($value),

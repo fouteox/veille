@@ -28,8 +28,10 @@ lines are all different. The lost events are counted for all the applications to
 - Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
   still answers. If its own data takes the room, lower `VEILLE_RETENTION_DAYS` and restart Veille. If the disk is
   completely full, Veille does not start: free some space first.
-- [The whole log](configuration.md#the-whole-log) gives way to the rest: Veille refuses its lines when less than 10% of
-  its volume is free, or less than 2 GiB on a large one, and when they arrive faster than it can write them.
+- [The whole log](configuration.md#the-whole-log) gives way to the rest: Veille refuses its lines when less than 25% of
+  its volume is free, or less than 5 GiB on a large one, and when they arrive faster than it can write them. The lines
+  that it already has stay until their day expires: if it often refuses new ones, lower `VEILLE_RETENTION_DAYS` or give
+  it a larger volume. A relay refuses them when half of its memory is taken.
 - If the clock of the machine is ahead, Veille deletes the days that look too old, one every 30 seconds. Beyond 90 days,
   it also deletes the hourly totals and the issues.
 - If the file of a day is damaged, the traces and errors of this day disappear from the dashboard. Its hourly totals and
@@ -47,6 +49,8 @@ lines are all different. The lost events are counted for all the applications to
 ## Dashboard
 
 - It needs a browser from May 2024 or later.
+- A trace shows its first 2,000 events. Beyond, it first leaves out the lines of the log below a warning, which the Log
+  screen also has.
 - The Log screen searches a number as a whole: `290` does not find `290255`. It ignores the case, but not the accents.
 - With a sampling rate below 100%, the p95 of queries and outgoing requests (95% are faster) is too high, because slow
   traces are always kept. The totals, the errors and the means are corrected.

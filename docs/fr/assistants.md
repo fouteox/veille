@@ -1,4 +1,4 @@
-<!-- Translated from docs/assistants.md, git blob 4cfb90fa93892f31908984dd27a1b18cb7e5b047 -->
+<!-- Translated from docs/assistants.md, git blob 800682063cf43f1dff1948d9e8489c1f7c867a58 -->
 
 # Assistants de code
 
@@ -68,10 +68,11 @@ Une liste s'arrête à 30 lignes, ou plus tôt quand elles sont longues, et dit
 
 ## Garder la main
 
-L'assistant reçoit ce que montre le tableau de bord. Les valeurs SQL, ainsi que les e-mails, la plupart des jetons et
-les valeurs entre guillemets des messages d'erreur et des lignes du journal, sont [déjà
-masqués](configuration.md#paquets). Un nom sans guillemets ne l'est pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre
-code, ce qu'il lit part chez l'entreprise qui fait tourner son modèle.
+L'assistant reçoit ce que montre le tableau de bord, sauf [tout le journal](configuration.md#tout-le-journal) : il ne
+lit que les lignes qui précèdent une erreur. Les valeurs SQL, ainsi que les e-mails, la plupart des jetons et les valeurs
+entre guillemets des messages d'erreur et des lignes du journal, sont [déjà masqués](configuration.md#paquets). Un nom
+sans guillemets ne l'est pas, sauf avec `VEILLE_MASK_MESSAGES`. Comme votre code, ce qu'il lit part chez l'entreprise qui
+fait tourner son modèle.
 
 Un message d'erreur, ou une ligne du journal, peut reprendre ce qu'un visiteur a saisi, y compris des ordres écrits pour
 un assistant. Veille demande à l'assistant de traiter ces textes comme des données, mais rien ne garantit qu'il obéisse.

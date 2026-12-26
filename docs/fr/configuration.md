@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob fc8248bfe4a985effa224a8e0855867f571b53e3 -->
+<!-- Translated from docs/configuration.md, git blob f80c419c4c3ca631920d69272f3de1f3f06a32ae -->
 
 # Configuration
 
@@ -137,7 +137,7 @@ rien du message n'est envoyé. Écrivez `true` ou `false`, pas `on` ni `off`.
 
 Quand une requête, un job, une commande ou une tâche planifiée échoue, ou rencontre une erreur, le paquet envoie aussi
 les 20 dernières lignes que l'application a écrites dans son journal avant cette erreur. Le problème et la trace les
-montrent. Sans erreur, aucune ligne n'est envoyée.
+montrent. Sans erreur, aucune ligne n'est envoyée, sauf si vous demandez [tout le journal](#tout-le-journal).
 
 - Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Ne le sont
   pas non plus, en PHP, les annonces d'obsolescence (*deprecations*) et, en Go et en Rust, les lignes de Laravel
@@ -152,7 +152,8 @@ montrent. Sans erreur, aucune ligne n'est envoyée.
 
 Avec `VEILLE_LOGS=true`, Veille garde toutes les lignes que votre application écrit dans son journal. L'écran Journal les
 recherche, et chaque ligne mène à sa trace, qui montre les lignes de la même requête, du même job ou de la même commande.
-Mettez à jour Veille et ses relais avant d'activer ce réglage : une version plus ancienne refuse ces lignes.
+Mettez à jour Veille et ses relais avant d'activer ce réglage : un relais plus ancien refuse ces lignes, et une Veille
+plus ancienne refuse tout ce qu'un relais plus récent envoie avec elles, erreurs comprises.
 
 - Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs données.
   Celles de `Context` en PHP, du `log.With` de Laravel en Go et des spans en Rust restent dans l'application. En Go,
@@ -160,13 +161,14 @@ Mettez à jour Veille et ses relais avant d'activer ce réglage : une version p
 - Les nombres jusqu'à huit chiffres, les dates et les références comme `ORD-290255` restent visibles : ils mènent à une
   commande ou à un utilisateur. Le reste est [masqué](#le-masquage-des-messages) comme le message d'une erreur. Dans les
   données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum et le numéro
-  d'un modèle restent aussi.
+  d'un modèle restent aussi. En Rust, une liste écrite avec `?`, comme `ids = ?ids`, devient `?` elle aussi.
 - Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
   `otp=482913`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets ou un mot de passe écrit dans une
   phrase : placez ces valeurs dans les données.
 - En PHP, les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes,
-  quand il en écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont perdues. En Go et en
-  Rust, elles partent en une fraction de seconde.
-- Un million de lignes prend de 10 à 40 Mo selon leur longueur. Elles sont supprimées avec leur jour, après
-  `VEILLE_RETENTION_DAYS`.
+  ou toutes les 500 lignes, quand il en écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont
+  perdues. En Go et en Rust, elles partent en une fraction de seconde.
+- Un million de lignes courtes, d'une centaine de caractères, prend de 10 à 40 Mo. Des lignes longues, avec beaucoup de
+  données, peuvent prendre 200 Mo. Elles sont supprimées avec leur jour, après `VEILLE_RETENTION_DAYS`. Quand le volume
+  est [presque plein](limits.md#événements-perdus), les nouvelles lignes sont refusées jusque-là.
 - Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.

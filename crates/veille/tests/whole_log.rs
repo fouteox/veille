@@ -223,14 +223,14 @@ async fn every_line_is_sent_with_its_fields() {
     );
 
     // Laravel writes a warning when it will try again, then the error the last time.
+    line("no answer");
     let is_charge = |event: &Event| event.kind == Kind::Job && event.label.contains("ChargeCard");
     let first = received.event(|event| is_charge(event) && event.attempt == 1);
     let lines = lines_of(&received, &first);
     assert_eq!(lines.len(), 1);
     assert_eq!(lines[0].0, level::WARNING);
     let last = received.event(|event| is_charge(event) && event.attempt == 2);
-    let lines = lines_of(&received, &last);
-    assert!(lines.contains(&(level::ERROR, "no answer".to_owned())));
+    assert!(lines_of(&received, &last).contains(&(level::ERROR, "no answer".to_owned())));
 
     let frames = received.0.0.lock().unwrap();
     let texts = format!("{frames:?}");

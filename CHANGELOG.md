@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/fouteox/veille/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **site:** open the demo in the language of the page that leads to it ([#82](https://github.com/fouteox/veille/issues/82)) ([198d585](https://github.com/fouteox/veille/commit/198d5858a9daabdae1ab92bb68f1d771aeab2e1b))
+
 ## [0.6.0](https://github.com/fouteox/veille/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 

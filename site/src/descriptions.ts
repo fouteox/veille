@@ -3,20 +3,20 @@
 // and announce nothing new.
 export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
   alerts: {
-    en: 'Be told by Slack, Discord, another webhook or email when a Laravel application meets a new error, its scheduler stops or its requests stop arriving.',
-    fr: 'Soyez prévenu par Slack, Discord, un autre webhook ou e-mail : nouvelle erreur dans votre application Laravel, planificateur arrêté, plus aucune requête.'
+    en: 'Be told by Slack, Discord, another webhook or email when an application meets a new error, its scheduler stops or its requests stop arriving.',
+    fr: 'Soyez prévenu par Slack, Discord, un autre webhook ou e-mail : nouvelle erreur dans votre application, planificateur arrêté, plus aucune requête.'
   },
   alternatives: {
     en: 'Veille compared with Laravel Nightwatch, Pulse, Telescope and Sentry: where each one runs, what it costs, and when to choose another tool.',
     fr: 'Veille face à Laravel Nightwatch, Pulse, Telescope et Sentry : où chacun tourne, ce qu’il coûte, et quand choisir un autre outil.'
   },
   architecture: {
-    en: 'How Veille works: a package in each Laravel application, a Unix socket, optional relays, and one program that keeps its data in SQLite.',
-    fr: 'Comment Veille fonctionne : un paquet dans chaque application Laravel, une socket Unix, des relais facultatifs et un programme qui écrit dans SQLite.'
+    en: 'How Veille works: a package in each application, a Unix socket, optional relays, and one program that keeps its data in SQLite.',
+    fr: 'Comment Veille fonctionne : un paquet dans chaque application, une socket Unix, des relais facultatifs et un programme qui écrit dans SQLite.'
   },
   assistants: {
-    en: 'Let your coding assistant read the errors, traces and slow queries of your Laravel applications through MCP. It cannot change anything.',
-    fr: 'Laissez votre assistant de code lire par MCP les erreurs, les traces et les requêtes SQL lentes de vos applications Laravel, sans rien pouvoir changer.'
+    en: 'Let your coding assistant read the errors, traces and slow queries of your applications through MCP. It cannot change anything.',
+    fr: 'Laissez votre assistant de code lire par MCP les erreurs, les traces et les requêtes SQL lentes de vos applications, sans rien pouvoir changer.'
   },
   benchmarking: {
     en: 'Measure what Veille adds to each request of a Laravel application, with PHPBench and two dedicated machines.',
@@ -27,16 +27,16 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
     fr: 'Tous les réglages de Veille et de ses paquets : conservation, échantillonnage, masquage, journal, mot de passe, alertes et liens vers votre code.'
   },
   docker: {
-    en: 'Run Veille in Docker next to your Laravel application, with Compose, Sail, Coolify or Dokploy.',
-    fr: 'Lancez Veille dans Docker à côté de votre application Laravel, avec Compose, Sail, Coolify ou Dokploy.'
+    en: 'Run Veille in Docker next to your Laravel or Symfony application, with Compose, Sail, Coolify or Dokploy.',
+    fr: 'Lancez Veille dans Docker à côté de votre application Laravel ou Symfony, avec Compose, Sail, Coolify ou Dokploy.'
   },
   installation: {
-    en: 'Install self-hosted monitoring for Laravel in PHP, Go or Rust: add a package to your application, then run one program.',
-    fr: 'Installez un monitoring auto-hébergé pour Laravel en PHP, Go ou Rust : un paquet à ajouter à l’application, puis un seul programme à lancer.'
+    en: 'Install self-hosted monitoring for Laravel, in PHP, Go or Rust, and for Symfony: add a package to your application, then run one program.',
+    fr: 'Installez un monitoring auto-hébergé pour Laravel, en PHP, Go ou Rust, et pour Symfony : un paquet à ajouter à l’application, puis un seul programme à lancer.'
   },
   kubernetes: {
-    en: 'Install Veille in k3s or any other Kubernetes cluster with its Helm chart, and connect your Laravel applications to it.',
-    fr: 'Installez Veille dans k3s ou un autre cluster Kubernetes avec son chart Helm, et reliez-y vos applications Laravel.'
+    en: 'Install Veille in k3s or any other Kubernetes cluster with its Helm chart, and connect your applications to it.',
+    fr: 'Installez Veille dans k3s ou un autre cluster Kubernetes avec son chart Helm, et reliez-y vos applications.'
   },
   'laravel-go': {
     en: 'Monitor the requests, jobs, commands, scheduled tasks, SQL queries and errors of a Laravel for Go application.',
@@ -67,8 +67,8 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
     fr: 'Ouvrez le tableau de bord depuis votre ordinateur ou votre téléphone sans nom de domaine, par SSH ou Tailscale, et suivez d’autres machines.'
   },
   nightly: {
-    en: 'Each night, a coding assistant reads the errors of your Laravel application and proposes a fix in a pull request that you review.',
-    fr: 'Chaque nuit, un assistant de code lit les erreurs de votre application Laravel et propose une correction dans une pull request que vous relisez.'
+    en: 'Each night, a coding assistant reads the errors of your application and proposes a fix in a pull request that you review.',
+    fr: 'Chaque nuit, un assistant de code lit les erreurs de votre application et propose une correction dans une pull request que vous relisez.'
   },
   protocol: {
     en: 'The format of the events that the packages send to Veille, in MessagePack over a Unix socket.',

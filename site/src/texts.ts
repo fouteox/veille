@@ -1,11 +1,11 @@
 // What the site says around the documentation. Some of these texts hold links.
 const en = {
-  title: 'Self-hosted monitoring for Laravel',
+  title: 'Self-hosted monitoring for Laravel and Symfony',
   description:
-    'An open source alternative to Laravel Nightwatch that you host: errors, slow routes, N+1 queries, jobs and scheduled tasks, in PHP, Go and Rust.',
+    'An open source alternative to Laravel Nightwatch that you host: errors, slow routes, N+1 queries, jobs and scheduled tasks, for Laravel and Symfony.',
   hero: {
     intro:
-      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite. It is an open source alternative to Laravel Nightwatch.',
+      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, and of your Symfony ones, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite. It is an open source alternative to Laravel Nightwatch.',
     guide: 'Read the installation guide',
     demo: 'Try the demo'
   },
@@ -58,26 +58,27 @@ const en = {
     needs: {
       laravel: 'Laravel 13.17 and PHP 8.4, or later',
       go: 'Laravel for Go 0.5 or later',
-      rust: 'Laravel for Rust 0.5'
+      rust: 'Laravel for Rust 0.5, 0.6 or 0.7',
+      symfony: 'Symfony 7.4 and PHP 8.4, or later'
     },
     platforms:
-      'Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a> or, for a PHP application, <a href="/docs/laravel/">with an Artisan command</a>. It supports Linux, and Macs with Apple silicon.'
+      'Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a> or, for a PHP application, with a command of <a href="/docs/laravel/">Laravel</a> or <a href="/docs/symfony/">Symfony</a>. It supports Linux, and Macs with Apple silicon.'
   },
   footer: {
     license:
       'Veille is coded by an AI agent, supervised by a human, and <a href="https://github.com/fouteox/veille">open source</a> under the <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">MIT license</a>.',
     trademark:
-      'It is an independent project, not affiliated with or endorsed by Laravel. Laravel is a trademark of Laravel Holdings, Inc.'
+      'It is an independent project, not affiliated with or endorsed by Laravel or Symfony. Laravel is a trademark of Laravel Holdings, Inc. Symfony is a trademark of Symfony SAS.'
   }
 }
 
 const fr: typeof en = {
-  title: 'Le monitoring auto-hébergé pour Laravel',
+  title: 'Le monitoring auto-hébergé pour Laravel et Symfony',
   description:
-    'Une alternative open source à Laravel Nightwatch, à héberger soi-même : erreurs, routes lentes, N+1, jobs et tâches planifiées, en PHP, Go et Rust.',
+    'Une alternative open source à Laravel Nightwatch, à héberger soi-même : erreurs, routes lentes, N+1, jobs et tâches planifiées, pour Laravel et Symfony.',
   hero: {
     intro:
-      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite. C’est une alternative open source à Laravel Nightwatch.',
+      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, et de vos applications Symfony, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite. C’est une alternative open source à Laravel Nightwatch.',
     guide: 'Lire le guide d’installation',
     demo: 'Essayer la démonstration'
   },
@@ -130,16 +131,17 @@ const fr: typeof en = {
     needs: {
       laravel: 'Laravel 13.17 et PHP 8.4, ou plus récents',
       go: 'Laravel for Go 0.5 ou plus récent',
-      rust: 'Laravel for Rust 0.5'
+      rust: 'Laravel for Rust 0.5, 0.6 ou 0.7',
+      symfony: 'Symfony 7.4 et PHP 8.4, ou plus récents'
     },
     platforms:
-      'Veille tourne <a href="/fr/docs/docker/">avec Docker</a>, <a href="/fr/docs/kubernetes/">dans Kubernetes</a> ou, pour une application PHP, <a href="/fr/docs/laravel/">avec une commande Artisan</a>. Elle prend en charge Linux et les Mac à puce Apple.'
+      'Veille tourne <a href="/fr/docs/docker/">avec Docker</a>, <a href="/fr/docs/kubernetes/">dans Kubernetes</a> ou, pour une application PHP, avec une commande de <a href="/fr/docs/laravel/">Laravel</a> ou de <a href="/fr/docs/symfony/">Symfony</a>. Elle prend en charge Linux et les Mac à puce Apple.'
   },
   footer: {
     license:
       'Veille est codée par un agent IA, supervisé par un humain, et <a href="https://github.com/fouteox/veille">open source</a> sous <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">licence MIT</a>.',
     trademark:
-      'C’est un projet indépendant, ni affilié à Laravel ni approuvé par Laravel. Laravel est une marque de Laravel Holdings, Inc.'
+      'C’est un projet indépendant, ni affilié à Laravel ou à Symfony, ni approuvé par eux. Laravel est une marque de Laravel Holdings, Inc. Symfony est une marque de Symfony SAS.'
   }
 }
 

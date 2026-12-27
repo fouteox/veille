@@ -109,7 +109,9 @@ test('the log finds an order, whose trace goes back to the search', async ({page
   const number = /\d{6}/.exec((await lines.first().textContent()) ?? '')?.[0] ?? ''
   await box.fill(number)
   await box.press('Enter')
-  await expect(lines).toHaveCount(4)
+  // One line more when no copy is left.
+  await expect(lines.filter({hasNotText: number})).toHaveCount(0)
+  expect(await lines.count()).toBeGreaterThanOrEqual(4)
   await lines.first().getByRole('link').click()
   await expect(page.getByRole('heading', {name: 'POST /checkout'})).toBeVisible()
   await expect(page.getByRole('link', {name: 'Log', exact: true})).toHaveAttribute('aria-current', 'page')

@@ -8,11 +8,10 @@ use Illuminate\Support\Sleep;
 use phpmock\Mock;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
-use Veille\Installation\DownloadClient;
+use Veille\Laravel\DownloadClient;
 
-// The extension may be missing. PHP remembers the first function it finds: this one must exist before.
-$missing = new Mock('Veille\Console', 'posix_kill', static fn () => throw new Error('Call to undefined function posix_kill()'));
-$missing->define();
+// The extension may be missing.
+$missing = new Mock('Veille\Installation', 'posix_kill', static fn () => throw new Error('Call to undefined function posix_kill()'));
 
 beforeEach(function () {
     config(['veille.socket' => null, 'veille.binary' => '/bin/true']);

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Veille\Recorders;
 
-use Illuminate\Contracts\Queue\Job;
-use Illuminate\Queue\Jobs\SyncJob;
+use Closure;
 use Throwable;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
@@ -20,18 +19,21 @@ final class EntryTracker
 {
     private const int MAX_DEPTH = 16;
 
+    /** The last one of this process, for shutdown.php, which knows no container. */
+    private static ?self $last = null;
+
     public private(set) ?Entry $current = null;
 
     /** Status of the request or command in progress, for a process that ends there. */
     public int $status = 200;
 
-    /** @var list<array{object, ?Entry}> jobs, tasks and command in progress, each with the entry it interrupts */
+    /** @var list<array{object, ?Entry, ?Closure(): bool}> jobs, tasks and command in progress, each with the entry it interrupts */
     private array $interrupted = [];
 
     /**
      * The current entry, when it comes after a finished response or job: defer(), terminating() or the
      * terminate() method of a middleware. It is sent only if it reports an error. At once for an exception:
-     * if nothing catches it, Laravel fails to show its page and nothing runs any more.
+     * if nothing catches it, the framework fails to show its page and nothing runs any more.
      */
     private ?Entry $followUp = null;
 
@@ -55,18 +57,25 @@ final class EntryTracker
     /** Created by the first line: most applications send none. */
     private ?Journal $journal = null;
 
+    /**
+     * @param  Closure(): array<array-key, mixed>  $settings  those of config/veille.php, read each time: the application may change them
+     * @param  Closure(): int  $user  the fingerprint of the user, 0 when there is none, or when the application has not loaded it
+     */
     public function __construct(
         private readonly Transport $transport,
         private readonly Origin $origin,
+        private readonly Closure $settings,
+        private readonly Closure $user,
     ) {
         $this->reported = new WeakMap;
+        self::$last = $this;
     }
 
     public function begin(EntryKind $kind, string $label, ?TraceContext $trace = null, ?float $startedAt = null): Entry
     {
         $this->settled = null;
 
-        return $this->current = new Entry($kind, $label, $trace ?? TraceContext::start(self::samplePercent()), $this->origin, $startedAt);
+        return $this->current = new Entry($kind, $label, $trace ?? TraceContext::start($this->samplePercent()), $this->origin, $startedAt);
     }
 
     /** Nothing in progress goes on: another request starts. */
@@ -85,13 +94,17 @@ final class EntryTracker
         return $this->current?->context();
     }
 
-    /** A job, task or command interrupts the current entry. False when too many are nested. */
-    public function interruptFor(object $work): bool
+    /**
+     * A job, task or command interrupts the current entry. False when too many are nested.
+     *
+     * @param  ?Closure(): bool  $isRequeued  whether this job goes back to its queue if it ends now, even with its worker
+     */
+    public function interruptFor(object $work, ?Closure $isRequeued = null): bool
     {
         if (count($this->interrupted) >= self::MAX_DEPTH) {
             return false;
         }
-        $this->interrupted[] = [$work, $this->current];
+        $this->interrupted[] = [$work, $this->current, $isRequeued];
         $this->current = null;
 
         return true;
@@ -107,10 +120,9 @@ final class EntryTracker
     public function resume(int $status): ?Entry
     {
         $this->closeFollowUps();
-        $work = $this->running();
-        if ($this->current !== null && $work instanceof Job && ! $work instanceof SyncJob) {
-            // A job neither done nor failed goes back to its queue, even if its worker dies.
-            $this->current->requeued = ! $work->isDeleted() && ! $work->hasFailed();
+        $isRequeued = array_last($this->interrupted)[2] ?? null;
+        if ($this->current !== null && $isRequeued !== null) {
+            $this->current->requeued = $isRequeued();
         }
         try {
             return $this->finish($status);
@@ -191,7 +203,7 @@ final class EntryTracker
         }
     }
 
-    /** Laravel reports the error of a job or task once more, when it is back in the entry that called it. */
+    /** The framework may report the error of a job or task once more, when it is back in the entry that called it. */
     public function settle(Throwable $error): void
     {
         $this->settled = WeakReference::create($error);
@@ -201,11 +213,11 @@ final class EntryTracker
     {
         if ($this->settled?->get() === $error || ($this->isFollowingUp() && isset($this->reported[$error]))) {
             // A job started after the response gave it before letting it through. Or it was just reported, and
-            // Laravel logs it.
+            // the framework logs it.
             return;
         }
         $this->reported[$error] = true;
-        $this->current?->report($error, self::masksMessages());
+        $this->current?->report($error, $this->masksMessages());
         if ($this->current !== null && $this->isFollowingUp()) {
             $this->continueWith($this->finish(Entry::ERROR_ONLY), $this->processEnding ? 0 : $this->followUpsLeft - 1);
         } elseif ($this->processEnding) {
@@ -215,7 +227,7 @@ final class EntryTracker
 
     public function logError(string $level, string $message): void
     {
-        $this->current?->logError($level, $message, self::masksMessages());
+        $this->current?->logError($level, $message, $this->masksMessages());
     }
 
     /**
@@ -226,7 +238,7 @@ final class EntryTracker
     public function log(string $level, string $message, array $context): void
     {
         // Read at once: an application can write thousands of lines.
-        $settings = (array) config('veille');
+        $settings = ($this->settings)();
         if ((bool) ($settings['mask_messages'] ?? false)) {
             return;
         }
@@ -242,6 +254,11 @@ final class EntryTracker
     }
 
     /** Called first when the process ends, see shutdown.php. */
+    public static function endProcess(): void
+    {
+        self::$last?->processEnding();
+    }
+
     public function processEnding(): void
     {
         // A client that is gone would stop PHP at its next output, before the end of the entry.
@@ -270,7 +287,7 @@ final class EntryTracker
     }
 
     /**
-     * Once the response has started to leave, the error page of Laravel fails, and with it the normal end of
+     * Once the response has started to leave, the error page of the framework fails, and with it the normal end of
      * the process. The exception is known: there is nothing more to wait for.
      */
     private function finishIfAnswered(): void
@@ -303,19 +320,19 @@ final class EntryTracker
     private function identifyUser(): void
     {
         if ($this->current?->kind === EntryKind::Request && ! $this->isFollowingUp()) {
-            $this->current->user = UserFingerprint::current();
+            $this->current->user = ($this->user)();
         }
     }
 
-    private static function masksMessages(): bool
+    private function masksMessages(): bool
     {
-        return (bool) config('veille.mask_messages');
+        return (bool) (($this->settings)()['mask_messages'] ?? false);
     }
 
     /** Empty, unreadable or under 1 %, this setting would become zero, and nothing would say so. */
-    private static function samplePercent(): int
+    private function samplePercent(): int
     {
-        $percent = config('veille.sample_percent');
+        $percent = ($this->settings)()['sample_percent'] ?? null;
 
         return is_numeric($percent) ? (int) ceil(clamp((float) $percent, 0, 100)) : 100;
     }

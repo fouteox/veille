@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Foundation\Events\Terminating;
 use Illuminate\Foundation\Http\Events\RequestHandled;
@@ -15,12 +15,12 @@ use Laravel\Octane\Events\WorkerErrorOccurred;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Veille\Entries\EntryKind;
+use Veille\Entries\RouteLabel;
+use Veille\Recorders\EntryTracker;
 
 /** HTTP requests, with PHP-FPM or Octane. */
 final readonly class RequestRecorder
 {
-    private const string UNMATCHED = 'HTTP (unmatched route)';
-
     public function __construct(private EntryTracker $tracker) {}
 
     public function register(SafeDispatcher $events): void
@@ -37,7 +37,7 @@ final readonly class RequestRecorder
     public function received(Request $request): void
     {
         $this->tracker->reset();
-        $this->begin(self::UNMATCHED, $request);
+        $this->begin(RouteLabel::UNMATCHED, $request);
     }
 
     private function matched(RouteMatched $event): void
@@ -64,7 +64,7 @@ final readonly class RequestRecorder
             return;
         }
         if ($this->tracker->current === null) {
-            $this->begin(self::UNMATCHED, $event->request);
+            $this->begin(RouteLabel::UNMATCHED, $event->request);
         }
         // A 404, a 401 or a 422 comes with an exception too, but is not an error. Those that the application
         // reports come through its exception handler.
@@ -95,7 +95,7 @@ final readonly class RequestRecorder
     /** The current entry is a request that has no route yet. */
     private function awaitsRoute(): bool
     {
-        return $this->tracker->current?->label === self::UNMATCHED && ! $this->tracker->isFollowingUp();
+        return $this->tracker->current?->label === RouteLabel::UNMATCHED && ! $this->tracker->isFollowingUp();
     }
 
     private function begin(string $label, Request $request): void
@@ -106,9 +106,6 @@ final readonly class RequestRecorder
 
     private static function label(RouteMatched $event): string
     {
-        $method = $event->request->getMethod();
-
-        // Any other method comes from the client: it is not copied.
-        return (in_array($method, Router::$verbs, true) ? $method : 'HTTP').' /'.ltrim($event->route->uri(), '/');
+        return RouteLabel::of($event->request->getMethod(), Router::$verbs, $event->route->uri());
     }
 }

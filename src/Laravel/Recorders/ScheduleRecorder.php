@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Console\Application as Artisan;
 use Illuminate\Console\Events\CommandFinished;
@@ -21,6 +21,7 @@ use Veille\Entries\EntryKind;
 use Veille\Entries\ScheduleAnnouncement;
 use Veille\Entries\TraceContext;
 use Veille\Masking\MessageMasker;
+use Veille\Recorders\EntryTracker;
 use Veille\Transport;
 
 /** The scheduled tasks, and when each must run next. */

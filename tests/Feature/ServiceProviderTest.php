@@ -17,16 +17,13 @@ use Veille\Recorders\EntryTracker;
 use Veille\Tests\Support\Listener;
 use Veille\VeilleServiceProvider;
 
-// The tests cannot write to /run, where Docker may run a Veille. PHP remembers the first function it finds: these must
-// exist before.
+// The tests cannot write to /run, where Docker may run a Veille.
 $listening = static fn (string $socket): Mock => new Mock(
     'Veille\Installation',
     'stream_socket_client',
     static fn (string $address): mixed => $address === "unix://$socket" ? fopen('php://memory', 'r') : false,
 );
-$listening('')->define();
 $withoutPcntl = new Mock('Veille\Installation', 'function_exists', static fn (): bool => false);
-$withoutPcntl->define();
 
 it('publishes its settings', function () {
     expect(ServiceProvider::pathsToPublish(VeilleServiceProvider::class, 'veille-config'))->toHaveCount(1)
@@ -68,12 +65,12 @@ it('starts Veille with "composer dev", unless something else already runs one', 
         expect($commands())->not->toContain('php artisan veille');
         // This application already sends to its own, whose socket stays after a stop.
         mkdir(storage_path('veille'), recursive: true);
-        touch(new Installation()->pidFile());
+        touch(app(Installation::class)->pidFile());
         expect($commands())->toContain('php artisan veille');
         Mock::disableAll();
 
         // Supervisor may keep it running.
-        $listening(new Installation()->localSocket())->enable();
+        $listening(app(Installation::class)->localSocket())->enable();
         expect($commands())->not->toContain('php artisan veille');
         Mock::disableAll();
 
@@ -139,8 +136,8 @@ it('joins the Veille that the application starts after it, unless a setting name
     config(['veille.socket' => $hasSetting ? config('veille.socket') : null]);
     new VeilleServiceProvider(app())->boot();
     mkdir(storage_path('veille'), recursive: true);
-    $local = new Listener(new Installation()->localSocket());
-    touch(new Installation()->pidFile());
+    $local = new Listener(app(Installation::class)->localSocket());
+    touch(app(Installation::class)->pidFile());
     Route::get('/', fn () => 'ok');
 
     $this->visit('/');

@@ -37,10 +37,10 @@ it('says what stands between the application and Veille', function (Closure $pre
         ->and($output)->toContain($explanation);
 })->with([
     'the tests of an application' => [fn () => null, 'APP_ENV is "testing"'],
-    'empty' => [fn () => '', 'VEILLE_SOCKET is empty'],
+    'empty' => [fn () => '', 'then run php artisan config:clear'],
     'relative' => [fn () => 'events.sock', 'VEILLE_SOCKET must be an absolute path'],
     'too long' => [fn () => '/'.str_repeat('a', Transport::MAX_PATH_BYTES), 'longer than '.Transport::MAX_PATH_BYTES.' bytes.'],
-    'no folder' => [fn (string $folder) => "$folder/missing/events.sock", 'missing does not exist'],
+    'no folder' => [fn (string $folder) => "$folder/missing/events.sock", 'missing does not exist. Run php artisan veille or'],
     'not started' => [fn (string $folder) => "$folder/other.sock", 'other.sock does not exist. Veille has not started'],
     'stopped' => [function (string $folder): string {
         // A file remains after a brutal stop.

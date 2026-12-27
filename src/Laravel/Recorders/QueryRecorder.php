@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Database\Events\QueryExecuted;
+use Veille\Recorders\EntryTracker;
 
 /** The SQL queries of any entry. Those that fail come with their exception, see Entry::report(). */
 final readonly class QueryRecorder

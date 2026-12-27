@@ -138,6 +138,6 @@ final class LogMasker
 
     private static function shortName(object $value): string
     {
-        return class_basename(StackFormatter::className($value::class));
+        return array_last(explode('\\', StackFormatter::className($value::class)));
     }
 }

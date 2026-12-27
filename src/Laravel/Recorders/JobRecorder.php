@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Queue\Job;
@@ -25,6 +25,7 @@ use Throwable;
 use Veille\Entries\EntryKind;
 use Veille\Entries\TraceContext;
 use Veille\Masking\MessageMasker;
+use Veille\Recorders\EntryTracker;
 
 /** Each attempt of a queued job, in the trace of the entry that dispatched it. */
 final readonly class JobRecorder
@@ -66,19 +67,22 @@ final readonly class JobRecorder
 
     private function processing(JobProcessing $event): void
     {
-        if (! $this->tracker->interruptFor($event->job)) {
+        $job = $event->job;
+        // Neither done nor failed, it goes back to its queue, even if its worker dies.
+        $isRequeued = $job instanceof SyncJob ? null : static fn (): bool => ! $job->isDeleted() && ! $job->hasFailed();
+        if (! $this->tracker->interruptFor($job, $isRequeued)) {
             return;
         }
         /** @var array<string, mixed> $payload read once: Laravel walks the calls of PHP each time */
-        $payload = $event->job->payload();
+        $payload = $job->payload();
         $context = Context::getHidden(self::CONTEXT);
         $entry = $this->tracker->begin(EntryKind::Job, self::name($payload), TraceContext::fromArray($context));
-        if ($event->job instanceof SyncJob) {
+        if ($job instanceof SyncJob) {
             return;
         }
-        $attempt = $event->job->attempts();
+        $attempt = $job->attempts();
         $readyAt = $attempt === 1 ? self::readyAt($payload, $context) : null;
-        $entry->fromQueue(MessageMasker::queue($event->job->getQueue()), $attempt, $readyAt);
+        $entry->fromQueue(MessageMasker::queue($job->getQueue()), $attempt, $readyAt);
     }
 
     /**

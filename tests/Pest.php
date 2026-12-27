@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use phpmock\Mock;
 use Veille\Tests\Support\Clock;
 use Veille\Tests\TestCase;
 use Workbench\App\Support\Canary;
 
 Clock::install();
+// PHP remembers the first function it finds: those that a test replaces must exist before.
+foreach (['function_exists', 'posix_kill', 'stream_socket_client'] as $function) {
+    new Mock('Veille\Installation', $function, $function(...))->define();
+}
 
 pest()->beforeEach(fn () => Clock::freeze())
     ->afterEach(fn () => Clock::release())

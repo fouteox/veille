@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Log\Events\MessageLogged;
 use Throwable;
+use Veille\Recorders\EntryTracker;
 
 /** The exceptions that the application reports, the errors it logs, and the lines of its log. */
 final readonly class ExceptionRecorder

@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Veille\Installation;
 
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
+use Closure;
 use RuntimeException;
-use Throwable;
 
 /** The veille binary of this machine, in the version of this package. */
 final readonly class Binary
@@ -18,12 +16,66 @@ final readonly class Binary
 
     private const array PUBLISHED = ['veille-linux-x86_64', 'veille-linux-arm64', 'veille-macos-arm64'];
 
-    public function __construct(private Installation $installation, private DownloadClient $client) {}
+    /**
+     * @param  ?string  $configured  path of another binary, instead of the published one
+     * @param  Closure(string): string  $get  the content of an address, or an exception
+     */
+    public function __construct(
+        private Installation $installation,
+        private ?string $configured,
+        private Closure $get,
+    ) {}
 
-    /** Whether "php artisan veille" can start on this machine. */
-    public static function isAvailable(): bool
+    /** Whether this machine can run it. */
+    public function isAvailable(): bool
     {
-        return function_exists('pcntl_exec') && (self::configured() !== null || in_array(self::name(), self::PUBLISHED, true));
+        return function_exists('pcntl_exec') && ($this->configured !== null || in_array(self::name(), self::PUBLISHED, true));
+    }
+
+    /**
+     * This process becomes the binary, so no PHP stays in memory and signals arrive directly.
+     *
+     * @param  array<array-key, mixed>  $settings  nothing else of the environment is given: it holds the secrets of the application
+     * @param  callable(string): void  $announce  says that a download starts
+     */
+    public function run(array $settings, callable $announce, string ...$arguments): never
+    {
+        if (! function_exists('pcntl_exec')) {
+            throw new RuntimeException('The "pcntl" PHP extension is missing on the command line. Without it, run Veille with Docker.');
+        }
+        $this->installation->prepare();
+        $path = $this->path($announce);
+        $environment = ['VEILLE_SOCKET' => $this->installation->localSocket(), 'VEILLE_DATA' => $this->installation->dataDirectory()];
+        foreach ($settings as $name => $value) {
+            if (is_scalar($value) && $value !== '') {
+                $environment[(string) $name] = (string) $value;
+            }
+        }
+        // Returns only if the system refuses this binary.
+        @pcntl_exec($path, $arguments, $environment);
+        throw new RuntimeException("$path: ".pcntl_strerror(pcntl_get_last_error()));
+    }
+
+    /**
+     * Stops Veille after its current work, so that its process manager starts this version.
+     *
+     * @param  callable(string): void  $announce  says that a download starts
+     * @return bool false when none was running
+     */
+    public function restart(callable $announce): bool
+    {
+        $this->installation->checkAccount();
+        $pid = $this->installation->runningPid();
+        if ($pid === null) {
+            return false;
+        }
+        // Before the stop: nothing is recorded until the new version starts.
+        $this->path($announce);
+        if (! posix_kill($pid, SIGTERM)) {
+            throw new RuntimeException("Process $pid: ".posix_strerror(posix_get_last_error()));
+        }
+
+        return true;
     }
 
     /**
@@ -33,24 +85,16 @@ final readonly class Binary
      */
     public function path(callable $announce): string
     {
-        $configured = self::configured();
-        if ($configured !== null) {
-            return $configured;
+        if ($this->configured !== null) {
+            return $this->configured;
         }
         $path = $this->installation->directory.'/veille-'.self::VERSION;
-        if (! File::isFile($path)) {
+        if (! is_file($path)) {
             $announce('Downloading Veille '.self::VERSION.' (about 14 MB).');
             $this->download(self::name(), $path);
         }
 
         return $path;
-    }
-
-    private static function configured(): ?string
-    {
-        $path = config('veille.binary');
-
-        return is_string($path) && $path !== '' ? $path : null;
     }
 
     private static function name(): string
@@ -68,34 +112,39 @@ final readonly class Binary
             throw new RuntimeException("No binary is published for this machine ($name). Compile one and set its path in VEILLE_BINARY.");
         }
         $release = self::RELEASES.'/v'.self::VERSION;
-        $checksum = self::checksum($this->get("$release/SHA256SUMS"), $name);
-        $binary = $this->get("$release/$name");
+        $checksum = self::checksum(($this->get)("$release/SHA256SUMS"), $name);
+        $binary = ($this->get)("$release/$name");
         if (hash('sha256', $binary) !== $checksum) {
             throw new RuntimeException("$release/$name does not match its checksum.");
         }
-        try {
-            File::replace($path, $binary, 0755);
-        } catch (Throwable $error) {
-            // Laravel leaves its temporary file, with at least six letters more, when the disk is full.
-            File::delete(File::glob($path.'??????*'));
-            throw $error;
+        self::write($path, $binary);
+        foreach ((array) glob($this->installation->directory.'/veille-*') as $old) {
+            // Not the temporary file of another process that downloads the same version.
+            if (is_string($old) && ! str_starts_with($old, $path)) {
+                @unlink($old);
+            }
         }
-        // Not the temporary file of another process that downloads the same version.
-        File::delete(array_filter(File::glob($this->installation->directory.'/veille-*'), static fn (mixed $old): bool => is_string($old) && ! str_starts_with($old, $path)));
     }
 
-    private function get(string $url): string
+    /** Leaves nothing behind when the disk is full. */
+    private static function write(string $path, string $binary): void
     {
-        $response = $this->client->createPendingRequest()->connectTimeout(10)->timeout(300)->retry(3, 1000, throw: false)->get($url);
-
-        return $response->successful() ? $response->body() : throw new RuntimeException("$url: HTTP status {$response->status()}.");
+        $temporary = $path.bin2hex(random_bytes(8));
+        // Closed to the others until it is complete: its checksum is already verified.
+        $file = @fopen($temporary, 'x');
+        $written = $file !== false && @chmod($temporary, 0700) && @fwrite($file, $binary) === strlen($binary) && fclose($file);
+        if (! $written || ! @chmod($temporary, 0755) || ! @rename($temporary, $path)) {
+            $reason = error_get_last()['message'] ?? 'unknown error';
+            @unlink($temporary);
+            throw new RuntimeException("$path cannot be written: $reason.");
+        }
     }
 
     /** @param string $list written by sha256sum: a checksum, then two spaces or " *", then a file name */
     private static function checksum(string $list, string $name): string
     {
-        $checksum = Str::match('~^([0-9a-f]{64}) [ *]'.preg_quote($name, '~').'$~m', $list);
+        $found = preg_match('~^([0-9a-f]{64}) [ *]'.preg_quote($name, '~').'$~m', $list, $match) === 1;
 
-        return $checksum !== '' ? $checksum : throw new RuntimeException("$name is missing from the SHA256SUMS file of version ".self::VERSION.'.');
+        return $found ? $match[1] : throw new RuntimeException("$name is missing from the SHA256SUMS file of version ".self::VERSION.'.');
     }
 }

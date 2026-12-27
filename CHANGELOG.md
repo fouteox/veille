@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/fouteox/veille/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* monitor Symfony applications ([#86](https://github.com/fouteox/veille/issues/86)) ([185770b](https://github.com/fouteox/veille/commit/185770b58c0bbc3e08b13ee99c0a43e223d2bc4d))
+* monitor the messages, scheduled tasks and outgoing requests of Symfony ([#87](https://github.com/fouteox/veille/issues/87)) ([9747565](https://github.com/fouteox/veille/commit/9747565f313162d392c43e78ca3076b22d667bac))
+
+
+### Bug Fixes
+
+* **rust:** accept Laravel for Rust 0.6 and 0.7, and complete the documentation for Symfony ([#88](https://github.com/fouteox/veille/issues/88)) ([e348d0a](https://github.com/fouteox/veille/commit/e348d0ab21de7f63d46ca08bbc6208f6919fd999))
+* **site:** open the demo in the language of the page that leads to it ([#82](https://github.com/fouteox/veille/issues/82)) ([198d585](https://github.com/fouteox/veille/commit/198d5858a9daabdae1ab92bb68f1d771aeab2e1b))
+
 ## [0.6.0](https://github.com/fouteox/veille/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 

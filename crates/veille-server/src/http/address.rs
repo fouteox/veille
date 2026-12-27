@@ -139,7 +139,7 @@ pub async fn announce(settings: &Settings) -> Result<()> {
     } else {
         info!(
             "Veille is ready. For its address and its password: \"veille url\", in its container if it has one, or \
-             \"php artisan veille:url\" if Artisan started it"
+             \"php artisan veille:url\" or \"php bin/console veille:url\" if the application started it"
         );
     }
     Ok(())

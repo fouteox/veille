@@ -156,6 +156,10 @@ final class MessageMasker
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
         // The application may have copied the message of Laravel in its own exception.
         $text = preg_replace('/\s*+\((?:Connection|SQL): .*+/s', '', $text) ?? self::MASKED;
+        if (str_contains($text, 'An exception occurred ')) {
+            // Doctrine copies the message of the driver, which only PDO begins with this code. HY000 is any error.
+            $text = preg_replace(['~\bSQLSTATE \[~', '~\b(An exception occurred (?:while executing a query|in the driver): )(?!SQLSTATE\[)~'], ['SQLSTATE[', '$1SQLSTATE[HY000]: '], $text) ?? self::MASKED;
+        }
         if (str_contains($text, 'SQLSTATE[')) {
             $text = preg_replace(self::DATABASE_QUOTES, '?', $text) ?? self::MASKED;
             // The parentheses and the next lines quote values or the whole query.
@@ -167,17 +171,18 @@ final class MessageMasker
             // A command and all that it printed, copied by Symfony and Laravel.
             '~\bThe (command|process) ".*"(?= failed\.\s| exceeded the )~s',
             '~\s++(?:Working directory: [^\r\n]*+\s++)?(?:Error )?Output:\R=+\R.*+~s',
-            // Values that nothing quotes: a date for PHP, a key for Eloquent, a file for PHP and Flysystem.
+            // Values that nothing quotes: a date for PHP, a key for Eloquent and Doctrine, a file for PHP and Flysystem.
             // Those of Laravel stay: the folder that refuses to be written is the whole error.
             '~(Failed to parse time string )\(.*\)(?= at position)~s',
             '~(No query results for model \[[^\]]++\] ).++~s',
+            '~(Entity of type \'[^\']++\' for IDs ).*(?= was not found)~s',
             // The path that a class of PHP cannot open comes after its name, unlike the values of the application. A copy of
             // a file often ends with "(1)".
             '~(?:(?<![:>])\b|(?<=[:>])(?=\w++(?&path): Failed to open ))((?!include|require)[a-z_]++(?:File)?)(?=\([^()\r\n]*/)(?!\([^()\r\n]*/(?:storage/(?:logs|framework/(?:views|cache))|bootstrap/cache)/)(?<path>\((?:[^()\r\n]++|\([^()\r\n]*+\))*+\))(?=: )~',
             '~( (?:at|from) location: | located at: |Unable to check existence for: |Unable to (?:copy|move) file from |(?:Path traversal|Corrupted path) detected: )(?:[^\r\n]*(?=\.\s)|[^\r\n]++)~',
             // PHP quotes the calling file, which is source code here. Nothing marks its end.
             '~(?<![\w-])[\w-]*closure://.*+~is',
-        ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1(?)', '$1?', '[code]'], $text) ?? self::MASKED;
+        ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1?', '$1(?)', '$1?', '[code]'], $text) ?? self::MASKED;
         $folder = rtrim($root, '/');
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
         $line = Text::line(self::replace($patterns, $text), self::MAX_SENT_BYTES);

@@ -69,7 +69,9 @@ final readonly class EntryEncoder
             | ($entry->requeued ? Flag::REQUEUED : 0)
             | ($entry->background ? Flag::BACKGROUND : 0)
             | ($entry->counted ? Flag::COUNTED : 0);
-        $location = new StackFormatter($entry->origin->root)->template($repeated->location ?? '');
+        // Most entries repeat no query: they do not load this class.
+        $location = $repeated->location ?? '';
+        $location = $location === '' ? '' : new StackFormatter($entry->origin->root)->template($location);
         $frame = self::ENTRY
             .self::header($this->ids, $entry->kind, $label->key, $status, $entry->startUs, $durationUs, $entry->trace->samplePercent, $flags)
             .self::text($label->text === '' ? '[unknown]' : $label->text)

@@ -2,7 +2,7 @@
 const NOTE = /^(caused by:|\[\d+ frames? omitted\])/
 // Lines that do not come from the code of the application. The server groups exceptions with the same rule:
 // protocol/stacks.json compares both.
-const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|src\/main\.rs:)/
+const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|bin\/console:|src\/main\.rs:)/
 
 // A file of the application and its line, which a Blade template does not have, then the function. Those of the system
 // start with `./`. Unlike above, `src/main.rs` counts: it groups nothing, but its code can be read.

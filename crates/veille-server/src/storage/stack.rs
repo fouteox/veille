@@ -3,12 +3,13 @@
 use crate::protocol::stack::{CAUSE, EXTERNAL, INTERNAL};
 
 /// How a line that is not from the application starts.
-const FOREIGN: [&str; 6] = [
+const FOREIGN: [&str; 7] = [
     "vendor/",
     INTERNAL,
     EXTERNAL,
     "public/index.php:",
     "artisan:",
+    "bin/console:",
     "src/main.rs:",
 ];
 

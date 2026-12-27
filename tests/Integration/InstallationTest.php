@@ -28,7 +28,7 @@ afterAll(function () {
 /** Created once: it takes a few seconds. */
 function freshApplication(): FreshApplication
 {
-    static $application = new FreshApplication;
+    static $application = FreshApplication::laravel();
 
     return $application;
 }
@@ -48,15 +48,15 @@ it('publishes the code that runs in the application, and nothing else', function
 });
 
 it('works with the oldest Laravel that it accepts', function () {
-    $requirement = Str::match('/"laravel\/framework": "\^([\d.]+)"/', (string) file_get_contents(__DIR__.'/../../composer.json'));
-    $application = new FreshApplication("$requirement.0");
+    $requirement = Str::match('/"laravel\/framework": "<([\d.]+)"/', (string) file_get_contents(__DIR__.'/../../composer.json'));
+    $application = FreshApplication::laravel("$requirement.0");
     try {
         // In vendor/, unlike in the other tests: Laravel 13.16 refused there what the package registers.
-        $commands = $application->artisan([], 'dev:list')->mustRun()->getOutput();
-        $version = $application->artisan([], '--version')->mustRun()->getOutput();
+        $commands = $application->command([], 'dev:list')->mustRun()->getOutput();
+        $version = $application->command([], '--version')->mustRun()->getOutput();
         $veille = new Listener("$application->directory/oldest.sock");
         // Not a request: with PHP 8.6, this Laravel answers none, even without this package.
-        $application->artisan(['VEILLE_SOCKET' => "$application->directory/oldest.sock"], 'inspire')->mustRun();
+        $application->command(['VEILLE_SOCKET' => "$application->directory/oldest.sock"], 'inspire')->mustRun();
         $entries = $veille->frames()->entries();
         $veille->stop();
     } finally {
@@ -70,7 +70,7 @@ it('works with the oldest Laravel that it accepts', function () {
 
 it('says whether this account reaches Veille', function () {
     $socket = freshApplication()->directory.'/check.sock';
-    $check = freshApplication()->artisan(['VEILLE_SOCKET' => $socket], 'veille:check');
+    $check = freshApplication()->command(['VEILLE_SOCKET' => $socket], 'veille:check');
 
     expect($check->run())->toBe(1);
     $veille = new Listener($socket);
@@ -160,12 +160,12 @@ it('runs next to another Veille, and starts again when the application is deploy
 
     // The settings come from the .env file, even when they are cached.
     $application->configure(['VEILLE_BINARY' => $binary, 'VEILLE_PASSWORD' => 'APasswordOf22Letters00']);
-    expect($application->artisan([], 'dev:list')->mustRun()->getOutput())->toContain('artisan veille');
-    $application->artisan([], 'config:cache')->mustRun();
-    $veille = $this->processes->start($application->artisan([], 'veille'));
-    $isReady = fn (): bool => $application->artisan([], 'veille:check')->run() === 0;
+    expect($application->command([], 'dev:list')->mustRun()->getOutput())->toContain('artisan veille');
+    $application->command([], 'config:cache')->mustRun();
+    $veille = $this->processes->start($application->command([], 'veille'));
+    $isReady = fn (): bool => $application->command([], 'veille:check')->run() === 0;
     $this->processes->waitUntil($isReady);
-    $url = $application->artisan([], 'veille:url')->mustRun()->getOutput();
+    $url = $application->command([], 'veille:url')->mustRun()->getOutput();
     expect($url)->toStartWith('http://veille:APasswordOf22Letters00@')->not->toContain(':8345');
 
     $address = '127.0.0.1:'.Port::free();
@@ -177,14 +177,14 @@ it('runs next to another Veille, and starts again when the application is deploy
     $this->processes->waitUntil(fn (): bool => $hits() === 1);
 
     // A deployment stops it, and its process manager starts it again.
-    $application->artisan([], 'reload')->mustRun();
+    $application->command([], 'reload')->mustRun();
     expect($veille->wait())->toBe(0);
     $this->processes->waitUntil($isReady);
-    expect($application->artisan([], 'veille:url')->mustRun()->getOutput())->toBe($url);
+    expect($application->command([], 'veille:url')->mustRun()->getOutput())->toBe($url);
     $http->get("http://$address/");
     $this->processes->waitUntil(fn (): bool => $hits() === 2);
 
     new Process(['git', 'init', '--quiet'], $application->root)->mustRun();
     expect(new Process(['git', 'check-ignore', '--quiet', 'storage/veille/data'], $application->root)->run())->toBe(0);
-    $application->artisan([], 'config:clear')->mustRun();
+    $application->command([], 'config:clear')->mustRun();
 })->skip(fn (): bool => ! is_executable((string) getenv('VEILLE_BINARY')), 'VEILLE_BINARY does not name a veille binary');

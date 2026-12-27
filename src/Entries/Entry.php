@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Bus\DatabaseBatchRepository;
 use Illuminate\Cache\DatabaseStore;
 use Illuminate\Database\QueryException;
+use Symfony\Component\Cache\Adapter\DoctrineDbalAdapter;
 use Throwable;
 use Veille\Masking\ErrorReport;
 use Veille\Masking\MessageMasker;
@@ -60,8 +61,8 @@ final class Entry
 
     private const int MAX_FRAMES = 50;
 
-    /** Laravel repeats their queries by itself, for a rate limiter or at the end of a batch: nobody can fix it. */
-    private const array INTERNALS = [DatabaseStore::class, DatabaseBatchRepository::class];
+    /** The framework repeats their queries by itself, for a rate limiter or at the end of a batch: nobody can fix it. */
+    private const array INTERNALS = [DatabaseStore::class, DatabaseBatchRepository::class, DoctrineDbalAdapter::class];
 
     public readonly int $id;
 

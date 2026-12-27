@@ -49,7 +49,8 @@ beforeEach(function () {
 
 function emptyQueue(): void
 {
-    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0]);
+    // The worker counts the memory of the whole process, with what the other tests left in it.
+    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--sleep' => 0, '--memory' => 1024]);
 }
 
 it('goes back to the request that calls a worker', function () {

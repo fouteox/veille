@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use phpmock\Mock;
 use Veille\Tests\Support\Clock;
+use Veille\Tests\SymfonyTestCase;
 use Veille\Tests\TestCase;
 use Workbench\App\Support\Canary;
 
@@ -18,6 +19,7 @@ pest()->beforeEach(fn () => Clock::freeze())
     ->in('Unit');
 
 pest()->extend(TestCase::class)->in('Feature');
+pest()->extend(SymfonyTestCase::class)->in('Symfony');
 
 /** A value that must never leave the application. */
 const CANARY = Canary::VALUE;

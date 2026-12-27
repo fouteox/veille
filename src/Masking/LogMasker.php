@@ -34,6 +34,9 @@ final class LogMasker
     private const string SECRET_KEY = '~\A(?!'.self::TOKEN_COUNT.')'
         .'.*(?:'.MessageMasker::SECRETS.'|authorization|cookie|session|signature|csrf|'.MessageMasker::PRIVATE_NUMBERS.')~iu';
 
+    /** @var array<string, bool> by name: a loop writes the same ones in each line */
+    private static array $secretPlaceholders = [];
+
     /** Everything from the first brace, or bracket before a text or a brace, to the last one. */
     private const string JSON = '~\A(?<before>(?>.*?(?=\{\s*+"|\[\s*+[\[{"])))(?<json>(?:\{\s*+"|\[\s*+[\[{"]).*[}\]])(?<after>[^}\]]*+)\z~s';
 
@@ -50,6 +53,24 @@ final class LogMasker
         $line = Text::line(ltrim($masked->value.' '.$context), MessageMasker::MAX_SENT_BYTES);
 
         return new Text($line->value, $masked->truncated || $line->truncated);
+    }
+
+    /**
+     * The message with its "{placeholders}", as the PSR-3 standard names them, replaced by the values of the context.
+     *
+     * @param  array<array-key, mixed>  $context
+     */
+    public static function fill(string $message, array $context): string
+    {
+        if (! str_contains($message, '{')) {
+            return $message;
+        }
+
+        return preg_replace_callback('~\{([\w.]+)\}~', static fn (array $match): string => match (true) {
+            ! array_key_exists($match[1], $context) => $match[0],
+            self::$secretPlaceholders[$match[1]] ??= self::isSecret($match[1]) || self::isSecretInside($match[1]) => '?',
+            default => self::value($context[$match[1]]),
+        }, $message) ?? $message;
     }
 
     /** @param array<array-key, mixed> $context */

@@ -60,14 +60,14 @@ final readonly class Binary
      * Stops Veille after its current work, so that its process manager starts this version.
      *
      * @param  callable(string): void  $announce  says that a download starts
-     * @return bool false when none was running
+     * @return string what it did
      */
-    public function restart(callable $announce): bool
+    public function restart(callable $announce): string
     {
         $this->installation->checkAccount();
         $pid = $this->installation->runningPid();
         if ($pid === null) {
-            return false;
+            return 'No Veille of this application is running.';
         }
         // Before the stop: nothing is recorded until the new version starts.
         $this->path($announce);
@@ -75,7 +75,7 @@ final readonly class Binary
             throw new RuntimeException("Process $pid: ".posix_strerror(posix_get_last_error()));
         }
 
-        return true;
+        return 'Veille is stopping. Its process manager will start it again.';
     }
 
     /**

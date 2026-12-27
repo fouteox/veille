@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Veille\Installation;
 
 use RuntimeException;
+use Veille\Entries\ApplicationName;
 use Veille\Transport;
 
 /** The files of the Veille that the application starts itself, in its storage folder, and the way to reach it. */
@@ -16,14 +17,14 @@ final readonly class Installation
     /**
      * @param  string  $directory  where these files are
      * @param  mixed  $configured  the VEILLE_SOCKET setting, null without one
-     * @param  bool  $testing  whether the application runs its tests
+     * @param  ?string  $tests  value of APP_ENV when the application runs its tests, null when it does not
      * @param  string  $console  what starts a command of the application
      * @param  string  $howToEnable  what to do when the setting is empty
      */
     public function __construct(
         public string $directory,
         public mixed $configured,
-        private bool $testing,
+        private ?string $tests,
         private string $console,
         private string $howToEnable,
     ) {}
@@ -63,9 +64,9 @@ final readonly class Installation
 
         return match (true) {
             // The tests of an application are not its traffic.
-            $socket === null => $this->testing
-                ? 'APP_ENV is "testing", so nothing is recorded. Set VEILLE_SOCKET to record this environment too.'
-                : null,
+            $socket === null => $this->tests === null
+                ? null
+                : "APP_ENV is \"$this->tests\", so nothing is recorded. Set VEILLE_SOCKET to record this environment too.",
             ! is_string($socket) || $socket === '' => 'VEILLE_SOCKET is empty, so nothing is recorded. '.$this->howToEnable,
             ! str_starts_with($socket, '/') => 'VEILLE_SOCKET must be an absolute path.',
             default => null,
@@ -78,6 +79,12 @@ final readonly class Installation
         $socket = $this->configured ?? (is_file($this->pidFile()) ? $this->localSocket() : self::SHARED_SOCKET);
 
         return is_string($socket) ? $socket : '';
+    }
+
+    /** What sends the entries there. */
+    public function transport(string $application, bool $fpmPersistent = false): Transport
+    {
+        return new Transport($this->socket(), $fpmPersistent, $this->configured === null ? $this->localSocket() : null, ApplicationName::encode($application));
     }
 
     /** The first thing that stands between this process and Veille. */

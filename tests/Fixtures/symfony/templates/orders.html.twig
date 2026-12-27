@@ -1,0 +1,6 @@
+{# Asks the database for each order, as a relation that is read late does. #}
+<ul>
+{% for id in 1..6 %}
+    <li>{{ database.fetchOne('select 1 where 1 = ?', [id]) }}</li>
+{% endfor %}
+</ul>

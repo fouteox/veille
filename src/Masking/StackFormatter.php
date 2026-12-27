@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Veille\Masking;
 
+use Doctrine\DBAL\Driver\Exception as DriverException;
 use Illuminate\Pipeline\Pipeline;
 use PDOException;
 use Throwable;
@@ -23,6 +24,14 @@ final readonly class StackFormatter
     private const string INTERNAL = '[internal]';
 
     private const string VIEWS = 'storage/framework/views/';
+
+    /** What Symfony writes from the code: its container, its proxies and the templates of Twig. */
+    private const string SYMFONY_CACHE = 'var/cache/';
+
+    private const string TWIG = '~^var/cache/.*/twig/[^/]+/[^/]+\.php\b~';
+
+    /** The scripts that start everything else, which no call says anything about. */
+    private const array ENTRY_POINTS = ['public/index.php', 'artisan', 'bin/console'];
 
     private string $root;
 
@@ -67,7 +76,7 @@ final readonly class StackFormatter
                 continue;
             }
             $path = $this->path($file);
-            if (! self::inApplication($path) || $path === 'public/index.php' || $path === 'artisan') {
+            if (! self::inApplication($path) || in_array($path, self::ENTRY_POINTS, true)) {
                 continue;
             }
             $passesOn = ($frame['class'] ?? '') === Pipeline::class && str_contains($frame['function'], '{closure');
@@ -78,9 +87,16 @@ final readonly class StackFormatter
         return null;
     }
 
-    /** A compiled Blade view names its template, but not the line of the template it has reached. */
+    /** A compiled Blade view names its template, but not the line of the template it has reached. Twig gives both. */
     public function template(string $location): string
     {
+        // Most calls of a stack are there.
+        if (str_starts_with($location, 'vendor/')) {
+            return $location;
+        }
+        if (preg_match(self::TWIG, $location) === 1) {
+            return $this->twigTemplate($location);
+        }
         if (! str_starts_with($location, self::VIEWS)) {
             return $location;
         }
@@ -88,6 +104,20 @@ final readonly class StackFormatter
         $named = is_file($compiled) && preg_match('~/\*\*PATH (.+) ENDPATH\*\*/~', (string) file_get_contents($compiled), $match) === 1;
 
         return $named ? $this->path($match[1]) : $location;
+    }
+
+    /** Twig writes the name of the template first, then the line that each part comes from. The folder is its default one. */
+    private function twigTemplate(string $location): string
+    {
+        [$file, $line] = explode(':', $location, 2);
+        $compiled = is_file($this->root.$file) ? (string) file_get_contents($this->root.$file) : '';
+        if (preg_match('~^/\* (.+) \*/$~m', $compiled, $name) !== 1) {
+            return $location;
+        }
+        $before = implode("\n", array_slice(explode("\n", $compiled), 0, (int) $line));
+        $reached = preg_match('~.*^\s*// line (\d+)$~ms', $before, $match) === 1 ? ':'.$match[1] : '';
+
+        return (str_starts_with($name[1], '@') ? '' : 'templates/').$name[1].$reached;
     }
 
     /** The name of an anonymous class goes on with a null byte and an absolute path. */
@@ -106,8 +136,8 @@ final readonly class StackFormatter
     {
         $lines = [];
         for ($depth = 0; $depth < self::MAX_CAUSES && ($cause = $error->getPrevious()) !== null; $depth++, $error = $cause) {
-            // Laravel always wraps PDO errors in the same place.
-            if ($cause instanceof PDOException && $error instanceof PDOException) {
+            // Laravel and Doctrine always wrap the errors of a database in the same places.
+            if ($cause instanceof DriverException || ($cause instanceof PDOException && ($error instanceof PDOException || $error instanceof DriverException))) {
                 continue;
             }
             $location = $this->thrownAt($cause);
@@ -152,12 +182,19 @@ final readonly class StackFormatter
         }
 
         if ($this->root !== '/' && str_starts_with($file, $this->root)) {
-            return substr($file, strlen($this->root));
+            $path = substr($file, strlen($this->root));
+
+            return str_starts_with($path, self::SYMFONY_CACHE) && preg_match(self::TWIG, $path) !== 1 ? self::external($file) : $path;
         }
         // The releases of an application often share one storage folder, through a link that PHP resolves.
         $view = strstr($file, '/'.self::VIEWS);
 
-        return $view === false ? '[external]/'.basename($file) : substr($view, 1);
+        return $view === false ? self::external($file) : substr($view, 1);
+    }
+
+    private static function external(string $file): string
+    {
+        return '[external]/'.basename($file);
     }
 
     /** Whether a line is in the code of the application, not in its dependencies. */

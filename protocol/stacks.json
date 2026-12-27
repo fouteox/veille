@@ -8,6 +8,7 @@
   {"line": "app/A.php:1", "location": "app/A.php", "stack": ["[1 frame omitted]", "[internal] array_map", "public/index.php:20", "app/A.php:1"]},
   {"line": "[external]/tool.php:4 run", "location": "[external]/tool.php handle", "stack": ["vendor/a.php:1", "[external]/tool.php:4 run", "artisan:16 handle"]},
   {"line": "vendor/a.php:1", "location": "vendor/a.php handle", "stack": ["caused by: LogicException app/B.php:2", "vendor/a.php:1", "artisan:16 handle"]},
+  {"line": "vendor/a.php:1", "location": "vendor/a.php run", "stack": ["vendor/a.php:1", "bin/console:16 run"]},
   {"line": "[frames omitted]", "location": "[frames omitted] b", "stack": ["[frames omitted]", "app/A.php:1 b"]},
   {"line": "src/http/orders.rs:42 app::http::orders::store", "location": "src/http/orders.rs app::http::orders::store", "stack": ["[internal]", "vendor/laravel-rust-core-0.5.0/src/error.rs:648 core::result::unwrap_failed", "src/http/orders.rs:42 app::http::orders::store", "vendor/tokio-1.50.0/src/task.rs:9 app::http::orders::store"]},
   {"line": "src/orders.rs:9", "location": "src/orders.rs <app::Refund as app::Payment>::send", "stack": ["src/orders.rs:9", "src/orders.rs:7 <app::Refund as app::Payment>::send", "src/main.rs:2 run"]},

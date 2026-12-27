@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Veille\Symfony\Recorders;
+
+use Closure;
+use Override;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Event\FinishRequestEvent;
+use Symfony\Component\HttpKernel\Event\KernelEvent;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+use Throwable;
+use Veille\Entries\EntryKind;
+use Veille\Entries\RouteLabel;
+use Veille\Recorders\EntryTracker;
+use Veille\Symfony\RoutePaths;
+
+/** HTTP requests, whether the process serves one or many. */
+final class RequestRecorder implements EventSubscriberInterface
+{
+    private const int FIRST = 4096;
+
+    private const int LAST = -4096;
+
+    /** The router of Symfony has the priority 32. */
+    private const int AFTER_ROUTER = 31;
+
+    private const array METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'QUERY'];
+
+    /** The toolbar and the profiler ask for their own pages. */
+    private const string PROFILER = '~^_(profiler|wdt)~';
+
+    /** What the request in progress threw. Its response says whether it is an error: a 404 comes with an exception too. */
+    private ?Throwable $thrown = null;
+
+    /** Whether the request in progress has its response, but nothing told yet that it was sent. */
+    private bool $answered = false;
+
+    public function __construct(private readonly SafeTracker $tracker, private readonly RequestStack $requests, private readonly RoutePaths $paths) {}
+
+    #[Override]
+    public static function getSubscribedEvents(): array
+    {
+        return [
+            KernelEvents::REQUEST => [['received', self::FIRST], ['routed', self::AFTER_ROUTER]],
+            KernelEvents::EXCEPTION => ['threw', self::FIRST],
+            KernelEvents::RESPONSE => ['responded', self::LAST],
+            KernelEvents::FINISH_REQUEST => ['left', self::LAST],
+            KernelEvents::TERMINATE => [['sent', self::FIRST], ['terminated', self::LAST]],
+        ];
+    }
+
+    /** A request starts before its route is known, with the boot of Symfony. */
+    public function received(RequestEvent $event): void
+    {
+        $this->onOutermost($event, function (EntryTracker $tracker) use ($event): void {
+            // A command or a job may ask the kernel for a page.
+            if ($tracker->current !== null && ! self::isRequest($tracker)) {
+                return;
+            }
+            $startedAt = $event->getRequest()->server->get('REQUEST_TIME_FLOAT');
+            if ($this->answered) {
+                // The cache of Symfony asks for a page, then for its fragments with the same start, and sends them together.
+                $tracker->finish($tracker->status);
+                $startedAt = null;
+            }
+            $this->thrown = null;
+            $this->answered = false;
+            $tracker->reset();
+            $tracker->begin(EntryKind::Request, RouteLabel::UNMATCHED, startedAt: is_numeric($startedAt) ? (float) $startedAt : null);
+        });
+    }
+
+    public function routed(RequestEvent $event): void
+    {
+        $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
+            $request = $event->getRequest();
+            $route = $request->attributes->get('_route');
+            if ($tracker->current?->label !== RouteLabel::UNMATCHED || ! is_string($route)) {
+                return;
+            }
+            if (preg_match(self::PROFILER, $route) === 1) {
+                $tracker->discard();
+
+                return;
+            }
+            $path = $this->paths->of($route, $request->attributes->get('_locale'));
+            if ($path !== null) {
+                $tracker->current->label = RouteLabel::of($request->getMethod(), self::METHODS, $path);
+            }
+        });
+    }
+
+    /** Before the application turns this exception into another one, or into a response. */
+    public function threw(ExceptionEvent $event): void
+    {
+        $this->onRequest($event, fn (): Throwable => $this->thrown = $event->getThrowable());
+    }
+
+    public function responded(ResponseEvent $event): void
+    {
+        $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
+            $this->answered = true;
+            $tracker->status = $event->getResponse()->getStatusCode();
+            if ($tracker->status >= 500 && $this->thrown !== null) {
+                $tracker->report($this->thrown);
+            }
+            $this->thrown = null;
+        });
+    }
+
+    /** Without a response, the exception goes on to the error handler of PHP: nothing else may come. */
+    public function left(FinishRequestEvent $event): void
+    {
+        $this->onRequest($event, function (EntryTracker $tracker): void {
+            if ($this->thrown === null) {
+                return;
+            }
+            $tracker->report($this->thrown);
+            $this->thrown = null;
+            if (! $tracker->isFollowingUp()) {
+                $tracker->finish(500);
+            }
+        });
+    }
+
+    /** The response is gone. What the application still does has not delayed it. */
+    public function sent(KernelEvent $event): void
+    {
+        $this->onRequest($event, function (EntryTracker $tracker): void {
+            if (! $tracker->isFollowingUp()) {
+                $this->answered = false;
+                $tracker->follow($tracker->finish($tracker->status));
+            }
+        });
+    }
+
+    public function terminated(KernelEvent $event): void
+    {
+        $this->onOutermost($event, static fn (EntryTracker $tracker) => $tracker->closeFollowUp());
+    }
+
+    /** @param Closure(EntryTracker): mixed $record called unless a command or a job asked for this page */
+    private function onRequest(KernelEvent $event, Closure $record): void
+    {
+        $this->onOutermost($event, static fn (EntryTracker $tracker) => self::isRequest($tracker) ? $record($tracker) : null);
+    }
+
+    /** @param Closure(EntryTracker): mixed $record called unless another request asked for this one, whatever its type says */
+    private function onOutermost(KernelEvent $event, Closure $record): void
+    {
+        if (in_array($this->requests->getMainRequest(), [null, $event->getRequest()], true)) {
+            $this->tracker->record($record);
+        }
+    }
+
+    private static function isRequest(EntryTracker $tracker): bool
+    {
+        return $tracker->current?->kind === EntryKind::Request;
+    }
+}

@@ -17,13 +17,13 @@ final class RestartCommand extends Command
     public function handle(Binary $binary): int
     {
         try {
-            $stopped = $binary->restart($this->components->info(...));
+            $done = $binary->restart($this->components->info(...));
         } catch (Throwable $error) {
             $this->components->error('Veille was not stopped. '.$error->getMessage());
 
             return self::FAILURE;
         }
-        $this->components->info($stopped ? 'Veille is stopping. Its process manager will start it again.' : 'No Veille of this application is running.');
+        $this->components->info($done);
 
         return self::SUCCESS;
     }

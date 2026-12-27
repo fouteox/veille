@@ -156,6 +156,7 @@ test('the call site is the nearest line of the application', function () {
     // A pipeline started by the application does come from it.
     expect(callSite($eloquent, $call('/srv/app/Import.php', Pipeline::class, 'then')))->toBe('app/Import.php:7');
     expect(callSite($eloquent, $call('/srv/artisan', 'App', 'handleCommand')))->toBeNull();
+    expect(callSite($eloquent, $call('/srv/bin/console', 'App', 'run')))->toBeNull();
     expect(callSite($call('/home/dana/lib/Db.php', 'Db', 'get')))->toBeNull();
 });
 
@@ -172,6 +173,27 @@ test('a compiled view has the name of its template', function (string $file, str
     ['storage/framework/views/deleted.php', 'storage/framework/views/deleted.php:3'],
     ['app/A.php', 'app/A.php:3'],
 ]);
+
+test('a template compiled by Twig has its name and its line', function (string $file, int $line, string $expected) {
+    $root = dirname(__DIR__).'/Fixtures/application';
+    $call = ['file' => "$root/$file", 'line' => $line, 'function' => 'f'];
+    $stack = new StackFormatter($root);
+    expect($stack->calls([$call])->value)->toBe($expected);
+    // The place of a repeated query, read again at the end of the entry.
+    expect($stack->template((string) $stack->callSite([$call])))->toBe($expected);
+})->with([
+    'before any line' => ['var/cache/prod/twig/ab/orders.php', 5, 'templates/shop/orders.html.twig'],
+    'on a line' => ['var/cache/prod/twig/ab/orders.php', 7, 'templates/shop/orders.html.twig:12'],
+    'on the next one' => ['var/cache/prod/twig/ab/orders.php', 9, 'templates/shop/orders.html.twig:14'],
+    'of a bundle' => ['var/cache/prod/twig/ab/bundle.php', 7, '@Shop/orders.html.twig:12'],
+    'removed since' => ['var/cache/prod/twig/ab/deleted.php', 9, 'var/cache/prod/twig/ab/deleted.php:9'],
+]);
+
+test('what Symfony writes in its cache is not the code of the application', function () {
+    $container = ['file' => '/srv/var/cache/prod/ContainerAbc/getShopService.php', 'line' => 9, 'class' => 'ContainerAbc', 'function' => 'do'];
+    expect(callSite($container))->toBeNull();
+    expect(new StackFormatter('/srv')->calls([$container])->value)->toBe('[external]/getShopService.php:9');
+});
 
 // Deployer, Envoyer and Forge share "storage" between the releases. PHP gives the real path of the files.
 test('a compiled view has the name of its template in a storage folder shared between releases', function () {

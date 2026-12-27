@@ -206,7 +206,11 @@
       {"raw": "HTTP request returned status code 422:\n<name>John Smith</name>\n(truncated...)\n", "masked": "HTTP request returned status code 422"},
       {"raw": "Client error: `POST https://api.example.com/customers` resulted in a `422 Unprocessable Content` response:\n<name>John Smith</name>", "masked": "Client error: ? resulted in a ? response"},
       {"raw": "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key\nDETAIL:  Key (email)=(bob) already exists.", "masked": "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key"},
-      {"raw": "SQLSTATE[42S02]: missing (Connection: mysql, SQL: select * from t where a = bob)", "masked": "SQLSTATE[42S02]: missing"}
+      {"raw": "SQLSTATE[42S02]: missing (Connection: mysql, SQL: select * from t where a = bob)", "masked": "SQLSTATE[42S02]: missing"},
+      {"raw": "An exception occurred while executing a query: Duplicate entry 'Ada O' Lovelace' for key 'email'", "masked": "An exception occurred while executing a query: SQLSTATE[HY000]: Duplicate entry ?"},
+      {"raw": "An exception occurred while executing a query: SQLSTATE [23000, 2627]: The duplicate key value is (Ada Lovelace).", "masked": "An exception occurred while executing a query: SQLSTATE[23000, 2627]: The duplicate key value is"},
+      {"raw": "An exception occurred in the driver: Access denied for user 'ada'@'10.0.0.5'", "masked": "An exception occurred in the driver: SQLSTATE[HY000]: Access denied for user ?"},
+      {"raw": "Entity of type 'App\\Entity\\User' for IDs name(Ada Lovelace) was not found", "masked": "Entity of type ? for IDs ? was not found"}
     ]
   },
   "queues": [

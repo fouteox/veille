@@ -49,7 +49,7 @@ final readonly class ErrorReport
      */
     private static function sinceLog(array $frames): array
     {
-        $inLog = static fn (array $frame): bool => str_starts_with($frame['class'] ?? '', 'Illuminate\Log\\') || ($frame['class'] ?? '') === Facade::class;
+        $inLog = static fn (array $frame): bool => preg_match('~^(Illuminate\\\\Log|Monolog)\\\\~', $frame['class'] ?? '') === 1 || ($frame['class'] ?? '') === Facade::class;
         $first = array_find_key($frames, $inLog) ?? 0;
         while (isset($frames[$first + 1]) && $inLog($frames[$first + 1])) {
             $first++;

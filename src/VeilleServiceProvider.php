@@ -10,7 +10,6 @@ use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
-use Veille\Entries\ApplicationName;
 use Veille\Entries\Origin;
 use Veille\Installation\Binary;
 use Veille\Installation\Installation;
@@ -79,7 +78,7 @@ final class VeilleServiceProvider extends ServiceProvider
 
     private function installation(): Installation
     {
-        return new Installation(storage_path('veille'), config('veille.socket'), $this->app->runningUnitTests(), 'php artisan', 'Remove this line from .env, then run php artisan config:clear.');
+        return new Installation(storage_path('veille'), config('veille.socket'), $this->app->runningUnitTests() ? 'testing' : null, 'php artisan', 'Remove this line from .env, then run php artisan config:clear.');
     }
 
     private function record(): void
@@ -88,11 +87,9 @@ final class VeilleServiceProvider extends ServiceProvider
         if ($installation->whyDisabled() !== null) {
             return;
         }
-        $transport = new Transport(
-            $installation->socket(),
+        $transport = $installation->transport(
+            self::firstFilled(config('veille.app_name'), config('app.name')),
             filter_var(config('veille.fpm_persistent'), FILTER_VALIDATE_BOOL),
-            $installation->configured === null ? $installation->localSocket() : null,
-            ApplicationName::encode(self::firstFilled(config('veille.app_name'), config('app.name'))),
         );
         $origin = new Origin(
             self::firstFilled(config('veille.server_name'), gethostname()),

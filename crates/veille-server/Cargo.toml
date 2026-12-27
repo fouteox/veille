@@ -1,6 +1,6 @@
 [package]
 name = "veille-server"
-description = "Lightweight monitoring for Laravel applications: server, dashboard and relay in one binary"
+description = "Lightweight monitoring for Laravel and Symfony applications: server, dashboard and relay in one binary"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

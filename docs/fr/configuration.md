@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 0e59ac5e41f998031a9fed73412df78e3fe4eabe -->
+<!-- Translated from docs/configuration.md, git blob ed8211189eadc4ec05aadf3da58734c842fa4837 -->
 
 # Configuration
 
@@ -15,11 +15,13 @@ l'environnement de l'application. Ceux de [Veille](#veille) se placent :
 
 ## Appliquer un changement
 
-Les réglages sont lus au démarrage. Dans une application PHP dont la configuration est en cache, lancez d'abord
-`php artisan config:cache`. Pour les réglages d'un paquet, redémarrez l'application. Pour ceux de Veille :
+Les réglages sont lus au démarrage. Si Laravel for PHP garde sa configuration en cache, lancez d'abord
+`php artisan config:cache`. Si Symfony lit ses fichiers `.env` dans `.env.local.php`, lancez d'abord
+`composer dump-env prod`. Pour les réglages d'un paquet, redémarrez l'application. Pour ceux de Veille :
 
 - **Avec `php artisan veille`**, lancez `php artisan reload` si un gestionnaire de processus fait tourner Veille. Sinon,
-  relancez vous-même `php artisan veille` ou `php artisan dev`.
+  relancez vous-même `php artisan veille` ou `php artisan dev`. Dans Symfony, `php bin/console veille:restart` remplace
+  `php artisan reload`.
 - **Avec le programme seul**, redémarrez-le.
 - **Avec Compose**, `docker compose up --detach`. Avec `docker run`, `docker stop veille && docker rm veille`, puis la
   première commande avec les nouveaux réglages. Les données sont dans le volume.
@@ -158,8 +160,8 @@ Mettez à jour Veille et ses relais avant d'activer ce réglage : un relais plu
 plus ancienne refuse tout ce qu'un relais plus récent envoie avec elles, erreurs comprises.
 
 - Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs données.
-  Celles de `Context` en PHP, du `log.With` de Laravel en Go et des spans en Rust restent dans l'application. En Go,
-  celles de `slog.With` sont envoyées.
+  Celles de `Context` dans Laravel for PHP, de `extra` dans Symfony, du `log.With` de Laravel en Go et des spans en Rust
+  restent dans l'application. En Go, celles de `slog.With` sont envoyées.
 - Les nombres jusqu'à huit chiffres, les dates et les références comme `ORD-290255` restent visibles : ils mènent à une
   commande ou à un utilisateur. Le reste est [masqué](#le-masquage-des-messages) comme le message d'une erreur. Dans les
   données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum et le numéro

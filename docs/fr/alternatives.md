@@ -1,4 +1,4 @@
-<!-- Translated from docs/alternatives.md, git blob bf3d7763812ddb59ce135e33f529408ffa36b5a9 -->
+<!-- Translated from docs/alternatives.md, git blob 3cdf0fd888c497b97c4d02f2351f16421e112dc9 -->
 
 # Veille, Nightwatch et les autres outils
 
@@ -34,8 +34,8 @@ Choisissez Veille si :
 
 - ce que fait votre application doit rester sur votre serveur ;
 - vous ne voulez ni abonnement, ni quota d'événements ;
-- vous avez aussi des applications en [Laravel for Go](laravel-go.md) ou en [Laravel for Rust](laravel-rust.md) : une
-  seule installation de Veille les suit toutes.
+- vous avez aussi des applications en [Laravel for Go](laravel-go.md), en [Laravel for Rust](laravel-rust.md) ou en
+  [Symfony](symfony.md) : une seule installation de Veille les suit toutes.
 
 ## Pulse
 
@@ -61,7 +61,8 @@ démarre alors de nombreux services avec Docker Compose, et [demande un plus gro
 serveur](https://develop.sentry.dev/self-hosted/).
 
 Choisissez Sentry si vous voulez aussi les erreurs de votre JavaScript, ou si vous ne suivez pas uniquement des
-applications Laravel. Choisissez Veille si vous ne suivez que Laravel et voulez héberger un seul programme.
+applications Laravel et Symfony. Choisissez Veille si ces deux frameworks vous suffisent et que vous voulez héberger un
+seul programme.
 
 ## Avant de choisir Veille
 

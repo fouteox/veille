@@ -98,7 +98,7 @@ Every package that implements this protocol must mask data before it leaves the 
   the key of the application.
 
 In a SQL query written by hand for SQLite, a value between double quotes may read as a column name, and is then not
-masked. Laravel never writes its values this way.
+masked. Laravel and Doctrine never write their values this way.
 
 ### Limits
 

@@ -32,8 +32,8 @@ Choose Veille if:
 
 - what your application does must stay on your server;
 - you want neither a subscription nor a quota of events;
-- you also have applications in [Laravel for Go](laravel-go.md) or [Laravel for Rust](laravel-rust.md): one Veille
-  monitors them all.
+- you also have applications in [Laravel for Go](laravel-go.md), [Laravel for Rust](laravel-rust.md) or
+  [Symfony](symfony.md): one Veille monitors them all.
 
 ## Pulse
 
@@ -57,8 +57,8 @@ The two do not compete: use Telescope where you write the code, and Veille where
 is a hosted service, with a free plan. You can also host it yourself: it then starts many services with Docker Compose,
 and [asks for a larger server](https://develop.sentry.dev/self-hosted/).
 
-Choose Sentry if you also want the errors of your JavaScript, or if you monitor more than Laravel. Choose Veille if you
-only monitor Laravel and want a single program to host.
+Choose Sentry if you also want the errors of your JavaScript, or if you monitor more than Laravel and Symfony. Choose
+Veille if these two are enough and you want a single program to host.
 
 ## Before you choose Veille
 

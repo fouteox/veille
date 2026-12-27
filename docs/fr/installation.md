@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob 1d2047348e7a5191bed01104d2ec256aa2f33f33 -->
+<!-- Translated from docs/installation.md, git blob 4cbaa2d573e0deaa0216bf6bc137cb4e5d52271d -->
 
 # Installation
 
@@ -18,7 +18,7 @@ Commencez par le paquet de votre framework :
 |---|---|
 | [Laravel for PHP](laravel.md) | Laravel 13.17 et PHP 8.4, ou plus récents |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 ou plus récent |
-| [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
+| [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5, 0.6 ou 0.7 |
 | [Symfony](symfony.md) | Symfony 7.4 LTS et PHP 8.4, ou plus récents |
 
 Choisissez ensuite où tourne Veille, sous Linux (x86-64 ou ARM64) ou sur un Mac à puce Apple :
@@ -49,8 +49,9 @@ de l'une à l'autre. Chacune a ses propres problèmes, requêtes et alertes, que
 - Avec [Docker](docker.md#plusieurs-applications) ou [Kubernetes](kubernetes.md#plusieurs-applications), montez le
   dossier de la socket dans chaque application.
 - Avec `php artisan veille` ou [le programme seul](#le-programme-seul), donnez aux autres le chemin complet de sa
-  socket, par exemple `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Les commandes comme
-  `php artisan veille:url` ne fonctionnent que dans l'application qui fait tourner Veille.
+  socket, par exemple `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Dans Symfony, la socket est dans [un
+  autre dossier](symfony.md#installer). Les commandes comme `php artisan veille:url` ne fonctionnent que dans
+  l'application qui fait tourner Veille.
 
 Veille les distingue par leur `APP_NAME`, ou par `VEILLE_APP_NAME`, dont Symfony a besoin. Deux applications du même nom
 n'en font qu'une à l'écran, même sur deux machines : pour les séparer, ou pour séparer la production de la

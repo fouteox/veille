@@ -301,7 +301,7 @@
   "outgoing_time": "Request time",
   "outgoing_order_time": "By total time",
   "outgoing_order_longest": "Slowest",
-  "outgoing_none": "No outgoing requests. Those of the Laravel HTTP client are followed. For the others, see the documentation of the package.",
+  "outgoing_none": "No outgoing requests. Those of your framework's HTTP client are followed. For the others, see the documentation of the package.",
   "outgoing_note": "Total, share and calls are estimated from the traces kept and their sampling rate. An error is a status of 500 or more, or no answer.",
   "trace_title": "Trace",
   "trace_none": "Trace not found.",

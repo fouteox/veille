@@ -72,7 +72,7 @@ first. Otherwise, it would run the code of the assistant before you have read it
 
    safe-outputs:
      create-pull-request:
-       # The only files that it can change. For Go or Rust, name your own folders.
+       # The only files that it can change. For Symfony, Go or Rust, name your own folders.
        allowed-files: ["app/**", "resources/**", "routes/**", "tests/**"]
        draft: false # Not every plan of GitHub has drafts in a private repository.
        github-token-for-extra-empty-commit: none # Your CI waits for you.

@@ -16,7 +16,7 @@ First, find the package for your framework:
 |---|---|
 | [Laravel for PHP](laravel.md) | Laravel 13.17 and PHP 8.4, or later |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 or later |
-| [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
+| [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5, 0.6 or 0.7 |
 | [Symfony](symfony.md) | Symfony 7.4 LTS and PHP 8.4, or later |
 
 Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple silicon:
@@ -46,8 +46,9 @@ issues, requests and alerts, whatever its framework.
 - With [Docker](docker.md#several-applications) or [Kubernetes](kubernetes.md#several-applications), mount the folder of
   the socket in each application.
 - With `php artisan veille` or [the program alone](#the-program-alone), give the others the full path of its socket,
-  such as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Commands such as `php artisan veille:url` only work
-  in the application that runs Veille.
+  such as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. In Symfony, the socket is in
+  [another folder](symfony.md#install). Commands such as `php artisan veille:url` only work in the application that runs
+  Veille.
 
 Veille tells them apart by their `APP_NAME`, or by `VEILLE_APP_NAME`, which Symfony needs. Two applications with the
 same name are shown as one, even on two machines: to separate them, or production from staging, set `VEILLE_APP_NAME` in

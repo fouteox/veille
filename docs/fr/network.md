@@ -1,4 +1,4 @@
-<!-- Translated from docs/network.md, git blob 05c083bb0d79c2cd3eccebbf14093d3e106df286 -->
+<!-- Translated from docs/network.md, git blob fab577fc4566d87c8a0678332c730170b4850a56 -->
 
 # Accès à distance et relais
 
@@ -149,6 +149,7 @@ docker run --detach --name veille --restart unless-stopped --env-file relay.env 
 [`VEILLE_KEY`](configuration.md#veille), redémarrez-la, affichez à nouveau les réglages et démarrez chaque relais avec
 eux. Un seul relais sert [toutes les applications](installation.md#plusieurs-applications) de sa machine.
 
-Sans Docker, donnez ces réglages au [programme seul](installation.md#le-programme-seul) ou, pour une application Laravel
-for PHP, copiez-les dans son fichier `.env` et lancez `php artisan veille`. Faites de même sur une plateforme qui efface
-son disque, comme Laravel Cloud, avec Veille sur un serveur que la plateforme peut joindre.
+Sans Docker, donnez ces réglages au [programme seul](installation.md#le-programme-seul) ou, pour une application en PHP,
+copiez-les dans son fichier `.env` et lancez `php artisan veille`, ou `php bin/console veille` dans Symfony. Faites de
+même sur une plateforme qui efface son disque, comme Laravel Cloud, avec Veille sur un serveur que la plateforme peut
+joindre.

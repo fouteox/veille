@@ -1,9 +1,9 @@
-<!-- Translated from docs/laravel-rust.md, git blob ebbb997726073a831e0c20e8c340b9c8b71a40e4 -->
+<!-- Translated from docs/laravel-rust.md, git blob 6bbbb13934b198d2433f18414b99f5e64d882864 -->
 
 # Laravel for Rust
 
-Le crate demande Laravel for Rust 0.5, avec un pilote de base de données parmi ses features, comme `database-sqlite`.
-Sans pilote, le framework ne se compile plus.
+Le crate prend en charge Laravel for Rust 0.5, 0.6 et 0.7. L'application doit avoir un pilote de base de données parmi
+les features de Laravel, comme `database-sqlite`. Sans pilote, le framework ne se compile plus.
 
 ## Installer
 
@@ -31,6 +31,13 @@ dans le tableau de bord en quelques secondes.
 
 Les traces que vous exportez avec les variables `OTEL_*` arrivent toujours à votre exportateur. Le crate ajoute sa
 propre tâche planifiée, `veille:announce-schedule`, qui dit à Veille quand les autres doivent s'exécuter.
+
+Si votre application reste en 0.5 ou en 0.6, `cargo update` peut ajouter la 0.7 à côté pour ce crate, et la compilation
+échoue alors. Redonnez la même version aux deux, ici la 0.5.0 :
+
+```bash
+cargo update --package laravel-rust@0.7.0 --precise 0.5.0
+```
 
 ## Vérifier la liaison
 

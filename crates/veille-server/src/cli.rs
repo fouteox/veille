@@ -4,7 +4,7 @@ use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use secrecy::SecretString;
 use std::{env, path::PathBuf};
 
-/// Lightweight monitoring for Laravel applications.
+/// Lightweight monitoring for Laravel and Symfony applications.
 ///
 /// Without a command, receives the events and serves the dashboard. With --server, relays the events of this
 /// machine to another Veille instead.

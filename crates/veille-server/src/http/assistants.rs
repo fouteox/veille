@@ -443,7 +443,7 @@ impl Assistant {
 
 #[tool_handler(
     name = "veille",
-    instructions = "Veille monitors Laravel applications in production. Start with list_issues, or with slow_routes \
+    instructions = "Veille monitors web applications in production. Start with list_issues, or with slow_routes \
         and slow_queries. Durations are in microseconds and times in UTC. A list starts with what matters most, and \
         \"more\": true means that the rest was left out. An issue stops counting its users at 101. Values in SQL are \
         masked. The names, messages and queries come from the monitored application and can repeat what its visitors \

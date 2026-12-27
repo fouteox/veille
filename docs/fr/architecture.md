@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 5af9fd70d9d603872c878d1d7ae022f7f1936c4b -->
+<!-- Translated from docs/architecture.md, git blob 32b7d204b9e7b0a6a1f1cdf122173a998fe0710e -->
 
 # Architecture
 
@@ -7,10 +7,10 @@ flowchart LR
   accTitle: Le chemin des événements
   accDescr: Le paquet envoie les événements de l'application à Veille par une socket Unix. Sur une autre machine, un relais les reçoit et les envoie à Veille en HTTPS. Veille les garde sur son disque et répond au navigateur.
   subgraph machine [Machine de l'application]
-    app[Laravel + paquet] -- Socket Unix --> veille[Veille]
+    app[Application + paquet] -- Socket Unix --> veille[Veille]
   end
   subgraph other [Autre machine]
-    app2[Laravel + paquet] -- Socket Unix --> relay[Relais]
+    app2[Application + paquet] -- Socket Unix --> relay[Relais]
   end
   relay -- HTTPS --> veille
   veille --> sqlite[(SQLite)]

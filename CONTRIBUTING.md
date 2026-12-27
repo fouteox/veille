@@ -19,7 +19,8 @@ npm ci --prefix dashboard && npm run build --prefix dashboard
 cargo build --release
 ```
 
-In a Laravel application, take the package from your clone, and name your program in the `.env` file:
+In a Laravel application, take the package from your clone, and name your program in the `.env` file. In a Symfony one,
+the file is `.env.local`, and the last command `php bin/console veille`:
 
 ```bash
 composer config repositories.veille path /path/to/veille

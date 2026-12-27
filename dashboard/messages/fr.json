@@ -292,7 +292,7 @@
   "outgoing_time": "Temps des appels",
   "outgoing_order_time": "Par temps total",
   "outgoing_order_longest": "Les plus lents",
-  "outgoing_none": "Aucun appel sortant. Ceux du client Http de Laravel sont suivis. Pour les autres, voir la documentation du paquet.",
+  "outgoing_none": "Aucun appel sortant. Ceux du client HTTP de votre framework sont suivis. Pour les autres, voir la documentation du paquet.",
   "outgoing_note": "Total, part et appels sont estimés à partir des traces conservées et de leur taux d’échantillonnage. Une erreur est un statut 500 ou plus, ou aucune réponse.",
   "trace_title": "Trace",
   "trace_none": "Trace introuvable.",

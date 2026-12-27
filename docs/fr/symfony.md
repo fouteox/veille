@@ -132,5 +132,5 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - Les visites auxquelles le cache de Symfony (`HttpCache`) répond seul.
 - Les e-mails et le cache.
 
-Une commande qui appelle `exit()` compte comme un échec. Sur macOS, PHP a besoin de l'extension `sockets`, sinon un
+Une commande qui appelle `exit()` compte comme un échec. Sous macOS, PHP a besoin de l'extension `sockets`, sinon un
 événement de plus de 8 Kio est perdu. Homebrew l'inclut.

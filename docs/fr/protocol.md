@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob de33909daab119bab6c5221ecc91ed0f91443f38 -->
+<!-- Translated from docs/protocol.md, git blob 5e60c39957b52272d29c4f5690907d016bc47423 -->
 
 # Protocole
 
@@ -107,7 +107,7 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
   signé avec la clé de l'application.
 
 Dans une requête SQL écrite à la main pour SQLite, une valeur entre guillemets doubles peut passer pour un nom de colonne,
-et n'est alors pas masquée. Laravel n'écrit jamais ses valeurs ainsi.
+et n'est alors pas masquée. Laravel et Doctrine n'écrivent jamais leurs valeurs ainsi.
 
 ### Limites
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/nightly.md, git blob 1720a09029d706ff3295046bef0dc3b8f0cdb303 -->
+<!-- Translated from docs/nightly.md, git blob bfd12ccb2b0e871cb2cfd2b31efddb8c01766a41 -->
 
 # Corrections de nuit
 
@@ -74,7 +74,7 @@ excluez d'abord celles-ci. Sinon, il exécuterait le code de l'assistant avant q
 
    safe-outputs:
      create-pull-request:
-       # Les seuls fichiers qu'il peut changer. Pour Go ou Rust, nommez vos propres dossiers.
+       # Les seuls fichiers qu'il peut changer. Pour Symfony, Go ou Rust, nommez vos propres dossiers.
        allowed-files: ["app/**", "resources/**", "routes/**", "tests/**"]
        draft: false # Toutes les offres de GitHub n'ont pas les brouillons dans un dépôt privé.
        github-token-for-extra-empty-commit: none # Votre CI vous attend.

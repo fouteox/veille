@@ -1,7 +1,7 @@
 # Laravel for Rust
 
-The crate needs Laravel for Rust 0.5, with a database driver among its features, such as `database-sqlite`. Without one,
-the framework no longer compiles.
+The crate supports Laravel for Rust 0.5, 0.6 and 0.7. The application needs a database driver among the features of
+Laravel, such as `database-sqlite`. Without one, the framework no longer compiles.
 
 ## Install
 
@@ -29,6 +29,13 @@ the dashboard within seconds.
 
 Traces that you export with the `OTEL_*` variables still reach your exporter. The crate adds a scheduled task of its
 own, `veille:announce-schedule`, which tells Veille when the others must run.
+
+If your application stays on 0.5 or 0.6, `cargo update` can bring 0.7 next to it for this crate, and the build then
+fails. Give both the same version again, here 0.5.0:
+
+```bash
+cargo update --package laravel-rust@0.7.0 --precise 0.5.0
+```
 
 ## Check the connection
 

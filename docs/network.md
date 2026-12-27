@@ -146,6 +146,6 @@ docker run --detach --name veille --restart unless-stopped --env-file relay.env 
 [`VEILLE_KEY`](configuration.md#veille), restart it, print the settings again and start each relay with them. One relay
 serves [all the applications](installation.md#several-applications) of its machine.
 
-Without Docker, give these settings to [the program alone](installation.md#the-program-alone) or, for a Laravel for PHP
-application, copy them to its `.env` file and run `php artisan veille`. Do the same on a platform that erases its disk,
-such as Laravel Cloud, with Veille on a server that the platform can reach.
+Without Docker, give these settings to [the program alone](installation.md#the-program-alone) or, for an application in
+PHP, copy them to its `.env` file and run `php artisan veille`, or `php bin/console veille` in Symfony. Do the same on a
+platform that erases its disk, such as Laravel Cloud, with Veille on a server that the platform can reach.

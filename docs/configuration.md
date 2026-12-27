@@ -11,11 +11,13 @@ application. Set those of [Veille](#veille):
 
 ## Apply a change
 
-Settings are read at startup. In a PHP application whose configuration is cached, first run `php artisan config:cache`.
-For the settings of a package, restart the application. For those of Veille:
+Settings are read at startup. If Laravel for PHP keeps its configuration in a cache, first run
+`php artisan config:cache`. If Symfony reads its `.env` files from `.env.local.php`, first run
+`composer dump-env prod`. For the settings of a package, restart the application. For those of Veille:
 
 - **With `php artisan veille`**, run `php artisan reload` if a process manager runs Veille. Otherwise, restart
-  `php artisan veille` or `php artisan dev` yourself.
+  `php artisan veille` or `php artisan dev` yourself. In Symfony, `php bin/console veille:restart` takes the place of
+  `php artisan reload`.
 - **With the program alone**, restart it.
 - **With Compose**, `docker compose up --detach`. With `docker run`, `docker stop veille && docker rm veille`, then the
   first command with the new settings. The data is in the volume.
@@ -147,8 +149,8 @@ before you turn this on: an older relay refuses the lines, and an older Veille r
 sends with them, errors included.
 
 - The same lines as [before an error](#log-before-an-error) are sent, but all of them and with their data. That of
-  `Context` in PHP, of Laravel's `log.With` in Go and of the spans in Rust stays in the application. In Go, that of
-  `slog.With` is sent.
+  `Context` in Laravel for PHP, of `extra` in Symfony, of Laravel's `log.With` in Go and of the spans in Rust stays in
+  the application. In Go, that of `slog.With` is sent.
 - Numbers up to eight digits, dates and references such as `ORD-290255` stay visible: they lead to an order or a user.
   The rest is [masked](#masking-of-messages) like the message of an error. In the data, any other text becomes `?`, but
   the names of its keys stay. In PHP, so do the value of an enum and the number of a model. In Rust, a list that is

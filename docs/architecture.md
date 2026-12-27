@@ -5,10 +5,10 @@ flowchart LR
   accTitle: The path of the events
   accDescr: The package sends the events of the application to Veille through a Unix socket. On another machine, a relay receives them and sends them to Veille over HTTPS. Veille keeps them on its disk and serves the browser.
   subgraph machine [Application machine]
-    app[Laravel + package] -- Unix socket --> veille[Veille]
+    app[Application + package] -- Unix socket --> veille[Veille]
   end
   subgraph other [Another machine]
-    app2[Laravel + package] -- Unix socket --> relay[Relay]
+    app2[Application + package] -- Unix socket --> relay[Relay]
   end
   relay -- HTTPS --> veille
   veille --> sqlite[(SQLite)]

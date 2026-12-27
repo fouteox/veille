@@ -47,9 +47,12 @@ final readonly class FreshApplication
     /** With the code of tests/Fixtures/symfony-application. */
     public static function symfony(string $version): self
     {
-        $application = new self("symfony/skeleton:$version", 'bin/console', ['symfony/orm-pack', 'symfony/monolog-bundle', 'symfony/twig-bundle'], old: true);
+        $application = new self("symfony/skeleton:$version", 'bin/console', [
+            'symfony/orm-pack', 'symfony/monolog-bundle', 'symfony/twig-bundle', 'symfony/http-client',
+            'symfony/messenger', 'symfony/doctrine-messenger', 'symfony/scheduler', 'dragonmantank/cron-expression',
+        ], old: true);
         new Filesystem()->copyDirectory(__DIR__.'/../Fixtures/symfony-application', $application->root);
-        $application->configure(['APP_ENV' => 'prod', 'APP_SECRET' => 'secret', 'DATABASE_URL' => '"sqlite:///:memory:"']);
+        $application->configure(['APP_ENV' => 'prod', 'APP_SECRET' => 'secret', 'DATABASE_URL' => '"sqlite:///%kernel.project_dir%/var/data.db"']);
         $application->command([], 'cache:clear')->mustRun();
 
         return $application;

@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob 2a529198966164418de86257c74270242d2d91bc -->
+<!-- Translated from docs/kubernetes.md, git blob d457a9d06335642752462b8a445a004932908ab6 -->
 
 # Kubernetes
 
@@ -18,8 +18,8 @@ Veille tourne une seule fois dans le cluster. Sur chaque nœud, un relais reçoi
 et les transmet à Veille, qui donne elle-même leur clé à ces relais.
 
 Ajoutez ensuite à l'application le paquet de votre framework : [Laravel for PHP](laravel.md), [Laravel for
-Go](laravel-go.md) ou [Laravel for Rust](laravel-rust.md). Dans chaque `Deployment`, `Job` ou `CronJob` qui la lance,
-montez le dossier du relais :
+Go](laravel-go.md), [Laravel for Rust](laravel-rust.md) ou [Symfony](symfony.md). Dans chaque `Deployment`, `Job` ou
+`CronJob` qui la lance, montez le dossier du relais :
 
 ```yaml
 spec:

@@ -1,10 +1,10 @@
-<!-- Translated from docs/limits.md, git blob 4b06913480cd11d71847bd2d67724c2adb99ffa2 -->
+<!-- Translated from docs/limits.md, git blob 637c52992dd42c920120ead23ac81c21c973838c -->
 
 # Limites connues
 
 Les pages de [Laravel for PHP](laravel.md#ce-qui-nest-pas-enregistré), [Laravel for
-Go](laravel-go.md#ce-qui-nest-pas-enregistré) et [Laravel for Rust](laravel-rust.md#ce-qui-nest-pas-enregistré) disent
-ce que chaque paquet n'enregistre pas.
+Go](laravel-go.md#ce-qui-nest-pas-enregistré), [Laravel for Rust](laravel-rust.md#ce-qui-nest-pas-enregistré) et
+[Symfony](symfony.md#ce-qui-nest-pas-enregistré) disent ce que chaque paquet n'enregistre pas.
 
 ## Ce qu'aucun paquet n'enregistre
 

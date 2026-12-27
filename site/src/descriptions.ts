@@ -46,6 +46,10 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
     en: 'Monitor the requests, jobs, commands, scheduled tasks, SQL queries and errors of a Laravel for Rust application.',
     fr: 'Suivez les requêtes, les jobs, les commandes, les tâches planifiées, les requêtes SQL et les erreurs d’une application Laravel for Rust.'
   },
+  symfony: {
+    en: 'Monitor a Symfony application with one Composer package: requests, Messenger, Scheduler, commands, Doctrine queries and errors.',
+    fr: 'Suivez une application Symfony avec un seul paquet Composer : requêtes, Messenger, Scheduler, commandes, requêtes SQL de Doctrine et erreurs.'
+  },
   laravel: {
     en: 'Monitor a Laravel application in PHP with one Composer package and one Artisan command, on your computer or on a server.',
     fr: 'Suivez une application Laravel en PHP avec un paquet Composer et une commande Artisan, sur votre ordinateur ou sur un serveur.'

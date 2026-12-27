@@ -1,11 +1,12 @@
-<!-- Translated from docs/configuration.md, git blob f80c419c4c3ca631920d69272f3de1f3f06a32ae -->
+<!-- Translated from docs/configuration.md, git blob 0e59ac5e41f998031a9fed73412df78e3fe4eabe -->
 
 # Configuration
 
 Tous les réglages sont des variables d'environnement facultatives. Les [paquets](#paquets) lisent les leurs dans
 l'environnement de l'application. Ceux de [Veille](#veille) se placent :
 
-- avec `php artisan veille`, dans le fichier `.env` de l'application ;
+- avec `php artisan veille`, ou `php bin/console veille` [dans Symfony](symfony.md), dans le fichier `.env` de
+  l'application ;
 - avec [le programme seul](installation.md#le-programme-seul), dans son environnement, ou dans `/etc/veille.env` avec
   systemd ;
 - avec Docker, dans `--env` ou `environment` ;
@@ -108,18 +109,18 @@ Les paquets de tous les frameworks lisent ces réglages dans l'environnement de 
 
 | Réglage | Par défaut | Effet |
 |---|---|---|
-| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket de Veille. Laravel for PHP essaie d'abord celle de `php artisan veille` |
+| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket de Veille. En PHP, le paquet essaie d'abord celle de `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Pourcentage des traces qui gardent leurs requêtes SQL et leurs appels sortants. Les autres sont tout de même comptées, et une requête, un job, une commande ou une tâche qui échoue ou dépasse une seconde garde toujours les siens |
 | `VEILLE_MASK_MESSAGES` | `false` | `true` masque tout le message des erreurs, et n'envoie aucune ligne du journal. Voir [Le masquage des messages](#le-masquage-des-messages) |
 | `VEILLE_LOGS` | `false` | `true` envoie toutes les lignes du journal. Voir [Tout le journal](#tout-le-journal) |
-| `VEILLE_APP_NAME` | `APP_NAME` | Nom de l'application dans Veille, quand [plusieurs applications](installation.md#plusieurs-applications) la partagent |
+| `VEILLE_APP_NAME` | `APP_NAME`, aucun dans Symfony | Nom de l'application dans Veille, quand [plusieurs applications](installation.md#plusieurs-applications) la partagent |
 | `VEILLE_RELEASE` | commit Git, aucune en Rust | Version de l'application, affichée avec chaque requête, job et problème |
 | `VEILLE_SERVER_NAME` | nom d'hôte | Nom affiché pour ce serveur |
 
-Avec `APP_ENV=testing`, rien n'est enregistré, sauf si `VEILLE_SOCKET` est réglé.
+Avec `APP_ENV=testing`, ou `test` dans Symfony, rien n'est enregistré, sauf si `VEILLE_SOCKET` est réglé.
 
 Quelques réglages changent d'un framework à l'autre : voir [Laravel for PHP](laravel.md#réglages), [Laravel for
-Go](laravel-go.md#réglages) et [Laravel for Rust](laravel-rust.md#réglages).
+Go](laravel-go.md#réglages), [Laravel for Rust](laravel-rust.md#réglages) et [Symfony](symfony.md#réglages).
 
 ### Le masquage des messages
 
@@ -139,7 +140,8 @@ Quand une requête, un job, une commande ou une tâche planifiée échoue, ou re
 les 20 dernières lignes que l'application a écrites dans son journal avant cette erreur. Le problème et la trace les
 montrent. Sans erreur, aucune ligne n'est envoyée, sauf si vous demandez [tout le journal](#tout-le-journal).
 
-- Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Ne le sont
+- Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Dans Symfony, [le
+  niveau de vos *handlers* ne compte pas](symfony.md#ce-que-veille-reçoit-du-journal). Ne le sont
   pas non plus, en PHP, les annonces d'obsolescence (*deprecations*) et, en Go et en Rust, les lignes de Laravel
   lui-même en dessous d'un avertissement. En Rust, les lignes des autres dépendances en dessous d'une erreur ne le sont
   pas non plus.

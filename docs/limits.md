@@ -1,7 +1,8 @@
 # Known limits
 
-The pages of [Laravel for PHP](laravel.md#what-is-not-recorded), [Laravel for Go](laravel-go.md#what-is-not-recorded)
-and [Laravel for Rust](laravel-rust.md#what-is-not-recorded) say what each package does not record.
+The pages of [Laravel for PHP](laravel.md#what-is-not-recorded), [Laravel for Go](laravel-go.md#what-is-not-recorded),
+[Laravel for Rust](laravel-rust.md#what-is-not-recorded) and [Symfony](symfony.md#what-is-not-recorded) say what each
+package does not record.
 
 ## What no package records
 

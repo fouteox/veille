@@ -24,6 +24,8 @@ final class CommandRecorder implements EventSubscriberInterface
     private const string DEPLOYMENT = '~^(cache:(clear|warmup|pool:(clear|delete|invalidate-tags|list))|assets:install|error:dump|asset-map:compile|importmap:.+|sass:build|tailwind:build|dotenv:dump|secrets:.+'
         .'|doctrine:(migrations|schema|database|cache):.+|messenger:(setup-transports|stop-workers))$~D';
 
+    private const string WORKER_OF_MESSAGES = 'messenger:consume';
+
     private bool $started = false;
 
     public function __construct(private readonly SafeTracker $tracker) {}
@@ -61,8 +63,18 @@ final class CommandRecorder implements EventSubscriberInterface
     public function failed(ConsoleErrorEvent $event): void
     {
         $this->tracker->record(static function (EntryTracker $tracker) use ($event): void {
-            if ($event->getExitCode() !== 0 && $tracker->isRunning($event->getInput())) {
-                $tracker->report($event->getError());
+            $isWorker = $event->getCommand()?->getName() === self::WORKER_OF_MESSAGES;
+            if ($event->getExitCode() === 0 || ! $isWorker && ! $tracker->isRunning($event->getInput())) {
+                return;
+            }
+            // Each message is an entry, but the error that stops their worker may come between two of them.
+            $isAlone = $isWorker && $tracker->current === null;
+            if ($isAlone) {
+                $tracker->begin(EntryKind::Command, 'console '.self::WORKER_OF_MESSAGES);
+            }
+            $tracker->report($event->getError());
+            if ($isAlone) {
+                $tracker->finish(500);
             }
         });
     }

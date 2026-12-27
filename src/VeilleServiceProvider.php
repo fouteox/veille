@@ -109,7 +109,7 @@ final class VeilleServiceProvider extends ServiceProvider
             $requests->received($this->app->make(Request::class));
         }
         new JobRecorder($tracker, $this->app)->register($events);
-        new ScheduleRecorder($tracker, $this->app, $transport)->register($events);
+        new ScheduleRecorder($tracker, $this->app)->register($events);
         new QueryRecorder($tracker)->register($events);
         $exceptions = new ExceptionRecorder($tracker);
         $exceptions->register($events);

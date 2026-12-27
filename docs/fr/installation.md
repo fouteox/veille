@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob fb9a9a9d7fee711898d9199bb4644cfcfe720711 -->
+<!-- Translated from docs/installation.md, git blob 1d2047348e7a5191bed01104d2ec256aa2f33f33 -->
 
 # Installation
 
@@ -19,12 +19,13 @@ Commencez par le paquet de votre framework :
 | [Laravel for PHP](laravel.md) | Laravel 13.17 et PHP 8.4, ou plus récents |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 ou plus récent |
 | [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
+| [Symfony](symfony.md) | Symfony 7.4 LTS et PHP 8.4, ou plus récents |
 
 Choisissez ensuite où tourne Veille, sous Linux (x86-64 ou ARM64) ou sur un Mac à puce Apple :
 
 | Où | Quand |
 |---|---|
-| [Dans une application PHP](laravel.md#installer) | Vous utilisez PHP et ne voulez pas de conteneur |
+| Dans une application PHP, avec [Laravel](laravel.md#installer) ou [Symfony](symfony.md#installer) | Vous utilisez PHP et ne voulez pas de conteneur |
 | [Dans Docker](docker.md) | Vous utilisez déjà Docker, Compose, Sail, Coolify ou Dokploy |
 | [Dans Kubernetes](kubernetes.md) | Vous utilisez k3s ou tout autre cluster |
 | [Le programme seul](#le-programme-seul) | Vous utilisez Go ou Rust et ne voulez pas de conteneur |
@@ -51,9 +52,10 @@ de l'une à l'autre. Chacune a ses propres problèmes, requêtes et alertes, que
   socket, par exemple `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Les commandes comme
   `php artisan veille:url` ne fonctionnent que dans l'application qui fait tourner Veille.
 
-Veille les distingue par leur `APP_NAME`. Deux applications du même nom n'en font qu'une à l'écran, même sur deux
-machines : pour les séparer, ou pour séparer la production de la préproduction, réglez `VEILLE_APP_NAME` dans l'une
-d'elles. Une application qui change de nom repart sans son historique, sauf si `VEILLE_APP_NAME` garde l'ancien.
+Veille les distingue par leur `APP_NAME`, ou par `VEILLE_APP_NAME`, dont Symfony a besoin. Deux applications du même nom
+n'en font qu'une à l'écran, même sur deux machines : pour les séparer, ou pour séparer la production de la
+préproduction, réglez `VEILLE_APP_NAME` dans l'une d'elles. Une application qui change de nom repart sans son
+historique, sauf si `VEILLE_APP_NAME` garde l'ancien.
 
 Quiconque a le mot de passe voit toutes les applications, tout comme un [assistant de code](assistants.md) qui a un
 jeton. Pour les séparer complètement, installez Veille une fois pour chacune.

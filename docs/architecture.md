@@ -17,7 +17,7 @@ flowchart LR
 
 | Folder | What it holds |
 |---|---|
-| `src/`, `config/` | The package of Laravel for PHP, at the root because Packagist only reads there |
+| `src/`, `config/` | The package of Laravel for PHP and Symfony, at the root because Packagist only reads there |
 | `go/` | The package of Laravel for Go, a Go module of its own |
 | `crates/veille/` | The crate of Laravel for Rust |
 | `crates/veille-server/` | Veille itself, in Rust: server, dashboard and relay |
@@ -43,6 +43,15 @@ An error is a 5xx response, or an error that the application reports or logs. Ve
 function of the application. The message can change each time, and the line at each deployment. A failed job, command or
 task is also grouped by its name. When PHP runs out of memory or of time, it does not say which calls led there: each
 route has its own issue, unless `VEILLE_MASK_MESSAGES` hides why it stopped.
+
+### Symfony
+
+The same Composer package holds a bundle. Laravel and Symfony share the masking, the encoding and the commands: only
+`src/Laravel` and `src/Symfony` know a framework, and an application never installs the other one.
+
+The bundle listens to the events of Symfony, adds a middleware to Doctrine DBAL and a handler to each channel of
+Monolog, and wraps the client that sends the requests of HttpClient. A message takes its trace along in the context that
+Symfony keeps for its serializer, so an application without the package can still read the same queue.
 
 ### Laravel for Go
 

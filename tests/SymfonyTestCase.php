@@ -84,23 +84,32 @@ abstract class SymfonyTestCase extends TestCase
 
     public function application(): SymfonyApplication
     {
-        $application = $this->kernel->getContainer()->get(SymfonyApplication::class);
+        return $this->service(SymfonyApplication::class);
+    }
 
-        return $application instanceof SymfonyApplication ? $application : self::fail('No application');
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $class
+     * @param  ?string  $id  its class by default
+     * @return T
+     */
+    public function service(string $class, ?string $id = null): object
+    {
+        $service = $this->kernel->getContainer()->get($id ?? $class);
+
+        return $service instanceof $class ? $service : self::fail("No $class");
     }
 
     /** @param int $priority as in the application: the higher it is, the sooner it is called */
     public function listen(string $event, Closure $listener, int $priority = 0): void
     {
-        $events = $this->kernel->getContainer()->get('event_dispatcher');
-        $events instanceof EventDispatcherInterface ? $events->addListener($event, $listener, $priority) : self::fail('No events');
+        $this->service(EventDispatcherInterface::class, 'event_dispatcher')->addListener($event, $listener, $priority);
     }
 
     public function tracker(): SafeTracker
     {
-        $tracker = $this->kernel->getContainer()->get('test.tracker');
-
-        return $tracker instanceof SafeTracker ? $tracker : self::fail('No tracker');
+        return $this->service(SafeTracker::class, 'test.tracker');
     }
 
     /**

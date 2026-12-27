@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Veille\Symfony\Recorders;
+
+use DateTimeImmutable;
+use Override;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Messenger\Event\AbstractWorkerMessageEvent;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
+use Symfony\Component\Messenger\Event\WorkerStartedEvent;
+use Symfony\Component\Scheduler\Generator\MessageContext;
+use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
+use Symfony\Component\Scheduler\RecurringMessage;
+use Symfony\Component\Scheduler\Schedule;
+use Symfony\Component\Scheduler\ScheduleProviderInterface;
+use Symfony\Component\Scheduler\Trigger\AbstractDecoratedTrigger;
+use Symfony\Component\Scheduler\Trigger\CronExpressionTrigger;
+use Symfony\Component\Scheduler\Trigger\ExcludeTimeOfDayTrigger;
+use Symfony\Component\Scheduler\Trigger\ExcludeTimeTrigger;
+use Symfony\Component\Scheduler\Trigger\StaticMessageProvider;
+use Symfony\Component\Scheduler\Trigger\TriggerInterface;
+use Throwable;
+use Veille\Entries\ScheduleAnnouncement;
+use Veille\Recorders\EntryTracker;
+use Veille\Symfony\MessageName;
+
+/** Tells when each scheduled task must run next, so that Veille notices the one that does not come. */
+final class ScheduleRecorder implements EventSubscriberInterface
+{
+    /** How Symfony names the transport of a schedule. */
+    private const string TRANSPORT = 'scheduler_';
+
+    private int $minute = 0;
+
+    /** @var ?array<string, Schedule> */
+    private ?array $read = null;
+
+    /** @param iterable<string, ScheduleProviderInterface> $schedules by name, all those of the application: another worker may run some of them */
+    public function __construct(private readonly SafeTracker $tracker, private readonly iterable $schedules, private readonly ?ClockInterface $clock) {}
+
+    #[Override]
+    public static function getSubscribedEvents(): array
+    {
+        return [
+            WorkerStartedEvent::class => 'started',
+            // Before JobRecorder: the task does not count the time that this takes.
+            WorkerMessageReceivedEvent::class => ['received', 4097],
+        ];
+    }
+
+    /** Whether this message comes from the scheduler itself. It may send it to a queue, whose worker then has a job. */
+    public static function isTask(AbstractWorkerMessageEvent $event): bool
+    {
+        $context = $event->getEnvelope()->last(ScheduledStamp::class)?->messageContext;
+
+        return $context !== null && $event->getReceiverName() === self::TRANSPORT.$context->name;
+    }
+
+    public function started(WorkerStartedEvent $event): void
+    {
+        if (array_any($event->getWorker()->getMetadata()->getTransportNames(), static fn (mixed $name): bool => is_string($name) && str_starts_with($name, self::TRANSPORT))) {
+            $this->tracker->record(function (EntryTracker $tracker): void {
+                foreach ($this->schedules() as $schedule) {
+                    if ($schedule->getState() !== null) {
+                        // This one remembers its last run: the tasks whose time has passed come now, with their own dates.
+                        return;
+                    }
+                }
+                $this->announce($tracker, $this->now());
+            });
+        }
+    }
+
+    public function received(WorkerMessageReceivedEvent $event): void
+    {
+        if (self::isTask($event)) {
+            $this->tracker->record(fn (EntryTracker $tracker) => $this->announce(
+                $tracker,
+                // When it had to run: a long task delays the next ones, which are not missed.
+                $event->getEnvelope()->last(ScheduledStamp::class)->messageContext->triggeredAt ?? $this->now(),
+            ));
+        }
+    }
+
+    /**
+     * Once, as Symfony does: before its version 8.2, a provider may add its listeners to the application each time.
+     *
+     * @return array<string, Schedule>
+     */
+    private function schedules(): array
+    {
+        if ($this->read === null) {
+            $this->read = [];
+            foreach ($this->schedules as $name => $provider) {
+                try {
+                    $this->read[$name] = $provider->getSchedule();
+                } catch (Throwable) {
+                    // It may read a database. The others are still watched.
+                }
+            }
+        }
+
+        return $this->read;
+    }
+
+    private function now(): DateTimeImmutable
+    {
+        return $this->clock?->now() ?? new DateTimeImmutable;
+    }
+
+    private function announce(EntryTracker $tracker, DateTimeImmutable $date): void
+    {
+        $minute = intdiv($date->getTimestamp(), 60);
+        if ($minute === $this->minute) {
+            return;
+        }
+        $this->minute = $minute;
+        $announcement = new ScheduleAnnouncement((float) $date->format('U.u'));
+        foreach ($this->schedules() as $name => $schedule) {
+            foreach ($schedule->getRecurringMessages() as $task) {
+                self::add($announcement, $name, $task, $date);
+            }
+        }
+        $tracker->announce($announcement);
+    }
+
+    private static function add(ScheduleAnnouncement $announcement, string $schedule, RecurringMessage $task, DateTimeImmutable $date): void
+    {
+        $trigger = $task->getTrigger();
+        $provider = $task->getProvider();
+        // The other providers run the code of the application.
+        $next = $provider instanceof StaticMessageProvider && self::isKnownAhead($trigger) ? $trigger->getNextRunDate($date) : null;
+        if ($next === null) {
+            return;
+        }
+        foreach ($provider->getMessages(new MessageContext($schedule, $task->getId(), $trigger, $date, $next)) as $message) {
+            $announcement->add(MessageName::of($message), $next->getTimestamp());
+        }
+    }
+
+    /**
+     * Every worker finds the same dates for a cron expression. A period starts with its worker, a jitter is random, and a
+     * trigger of the application may count its calls.
+     */
+    private static function isKnownAhead(TriggerInterface $trigger): bool
+    {
+        if (! $trigger instanceof AbstractDecoratedTrigger) {
+            return $trigger instanceof CronExpressionTrigger;
+        }
+
+        return $trigger->inner() instanceof CronExpressionTrigger
+            && array_all(iterator_to_array($trigger->decorators(), false), static fn (TriggerInterface $decorator): bool => $decorator instanceof ExcludeTimeTrigger || $decorator instanceof ExcludeTimeOfDayTrigger);
+    }
+}

@@ -1,4 +1,4 @@
-<!-- Translated from docs/docker.md, git blob dbdffc9c6587cf58f8979ce8d46d51c4fcf80673 -->
+<!-- Translated from docs/docker.md, git blob 683c95c8b8412029593f6332d4fd8d0623a71476 -->
 
 # Docker
 
@@ -32,8 +32,8 @@ Sur un serveur, [ouvrez le tableau de bord depuis votre ordinateur ou votre
 téléphone](network.md#ouvrir-le-tableau-de-bord-depuis-un-autre-ordinateur), avec ou sans nom de domaine. Avec Coolify
 ou Dokploy, vous pouvez à la place retirer `ports` et donner au service `veille` un domaine sur le port 8345.
 
-Ajoutez ensuite le paquet de votre framework : [Laravel for PHP](laravel.md), [Laravel for Go](laravel-go.md) ou
-[Laravel for Rust](laravel-rust.md).
+Ajoutez ensuite le paquet de votre framework : [Laravel for PHP](laravel.md), [Laravel for Go](laravel-go.md),
+[Laravel for Rust](laravel-rust.md) ou [Symfony](symfony.md).
 
 Dans le reste de la documentation, remplacez `docker exec veille` par `docker compose exec veille`.
 

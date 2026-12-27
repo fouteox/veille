@@ -22,9 +22,9 @@ Self-hosted monitoring for Laravel, in PHP, Go and Rust
 </div>
 
 Veille shows the requests, jobs, commands and scheduled tasks of your applications, with their SQL queries and errors.
-It supports three frameworks: [Laravel for PHP](https://laravel.com), [Laravel for
-Go](https://github.com/laravel/go-framework) and [Laravel for Rust](https://crates.io/crates/laravel-rust). You add a
-package to each application and run one program, which keeps its data in SQLite. It is an open source alternative to
+It supports [Laravel for PHP](https://laravel.com), [Laravel for Go](https://github.com/laravel/go-framework), [Laravel
+for Rust](https://crates.io/crates/laravel-rust) and [Symfony](https://symfony.com). You add a package to each
+application and run one program, which keeps its data in SQLite. It is an open source alternative to
 Laravel Nightwatch: see [how they compare](docs/alternatives.md).
 
 ## What it does
@@ -59,7 +59,7 @@ its queries, its outgoing requests and the jobs that it started.
 
 ### 1. Add the package for your framework
 
-**Laravel for PHP** 13.17 or later, with PHP 8.4 or later:
+**Laravel for PHP** 13.17 or later, or **Symfony** 7.4 or later, with PHP 8.4 or later:
 
 ```bash
 composer require fouteox/veille
@@ -105,7 +105,8 @@ docker run --detach --name veille --restart unless-stopped --publish 127.0.0.1:8
 docker exec veille veille url
 ```
 
-Without Docker, on Linux or a Mac with Apple silicon, run `php artisan veille` in a PHP application, or download [the
+Without Docker, on Linux or a Mac with Apple silicon, run `php artisan veille` in a Laravel application or
+`php bin/console veille` in a Symfony one, or download [the
 program](https://veille.fadogen.app/docs/installation/#the-program-alone) for Go and Rust.
 
 Veille prints the address of the dashboard. Restart your application and visit one of its pages: its route appears
@@ -120,8 +121,8 @@ The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/doc
 [French](https://veille.fadogen.app/fr/docs/installation/):
 
 - [Laravel for PHP](https://veille.fadogen.app/docs/laravel/), [Laravel for
-  Go](https://veille.fadogen.app/docs/laravel-go/) and [Laravel for
-  Rust](https://veille.fadogen.app/docs/laravel-rust/): settings, and what is not recorded
+  Go](https://veille.fadogen.app/docs/laravel-go/), [Laravel for Rust](https://veille.fadogen.app/docs/laravel-rust/)
+  and [Symfony](https://veille.fadogen.app/docs/symfony/): settings, and what is not recorded
 - [Configuration](https://veille.fadogen.app/docs/configuration/), [alerts](https://veille.fadogen.app/docs/alerts/) and
   [coding assistants](https://veille.fadogen.app/docs/assistants/)
 - [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, Tailscale, a domain name, an

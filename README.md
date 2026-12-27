@@ -24,7 +24,8 @@ Self-hosted monitoring for Laravel, in PHP, Go and Rust
 Veille shows the requests, jobs, commands and scheduled tasks of your applications, with their SQL queries and errors.
 It supports three frameworks: [Laravel for PHP](https://laravel.com), [Laravel for
 Go](https://github.com/laravel/go-framework) and [Laravel for Rust](https://crates.io/crates/laravel-rust). You add a
-package to each application and run one program, which keeps its data in SQLite.
+package to each application and run one program, which keeps its data in SQLite. It is an open source alternative to
+Laravel Nightwatch: see [how they compare](docs/alternatives.md).
 
 ## What it does
 

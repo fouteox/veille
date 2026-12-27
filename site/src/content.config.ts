@@ -3,7 +3,8 @@ import {docsSchema, i18nSchema} from '@astrojs/starlight/schema'
 import {glob, type Loader} from 'astro/loaders'
 import {defineCollection} from 'astro:content'
 import {readFile, realpath} from 'node:fs/promises'
-import {relative} from 'node:path'
+import {basename, relative} from 'node:path'
+import {descriptions} from './descriptions.ts'
 import {repository} from './links.ts'
 
 // Two links lead to the docs/ folder of the repository: docs/ in English, fr/docs/ to its French pages.
@@ -19,7 +20,9 @@ const documentation: Loader = {
         const file = await realpath(entry.filePath ?? '')
         const title = /^# (.+)$/m.exec(await readFile(file, 'utf8'))?.[1]
         const editUrl = `${repository}/edit/main/${relative('..', file)}`
-        return context.parseData({...entry, data: {...entry.data, title, editUrl}})
+        const language = entry.id.startsWith('fr/') ? 'fr' : 'en'
+        const description = descriptions[basename(file, '.md')]?.[language]
+        return context.parseData({...entry, data: {...entry.data, title, description, editUrl}})
       }
     })
 }

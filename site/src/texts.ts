@@ -2,10 +2,10 @@
 const en = {
   title: 'Self-hosted monitoring for Laravel',
   description:
-    'Errors, slow routes, N+1 queries, jobs and scheduled tasks of your Laravel applications in PHP, Go and Rust, in one program that you host.',
+    'An open source alternative to Laravel Nightwatch that you host: errors, slow routes, N+1 queries, jobs and scheduled tasks, in PHP, Go and Rust.',
   hero: {
     intro:
-      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite.',
+      'Veille shows the requests, jobs, commands and scheduled tasks of your Laravel applications, in PHP, Go or Rust, with their SQL queries and errors. Add the package for your framework, then run one program, which keeps its data in SQLite. It is an open source alternative to Laravel Nightwatch.',
     guide: 'Read the installation guide',
     demo: 'Try the demo'
   },
@@ -74,10 +74,10 @@ const en = {
 const fr: typeof en = {
   title: 'Le monitoring auto-hébergé pour Laravel',
   description:
-    'Les erreurs, les routes lentes, les N+1, les jobs et les tâches planifiées de vos applications Laravel en PHP, Go et Rust, dans un seul programme que vous hébergez.',
+    'Une alternative open source à Laravel Nightwatch, à héberger soi-même : erreurs, routes lentes, N+1, jobs et tâches planifiées, en PHP, Go et Rust.',
   hero: {
     intro:
-      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite.',
+      'Veille montre les requêtes, les jobs, les commandes et les tâches planifiées de vos applications Laravel, en PHP, en Go ou en Rust, avec leurs requêtes SQL et leurs erreurs. Ajoutez le paquet de votre framework, puis lancez un seul programme, qui garde ses données dans SQLite. C’est une alternative open source à Laravel Nightwatch.',
     guide: 'Lire le guide d’installation',
     demo: 'Essayer la démonstration'
   },

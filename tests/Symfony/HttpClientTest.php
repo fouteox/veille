@@ -165,14 +165,44 @@ it('streams together the responses of an entry, of the outside and of clients wi
         ->and($this->frames()->details(EntryKind::Http)->rows('label'))->toBe([['a.example.com'], ['b.example.com']]);
 });
 
-it('leaves the body to a PHP stream', function (bool $throw) {
-    $this->remote->answer = static fn (): MockResponse => new MockResponse('gone', ['http_code' => $throw ? 200 : 404]);
+it('sends a request whose response the application reads as a PHP stream', function (bool $throw, int $status) {
+    $this->remote->answer = static fn (): MockResponse => new MockResponse('body', ['http_code' => $status]);
     $this->application()->work = static function (SymfonyApplication $app) use ($throw): Response {
         $response = $app->http->request('GET', 'https://api.example.com');
         assert($response instanceof StreamableInterface);
+        $stream = $response->toStream($throw);
+        // The stream alone must keep what records.
+        unset($response);
 
-        return new Response((string) stream_get_contents($response->toStream($throw)));
+        return new Response((string) stream_get_contents($stream));
     };
 
-    expect($this->visit('/orders/42')->getContent())->toBe('gone');
-})->with([true, false]);
+    expect($this->visit('/orders/42')->getContent())->toBe('body')
+        ->and($this->frames()->details(EntryKind::Http)->rows('label', 'status'))->toBe([['api.example.com', $status]]);
+})->with([[true, 200], [false, 404]]);
+
+it('sends a request that fails while the application reads its response as a PHP stream', function () {
+    $this->remote->answer = static fn (): MockResponse => new MockResponse(info: ['error' => 'Connection refused']);
+    $this->application()->work = static function (SymfonyApplication $app): void {
+        $response = $app->http->request('GET', 'https://api.example.com');
+        assert($response instanceof StreamableInterface);
+        @stream_get_contents($response->toStream(false));
+    };
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
+});
+
+it('refuses, like Symfony, to make a PHP stream of an error', function () {
+    $this->remote->answer = static fn (): MockResponse => new MockResponse('no', ['http_code' => 404]);
+    $this->application()->work = static function (SymfonyApplication $app): void {
+        $response = $app->http->request('GET', 'https://api.example.com');
+        assert($response instanceof StreamableInterface);
+        $response->toStream();
+    };
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->entries()->rows('exception_class'))->toBe([[ClientException::class]]);
+});

@@ -18,11 +18,10 @@ use Veille\Symfony\Recorders\SafeTracker;
 
 /**
  * Records its request as soon as the application reads the response, which an exception may keep until the end of the
- * entry, or else when the application drops it.
+ * entry, or else when the application drops it, or the PHP stream that reads it.
  */
 final class RecordedResponse implements ResponseInterface, StreamableInterface
 {
-    /** Recorded, or left to a PHP stream. */
     private bool $isDone = false;
 
     /** The last thing known of this response is that it did not come, or not in time. */
@@ -67,10 +66,11 @@ final class RecordedResponse implements ResponseInterface, StreamableInterface
         if ($throw) {
             $this->getHeaders();
         }
-        // The stream now holds the response, which must live longer than this object.
-        $this->isDone = true;
+        $stream = $this->response instanceof StreamableInterface ? $this->response->toStream(false) : StreamWrapper::createResource($this->response);
+        // The stream reads the response by itself: this object lives as long as it, then records.
+        stream_context_set_options($stream, ['veille' => ['response' => $this]]);
 
-        return $this->response instanceof StreamableInterface ? $this->response->toStream(false) : StreamWrapper::createResource($this->response);
+        return $stream;
     }
 
     #[Override]

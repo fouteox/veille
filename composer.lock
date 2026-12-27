@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "53b4673a62f192d6a85969e7fd2c5f36",
+    "content-hash": "1d2a1d2881c8e0c82d4fbab387f7221a",
     "packages": [
         {
             "name": "symfony/polyfill-php85",

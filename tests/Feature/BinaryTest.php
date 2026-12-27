@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Psr\Http\Message\RequestInterface;
 use Veille\Installation\Binary;
-use Veille\Installation\DownloadClient;
 use Veille\Installation\Installation;
+use Veille\Laravel\DownloadClient;
 use Veille\Tests\Support\Protocol;
 
 const RELEASE = 'https://github.com/fouteox/veille/releases/download/v'.Binary::VERSION;
@@ -17,12 +17,12 @@ const CONTENT = "#!/bin/sh\necho veille\n";
 
 beforeEach(function () {
     config(['veille.socket' => null, 'veille.binary' => null]);
-    $this->installation = new Installation;
+    $this->installation = app(Installation::class);
     $this->installation->prepare();
     $this->client = new DownloadClient;
     app()->instance(DownloadClient::class, $this->client);
     $this->announced = [];
-    $this->path = fn (): string => new Binary($this->installation, $this->client)->path(function (string $message): void {
+    $this->path = fn (): string => app(Binary::class)->path(function (string $message): void {
         $this->announced[] = $message;
     });
 });
@@ -48,7 +48,7 @@ it('downloads the binary once, checks it, and removes the previous version', fun
         ->and($path)->toEndWith('/veille-'.Binary::VERSION)
         ->and($this->announced)->toHaveCount(1)
         ->and(File::get($path))->toBe(CONTENT)
-        ->and(is_executable($path))->toBeTrue()
+        ->and(fileperms($path) & 0777)->toBe(0755)
         ->and(File::glob($this->installation->directory.'/*'))->toBe([$path]);
     $this->client->assertSentCount(2);
     $this->client->assertSent(fn (Request $request): bool => $request->url() === RELEASE.'/SHA256SUMS');
@@ -86,7 +86,7 @@ it('leaves no part of a binary that it cannot write, and keeps the previous vers
     $folder = $this->installation->directory.'/veille-'.Binary::VERSION;
     File::ensureDirectoryExists("$folder/file");
 
-    expect($this->path)->toThrow(ErrorException::class)
+    expect($this->path)->toThrow(RuntimeException::class, 'cannot be written: rename')
         ->and(File::glob($this->installation->directory.'/*'))->toBe([$previous, $folder]);
 });
 
@@ -120,7 +120,7 @@ it('uses the binary of the settings, without downloading anything', function () 
 
     expect(($this->path)())->toBe('/usr/local/bin/veille')
         ->and($this->announced)->toBe([])
-        ->and(Binary::isAvailable())->toBeTrue();
+        ->and(app(Binary::class)->isAvailable())->toBeTrue();
     $this->client->assertNothingSent();
 });
 

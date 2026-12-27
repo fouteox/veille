@@ -2,13 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Support\Facades\Context;
 use Veille\Entries\EntryKind;
 use Veille\Entries\TraceContext;
+use Veille\Recorders\EntryTracker;
 
 /** The Artisan command of this process. One called by a request, a job or another command belongs to it. */
 final class CommandRecorder

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Veille\Console;
+namespace Veille\Laravel\Console;
 
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;

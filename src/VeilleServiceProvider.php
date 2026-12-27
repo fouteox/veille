@@ -14,15 +14,17 @@ use Veille\Entries\ApplicationName;
 use Veille\Entries\Origin;
 use Veille\Installation\Binary;
 use Veille\Installation\Installation;
-use Veille\Recorders\CommandRecorder;
+use Veille\Laravel\DownloadClient;
+use Veille\Laravel\Recorders\CommandRecorder;
+use Veille\Laravel\Recorders\CurrentUser;
+use Veille\Laravel\Recorders\ExceptionRecorder;
+use Veille\Laravel\Recorders\JobRecorder;
+use Veille\Laravel\Recorders\QueryRecorder;
+use Veille\Laravel\Recorders\RequestRecorder;
+use Veille\Laravel\Recorders\SafeDispatcher;
+use Veille\Laravel\Recorders\ScheduleRecorder;
 use Veille\Recorders\EntryTracker;
-use Veille\Recorders\ExceptionRecorder;
-use Veille\Recorders\JobRecorder;
 use Veille\Recorders\OutgoingRequestRecorder;
-use Veille\Recorders\QueryRecorder;
-use Veille\Recorders\RequestRecorder;
-use Veille\Recorders\SafeDispatcher;
-use Veille\Recorders\ScheduleRecorder;
 
 final class VeilleServiceProvider extends ServiceProvider
 {
@@ -45,15 +47,22 @@ final class VeilleServiceProvider extends ServiceProvider
 
     private function bootConsole(): void
     {
+        $this->app->bind(Installation::class, fn (): Installation => $this->installation());
+        $this->app->bind(Binary::class, function (): Binary {
+            $path = config('veille.binary');
+            // Each command asks whether the binary is available: the client is not created for nothing.
+
+            return new Binary($this->installation(), is_string($path) && $path !== '' ? $path : null, fn (string $url): string => $this->app->make(DownloadClient::class)->download($url));
+        });
         $this->publishes([self::CONFIG => config_path('veille.php')], 'veille-config');
         $this->commands([
-            Console\StartCommand::class,
-            Console\UrlCommand::class,
-            Console\TestAlertsCommand::class,
-            Console\RelayEnvCommand::class,
-            Console\McpCommand::class,
-            Console\CheckCommand::class,
-            Console\RestartCommand::class,
+            Laravel\Console\StartCommand::class,
+            Laravel\Console\UrlCommand::class,
+            Laravel\Console\TestAlertsCommand::class,
+            Laravel\Console\RelayEnvCommand::class,
+            Laravel\Console\McpCommand::class,
+            Laravel\Console\CheckCommand::class,
+            Laravel\Console\RestartCommand::class,
         ]);
         $this->reloads('veille:restart');
         // Without it, "composer dev" does not start Veille. With an exception, no command of the application would run.
@@ -63,14 +72,19 @@ final class VeilleServiceProvider extends ServiceProvider
     /** "composer dev" starts Veille too, unless something else already runs it. */
     private function startWithTheRest(): void
     {
-        if (config('veille.socket') === null && Binary::isAvailable() && ! new Installation()->isRunning()) {
+        if (config('veille.socket') === null && $this->app->make(Binary::class)->isAvailable() && ! $this->installation()->isRunning()) {
             DevCommands::artisan('veille');
         }
     }
 
+    private function installation(): Installation
+    {
+        return new Installation(storage_path('veille'), config('veille.socket'), $this->app->runningUnitTests(), 'php artisan', 'Remove this line from .env, then run php artisan config:clear.');
+    }
+
     private function record(): void
     {
-        $installation = new Installation;
+        $installation = $this->installation();
         if ($installation->whyDisabled() !== null) {
             return;
         }
@@ -85,7 +99,7 @@ final class VeilleServiceProvider extends ServiceProvider
             self::firstFilled(config('veille.release')),
             $this->app->basePath(),
         );
-        $tracker = new EntryTracker($transport, $origin);
+        $tracker = new EntryTracker($transport, $origin, static fn (): array => (array) config('veille'), CurrentUser::fingerprint(...));
         $this->app->instance(EntryTracker::class, $tracker);
 
         $events = new SafeDispatcher($this->app->make(Dispatcher::class));

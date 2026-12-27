@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Veille\Recorders;
+namespace Veille\Laravel\Recorders;
 
 use Illuminate\Contracts\Events\Dispatcher;
 use Throwable;

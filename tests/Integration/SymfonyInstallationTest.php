@@ -122,13 +122,13 @@ it('starts Veille, then again when the application is deployed', function () {
     $veille = $this->processes->start($application->command([], 'veille'));
     $isReady = fn (): bool => $application->command([], 'veille:check')->run() === 0;
     $this->processes->waitUntil($isReady);
-    $url = trim($application->command([], 'veille:url')->mustRun()->getOutput());
+    $url = $application->command([], 'veille:url')->mustRun()->getOutput();
 
     $address = '127.0.0.1:'.Port::free();
     $this->processes->start(new Process([PHP_BINARY, '-S', $address, '-t', "$application->root/public"], $application->root));
     $this->processes->waitUntil(fn (): bool => Port::isOpen($address));
     $http = new Client;
-    $hits = fn (): int => (int) Str::match('/"hits":(\d+)/', (string) $http->get($url.'api/routes')->getBody());
+    $hits = fn (): int => (int) Str::match('/"hits":(\d+)/', (string) $http->get(trim($url).'api/routes')->getBody());
     $http->get("http://$address/orders");
     $this->processes->waitUntil(fn (): bool => $hits() === 1);
 
@@ -137,6 +137,8 @@ it('starts Veille, then again when the application is deployed', function () {
     $application->command([], 'veille:restart')->mustRun();
     expect($veille->wait())->toBe(0);
     $this->processes->waitUntil($isReady);
+    // It waits for the dashboard, which opens after the socket.
+    expect($application->command([], 'veille:url')->mustRun()->getOutput())->toBe($url);
     $http->get("http://$address/orders");
     $this->processes->waitUntil(fn (): bool => $hits() === 2);
 

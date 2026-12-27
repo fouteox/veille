@@ -82,10 +82,10 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
     test('the home page gives the command of each framework, next to its guide', async ({page}) => {
       await page.goto(home)
       const frameworks = page.locator('.hero li')
-      await expect(frameworks).toHaveText([/composer require/, /go get/, /cargo add/])
+      await expect(frameworks).toHaveText([/composer require/, /go get/, /cargo add/, /composer require/])
       const guide = frameworks.getByRole('link')
       const targets = await guide.evaluateAll(links => links.map(link => link.getAttribute('href')))
-      expect(targets).toEqual(['laravel/', 'laravel-go/', 'laravel-rust/'].map(name => docs + name))
+      expect(targets).toEqual(['laravel/', 'laravel-go/', 'laravel-rust/', 'symfony/'].map(name => docs + name))
       // The guide says the same one.
       const commands = await frameworks.locator('code').allInnerTexts()
       for (const [index, target] of targets.entries()) {

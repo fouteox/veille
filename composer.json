@@ -73,7 +73,7 @@
         ],
         "lint": "pint",
         "analyse": "phpstan analyse",
-        "test": "pest --testsuite=Unit,Feature",
+        "test": "pest --testsuite=Unit,Feature,Symfony",
         "test:integration": "pest --testsuite=Integration",
         "test:e2e": "pest --testsuite=EndToEnd",
         "bench": "phpbench run --group=encode --report=aggregate",

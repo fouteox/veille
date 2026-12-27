@@ -31,7 +31,10 @@ final class ShopController extends AbstractController
     #[Route('/memory', 'memory')]
     public function memory(): Response
     {
-        return new Response(str_repeat('x', 1 << 40));
+        // Without a limit, the system would kill PHP.
+        ini_set('memory_limit', '64M');
+
+        return new Response(str_repeat('x', 1 << 30));
     }
 
     #[Route('/exit', 'exit')]

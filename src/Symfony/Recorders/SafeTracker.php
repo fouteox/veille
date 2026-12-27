@@ -6,6 +6,7 @@ namespace Veille\Symfony\Recorders;
 
 use Closure;
 use Throwable;
+use Veille\Entries\Entry;
 use Veille\Entries\Origin;
 use Veille\Installation\Installation;
 use Veille\Recorders\EntryTracker;
@@ -36,6 +37,12 @@ final readonly class SafeTracker
     public function isRecording(): bool
     {
         return $this->tracker !== null;
+    }
+
+    /** The entry in progress, if any. */
+    public function current(): ?Entry
+    {
+        return $this->tracker?->current;
     }
 
     /** @param Closure(EntryTracker): mixed $record not called when nothing is recorded */

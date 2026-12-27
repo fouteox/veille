@@ -17,12 +17,13 @@ First, find the package for your framework:
 | [Laravel for PHP](laravel.md) | Laravel 13.17 and PHP 8.4, or later |
 | [Laravel for Go](laravel-go.md) | Laravel for Go 0.5 or later |
 | [Laravel for Rust](laravel-rust.md) | Laravel for Rust 0.5 |
+| [Symfony](symfony.md) | Symfony 7.4 LTS and PHP 8.4, or later |
 
 Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple silicon:
 
 | Where | When |
 |---|---|
-| [In a PHP application](laravel.md#install) | You use PHP and want no container |
+| In a PHP application, with [Laravel](laravel.md#install) or [Symfony](symfony.md#install) | You use PHP and want no container |
 | [In Docker](docker.md) | You already use Docker, Compose, Sail, Coolify or Dokploy |
 | [In Kubernetes](kubernetes.md) | You use k3s or any other cluster |
 | [The program alone](#the-program-alone) | You use Go or Rust and want no container |
@@ -48,9 +49,10 @@ issues, requests and alerts, whatever its framework.
   such as `VEILLE_SOCKET=/var/www/shop/storage/veille/events.sock`. Commands such as `php artisan veille:url` only work
   in the application that runs Veille.
 
-Veille tells them apart by their `APP_NAME`. Two applications with the same name are shown as one, even on two machines:
-to separate them, or production from staging, set `VEILLE_APP_NAME` in one of them. An application that changes its name
-starts again without its history, unless `VEILLE_APP_NAME` keeps the old one.
+Veille tells them apart by their `APP_NAME`, or by `VEILLE_APP_NAME`, which Symfony needs. Two applications with the
+same name are shown as one, even on two machines: to separate them, or production from staging, set `VEILLE_APP_NAME` in
+one of them. An application that changes its name starts again without its history, unless `VEILLE_APP_NAME` keeps the
+old one.
 
 Everyone who has the password sees every application, and so does a [coding assistant](assistants.md) that has a
 token. To separate them completely, run one Veille for each.

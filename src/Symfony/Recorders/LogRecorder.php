@@ -9,6 +9,7 @@ use Monolog\Level;
 use Monolog\LogRecord;
 use Override;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Messenger\Exception\WrappedExceptionsInterface;
 use Throwable;
 use Veille\Masking\LogMasker;
 use Veille\Recorders\EntryTracker;
@@ -49,8 +50,9 @@ final class LogRecorder extends Handler
     private static function logged(EntryTracker $tracker, LogRecord $record): void
     {
         $error = array_find($record->context, static fn (mixed $value): bool => $value instanceof Throwable);
-        if ($error !== null && $record->channel === 'console') {
-            // Symfony logs it before the application may decide that it is not an error, see CommandRecorder.
+        if ($error !== null && ($record->channel === 'console' || ($record->channel === 'messenger' && $error instanceof WrappedExceptionsInterface))) {
+            // Symfony logs it before the application may decide that it is not an error, or gathers those of the handlers of
+            // a message: see CommandRecorder and JobRecorder.
             return;
         }
         if ($error instanceof HttpExceptionInterface && $record->channel === 'request') {

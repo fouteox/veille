@@ -3,7 +3,8 @@
 Every setting is an optional environment variable. The [packages](#packages) read theirs from the environment of the
 application. Set those of [Veille](#veille):
 
-- with `php artisan veille`, in the `.env` file of the application;
+- with `php artisan veille`, or `php bin/console veille` [in Symfony](symfony.md), in the `.env` file of the
+  application;
 - with [the program alone](installation.md#the-program-alone), in its environment, or in `/etc/veille.env` with systemd;
 - with Docker, in `--env` or `environment`;
 - with Helm, in [`settings` or `envFrom`](kubernetes.md#values). Those whose name ends in `_KEY` only go in `envFrom`.
@@ -101,18 +102,18 @@ The packages of every framework read these settings from the environment of the 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. Laravel for PHP first tries the one from `php artisan veille` |
+| `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of Veille. In PHP, the package first tries the one from `php artisan veille` |
 | `VEILLE_SAMPLE_PERCENT` | `100` | Percentage of the traces that keep their queries and outgoing requests. The others are still counted, and a request, job, command or task that fails or takes over a second always keeps its own |
 | `VEILLE_MASK_MESSAGES` | `false` | `true` masks the whole message of errors, and sends no line of the log. See [Masking of messages](#masking-of-messages) |
 | `VEILLE_LOGS` | `false` | `true` sends every line of the log. See [The whole log](#the-whole-log) |
-| `VEILLE_APP_NAME` | `APP_NAME` | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |
+| `VEILLE_APP_NAME` | `APP_NAME`, none in Symfony | Name of the application in Veille, when [several applications](installation.md#several-applications) share it |
 | `VEILLE_RELEASE` | Git commit, none in Rust | Version of the application, shown with each request, job and issue |
 | `VEILLE_SERVER_NAME` | host name | Name shown for this server |
 
-With `APP_ENV=testing`, nothing is recorded unless `VEILLE_SOCKET` is set.
+With `APP_ENV=testing`, or `test` in Symfony, nothing is recorded unless `VEILLE_SOCKET` is set.
 
 Some settings differ between frameworks: see [Laravel for PHP](laravel.md#settings), [Laravel for
-Go](laravel-go.md#settings) and [Laravel for Rust](laravel-rust.md#settings).
+Go](laravel-go.md#settings), [Laravel for Rust](laravel-rust.md#settings) and [Symfony](symfony.md#settings).
 
 ### Masking of messages
 
@@ -131,9 +132,9 @@ When a request, job, command or scheduled task fails, or meets an error, the pac
 the application wrote to its log before this error. The issue and the trace show them. Without an error, no line is
 sent, unless you ask for [the whole log](#the-whole-log).
 
-- Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In PHP, neither are the
-  deprecations, and in Go and Rust, the lines of Laravel itself below a warning. In Rust, neither are the lines of the
-  other dependencies below an error.
+- Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In Symfony, [the level of your handlers
+  does not count](symfony.md#what-is-recorded-in-the-log). In PHP, neither are the deprecations, and in Go and Rust, the
+  lines of Laravel itself below a warning. In Rust, neither are the lines of the other dependencies below an error.
 - A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
   with the text stays in the application, except the error that a line of Go or Rust holds, which ends its text.
 - With `VEILLE_MASK_MESSAGES=true`, no line is sent.

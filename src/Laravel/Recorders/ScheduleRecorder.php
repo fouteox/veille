@@ -22,7 +22,6 @@ use Veille\Entries\ScheduleAnnouncement;
 use Veille\Entries\TraceContext;
 use Veille\Masking\MessageMasker;
 use Veille\Recorders\EntryTracker;
-use Veille\Transport;
 
 /** The scheduled tasks, and when each must run next. */
 final class ScheduleRecorder
@@ -32,7 +31,6 @@ final class ScheduleRecorder
     public function __construct(
         private readonly EntryTracker $tracker,
         private readonly Application $app,
-        private readonly Transport $transport,
     ) {}
 
     /** The other events come only after these commands. A request, which rarely calls them, does not pay for the rest. */
@@ -144,7 +142,7 @@ final class ScheduleRecorder
                 // A date that does not exist, like February 31, disables a task. The others still count.
             }
         }
-        $this->transport->send($announcement->encode());
+        $this->tracker->announce($announcement);
     }
 
     /**

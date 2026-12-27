@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob ef9f47ad88809363419378fe46675a0b89440c0f -->
+<!-- Translated from docs/maintenance.md, git blob f656523b5b820af3a02877aa74bc3c9dcec976b3 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -8,9 +8,10 @@ Le paquet et Veille portent le même numéro de version : mettez les deux à jo
 Avant une nouvelle version mineure, comme la 0.4, lisez ses [notes de
 version](https://github.com/fouteox/veille/releases).
 
-- **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`. Le nouveau programme est
-  téléchargé avant l'arrêt de l'ancien. Si le téléchargement échoue, l'ancien continue de tourner, et
-  `php artisan veille:restart` dit pourquoi. Sans gestionnaire de processus, relancez vous-même `php artisan veille`.
+- **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`, ou
+  `php bin/console veille:restart` dans Symfony. Le nouveau programme est téléchargé avant l'arrêt de l'ancien. Si le
+  téléchargement échoue, l'ancien continue de tourner, et `php artisan veille:restart` dit pourquoi. Sans gestionnaire
+  de processus, relancez vous-même `php artisan veille`.
 - **Avec [le programme seul](installation.md#le-programme-seul)** : mettez le paquet à jour, arrêtez Veille, téléchargez
   à nouveau le programme, puis démarrez-le.
 - **Avec Compose** : mettez à jour le paquet, et la version de l'image si vous en avez fixé une, puis
@@ -81,6 +82,7 @@ Retirez d'abord le paquet de l'application :
   `config/veille.php` s'il existe.
 - **Laravel for Go** : retirez `veille.Monitor` et son import de `main.go`, puis lancez `go mod tidy`.
 - **Laravel for Rust** : retirez `VeilleServiceProvider`, puis lancez `cargo remove veille`.
+- **Symfony** : lancez `composer remove fouteox/veille`. Sans Flex, retirez d'abord sa ligne de `config/bundles.php`.
 
 Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres applications, arrêtez-vous là. Les données de
 celle que vous retirez expirent après 90 jours, et elle quitte le tableau de bord au démarrage suivant de Veille. Seule

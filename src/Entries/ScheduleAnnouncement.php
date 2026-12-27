@@ -18,6 +18,9 @@ final class ScheduleAnnouncement
 
     private int $count = 0;
 
+    /** @param ?float $startedAt when this run of the scheduler had to start, in Unix seconds, now by default */
+    public function __construct(private readonly ?float $startedAt = null) {}
+
     /**
      * @param  string  $name  already masked, that of the entries of this task
      * @param  int  $nextRunAt  Unix seconds
@@ -32,11 +35,11 @@ final class ScheduleAnnouncement
         }
     }
 
-    /** The frame of this run, which starts now. */
+    /** The frame of this run. */
     public function encode(): string
     {
         return EntryEncoder::withLength(
-            "\x94\x01\x03\xcf".pack('J', (int) (microtime(true) * 1e6))."\xdc".pack('n', $this->count).$this->tasks
+            "\x94\x01\x03\xcf".pack('J', (int) (($this->startedAt ?? microtime(true)) * 1e6))."\xdc".pack('n', $this->count).$this->tasks
         );
     }
 }

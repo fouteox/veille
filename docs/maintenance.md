@@ -5,9 +5,10 @@
 The package and Veille share the same version number, so update both. The data and the keys are kept. Before a new minor
 version, such as 0.4, read its [release notes](https://github.com/fouteox/veille/releases).
 
-- **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`. The new program is
-  downloaded before the old one stops. If the download fails, the old one keeps running, and
-  `php artisan veille:restart` says why. Without a process manager, start `php artisan veille` again yourself.
+- **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`, or
+  `php bin/console veille:restart` in Symfony. The new program is downloaded before the old one stops. If the download
+  fails, the old one keeps running, and `php artisan veille:restart` says why. Without a process manager, start
+  `php artisan veille` again yourself.
 - **With [the program alone](installation.md#the-program-alone)**: update the package, stop Veille, download the program
   again, then start it.
 - **With Compose**: update the package and the version of the image if you pinned one, then
@@ -74,6 +75,7 @@ First remove the package from the application:
   application will not start. Then run `composer remove fouteox/veille`, and delete `config/veille.php` if it exists.
 - **Laravel for Go**: remove `veille.Monitor` and its import from `main.go`, then run `go mod tidy`.
 - **Laravel for Rust**: remove `VeilleServiceProvider`, then run `cargo remove veille`.
+- **Symfony**: run `composer remove fouteox/veille`. Without Flex, first remove its line from `config/bundles.php`.
 
 Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here. The data expires after
 90 days, and the removed application leaves the dashboard at the next start of Veille. Only the first application that

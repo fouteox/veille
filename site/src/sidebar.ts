@@ -5,7 +5,7 @@ export const sidebar: StarlightUserConfig['sidebar'] = [
   'docs/installation',
   'docs/alternatives',
   // One page for each framework: the rest of the documentation is the same for all of them.
-  {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust']},
+  {label: 'Frameworks', items: ['docs/laravel', 'docs/laravel-go', 'docs/laravel-rust', 'docs/symfony']},
   {
     label: 'Run Veille',
     translations: {fr: 'Exploiter Veille'},

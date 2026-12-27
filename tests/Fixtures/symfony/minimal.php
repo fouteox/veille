@@ -17,7 +17,7 @@ require __DIR__.'/../../../vendor/autoload.php';
 foreach (ClassLoader::getRegisteredLoaders() as $loader) {
     $loader->unregister();
     spl_autoload_register(static function (string $class) use ($loader): void {
-        if (preg_match('~^(Doctrine|Monolog|Symfony\\\\Component\\\\Console)\\\\~', $class) !== 1) {
+        if (preg_match('~^(Doctrine|Monolog|Symfony\\\\Component\\\\(Clock|Console|HttpClient|Messenger|Scheduler))\\\\~', $class) !== 1) {
             $loader->loadClass($class);
         }
     });

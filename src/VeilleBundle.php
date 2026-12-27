@@ -8,6 +8,7 @@ use Composer\InstalledVersions;
 use Override;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
@@ -19,17 +20,21 @@ use Veille\Symfony\Console\RestartCommand;
 use Veille\Symfony\Doctrine\QueryMiddleware;
 use Veille\Symfony\Download;
 use Veille\Symfony\Environment;
+use Veille\Symfony\HttpClient\RecordedHttpClient;
 use Veille\Symfony\LogPass;
 use Veille\Symfony\Recorders\CommandRecorder;
 use Veille\Symfony\Recorders\CurrentUser;
+use Veille\Symfony\Recorders\JobRecorder;
 use Veille\Symfony\Recorders\LogRecorder;
 use Veille\Symfony\Recorders\RequestRecorder;
 use Veille\Symfony\Recorders\SafeTracker;
+use Veille\Symfony\Recorders\ScheduleRecorder;
 use Veille\Symfony\RoutePaths;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\closure;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /** Found by Symfony Flex under this name. It has no configuration file: its settings are environment variables, as with Laravel. */
 final class VeilleBundle extends AbstractBundle
@@ -78,6 +83,14 @@ final class VeilleBundle extends AbstractBundle
         $services->set(RequestRecorder::class)
             ->args([service(SafeTracker::class), service('request_stack'), service(RoutePaths::class)])
             ->tag('kernel.event_subscriber');
+        // The application may have neither messages nor scheduled tasks: nothing calls these two.
+        $services->set(JobRecorder::class)->args([service(SafeTracker::class)])->tag('kernel.event_subscriber');
+        $services->set(ScheduleRecorder::class)
+            ->args([service(SafeTracker::class), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid()])
+            ->tag('kernel.event_subscriber');
+        $services->set(RecordedHttpClient::class, RecordedHttpClient::class)
+            ->decorate('http_client.transport', invalidBehavior: ContainerInterface::IGNORE_ON_INVALID_REFERENCE)
+            ->args([service('.inner'), service(SafeTracker::class)]);
         // Nothing uses these two in an application without Doctrine or Monolog, whose container then leaves them out. Their
         // class is given as well: Symfony would look for it to deduce it from the name.
         $services->set(QueryMiddleware::class, QueryMiddleware::class)->args([service(SafeTracker::class)])->tag('doctrine.middleware');

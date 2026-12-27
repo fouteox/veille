@@ -16,8 +16,8 @@ Veille runs once in the cluster. On each node, a relay receives the events of yo
 to Veille. Veille gives these relays their key itself.
 
 Then add the package for your framework to the application: [Laravel for PHP](laravel.md), [Laravel for
-Go](laravel-go.md) or [Laravel for Rust](laravel-rust.md). In each `Deployment`, `Job` or `CronJob` that runs it, mount
-the folder of the relay:
+Go](laravel-go.md), [Laravel for Rust](laravel-rust.md) or [Symfony](symfony.md). In each `Deployment`, `Job` or
+`CronJob` that runs it, mount the folder of the relay:
 
 ```yaml
 spec:

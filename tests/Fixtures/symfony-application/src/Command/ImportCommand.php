@@ -8,8 +8,10 @@ use Doctrine\DBAL\Connection;
 use LogicException;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 #[AsCommand('app:import', 'Copied into a new application')]
+#[AsCronTask('0 3 * * *', timezone: 'UTC', arguments: 'success')]
 final readonly class ImportCommand
 {
     public function __construct(private Connection $database) {}

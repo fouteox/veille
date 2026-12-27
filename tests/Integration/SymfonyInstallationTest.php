@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use GuzzleHttp\Client;
 use Illuminate\Support\Str;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Process\Process;
+use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Tests\Support\Fpm;
 use Veille\Tests\Support\FreshApplication;
@@ -87,6 +89,32 @@ it('sends the commands, however they end', function (string $version) {
         ['console app:import', 500, 1, 'LogicException'],
     ])->and($entries->every(fn ($entry): bool => $entry->has(Flag::KEPT)))->toBeTrue();
 })->with(VERSIONS);
+
+it('sends the messages and the scheduled tasks of a worker', function (string $version) {
+    $application = symfonyApplication($version);
+    $folder = $application->directory;
+    $settings = ['VEILLE_SOCKET' => "$folder/worker.sock"];
+    $veille = new Listener("$folder/worker.sock");
+    $fpm = new Fpm($application->root, $folder, $settings);
+    $this->processes->start($fpm->process(requests: 1));
+    $this->processes->waitUntil($fpm->isReady(...));
+    $fpm->get('/pay/'.CANARY);
+
+    // The message, then one task: each second gives another one.
+    $application->command($settings, 'messenger:consume', 'async', 'scheduler_default', '--limit=2', '--time-limit=20')->mustRun();
+    $frames = $veille->frames();
+    $bytes = $veille->bytes();
+    $veille->stop();
+
+    $request = $frames->entries(EntryKind::Request)->sole();
+    $job = $frames->entries(EntryKind::Job)->sole();
+    expect($job->get('label', 'queue', 'status', 'http_count', 'exception_class', 'message'))
+        ->toBe(['App\Message\SendInvoice', 'async', 500, 1, UnrecoverableMessageHandlingException::class, 'No mail server'])
+        ->and($job->id('trace_id'))->toBe($request->id('trace_id'))
+        ->and($frames->entries(EntryKind::Task)->sole()->get('label', 'status', 'query_count'))->toBe(['App\Scheduler\CleanUp', 200, 1])
+        ->and(array_map(static fn (int $date): string => gmdate('H:i', $date), $frames->schedule()->tasks()))->toBe(['console app:import' => '03:00'])
+        ->and($bytes)->not->toContain(CANARY);
+})->with(VERSIONS)->skip(fn (): bool => Fpm::binary() === null, 'PHP-FPM is not installed');
 
 it('starts Veille, then again when the application is deployed', function () {
     $application = symfonyApplication('^8.2');

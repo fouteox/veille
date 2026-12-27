@@ -9,6 +9,7 @@ use Throwable;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Origin;
+use Veille\Entries\ScheduleAnnouncement;
 use Veille\Entries\TraceContext;
 use Veille\Transport;
 use WeakMap;
@@ -207,6 +208,11 @@ final class EntryTracker
     public function settle(Throwable $error): void
     {
         $this->settled = WeakReference::create($error);
+    }
+
+    public function announce(ScheduleAnnouncement $schedule): void
+    {
+        $this->transport->send($schedule->encode());
     }
 
     public function report(Throwable $error): void

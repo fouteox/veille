@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 7a04b2fed85ca435e6f003ebdb4461992481587b -->
+<!-- Translated from docs/architecture.md, git blob 5af9fd70d9d603872c878d1d7ae022f7f1936c4b -->
 
 # Architecture
 
@@ -19,7 +19,7 @@ flowchart LR
 
 | Dossier | Contenu |
 |---|---|
-| `src/`, `config/` | Le paquet de Laravel for PHP, à la racine car Packagist ne lit qu'à cet endroit |
+| `src/`, `config/` | Le paquet de Laravel for PHP et de Symfony, à la racine car Packagist ne lit qu'à cet endroit |
 | `go/` | Le paquet de Laravel for Go, un module Go à part |
 | `crates/veille/` | Le crate de Laravel for Rust |
 | `crates/veille-server/` | Veille elle-même, en Rust : serveur, tableau de bord et relais |
@@ -48,6 +48,15 @@ classe et par fonction de l'application. Le message peut changer à chaque fois,
 job, une commande ou une tâche en échec est aussi regroupé par son nom. Quand PHP manque de mémoire ou de temps, il
 ne dit pas quels appels y ont mené : chaque route a son propre problème, sauf si
 `VEILLE_MASK_MESSAGES` cache la raison de l'arrêt.
+
+### Symfony
+
+Le même paquet Composer contient un bundle. Laravel et Symfony partagent le masquage, l'encodage et les commandes :
+seuls `src/Laravel` et `src/Symfony` connaissent un framework, et une application n'installe jamais l'autre.
+
+Le bundle écoute les événements de Symfony, ajoute un middleware à Doctrine DBAL et un *handler* à chaque canal de
+Monolog, et enveloppe le client qui envoie les requêtes de HttpClient. Un message emporte sa trace dans le contexte que
+Symfony garde pour son sérialiseur : une application sans le paquet peut donc toujours lire la même file.
 
 ### Laravel for Go
 

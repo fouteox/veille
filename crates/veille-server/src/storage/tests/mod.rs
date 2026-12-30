@@ -42,6 +42,8 @@ use tempfile::TempDir;
 const KEPT: u8 = flag::KEPT;
 const FAILED: u8 = flag::KEPT | flag::EXCEPTION;
 const DETAIL: u8 = flag::KEPT | flag::DETAIL;
+/// In microseconds.
+const SECOND: u64 = 1_000_000;
 /// A day at 10:30, UTC.
 const NOW: u64 = 20_000 * DAY + 10 * HOUR + 30 * MINUTE;
 /// The start of its hour.

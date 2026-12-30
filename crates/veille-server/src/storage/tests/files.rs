@@ -461,7 +461,8 @@ fn one_unreadable_page_stops_neither_the_issues_nor_the_hours() {
         let day = NOW / DAY;
         store.damage(day, table);
         store.refresh();
-        let track = || super::super::issues::track(&store.files, store.now, 0, store.closed);
+        let track =
+            || super::super::issues::track(&store.files, store.now * SECOND, 0, store.closed);
         store.files.without_damage(store.now, track).unwrap();
         assert_eq!(store.files.days().unwrap(), [day + 1, day + 2], "{table}");
         assert_eq!(store.issues(State::Todo)[0]["exception_class"], "Other");

@@ -34,7 +34,7 @@ pub use window::Rows;
 
 use crate::{
     alerts::{Message, Place},
-    clock::now,
+    clock::{now, now_us},
     ingest::Group,
 };
 use alert_rules::Subject;
@@ -85,12 +85,13 @@ pub struct Storage {
 }
 
 /// At the start: draws the issues from the files that expired during the stop, before their removal.
-fn catch_up(files: &Files, now: u64, retention_days: u64) -> Result<u64> {
+fn catch_up(files: &Files, now_us: u64, retention_days: u64) -> Result<u64> {
+    let now = now_us / 1_000_000;
     // First the hours, which set the damaged days aside.
     let caught_up = files
         .without_damage(now, || hours::close_hours(files, now))
         // While Veille was stopped, it may have missed a run of the scheduler: draw no conclusion.
-        .and_then(|closed| files.without_damage(now, || issues::track(files, now, now, closed)));
+        .and_then(|closed| files.without_damage(now, || issues::track(files, now_us, now, closed)));
     // Even after a failure: on a full disk, the removal gives back the room that is missing to start.
     let closed = hours::refresh(files, now, retention_days);
     caught_up.and(closed)
@@ -106,7 +107,7 @@ impl Storage {
     ) -> Result<Self> {
         let files = Files::open(folder)?;
         // Neither a full disk nor an unreadable file stops Veille: `refresh` soon tries again.
-        let closed = catch_up(&files, now(), retention_days).unwrap_or_else(|error| {
+        let closed = catch_up(&files, now_us(), retention_days).unwrap_or_else(|error| {
             error!("the storage did not catch up: {error:#}");
             0
         });
@@ -187,10 +188,10 @@ impl Storage {
     /// Draws the issues from the entries written since the last call.
     pub async fn track_issues(&self) -> Result<()> {
         self.run(|inner| {
-            let (now, started) = (now(), inner.started());
+            let started = inner.started();
             let closed = inner.closed.load(Ordering::Relaxed);
-            let track = || issues::track(&inner.files, now, started, closed);
-            inner.files.without_damage(now, track)
+            let track = || issues::track(&inner.files, now_us(), started, closed);
+            inner.files.without_damage(now(), track)
         })
         .await
     }
@@ -229,7 +230,7 @@ impl Storage {
 
     /// False when this issue does not exist.
     pub async fn choose(&self, id: u32, choice: Choice) -> Result<bool> {
-        self.run(move |inner| issues::choose(&inner.files, now(), id, choice))
+        self.run(move |inner| issues::choose(&inner.files, now_us(), id, choice))
             .await
     }
 

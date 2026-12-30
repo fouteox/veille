@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     alerts::{Outbox, Place},
-    clock::now,
+    clock::{now, now_us},
     ingest::{Admission, BatchStore, Intake},
     protocol::Loss,
 };
@@ -379,4 +379,38 @@ async fn an_unreadable_day_of_an_application_does_not_stop_the_start() {
     let names = open(folder.path()).all().into_iter();
     let names = names.map(|storage| storage.name().to_string());
     assert_eq!(names.collect::<Vec<_>>(), ["Shop", "Blog"]);
+}
+
+#[tokio::test]
+async fn a_click_separates_the_errors_of_its_second() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    let storage = applications.first();
+    let fails = async |sequence| {
+        let error = Event {
+            start_us: now_us(),
+            ..refusal(0)
+        };
+        send(&applications, sequence, vec![share("Shop", vec![error])]).await;
+    };
+    let todo = async || {
+        storage.track_issues().await.unwrap();
+        applications.list().await[0].todo
+    };
+    fails(1).await;
+    assert_eq!(todo().await, 1);
+    fails(2).await;
+    assert!(storage.choose(1, Choice::Resolved).await.unwrap());
+    assert_eq!(todo().await, 0);
+    fails(3).await;
+    assert_eq!(todo().await, 1);
+}
+
+#[tokio::test]
+async fn an_issue_drawn_at_the_start_stays() {
+    let folder = tempfile::tempdir().unwrap();
+    send(&open(folder.path()), 1, vec![failing("Shop")]).await;
+    let applications = open(folder.path());
+    applications.first().track_issues().await.unwrap();
+    assert_eq!(applications.list().await[0].todo, 1);
 }

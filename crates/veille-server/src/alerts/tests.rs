@@ -1,7 +1,8 @@
 use super::*;
+use crate::clock::HOUR;
 use rustls::CertificateError;
 use serde_json::{Value, json};
-use std::{future::pending, io, slice, sync::Mutex};
+use std::{future::pending, io, mem, slice, sync::Mutex};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
@@ -25,8 +26,11 @@ fn message(id: i64, created_at: u64) -> Message {
 struct Waiting(Mutex<Vec<Message>>);
 
 impl Outbox for Waiting {
-    fn next_alert(&self, _: &'static str) -> BoxFuture<'_, Result<Option<Message>>> {
-        Box::pin(async { Ok(self.0.lock().unwrap().first().cloned()) })
+    fn next_alert(&self, _: &'static str, after: Place) -> BoxFuture<'_, Result<Option<Message>>> {
+        let waiting = self.0.lock().unwrap();
+        let next = waiting.iter().filter(|message| message.place() > after);
+        let next = next.min_by_key(|message| message.place()).cloned();
+        Box::pin(async { Ok(next) })
     }
     fn alert_sent<'a>(&'a self, sent: &'a Message) -> BoxFuture<'a, Result<()>> {
         self.0.lock().unwrap().retain(|message| message != sent);
@@ -60,8 +64,8 @@ impl Channel for Frozen {
 #[tokio::test(start_paused = true)]
 async fn a_frozen_channel_keeps_its_messages_in_order_and_drops_stale_ones() {
     let outbox = Arc::new(Waiting(Mutex::new(vec![
-        message(1, now() - TOO_OLD - 60),
-        message(2, now()),
+        message(1, now() - 25 * HOUR),
+        message(2, now() - 22 * HOUR),
         message(3, now()),
     ])));
     let channel = Arc::new(Frozen {
@@ -120,6 +124,209 @@ async fn a_service_that_limits_the_rate_gets_every_message() {
     // Ten seconds, then twenty: the second attempt succeeds.
     sleep(Duration::from_secs(99 * 30 + 1)).await;
     assert_eq!(*channel.sent.lock().unwrap(), 100);
+    task.abort();
+}
+
+/// Refuses the messages of these numbers, and notes when each one was tried, in seconds.
+struct Picky {
+    start: Instant,
+    refused: Mutex<Vec<i64>>,
+    tried: Mutex<Vec<(u64, i64)>>,
+}
+
+impl Picky {
+    fn new(refused: impl IntoIterator<Item = i64>) -> Arc<Self> {
+        Arc::new(Self {
+            start: Instant::now(),
+            refused: Mutex::new(refused.into_iter().collect()),
+            tried: Mutex::default(),
+        })
+    }
+
+    /// What was tried since the last call.
+    fn tried(&self) -> Vec<(u64, i64)> {
+        mem::take(&mut self.tried.lock().unwrap())
+    }
+}
+
+impl Channel for Picky {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+    fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async {
+            let at = self.start.elapsed().as_secs();
+            self.tried.lock().unwrap().push((at, message.id));
+            let is_refused = self.refused.lock().unwrap().contains(&message.id);
+            ensure!(!is_refused, Refused("HTTP 413".into()));
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_message_lets_the_others_pass() {
+    let messages = (1..=3).map(|id| message(id, now())).collect();
+    let outbox = Arc::new(Waiting(Mutex::new(messages)));
+    let channel = Picky::new([1]);
+    let news = Arc::new(Notify::new());
+    let task = tokio::spawn(drain(channel.clone(), outbox.clone(), news.clone()));
+    sleep(Duration::from_secs(9)).await;
+    assert_eq!(channel.tried(), [(0, 1), (0, 2), (0, 3)]);
+    // It is tried again, later and later.
+    sleep(Duration::from_secs(290)).await;
+    assert_eq!(channel.tried(), [(10, 1), (30, 1), (70, 1), (150, 1)]);
+    // A new message does not wait for it, nor hastens it.
+    outbox.0.lock().unwrap().push(message(4, now()));
+    news.notify_one();
+    sleep(Duration::from_secs(12)).await;
+    assert_eq!(channel.tried(), [(299, 4), (310, 1)]);
+    // The service takes it in the end.
+    channel.refused.lock().unwrap().clear();
+    sleep(Duration::from_mins(10)).await;
+    assert_eq!(channel.tried().len(), 1);
+    assert!(outbox.0.lock().unwrap().is_empty());
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_service_that_refuses_everything_is_spared_and_loses_nothing() {
+    let messages = (1..=25).map(|id| message(id, now())).collect();
+    let outbox = Arc::new(Waiting(Mutex::new(messages)));
+    let channel = Picky::new(1..=24);
+    let task = tokio::spawn(drain(channel.clone(), outbox.clone(), Arc::default()));
+    // Ten at a time, and the last one has its turn.
+    sleep(Duration::from_secs(9)).await;
+    assert_eq!(channel.tried().len(), 10);
+    sleep(Duration::from_secs(20)).await;
+    assert_eq!(channel.tried().len(), 10);
+    sleep(Duration::from_secs(2)).await;
+    // One success, then ten refusals again.
+    let next = channel.tried();
+    assert!(next.contains(&(30, 25)));
+    assert_eq!(next.len(), 15);
+    sleep(Duration::from_hours(6)).await;
+    let tries = channel.tried().len();
+    assert!((200..=400).contains(&tries), "{tries}");
+    assert_eq!(outbox.0.lock().unwrap().len(), 24);
+    channel.refused.lock().unwrap().clear();
+    sleep(Duration::from_mins(10)).await;
+    assert!(outbox.0.lock().unwrap().is_empty());
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_ten_refusals_in_a_row_of_a_turn_make_a_wait() {
+    let messages = (1..=12).map(|id| message(id, now())).collect();
+    let channel = Picky::new((1..=9).chain([11, 12]));
+    let outbox = Arc::new(Waiting(Mutex::new(messages)));
+    let task = tokio::spawn(drain(channel.clone(), outbox, Arc::default()));
+    sleep(Duration::from_secs(9)).await;
+    assert_eq!(channel.tried().len(), 12);
+    channel.refused.lock().unwrap().retain(|id| *id < 10);
+    sleep(Duration::from_secs(2)).await;
+    assert_eq!(channel.tried().last(), Some(&(10, 12)));
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_refused_messages_do_not_put_off_the_turn_of_the_others() {
+    let outbox = Arc::new(Waiting(Mutex::new(vec![message(1, now())])));
+    let channel = Picky::new(1..=100);
+    let news = Arc::new(Notify::new());
+    let task = tokio::spawn(drain(channel.clone(), outbox.clone(), news.clone()));
+    // Always less than ten minutes between two of them.
+    for id in 2..=30 {
+        sleep(Duration::from_mins(5)).await;
+        outbox.0.lock().unwrap().push(message(id, now()));
+        news.notify_one();
+        if id == 20 {
+            channel.refused.lock().unwrap().retain(|id| *id > 1);
+        }
+    }
+    let waiting = outbox.0.lock().unwrap();
+    assert!(waiting.iter().all(|message| message.id != 1));
+    task.abort();
+}
+
+/// Takes five requests every two seconds, even those that it refuses: the messages up to the fifth.
+#[derive(Default)]
+struct Quota {
+    taken: Mutex<Vec<Instant>>,
+    sent: Mutex<Vec<i64>>,
+}
+
+impl Channel for Quota {
+    fn name(&self) -> &'static str {
+        "test"
+    }
+    fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async {
+            let mut taken = self.taken.lock().unwrap();
+            taken.retain(|at| at.elapsed() < Duration::from_secs(2));
+            ensure!(taken.len() < 5, "HTTP 429");
+            taken.push(Instant::now());
+            ensure!(message.id > 5, Refused("HTTP 400".into()));
+            self.sent.lock().unwrap().push(message.id);
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn refused_messages_do_not_use_up_the_limit_of_the_service() {
+    let messages = (1..=6).map(|id| message(id, now())).collect();
+    let channel = Arc::new(Quota::default());
+    let outbox = Arc::new(Waiting(Mutex::new(messages)));
+    let task = tokio::spawn(drain(channel.clone(), outbox, Arc::default()));
+    sleep(Duration::from_secs(11)).await;
+    assert_eq!(*channel.sent.lock().unwrap(), [6]);
+    task.abort();
+}
+
+/// Two messages, and an application that can no longer be read.
+struct Unreadable(Waiting);
+
+impl Outbox for Unreadable {
+    fn next_alert(
+        &self,
+        channel: &'static str,
+        after: Place,
+    ) -> BoxFuture<'_, Result<Option<Message>>> {
+        Box::pin(async move {
+            let next = self.0.next_alert(channel, after).await?;
+            next.map(Some).context("unreadable")
+        })
+    }
+    fn alert_sent<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>> {
+        self.0.alert_sent(message)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_message_has_its_turn_despite_an_unreadable_application() {
+    let messages = vec![message(1, now()), message(2, now())];
+    let outbox = Arc::new(Unreadable(Waiting(Mutex::new(messages))));
+    let channel = Picky::new([1]);
+    let task = tokio::spawn(drain(channel.clone(), outbox, Arc::default()));
+    sleep(Duration::from_secs(9)).await;
+    assert_eq!(channel.tried(), [(0, 1), (0, 2)]);
+    sleep(Duration::from_secs(2)).await;
+    assert_eq!(channel.tried(), [(10, 1)]);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_message_too_old_does_not_hasten_the_next_attempt() {
+    let outbox = Arc::new(Waiting(Mutex::new(vec![message(1, now())])));
+    let channel = Picky::new([1]);
+    let task = tokio::spawn(drain(channel.clone(), outbox.clone(), Arc::default()));
+    sleep(Duration::from_secs(29)).await;
+    let too_old = message(2, now() - 25 * HOUR);
+    outbox.0.lock().unwrap().push(too_old);
+    sleep(Duration::from_secs(100)).await;
+    assert_eq!(channel.tried(), [(0, 1), (10, 1), (30, 1), (70, 1)]);
+    assert_eq!(outbox.0.lock().unwrap().len(), 1);
     task.abort();
 }
 
@@ -223,8 +430,8 @@ async fn no_error_shows_the_secret_of_a_channel() {
     }
 }
 
-/// An SMTP server without TLS. Gives the received lines, up to the end of the exchange.
-async fn smtp() -> (u16, JoinHandle<Vec<String>>) {
+/// An SMTP server without TLS, which answers this to a mail. Gives the received lines, up to the end of the exchange.
+async fn smtp(answer: &'static str) -> (u16, JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let lines = tokio::spawn(async move {
@@ -238,16 +445,16 @@ async fn smtp() -> (u16, JoinHandle<Vec<String>>) {
                 return lines;
             }
             let line = line.trim_end().to_owned();
-            let answer = match &*line {
-                "." => "250 received",
+            let reply = match &*line {
+                "." => answer,
                 _ if data => "",
                 "DATA" => "354 go on",
                 _ => "250 yes",
             };
             data = line != "." && (data || line == "DATA");
-            if !answer.is_empty() {
-                let answer = format!("{answer}\r\n");
-                stream.write_all(answer.as_bytes()).await.unwrap();
+            if !reply.is_empty() {
+                let reply = format!("{reply}\r\n");
+                stream.write_all(reply.as_bytes()).await.unwrap();
             }
             lines.push(line);
         }
@@ -257,7 +464,7 @@ async fn smtp() -> (u16, JoinHandle<Vec<String>>) {
 
 #[tokio::test]
 async fn a_local_relay_gets_a_readable_mail() {
-    let (port, lines) = smtp().await;
+    let (port, lines) = smtp("250 received").await;
     let server = format!("smtp://127.0.0.1:{port}");
     let mail = mail(&server, "a@b.test", Some("v@b.test")).unwrap();
     mail.send(&message(5, 1_766_000_000)).await.unwrap();
@@ -275,9 +482,40 @@ async fn a_local_relay_gets_a_readable_mail() {
     }
 }
 
+/// A wrong setting, a limit or an outage would stop the next messages too.
+#[tokio::test]
+async fn a_service_refuses_a_message_or_is_unavailable() {
+    for (status, refuses) in [
+        ("400 Bad Request", true),
+        ("401 Unauthorized", false),
+        ("403 Forbidden", true),
+        ("408 Request Timeout", false),
+        ("413 Content Too Large", true),
+        ("429 Too Many Requests", false),
+        ("503 Service Unavailable", false),
+    ] {
+        let (address, _request) = http(status).await;
+        let error = webhook(&address).unwrap().send(&message(1, now())).await;
+        assert_eq!(error.unwrap_err().is::<Refused>(), refuses, "{status}");
+    }
+    for (answer, code, refuses) in [
+        ("451 try again", 451, false),
+        ("525 account disabled", 525, false),
+        ("535 wrong password", 535, false),
+        ("552 too big", 552, true),
+        ("554 not wanted", 554, true),
+    ] {
+        let (port, _lines) = smtp(answer).await;
+        let mail = mail(&format!("smtp://127.0.0.1:{port}"), "a@b.test", None).unwrap();
+        let error = mail.send(&message(1, now())).await.unwrap_err();
+        assert_eq!(error.is::<Refused>(), refuses, "{answer}");
+        assert_eq!(error.to_string(), format!("SMTP {code}"));
+    }
+}
+
 #[tokio::test]
 async fn a_password_never_leaves_without_encryption() {
-    let (port, lines) = smtp().await;
+    let (port, lines) = smtp("250 received").await;
     let server = format!("smtp://me:secret@127.0.0.1:{port}");
     let mail = mail(&server, "a@b.test", None).unwrap();
     assert!(mail.send(&message(5, now())).await.is_err());

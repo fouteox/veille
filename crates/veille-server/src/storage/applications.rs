@@ -6,7 +6,7 @@
 //! belong to any application: the losses, and where each relay stands.
 use super::{Storage, issues, writer::Part};
 use crate::{
-    alerts::{Message, Outbox},
+    alerts::{Message, Outbox, Place},
     ingest::{BatchStore, Group},
     protocol::Share,
 };
@@ -226,14 +226,18 @@ impl BatchStore for Applications {
 }
 
 impl Outbox for Applications {
-    fn next_alert(&self, channel: &'static str) -> BoxFuture<'_, Result<Option<Message>>> {
+    fn next_alert(
+        &self,
+        channel: &'static str,
+        after: Place,
+    ) -> BoxFuture<'_, Result<Option<Message>>> {
         async move {
             let waiting = self.all().into_iter();
-            let waiting = waiting.map(async |storage| storage.next_alert(channel).await);
+            let waiting = waiting.map(async |storage| storage.next_alert(channel, after).await);
             let (read, unread): (Vec<_>, Vec<_>) =
                 join_all(waiting).await.into_iter().partition(Result::is_ok);
             let oldest = read.into_iter().flatten().flatten();
-            let oldest = oldest.min_by_key(|message| message.created_at);
+            let oldest = oldest.min_by_key(Message::place);
             // An unreadable application does not hold back the messages of the others.
             match unread.into_iter().next() {
                 Some(error) if oldest.is_none() => error,

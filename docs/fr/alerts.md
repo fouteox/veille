@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 5c155f435e8c953a0ad60b4ba5469e44500a9198 -->
+<!-- Translated from docs/alerts.md, git blob 89cab09e1bbec2e8ba93140d20ce5682f4b8dd86 -->
 
 # Alertes
 
@@ -34,7 +34,7 @@ commandes. S'il ne peut pas partir, la commande affiche la raison :
 | Alerte | Quand elle part | Quand elle prend fin |
 |---|---|---|
 | Nouveau problème, ou problème résolu qui réapparaît | Une erreur signalée ou journalisée par l'application, un échec de job, de commande ou de tâche planifiée, une réponse 5xx, ou une tâche planifiée non lancée dont la prochaine exécution n'est pas prévue dans l'heure. Un message au plus toutes les 5 minutes, pour tous les nouveaux problèmes ensemble | Vous résolvez ou ignorez le problème |
-| Trop d'erreurs | Au moins 10 erreurs en 5 minutes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
+| Trop d'erreurs | Au moins 10 erreurs dans la minute en cours et les cinq précédentes, et au moins 10 % des requêtes en échec. Les jobs et les tâches planifiées ont chacun leur propre alerte | Moins de 5 % échouent |
 | Planificateur arrêté | Une tâche planifiée a cinq minutes de retard, et le planificateur n'a pas tourné depuis : `schedule:run` dans Laravel, le worker du planning dans Symfony | Le planificateur tourne à nouveau |
 | Plus aucune requête, ou plus aucun job | Rien depuis au moins 15 minutes, alors qu'au moins 20 étaient attendus d'après la même heure des semaines précédentes. Demande une semaine d'historique | Une nouvelle requête ou un nouveau job arrive |
 | Disque presque plein | Veille a cessé d'écrire les événements. Les alertes sur le planificateur et sur l'absence de requêtes ou de jobs sont suspendues en attendant | Il y a assez d'espace libre depuis cinq minutes |
@@ -66,7 +66,9 @@ jamais pour une tâche non lancée. La version doit changer à chaque déploieme
 le commit vu par le dernier `composer install` : si vous déployez sans cette commande, réglez `VEILLE_RELEASE`
 vous-même, sinon le problème ne reviendra jamais. Une erreur sans version fait toujours revenir le problème.
 
-Un message qui n'a pas pu partir est retenté pendant 24 heures.
+Un message qui n'a pas pu partir est retenté pendant 24 heures. Si le service ne refuse que celui-là, les suivants
+partent sans l'attendre. Quand vous changez l'adresse d'un canal, les messages encore en attente partent à la
+nouvelle adresse.
 
 ## Quand Veille elle-même s'arrête
 
@@ -87,4 +89,6 @@ minutes, ce qui laisse le temps d'une mise à jour.
 
 - Une tâche que le framework saute à cause d'une condition, d'un chevauchement ou d'un autre serveur. Ce n'est pas une
   tâche non lancée.
-- Le taux d'erreur des jobs qui durent plus de cinq minutes. Leurs erreurs restent des problèmes.
+- Le taux d'erreur des jobs et des tâches planifiées qui durent plus de six minutes. À partir de quatre minutes environ,
+  cette alerte n'est pas fiable : ils comptent dans la minute où ils ont commencé, mais Veille ne les connaît qu'à leur
+  fin. Leurs erreurs restent des problèmes.

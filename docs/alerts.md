@@ -31,7 +31,7 @@ sent, the command prints the reason:
 | Alert | When it is sent | When it ends |
 |---|---|---|
 | New issue, or resolved issue that came back | An error reported or logged by the application, a failed job, command or scheduled task, a 5xx response, or a scheduled task that did not run and is not due again within the hour. At most one message every 5 minutes, for all the new issues together | You resolve or ignore the issue |
-| Too many errors | At least 10 errors in 5 minutes, and at least 10% of requests failing. Jobs and scheduled tasks each have their own alert | Fewer than 5% fail |
+| Too many errors | At least 10 errors in the current minute and the five before it, and at least 10% of requests failing. Jobs and scheduled tasks each have their own alert | Fewer than 5% fail |
 | Scheduler stopped | A scheduled task is five minutes late, and the scheduler has not run since: `schedule:run` in Laravel, the worker of the schedule in Symfony | The scheduler runs again |
 | No more requests, or no more jobs | Nothing for at least 15 minutes, when at least 20 were expected from the same time in previous weeks. Needs a week of history | A new request or job arrives |
 | Disk almost full | Veille has stopped writing events. The alerts about the scheduler and the lack of requests or jobs are paused in the meantime | There has been enough free space for five minutes |
@@ -61,7 +61,8 @@ and never for a missed task. The version must change with each deployment. In PH
 commit seen by the last `composer install`: if you deploy without this command, set `VEILLE_RELEASE` yourself, or the
 issue will never come back. An error without a version always brings the issue back.
 
-A message that could not be sent is tried again for 24 hours.
+A message that could not be sent is tried again for 24 hours. If the service refuses only this one, the next ones leave
+without waiting for it. When you change the address of a channel, the messages still waiting go to the new address.
 
 ## When Veille itself stops
 
@@ -80,4 +81,6 @@ In the service, choose a period of one minute and a tolerance of five minutes, w
 ## What sends no alert
 
 - A task that the framework skips because of a condition, an overlap or another server. It is not a missed task.
-- The error rate of jobs that last more than five minutes. Their errors are still issues.
+- The error rate of jobs and scheduled tasks that last more than six minutes. From about four minutes, this alert is
+  not reliable: they count in the minute when they started, but Veille only knows them once they end. Their errors are
+  still issues.

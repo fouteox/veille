@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use crate::{
-    alerts::Outbox,
+    alerts::{Outbox, Place},
     clock::now,
     ingest::{Admission, BatchStore, Intake},
     protocol::Loss,
@@ -272,7 +272,11 @@ async fn an_alert_names_its_application_when_there_are_several() {
             written.unwrap();
         }
         let mut subjects = Vec::new();
-        while let Some(message) = applications.next_alert("test").await.unwrap() {
+        while let Some(message) = applications
+            .next_alert("test", Place::default())
+            .await
+            .unwrap()
+        {
             applications.alert_sent(&message).await.unwrap();
             subjects.push(message.subject);
         }
@@ -295,6 +299,27 @@ async fn an_alert_names_its_application_when_there_are_several() {
         .iter()
         .map(|Application { id, todo, .. }| (*id, *todo));
     assert_eq!(listed.collect::<Vec<_>>(), [(1, 1), (2, 1), (3, 1)]);
+}
+
+#[tokio::test]
+async fn the_messages_of_every_application_make_a_single_queue() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = open(folder.path());
+    let shares = ["Shop", "Blog", "Admin"].map(failing);
+    send(&applications, 1, shares.to_vec()).await;
+    for storage in applications.all() {
+        storage.track_issues().await.unwrap();
+        let written = storage.write_alerts(vec!["test"], true, None).await;
+        written.unwrap();
+    }
+    // Often written in the same second, with the same number in each application.
+    let mut after = Place::default();
+    let mut met = Vec::new();
+    while let Some(message) = applications.next_alert("test", after).await.unwrap() {
+        after = message.place();
+        met.push(message.application);
+    }
+    assert_eq!(met, [1, 2, 3]);
 }
 
 #[tokio::test]
@@ -326,11 +351,20 @@ async fn an_unreadable_application_hides_nothing_of_the_others() {
         listed.collect::<Vec<_>>(),
         [("Shop".into(), 1), ("Blog".into(), 0)]
     );
-    let alert = applications.next_alert("test").await.unwrap().unwrap();
+    let alert = applications
+        .next_alert("test", Place::default())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(alert.subject, "[Shop] an issue needs your attention");
     applications.alert_sent(&alert).await.unwrap();
     // The channel tries again later.
-    assert!(applications.next_alert("test").await.is_err());
+    assert!(
+        applications
+            .next_alert("test", Place::default())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

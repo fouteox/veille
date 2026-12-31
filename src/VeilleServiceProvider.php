@@ -38,13 +38,14 @@ final class VeilleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->bootConsole();
+            $this->prepareConsole();
         }
         // A failure of Veille never reaches the application.
         rescue($this->record(...), report: false);
     }
 
-    private function bootConsole(): void
+    /** Not "bootConsole": Laravel 13.50 calls the method of this name itself. */
+    private function prepareConsole(): void
     {
         $this->app->bind(Installation::class, fn (): Installation => $this->installation());
         $this->app->bind(Binary::class, function (): Binary {

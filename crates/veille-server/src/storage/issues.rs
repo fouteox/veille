@@ -5,6 +5,7 @@
 use super::{
     HOURS_KEPT_DAYS, details,
     files::Files,
+    outbox,
     period::Period,
     window::{Reader, Rows, first_rows, rows, union},
 };
@@ -103,6 +104,7 @@ pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
         }
     }
     raise_slow_requests(files, &db, now, closed)?;
+    outbox::expire(&db, now)?;
     db.execute(
         "DELETE FROM issue WHERE last_us < ?1
          OR id IN (SELECT id FROM issue ORDER BY last_us DESC LIMIT -1 OFFSET ?2)",

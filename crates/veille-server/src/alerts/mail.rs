@@ -1,10 +1,11 @@
 //! An email in plain text, through the SMTP server of the user.
-use super::{Channel, Message, origin};
-use anyhow::{Context, Result, ensure};
+use super::{Channel, Message, Refused, origin};
+use anyhow::{Context, Result, anyhow, ensure};
 use futures_util::{FutureExt, future::BoxFuture};
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
     message::{Mailbox, header::ContentType},
+    transport::smtp::response::Code,
 };
 use percent_encoding::percent_decode_str;
 use reqwest::Url;
@@ -81,11 +82,19 @@ impl Mail {
         let sent = self.server.send(self.compose(message)?).await;
         sent.map(drop).map_err(|error| match error.status() {
             // The answer of the server can mention the user: only its code is kept.
-            Some(code) => anyhow::anyhow!("SMTP {code}"),
-            None if error.is_response() => anyhow::anyhow!("unreadable answer"),
-            None => anyhow::anyhow!(origin(&error)),
+            Some(code) if error.is_permanent() && !is_about_access(code) => {
+                Refused(format!("SMTP {code}")).into()
+            }
+            Some(code) => anyhow!("SMTP {code}"),
+            None if error.is_response() => anyhow!("unreadable answer"),
+            None => anyhow!(origin(&error)),
         })
     }
+}
+
+/// The account, its password or the encryption. Too many attempts would lock the account.
+fn is_about_access(code: Code) -> bool {
+    matches!(code.into(), 525_u16 | 530 | 534 | 535 | 538)
 }
 
 impl Channel for Mail {

@@ -263,7 +263,8 @@ fn describe(tx: &Transaction, row: &Row, about: &Subject) -> Result<String> {
 fn error_rate(tx: &Transaction, recent: &Recent, kind: Kind, many: &str) -> Result<Option<Text>> {
     let name = format!("errors {}", kind.name());
     let (calls, errors) = recent.outcomes(kind)?;
-    let figures = format!("{errors} errors out of {calls} {many} in 5 minutes.");
+    let from = moment(tx, recent.rate_from())?;
+    let figures = format!("{errors} errors out of {calls} {many} since {from}.");
     match since(tx, &name)? {
         None if errors >= MIN_ERRORS && errors * RATE_START >= calls => {
             if !start(tx, &name, recent.now, recent.now)? {

@@ -32,7 +32,11 @@ pub use trace::TraceEvent;
 pub use traffic::Traffic;
 pub use window::Rows;
 
-use crate::{alerts::Message, clock::now, ingest::Group};
+use crate::{
+    alerts::{Message, Place},
+    clock::now,
+    ingest::Group,
+};
 use alert_rules::Subject;
 use anyhow::Result;
 use files::Files;
@@ -211,10 +215,10 @@ impl Storage {
         .await
     }
 
-    /// The oldest message that this channel has not sent yet.
-    async fn next_alert(&self, channel: &'static str) -> Result<Option<Message>> {
+    /// The oldest message beyond this place that this channel has not sent yet.
+    async fn next_alert(&self, channel: &'static str, after: Place) -> Result<Option<Message>> {
         let id = self.id;
-        self.run(move |inner| outbox::next(&inner.files, id, channel))
+        self.run(move |inner| outbox::next(&inner.files, id, channel, after))
             .await
     }
 

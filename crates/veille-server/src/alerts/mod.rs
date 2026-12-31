@@ -16,10 +16,15 @@ pub use heartbeat::Heartbeat;
 use mail::Mail;
 use reqwest::{RequestBuilder, Url};
 use secrecy::{ExposeSecret, SecretString};
-use std::{error::Error, sync::Arc, time::Duration};
+use std::{
+    error::Error,
+    fmt::{self, Display, Formatter},
+    sync::Arc,
+    time::Duration,
+};
 use tokio::{
     sync::Notify,
-    time::{sleep, timeout},
+    time::{Instant, sleep, timeout, timeout_at},
 };
 use tracing::warn;
 use webhook::Webhook;
@@ -36,6 +41,27 @@ pub struct Message {
     pub body: String,
 }
 
+/// Where a message stands among those that wait: its date, its application, its number.
+pub type Place = (u64, u32, i64);
+
+impl Message {
+    pub fn place(&self) -> Place {
+        (self.created_at, self.application, self.id)
+    }
+}
+
+/// The service does not take this message, but may take the others.
+#[derive(Debug)]
+struct Refused(String);
+
+impl Display for Refused {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Error for Refused {}
+
 /// Its error ends in the log: no address, no password, no answer of the server.
 pub trait Channel: Send + Sync {
     fn name(&self) -> &'static str;
@@ -46,14 +72,20 @@ pub type Channels = Vec<Arc<dyn Channel>>;
 
 /// The waiting messages, kept until their delivery.
 pub trait Outbox: Send + Sync {
-    /// The oldest one for this channel.
-    fn next_alert(&self, channel: &'static str) -> BoxFuture<'_, Result<Option<Message>>>;
+    /// The oldest one for this channel, beyond this place.
+    fn next_alert(
+        &self,
+        channel: &'static str,
+        after: Place,
+    ) -> BoxFuture<'_, Result<Option<Message>>>;
     fn alert_sent<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<()>>;
 }
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 const FIRST_WAIT: Duration = Duration::from_secs(10);
 const LONGEST_WAIT: Duration = Duration::from_secs(600);
+/// Messages refused in a row without a wait. Beyond, the settings are probably wrong.
+const MAX_REFUSED: u32 = 10;
 /// Beyond, an alert no longer tells anything.
 const TOO_OLD: u64 = DAY;
 
@@ -114,7 +146,12 @@ async fn call(request: RequestBuilder) -> Result<()> {
     let response = request.send().await;
     let response = response.map_err(|error| anyhow!(origin(&error.without_url())))?;
     let status = response.status();
-    ensure!(status.is_success(), "HTTP {}", status.as_u16());
+    let code = status.as_u16();
+    // These ones are not about the message.
+    if status.is_client_error() && !matches!(code, 401 | 408 | 429) {
+        bail!(Refused(format!("HTTP {code}")));
+    }
+    ensure!(status.is_success(), "HTTP {code}");
     Ok(())
 }
 
@@ -125,15 +162,31 @@ async fn deliver(channel: &dyn Channel, message: &Message) -> Result<()> {
     }
 }
 
-/// Sends the messages of a channel, oldest first. Never ends.
+/// Sends the messages of a channel, oldest first. A refused one lets the others pass, then has its turn again. Never
+/// ends.
 pub async fn drain(channel: Arc<dyn Channel>, outbox: Arc<dyn Outbox>, news: Arc<Notify>) {
-    let mut failures = 0_u32;
+    let (mut failures, mut refused) = (0_u32, 0_u32);
     let mut wait = FIRST_WAIT;
+    // The refused messages are up to this place. Their next turn has a date from the first of them: the new ones
+    // would put it off for ever.
+    let mut after = Place::default();
+    let mut next_turn = None;
     loop {
-        match send_next(&*channel, &*outbox).await {
+        match send_next(&*channel, &*outbox, &mut after).await {
             // A service that limits the rate of the messages still takes some of them.
-            Ok(true) => (failures, wait) = (0, FIRST_WAIT),
-            Ok(false) => news.notified().await,
+            Ok(true) => (failures, refused, wait) = (0, 0, FIRST_WAIT),
+            Ok(false) => match next_turn {
+                None => news.notified().await,
+                Some(at) => {
+                    if at > Instant::now() {
+                        refused = 0;
+                    }
+                    if timeout_at(at, news.notified()).await.is_err() {
+                        (after, next_turn) = (Place::default(), None);
+                        wait = longer(wait);
+                    }
+                }
+            },
             Err(error) => {
                 failures += 1;
                 if failures.is_power_of_two() {
@@ -143,25 +196,48 @@ pub async fn drain(channel: Arc<dyn Channel>, outbox: Arc<dyn Outbox>, news: Arc
                         "alert not sent: {error:#}"
                     );
                 }
+                if error.is::<Refused>() {
+                    refused += 1;
+                    next_turn.get_or_insert_with(|| Instant::now() + wait);
+                    if refused < MAX_REFUSED {
+                        continue;
+                    }
+                }
                 sleep(wait).await;
-                wait = (wait * 2).min(LONGEST_WAIT);
+                refused = 0;
+                wait = longer(wait);
             }
         }
     }
 }
 
-/// False when no message waits.
-async fn send_next(channel: &dyn Channel, outbox: &dyn Outbox) -> Result<bool> {
-    let Some(message) = outbox.next_alert(channel.name()).await? else {
-        return Ok(false);
-    };
-    if message.created_at + TOO_OLD < now() {
-        warn!(channel = channel.name(), "alert too old to be sent");
-    } else {
-        deliver(channel, &message).await?;
+fn longer(wait: Duration) -> Duration {
+    (wait * 2).min(LONGEST_WAIT)
+}
+
+/// Sends the first message beyond this place, which moves to a refused one. False when none waits.
+async fn send_next(channel: &dyn Channel, outbox: &dyn Outbox, after: &mut Place) -> Result<bool> {
+    loop {
+        let next = outbox.next_alert(channel.name(), *after).await;
+        // An unreadable application must not keep the refused messages of the others from their turn.
+        let Some(message) = next.inspect_err(|_| *after = Place::default())? else {
+            return Ok(false);
+        };
+        let is_too_old = message.created_at + TOO_OLD < now();
+        if is_too_old {
+            warn!(channel = channel.name(), "alert too old to be sent");
+        } else {
+            deliver(channel, &message).await.inspect_err(|error| {
+                if error.is::<Refused>() {
+                    *after = message.place();
+                }
+            })?;
+        }
+        outbox.alert_sent(&message).await?;
+        if !is_too_old {
+            return Ok(true);
+        }
     }
-    outbox.alert_sent(&message).await?;
-    Ok(true)
 }
 
 /// Sends a test message to each channel, and tells how it went. Fails when one of them does not work.

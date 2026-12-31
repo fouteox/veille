@@ -7,7 +7,7 @@ use super::{
     issues::repeated,
     *,
 };
-use crate::alerts::{LONGEST_ADDRESS, Message};
+use crate::alerts::{LONGEST_ADDRESS, Message, Place};
 use std::{iter, mem};
 
 const WEEK: u64 = 7 * DAY;
@@ -33,7 +33,7 @@ impl Store {
         let written = alert_rules::write_alerts(&self.files, self.now, started, &["test"], about);
         let written = written.unwrap();
         let messages = iter::from_fn(|| {
-            let message = outbox::next(&self.files, 1, "test").unwrap()?;
+            let message = outbox::next(&self.files, 1, "test", Place::default()).unwrap()?;
             outbox::remove(&self.files, message.id).unwrap();
             Some(message)
         });
@@ -357,7 +357,7 @@ fn an_error_rate_is_told_when_it_starts_and_when_it_ends() {
     assert_eq!(messages[0].subject, "the HTTP requests are back to normal");
     assert_eq!(
         messages[0].body,
-        "0 errors out of 1 HTTP requests in 5 minutes.\nThe alert lasted 1 h 00 min."
+        "0 errors out of 1 HTTP requests since 2024-10-04 11:25 UTC.\nThe alert lasted 1 h 00 min."
     );
     assert!(rates(&store).is_empty());
 
@@ -386,6 +386,27 @@ fn an_error_rate_is_told_when_it_starts_and_when_it_ends() {
     store.insert(vec![failing(midnight - 60); 10]);
     store.now = midnight + 60;
     assert_eq!(rates(&store).len(), 1);
+}
+
+#[test]
+fn the_rate_covers_five_finished_minutes_and_the_current_one() {
+    let failing = |at| Event {
+        status: 500,
+        ..entry(at, 7)
+    };
+    for (elapsed, errors) in [(300, 10), (359, 10), (360, 5)] {
+        let mut store = Store::new();
+        store.insert(vec![failing(NOW); 5]);
+        store.now += elapsed;
+        store.insert(vec![failing(store.now); 5]);
+        let messages = store.messages(0);
+        let rate = messages.iter().find(|text| text.subject.contains("many"));
+        assert_eq!(rate.is_some(), errors == 10, "{elapsed}");
+        if let Some(rate) = rate {
+            let expected = "10 errors out of 10 HTTP requests since 2024-10-04 10:30 UTC.";
+            assert!(rate.body.starts_with(expected), "{}", rate.body);
+        }
+    }
 }
 
 #[test]
@@ -615,12 +636,26 @@ fn every_channel_has_its_own_copy() {
     store.insert(vec![refusal(NOW)]);
     store.track();
     alert_rules::write_alerts(&store.files, NOW, 0, &["one", "two"], &Subject::default()).unwrap();
-    let next = |channel| outbox::next(&store.files, 1, channel).unwrap();
+    let next = |channel| outbox::next(&store.files, 1, channel, Place::default()).unwrap();
     let first = next("one").unwrap();
     outbox::remove(&store.files, first.id).unwrap();
     assert_eq!(next("one"), None);
     let second = next("two").unwrap();
     assert_eq!((second.subject, second.created_at), (first.subject, NOW));
+}
+
+#[test]
+fn the_messages_of_a_removed_channel_leave_after_two_days() {
+    let mut store = Store::new();
+    store.insert(vec![refusal(NOW)]);
+    store.track();
+    alert_rules::write_alerts(&store.files, NOW, 0, &["test"], &Subject::default()).unwrap();
+    for (elapsed, is_kept) in [(2 * DAY, true), (2 * DAY + 1, false)] {
+        store.now = NOW + elapsed;
+        store.track();
+        let message = outbox::next(&store.files, 1, "test", Place::default()).unwrap();
+        assert_eq!(message.is_some(), is_kept, "{elapsed}");
+    }
 }
 
 #[test]
@@ -638,4 +673,18 @@ fn a_clock_that_was_ahead_does_not_silence_the_alerts() {
         "the HTTP requests are back to normal",
     ];
     assert_eq!(told, expected);
+}
+
+#[test]
+fn the_oldest_message_leaves_first_even_if_the_clock_went_back() {
+    let store = Store::new();
+    let db = store.files.write_durable().unwrap();
+    for at in [NOW, NOW - 1] {
+        let insert = "INSERT INTO alert_message VALUES (NULL, 'test', ?1, '', '')";
+        db.execute(insert, [at]).unwrap();
+    }
+    let next = |after| outbox::next(&store.files, 1, "test", after).unwrap();
+    let first = next(Place::default()).unwrap();
+    assert_eq!(first.created_at, NOW - 1);
+    assert_eq!(next(first.place()).unwrap().created_at, NOW);
 }

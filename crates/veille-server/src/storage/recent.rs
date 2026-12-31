@@ -7,7 +7,7 @@ use crate::{
 use anyhow::Result;
 use rusqlite::{Connection, params};
 
-/// Window of the error rate: finished minutes, then the current one. In seconds.
+/// Finished minutes of the error rate, before the current one. In seconds.
 const RATE_WINDOW: u64 = 5 * MINUTE;
 /// The shortest silence that matters. In seconds.
 const MIN_SILENCE: u64 = 15 * MINUTE;
@@ -44,13 +44,17 @@ impl Recent {
         })
     }
 
-    /// Calls and errors of the last minutes.
+    /// Start of the first minute that the error rate counts.
+    pub fn rate_from(&self) -> u64 {
+        self.now / MINUTE * MINUTE - RATE_WINDOW
+    }
+
+    /// Calls and errors since `rate_from`.
     pub fn outcomes(&self, kind: Kind) -> Result<(u64, u64)> {
-        let from = self.now / MINUTE * MINUTE - RATE_WINDOW;
         let outcomes = self.db.query_row(
             "SELECT coalesce(sum(calls), 0), coalesce(sum(errors), 0) FROM minutes
              WHERE kind = ?1 AND start BETWEEN ?2 AND ?3",
-            params![u8::from(kind), from, self.now],
+            params![u8::from(kind), self.rate_from(), self.now],
             |row| row.try_into(),
         )?;
         Ok(outcomes)

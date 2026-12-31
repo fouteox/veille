@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/fouteox/veille/compare/v0.7.0...v0.7.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **php:** run the commands of an application with Laravel 13.50 ([53bf13e](https://github.com/fouteox/veille/commit/53bf13e6695ed0cacdc8817bf7e7c6fbe7cff499))
+* **server:** a refused alert no longer holds back the others ([#91](https://github.com/fouteox/veille/issues/91)) ([53bf13e](https://github.com/fouteox/veille/commit/53bf13e6695ed0cacdc8817bf7e7c6fbe7cff499))
+
 ## [0.7.0](https://github.com/fouteox/veille/compare/v0.6.0...v0.7.0) (2026-12-27)
 
 

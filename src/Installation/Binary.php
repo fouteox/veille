@@ -10,7 +10,7 @@ use RuntimeException;
 /** The veille binary of this machine, in the version of this package. */
 final readonly class Binary
 {
-    public const string VERSION = '0.7.0'; // x-release-please-version
+    public const string VERSION = '0.7.1'; // x-release-please-version
 
     private const string RELEASES = 'https://github.com/fouteox/veille/releases/download';
 

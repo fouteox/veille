@@ -13,7 +13,7 @@ impl Store {
 
     pub fn track_since(&self, started: u64) {
         let started = self.files.attentive_since(self.now, started);
-        issues::track(&self.files, self.now, started, self.closed).unwrap();
+        issues::track(&self.files, self.now * SECOND, started, self.closed).unwrap();
     }
 
     pub fn receive(&mut self, events: Vec<Event>) {
@@ -27,10 +27,14 @@ impl Store {
 
     /// The choice made now for the last issue of the screen.
     pub fn choose(&self, choice: Choice) {
+        self.choose_at(self.now * SECOND, choice);
+    }
+
+    fn choose_at(&self, now_us: u64, choice: Choice) {
         let mut states = [State::Todo, State::Resolved, State::Ignored].into_iter();
         let issue = states.find_map(|state| self.issues(state).pop());
         let id = issue.unwrap()["id"].as_u64().unwrap().try_into().unwrap();
-        assert!(issues::choose(&self.files, self.now, id, choice).unwrap());
+        assert!(issues::choose(&self.files, now_us, id, choice).unwrap());
     }
 }
 
@@ -355,6 +359,30 @@ fn a_resolved_issue_comes_back_only_with_a_new_occurrence() {
 }
 
 #[test]
+fn an_error_of_the_same_second_counts_on_its_side_of_the_choice() {
+    let chosen = NOW * SECOND + 800_000;
+    for choice in [Choice::Resolved, Choice::NextDeployment] {
+        for (start_us, comes_back) in [
+            (chosen - 600_000, false),
+            (chosen, false),
+            (chosen + 1, true),
+            (chosen + 100_000, true),
+        ] {
+            let mut store = Store::new();
+            store.receive(vec![released("v1", refusal(NOW - 60))]);
+            store.choose_at(chosen, choice);
+            store.now += 1;
+            let again = Event {
+                start_us,
+                ..refusal(NOW)
+            };
+            store.receive(vec![released("v2", again)]);
+            assert_eq!(store.todo().len(), usize::from(comes_back), "{start_us}");
+        }
+    }
+}
+
+#[test]
 fn an_ignored_issue_is_still_counted_and_never_comes_back() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW - 60)]);
@@ -364,7 +392,7 @@ fn an_ignored_issue_is_still_counted_and_never_comes_back() {
     assert!(store.todo().is_empty());
     let ignored = pick_all(&store.issues(State::Ignored), ["hits", "state"]);
     assert_eq!(ignored, [json!([2, "ignored"])]);
-    assert!(!issues::choose(&store.files, NOW, 99, Choice::Todo).unwrap());
+    assert!(!issues::choose(&store.files, NOW * SECOND, 99, Choice::Todo).unwrap());
 }
 
 #[test]
@@ -538,7 +566,7 @@ fn entries_of_a_new_day_and_of_a_long_stop_are_examined() {
     store.files.remove(NOW / DAY).unwrap();
     store.insert(vec![refusal(store.now)]);
     store.now += 10 * DAY;
-    store.closed = catch_up(&store.files, store.now, 7).unwrap();
+    store.closed = catch_up(&store.files, store.now * SECOND, 7).unwrap();
     assert!(store.files.days().unwrap().is_empty());
     assert_eq!(store.todo(), [json!(["exception", "GET /1", 4, false])]);
 }

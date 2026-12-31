@@ -87,7 +87,8 @@ pub fn todo(db: &Connection) -> Result<Vec<u64>> {
 
 /// Examines the entries that arrived since the last call. `started`: the start of Veille, or the end of a full disk.
 /// `closed`: the end of the last computed hour.
-pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
+pub fn track(files: &Files, now_us: u64, started: u64, closed: u64) -> Result<()> {
+    let now = now_us / SECOND;
     let mut db = files.write_durable()?;
     let last_day: u64 = db.query_row("SELECT coalesce(max(day), 0) FROM tracked", [], |row| {
         row.get(0)
@@ -100,7 +101,14 @@ pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
         // The other days, already read, receive nothing more. The last one may have been read in part if Veille
         // stopped, and that of yesterday has just finished.
         if known.is_none_or(|known| known.2.is_none()) || day >= last_day || day + 1 >= now / DAY {
-            track_day(files, &mut db, now, started, day, known.unwrap_or_default())?;
+            track_day(
+                files,
+                &mut db,
+                now_us,
+                started,
+                day,
+                known.unwrap_or_default(),
+            )?;
         }
     }
     raise_slow_requests(files, &db, now, closed)?;
@@ -119,7 +127,7 @@ pub fn track(files: &Files, now: u64, started: u64, closed: u64) -> Result<()> {
 fn track_day(
     files: &Files,
     db: &mut Connection,
-    now: u64,
+    now_us: u64,
     started: u64,
     day: u64,
     known: Examined,
@@ -151,7 +159,7 @@ fn track_day(
                  INSERT OR REPLACE INTO deployment (release, first_us)
                  SELECT release, met.first_us FROM met LEFT JOIN deployment AS known USING (release)
                  WHERE known.id IS NULL OR ?5 AND known.first_us = 0 ORDER BY first",
-                params![now * SECOND, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS, is_update],
+                params![now_us, known.0, known.2.unwrap_or(0), MAX_DEPLOYMENTS, is_update],
             )?;
             tx.execute(
                 "DELETE FROM deployment WHERE id <= (SELECT id FROM deployment ORDER BY id DESC LIMIT 1 OFFSET ?1)",
@@ -160,7 +168,7 @@ fn track_day(
         }
         tx.execute(
             include_str!("queries/track_issues.sql"),
-            params![known.0, last.0, now * SECOND, day],
+            params![known.0, last.0, now_us, day],
         )?;
         // An error is an issue from the first time, an N+1 from five in a day.
         tx.execute(
@@ -168,7 +176,7 @@ fn track_day(
              WHERE raised_us < counted_us AND (type <= 2 OR type = 4 AND frequent)",
             [],
         )?;
-        track_missed_tasks(&tx, known.1, now, started)?;
+        track_missed_tasks(&tx, known.1, now_us, started)?;
         tx.execute(
             "INSERT OR REPLACE INTO tracked VALUES (?1, ?2, ?3, ?4)",
             params![day, last.0, last.1, last.2],
@@ -181,17 +189,17 @@ fn track_day(
 /// Compares each run of the scheduler with the previous one: a task whose time came between both was not
 /// launched. A run that arrived late, or from another server, is ignored. That of a clock ahead happens now:
 /// kept as it is, it would hide all the next ones.
-fn track_missed_tasks(tx: &Transaction, known: u64, now: u64, started: u64) -> Result<()> {
+fn track_missed_tasks(tx: &Transaction, known: u64, now_us: u64, started: u64) -> Result<()> {
     let mut runs = tx.prepare("SELECT id FROM day.schedule WHERE id > ?1 ORDER BY id")?;
     let runs = runs.query_map([known], |row| row.get::<_, u64>(0))?;
     for run in runs.collect::<rusqlite::Result<Vec<_>>>()? {
         tx.prepare_cached(include_str!("queries/track_missed_tasks.sql"))?
-            .execute([run, started, now * SECOND])?;
+            .execute([run, started, now_us])?;
         tx.execute(
             "INSERT OR REPLACE INTO main.schedule
              SELECT 1, min(run.start_us, ?2), tasks FROM day.schedule AS run WHERE id = ?1
                  AND NOT EXISTS (SELECT 1 FROM main.schedule WHERE start_us >= min(run.start_us, ?2))",
-            [run, now * SECOND],
+            [run, now_us],
         )?;
     }
     Ok(())
@@ -243,7 +251,7 @@ fn raise_slow_requests(files: &Files, db: &Connection, now: u64, closed: u64) ->
 }
 
 /// False when this issue does not exist, or no longer.
-pub fn choose(files: &Files, now: u64, id: u32, choice: Choice) -> Result<bool> {
+pub fn choose(files: &Files, now_us: u64, id: u32, choice: Choice) -> Result<bool> {
     let (state, waits) = match choice {
         Choice::Todo => (State::Todo, false),
         Choice::Resolved => (State::Resolved, false),
@@ -255,7 +263,7 @@ pub fn choose(files: &Files, now: u64, id: u32, choice: Choice) -> Result<bool> 
         "UPDATE issue SET choice = ?2, choice_us = ?3, announced = ?2 <> 1,
              after_deployment = iif(?4, (SELECT max(id) FROM deployment), NULL)
          WHERE id = ?1",
-        params![id, state as u8, now * SECOND, waits],
+        params![id, state as u8, now_us, waits],
     )?;
     Ok(changed != 0)
 }

@@ -40,8 +40,8 @@ final class RequestRecorder implements EventSubscriberInterface
     /** What the request in progress threw. Its response says whether it is an error: a 404 comes with an exception too. */
     private ?Throwable $thrown = null;
 
-    /** Whether the request in progress has its response, but nothing told yet that it was sent. */
-    private bool $answered = false;
+    /** When the request in progress got its response, in microseconds since its start, if nothing told yet that it was sent. */
+    private ?int $answeredUs = null;
 
     public function __construct(private readonly SafeTracker $tracker, private readonly RequestStack $requests, private readonly RoutePaths $paths) {}
 
@@ -66,13 +66,14 @@ final class RequestRecorder implements EventSubscriberInterface
                 return;
             }
             $startedAt = $event->getRequest()->server->get('REQUEST_TIME_FLOAT');
-            if ($this->answered) {
+            if ($this->answeredUs !== null) {
                 // The cache of Symfony asks for a page, then for its fragments with the same start, and sends them together.
-                $tracker->finish($tracker->status);
+                // When it already has the page, it does not tell the end: in a worker, the next request may come much later.
+                $tracker->finish($tracker->status, $this->answeredUs);
                 $startedAt = null;
             }
             $this->thrown = null;
-            $this->answered = false;
+            $this->answeredUs = null;
             $tracker->reset();
             $tracker->begin(EntryKind::Request, RouteLabel::UNMATCHED, startedAt: is_numeric($startedAt) ? (float) $startedAt : null);
         });
@@ -131,11 +132,11 @@ final class RequestRecorder implements EventSubscriberInterface
             if ($tracker->isFollowingUp()) {
                 return;
             }
-            if (! $this->answered) {
+            if ($this->answeredUs === null) {
                 // A listener of the application fails for every response: Symfony sends its error page without the next ones.
                 $this->answer($tracker, $event->getResponse());
             }
-            $this->answered = false;
+            $this->answeredUs = null;
             $tracker->follow($tracker->finish($tracker->status));
         });
     }
@@ -147,7 +148,7 @@ final class RequestRecorder implements EventSubscriberInterface
 
     private function answer(EntryTracker $tracker, Response $response): void
     {
-        $this->answered = true;
+        $this->answeredUs = $tracker->current?->elapsedUs();
         $tracker->status = $response->getStatusCode();
         if ($tracker->status >= 500 && $this->thrown !== null) {
             $tracker->report($this->thrown);

@@ -168,8 +168,12 @@ final class EntryTracker
         } while ($running !== $work);
     }
 
-    /** Sends the current entry. */
-    public function finish(int $status): ?Entry
+    /**
+     * Sends the current entry.
+     *
+     * @param  ?int  $durationUs  until now by default
+     */
+    public function finish(int $status, ?int $durationUs = null): ?Entry
     {
         $this->identifyUser();
         $entry = $this->current;
@@ -181,7 +185,7 @@ final class EntryTracker
         $this->finished = $entry;
         if (! $entry->onlyFailure || $status >= 500 || $entry->hasFailed()) {
             // The entry first: if the stream is full, it says the most.
-            foreach ([$entry->finish($status), ...$entry->earlierErrors()] as $encoded) {
+            foreach ([$entry->finish($status, $durationUs), ...$entry->earlierErrors()] as $encoded) {
                 $this->transport->send($encoded->bytes, $encoded->events);
             }
         }

@@ -222,6 +222,16 @@ it('sends each page that a cache asks for before it answers', function () {
         ->and($fragment->int('duration_us'))->toBeLessThan(4_000_000);
 });
 
+it('does not count the time until the next request when nothing tells the end of one', function () {
+    // The cache of Symfony had the page, and asked only for its fragment.
+    $this->kernel->handle(Request::create('/orders/42'));
+    usleep(300_000);
+
+    $this->visit('/account');
+
+    expect($this->frames()->entries()[0]->int('duration_us'))->toBeLessThan(300_000);
+});
+
 it('does not count again a request whose end fails', function () {
     $this->application()->afterResponse = static fn () => throw new LogicException;
     $kernel = $this->kernel->getContainer()->get('http_kernel');

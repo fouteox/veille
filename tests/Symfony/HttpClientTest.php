@@ -131,6 +131,21 @@ it('sends a request that fails while the application reads its response as it co
     expect($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
 });
 
+it('sends a request that is too slow for the application that reads its response as it comes', function () {
+    $silent = stream_socket_server('tcp://127.0.0.1:0');
+    assert($silent !== false);
+    $this->application()->work = function () use ($silent): void {
+        $client = new RecordedHttpClient(new CurlHttpClient, $this->tracker());
+        foreach ($client->stream($client->request('GET', 'http://'.stream_socket_get_name($silent, false)), 0.01) as $chunk) {
+            expect($chunk->isTimeout())->toBeTrue();
+        }
+    };
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
+});
+
 it('sends the time until the answer, even when the application keeps the response', function (Closure $read) {
     $this->remote->answer = static fn (): MockResponse => new MockResponse('ok', ['starttransfer_time' => 0.25]);
     $kept = null;

@@ -92,7 +92,10 @@ final class RecordedResponse implements ResponseInterface, StreamableInterface
     /** Symfony waits for the answer of a dropped response, and throws its error. */
     public function __destruct()
     {
-        if (! $this->isDone && method_exists($this->response, '__destruct')) {
+        if ($this->isFailing) {
+            // The application was told that it did not come in time, and waits no more.
+            $this->record();
+        } elseif (! $this->isDone && method_exists($this->response, '__destruct')) {
             $this->read($this->response->__destruct(...));
         }
     }

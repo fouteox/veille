@@ -30,7 +30,11 @@ Nowhere, until you ask for it:
   your webhook or your mail server.
 - **[Coding assistants](assistants.md)** send what they read to the company that runs their model. With the [nightly
   fixes](nightly.md), GitHub also keeps it in its logs, for 90 days by default.
-- **An issue that you create** on GitHub or GitLab holds the message and the stack trace.
+- **An issue that you create** on GitHub or GitLab holds the message and the stack trace. The service receives them as
+  soon as the form opens.
+
+The fingerprint also travels with the jobs and the messages that a request sends, in the queue of your application. In
+Go, if you set a propagator of OpenTelemetry, it leaves in the `tracestate` header of the requests to other services.
 
 ## Answer a request
 

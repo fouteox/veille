@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob 47ffdbce97432e01dbbd566906473a811b8e374a -->
+<!-- Translated from docs/personal-data.md, git blob 49f01a6d945f4a47f9f0144743e008150dc8284e -->
 
 # Données personnelles
 
@@ -34,7 +34,11 @@ Nulle part, tant que vous ne le demandez pas :
   d'utilisateurs touchés à votre webhook ou à votre serveur d'e-mail.
 - **Les [assistants de code](assistants.md)** envoient ce qu'ils lisent à l'entreprise qui fait tourner leur modèle.
   Avec les [corrections de nuit](nightly.md), GitHub le garde aussi dans ses journaux, 90 jours par défaut.
-- **Un ticket que vous créez** sur GitHub ou GitLab contient le message et la pile.
+- **Un ticket que vous créez** sur GitHub ou GitLab contient le message et la pile. Le service les reçoit dès
+  l'ouverture du formulaire.
+
+L'empreinte voyage aussi avec les jobs et les messages qu'une requête envoie, dans la file de votre application. En Go,
+si vous réglez un propagateur d'OpenTelemetry, elle part dans l'en-tête `tracestate` des appels à d'autres services.
 
 ## Répondre à une demande
 

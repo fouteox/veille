@@ -148,8 +148,10 @@ impl Batch {
         write_array_len(&mut plain, self.frames.into())?;
         plain.extend_from_slice(&self.data);
         if plain.len() >= MIN_COMPRESSED {
-            let body = bulk::compress(&plain, 1)?;
+            let mut body = bulk::compress(&plain, 1)?;
             if body.len() < plain.len() {
+                // It was given the room of a text that does not compress, and a relay may keep it for minutes.
+                body.shrink_to_fit();
                 return Ok(Wire { body, zstd: true });
             }
         }

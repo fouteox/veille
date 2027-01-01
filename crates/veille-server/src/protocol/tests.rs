@@ -223,6 +223,8 @@ fn batches_of_any_size_do_not_depend_on_each_other() {
         }
         let wire = batch.into_wire(8, sequence, &[]).unwrap();
         assert_eq!(wire.zstd, count >= 20);
+        // The memory of a relay is counted by the length of what it holds.
+        assert!(wire.body.capacity() <= wire.body.len() + LARGEST_ENVELOPE);
         assert!(decode_wire(&wire.body, !wire.zstd).is_none());
         // A damaged frame must not spoil the next one.
         let oversized = zstd::bulk::compress(&vec![0; MAX_PLAIN + 1], 1).unwrap();

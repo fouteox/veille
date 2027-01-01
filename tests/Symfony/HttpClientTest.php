@@ -11,6 +11,7 @@ use Symfony\Component\HttpClient\Response\StreamableInterface;
 use Symfony\Component\HttpClient\Retry\GenericRetryStrategy;
 use Symfony\Component\HttpClient\RetryableHttpClient;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Contracts\HttpClient\ChunkInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Veille\Entries\Entry;
@@ -62,14 +63,63 @@ it('sends an error of the other server, even when its exception outlives the req
         ->and($frames->details(EntryKind::Http)->rows('status'))->toBe([[422]]);
 });
 
+it('gives the response of an error to the application that asks for it', function (Closure $read, mixed $expected) {
+    $this->remote->answer = static fn (): MockResponse => new MockResponse('{"id":1}', ['http_code' => 404, 'response_headers' => ['x-id' => '1']]);
+    $given = null;
+    $this->application()->work = static function (SymfonyApplication $app) use ($read, &$given): void {
+        $given = $read($app->http->request('GET', 'https://api.example.com'));
+    };
+
+    $this->visit('/orders/42');
+
+    expect($given)->toBe($expected)
+        ->and($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[404]]);
+})->with([
+    [static fn (ResponseInterface $response) => $response->getContent(false), '{"id":1}'],
+    [static fn (ResponseInterface $response) => $response->toArray(false), ['id' => 1]],
+    [static fn (ResponseInterface $response) => $response->getHeaders(false), ['x-id' => ['1']]],
+]);
+
+it('knows that the other server is late, whether the application then waits or not', function (bool $waits, int $status) {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    assert($server !== false);
+    $this->application()->work = function () use ($server, $waits): void {
+        $http = new RecordedHttpClient(new CurlHttpClient, $this->tracker());
+        $response = $http->request('GET', 'http://'.stream_socket_get_name($server, false), ['timeout' => 5]);
+        foreach ($http->stream($response, 0.05) as $chunk) {
+            expect($chunk->isTimeout())->toBeTrue();
+            break;
+        }
+        if ($waits) {
+            $client = stream_socket_accept($server, 5);
+            assert($client !== false);
+            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            expect($response->getContent())->toBe('ok');
+        } else {
+            $response->cancel();
+        }
+    };
+
+    expect($this->visit('/orders/42')->getStatusCode())->toBe(200)
+        ->and($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[$status]])
+        // The time that it gives to stream(), not that of its request.
+        ->and($this->frames()->entries()->sole()->int('duration_us'))->toBeLessThan(4_000_000);
+})->with(['it leaves' => [false, Entry::NO_RESPONSE], 'it waits' => [true, 200]]);
+
 it('sends a request without an answer, whose exception stays the same', function (Closure $response, string $class) {
     $this->remote->answer = $response;
-    $this->application()->work = static fn (SymfonyApplication $app) => $app->http->request('GET', 'https://api.example.com')->getContent();
+    $this->application()->work = static function (SymfonyApplication $app): void {
+        usleep(50_000);
+        $app->http->request('GET', 'https://api.example.com')->getContent();
+    };
 
     $this->visit('/orders/42');
 
     expect($this->frames()->entries()->rows('exception_class'))->toBe([[$class]])
         ->and($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
+    // From the request, not from the start of its entry.
+    $entry = $this->frames()->entries()->sole();
+    expect($entry->int('http_us'))->toBeLessThanOrEqual($entry->int('duration_us') - 50_000);
 })->with([
     'refused' => [fn () => new MockResponse(info: ['error' => 'Connection refused']), TransportException::class],
     'too slow' => [fn () => new MockResponse((static function () {
@@ -89,7 +139,12 @@ it('leaves a request that the application cancels before its answer', function (
 
 it('changes nothing out of an entry', function () {
     $this->start(['VEILLE_SOCKET' => '']);
-    $this->application()->work = static fn (SymfonyApplication $app) => new Response($app->http->request('GET', 'https://api.example.com')->getContent());
+    $this->application()->work = static function (SymfonyApplication $app): Response {
+        $response = $app->http->request('GET', 'https://api.example.com');
+        $chunks = $app->http->stream($response);
+
+        return new Response(implode('', array_map(static fn (ChunkInterface $chunk): string => $chunk->getContent(), iterator_to_array($chunks, false))));
+    };
 
     expect($this->visit('/orders/42')->getContent())->toBe('ok');
 });
@@ -214,10 +269,10 @@ it('refuses, like Symfony, to make a PHP stream of an error', function () {
     $this->application()->work = static function (SymfonyApplication $app): void {
         $response = $app->http->request('GET', 'https://api.example.com');
         assert($response instanceof StreamableInterface);
-        $response->toStream();
+        expect(static fn () => $response->toStream())->toThrow(ClientException::class);
     };
 
     $this->visit('/orders/42');
 
-    expect($this->frames()->entries()->rows('exception_class'))->toBe([[ClientException::class]]);
+    expect($this->frames()->entries()->rows('status'))->toBe([[200]]);
 });

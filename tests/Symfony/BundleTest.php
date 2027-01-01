@@ -3,8 +3,18 @@
 declare(strict_types=1);
 
 use Composer\InstalledVersions;
+use Symfony\Component\Config\ConfigCacheFactory;
+use Symfony\Component\Config\Resource\FileResource;
+use Symfony\Component\Config\Resource\SelfCheckingResourceChecker;
+use Symfony\Component\Config\ResourceCheckerConfigCacheFactory;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Routing\Loader\ClosureLoader;
+use Symfony\Component\Routing\Route;
+use Symfony\Component\Routing\RouteCollection;
+use Symfony\Component\Routing\Router;
 use Veille\Entries\RouteLabel;
+use Veille\Symfony\Environment;
+use Veille\Symfony\RoutePaths;
 use Veille\Tests\Support\Listener;
 
 it('reads the settings that a Laravel application reads', function () {
@@ -45,11 +55,49 @@ it('writes the path of the routes when the application is deployed', function ()
     expect(require $file)->toMatchArray(['order' => '/orders/{id}', 'localized_order.fr' => '/fr/commandes/{id}']);
 });
 
+it('prepares an application that has no router', function () {
+    expect(new RoutePaths(null, new ConfigCacheFactory(false), $this->directory)->warmUp($this->directory, $this->directory))->toBe([]);
+});
+
+it('knows a route as soon as it changes, when the application watches its files', function () {
+    $file = "$this->directory/routes.php";
+    $read = function (string $path) use ($file): ?string {
+        file_put_contents($file, $path);
+        $router = new Router(new ClosureLoader, static function () use ($file, $path): RouteCollection {
+            $routes = new RouteCollection;
+            $routes->add('order', new Route($path));
+            $routes->addResource(new FileResource($file));
+
+            return $routes;
+        });
+
+        return new RoutePaths($router, new ResourceCheckerConfigCacheFactory([new SelfCheckingResourceChecker]), $this->directory)->of('order', null);
+    };
+
+    expect($read('/orders'))->toBe('/orders');
+    touch("$this->directory/veille_route_paths.php", time() - 10);
+    expect($read('/sales'))->toBe('/sales');
+});
+
+it('reads a setting where Symfony looks for it, in the same order', function () {
+    putenv('VEILLE_TEST=process');
+    expect(Environment::get('VEILLE_TEST'))->toBe('process');
+    $_SERVER['VEILLE_TEST'] = 'server';
+    expect(Environment::get('VEILLE_TEST'))->toBe('server');
+    $_ENV['VEILLE_TEST'] = 'false';
+    expect(Environment::get('VEILLE_TEST'))->toBe('false')
+        ->and(Environment::isOn('VEILLE_TEST'))->toBeFalse();
+})->after(function () {
+    putenv('VEILLE_TEST');
+    unset($_ENV['VEILLE_TEST'], $_SERVER['VEILLE_TEST']);
+});
+
 it('never stops the application when Veille fails', function () {
     // Its folder is a file: nothing can be read nor written there.
     $this->start(['VEILLE_SOCKET' => __FILE__.'/events.sock']);
 
     expect($this->visit('/orders/42')->getStatusCode())->toBe(200);
+    $this->tracker()->record(static fn () => throw new Error('Broken'));
 });
 
 it('sends by default the name of the machine and the deployed version', function () {

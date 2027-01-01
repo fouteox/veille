@@ -23,6 +23,8 @@ it('counts every way to run a query, but not what holds a transaction together',
 
     expect($this->frames()->details()->rows('label'))
         ->toBe([['create table orders (id int)'], ['select ?'], ['select id from orders where id = ?']]);
+    $entry = $this->frames()->entries()->sole();
+    expect($entry->int('query_us'))->toBeBetween(1, $entry->int('duration_us'));
 });
 
 it('reads the text of a query as its database does', function (string $key, string $driver, string $label) {
@@ -41,6 +43,8 @@ it('reads the text of a query as its database does', function (string $key, stri
     ['driver', 'mysqli', 'select ? from (select ? as id)'],
     ['driverClass', Doctrine\DBAL\Driver\PDO\MySQL\Driver::class, 'select ? from (select ? as id)'],
     ['driver', 'pdo_pgsql', 'select "id" from (select ? as id)'],
+    ['driver', 'pdo_sqlite', 'select "id" from (select ? as id)'],
+    ['driver', 'pdo_sqlsrv', 'select "id" from (select ? as id)'],
     ['driverClass', Doctrine\DBAL\Driver\PDO\PgSQL\Driver::class, 'select "id" from (select ? as id)'],
 ]);
 

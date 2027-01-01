@@ -184,7 +184,8 @@ it('sends an error that is logged after a message, apart', function () {
 });
 
 it('does not count as a wait the time in the queue of the messages that failed', function () {
-    $this->application()->bus->dispatch(new Invoice('Ada'), [new SerializerStamp(['groups' => ['mail']])]);
+    $this->application()->bus->dispatch(new Invoice('Ada'), [new DelayStamp(50), new SerializerStamp(['groups' => ['mail']])]);
+    $this->service(MockClock::class, 'clock')->sleep(1);
     usleep(300_000);
     $this->application()->work = static fn () => throw new UnrecoverableMessageHandlingException('Unknown customer');
     ($this->work)();
@@ -194,7 +195,7 @@ it('does not count as a wait the time in the queue of the messages that failed',
     $this->command('messenger:consume failed --stop-when-empty --sleep=0');
 
     [$first, $again] = $this->frames()->entries();
-    expect($first->int('waited_us'))->toBeGreaterThan(300_000)
+    expect($first->int('waited_us'))->toBeGreaterThan(250_000)
         ->and($again->get('queue', 'status'))->toBe(['failed', 200])
         ->and($again->int('waited_us'))->toBe(0);
 });
@@ -340,6 +341,15 @@ describe('scheduler', function () {
 
         $schedules = $this->frames()->filter(static fn ($frame) => $frame->isSchedule())->values();
         expect($schedules->map(static fn ($frame) => array_keys($frame->tasks()))->all())->toBe(array_fill(0, 2, [Invoice::class, Receipt::class, 'console app:excluded']));
+    });
+
+    it('tells nothing of the tasks when a worker only has messages: another one may run them', function () {
+        $this->schedule->add(RecurringMessage::cron('0 3 * * *', new Invoice('Ada')));
+        $this->application()->bus->dispatch(new Receipt);
+
+        ($this->work)();
+
+        expect($this->frames())->toHaveCount(1);
     });
 
     it('waits for the first task of a schedule that remembers the last one', function () {

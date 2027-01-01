@@ -134,7 +134,7 @@ it('leaves a request made inside another one in it', function (int $type) {
     $this->application()->work = function (SymfonyApplication $app) use ($type): Response {
         $app->work = static fn (SymfonyApplication $app) => $app->database->fetchOne('select 1');
 
-        return $this->kernel->handle(Request::create('/orders/7'), $type);
+        return $this->kernel->handle(Request::create('/en/orders/7'), $type);
     };
 
     $this->visit('/orders/42');
@@ -152,6 +152,15 @@ it('counts the time that a streamed response takes', function () {
     $this->kernel->terminate($request, $response);
 
     expect($this->frames()->entries()->sole()->int('duration_us'))->toBeGreaterThan(20_000);
+});
+
+it('counts each request of a process from its own start', function () {
+    $this->visit('/orders/42');
+    $this->visit('/orders/42', server: ['REQUEST_TIME_FLOAT' => (string) (microtime(true) - 5)]);
+
+    [$first, $second] = $this->frames()->entries();
+    expect($first->int('duration_us'))->toBeLessThan(4_000_000)
+        ->and($second->int('duration_us'))->toBeGreaterThan(4_000_000);
 });
 
 it('tells users apart without naming them', function () {

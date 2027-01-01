@@ -71,7 +71,8 @@ it('counts an exception once when the application logs it and lets it through', 
 
 it('leaves the refusals and the deprecations, that no one can count', function () {
     $this->start(['VEILLE_LOGS' => 'true']);
-    $this->application()->work = static fn (SymfonyApplication $app) => $app->deprecationLogger->warning('Too old');
+    // As the error handler of Symfony does.
+    $this->application()->work = static fn (SymfonyApplication $app) => $app->deprecationLogger->info('Too old');
 
     $this->visit('/missing');
     $this->visit('/orders/42');

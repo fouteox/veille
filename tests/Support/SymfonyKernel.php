@@ -37,7 +37,8 @@ final class SymfonyKernel extends Kernel
     #[Override]
     public function registerBundles(): iterable
     {
-        return [new FrameworkBundle, new SecurityBundle, new TwigBundle, new MonologBundle, new DoctrineBundle, new VeilleBundle];
+        // Veille must not need to come after those that it completes.
+        return [new VeilleBundle, new FrameworkBundle, new SecurityBundle, new TwigBundle, new MonologBundle, new DoctrineBundle];
     }
 
     #[Override]

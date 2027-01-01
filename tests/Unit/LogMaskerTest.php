@@ -100,13 +100,13 @@ test('a line is cut with its context', function () {
 });
 
 test('a message gives the values of its context, as masked as in the context', function (string $message, string $expected) {
-    $context = ['id' => 1204, 'name' => 'Smith', 'status' => 'paid', 'token' => 12, 'user.id' => 7, 'reset.code' => 4829, 'at' => new DateTimeImmutable('2026-01-02T03:04:05Z')];
+    $context = ['id' => 1204, 'name' => 'Smith', 'status' => 'paid', 'token' => 12, 'user.id' => 7, 'verification.code' => 4829, 'at' => new DateTimeImmutable('2026-01-02T03:04:05Z')];
 
     expect(LogMasker::fill($message, $context))->toBe($expected);
 })->with([
     ['Order {id} of {name}: {status}', 'Order 1204 of ?: ?'],
     'a secret, even short' => ['Token {token}', 'Token ?'],
-    'a secret in two words' => ['Code {reset.code}', 'Code ?'],
+    'a secret in two words' => ['Code {verification.code}', 'Code ?'],
     'a name with a dot' => ['User {user.id} at {at}', 'User 7 at 2026-01-02T03:04:05+00:00'],
     'nothing to put there' => ['{missing} {} {"id": 1}', '{missing} {} {"id": 1}'],
     // A message that is not in UTF-8 is still written.

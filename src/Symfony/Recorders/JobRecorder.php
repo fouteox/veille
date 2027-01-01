@@ -122,10 +122,11 @@ final class JobRecorder implements EventSubscriberInterface
     {
         $envelope = $event->getEnvelope();
         $message = $envelope->getMessage();
+        // What followed another message of the same batch is over.
+        $tracker->closeFollowUp();
         if ($tracker->isRunning($message)) {
             return;
         }
-        $tracker->closeFollowUp();
         $isTask = ScheduleRecorder::isTask($event);
         if (! $tracker->interruptFor($message)) {
             return;

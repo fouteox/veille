@@ -134,6 +134,20 @@ it('counts once each message of a handler that treats several together', functio
     expect($jobs)->toBe([[200, '', 1], [200, '', 1], [200, '', 1], [500, 'LogicException', 1], [500, 'LogicException', 2]]);
 });
 
+it('gives its own error and its own end to the message that makes a handler treat several together', function (bool $isPrintable, array $last) {
+    foreach ([true, true, $isPrintable] as $printable) {
+        $this->application()->bus->dispatch(new Receipt($printable));
+    }
+
+    ($this->work)();
+
+    $jobs = $this->frames()->entries()->map(static fn (Frame $job): array => [...$job->get('status', 'exception_class'), $job->has(Flag::REQUEUED)]);
+    expect($jobs->sort()->values()->all())->toBe([[200, '', false], [200, '', false], ...$last]);
+})->with([
+    [true, [[200, '', false]]],
+    'then tried again' => [false, [[500, 'LogicException', false], [500, 'LogicException', true]]],
+]);
+
 it('counts in a message the command that it runs, and names it', function () {
     $this->application()->bus->dispatch(new RunCommandMessage('app:import '.CANARY), [new TransportNamesStamp(['async'])]);
     $this->application()->work = static function (SymfonyApplication $app): void {

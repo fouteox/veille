@@ -82,7 +82,7 @@ func (e *entry) logError(message string, frames func() []stack.Frame) {
 		return
 	}
 	e.mu.Lock()
-	known := len(e.errors) > 0 || e.finished && e.followUps >= maxFollowUps
+	known := len(e.errors) > 0 && !e.finished || e.followUps >= maxFollowUps
 	e.mu.Unlock()
 	if !known {
 		e.report(&report{at: time.Now(), class: protocol.LoggedError, message: message, frames: frames()})
@@ -387,6 +387,10 @@ func (r *recorder) remember(e *entry, level int, message string, fields []mask.F
 }
 
 func (e *entry) remember(l line) {
+	if strings.TrimSpace(l.message) == "" {
+		// Only its data says something, and only the journal has it.
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	// A line never changes once written: the errors share those that they have in common.

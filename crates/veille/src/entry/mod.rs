@@ -237,14 +237,17 @@ impl Entry {
     }
 
     /// Any line of the log, once its own error is known: it does not precede itself. This gives back where and when it
-    /// was written, by which Veille knows it again in the whole log.
+    /// was written, by which Veille knows it again in the whole log. Without a message, only its data says something,
+    /// and only the whole log has it.
     pub fn log(&mut self, level: u16, message: String) -> (Place, u64) {
         let start_us = self.now_us();
-        self.log.push(Line {
-            level,
-            message,
-            start_us,
-        });
+        if !message.trim_ascii().is_empty() {
+            self.log.push(Line {
+                level,
+                message,
+                start_us,
+            });
+        }
         ((self.trace.id, self.log_id), start_us)
     }
 

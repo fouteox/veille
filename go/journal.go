@@ -137,7 +137,15 @@ func (r *fieldReader) fields(attributes []slog.Attr, depth int) []mask.Field {
 			fields = append(fields, r.fields(value.Group(), depth)...)
 			continue
 		}
-		fields = append(fields, r.field(a.Key, value, depth))
+		if a.Equal(slog.Attr{}) {
+			continue
+		}
+		field := r.field(a.Key, value, depth)
+		if value.Kind() == slog.KindGroup && field.Fields != nil && len(field.Fields) == 0 {
+			// Every handler of slog leaves out what is empty.
+			continue
+		}
+		fields = append(fields, field)
 	}
 
 	return fields
@@ -254,15 +262,8 @@ func textOf(key, value string) mask.Field {
 
 // writesItself says that the application chose how a value is written, often to hide a part of it.
 func writesItself(value reflect.Value) bool {
-	if !value.CanInterface() {
-		return true
-	}
-	if hasOwnText(value.Interface()) {
-		return true
-	}
-
 	// The method may belong to the pointer, as JSON calls it for what is in a list.
-	return value.IsValid() && hasOwnText(reflect.Zero(reflect.PointerTo(value.Type())).Interface())
+	return hasOwnText(value.Interface()) || hasOwnText(reflect.Zero(reflect.PointerTo(value.Type())).Interface())
 }
 
 func hasOwnText(value any) bool {

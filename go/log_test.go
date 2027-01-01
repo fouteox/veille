@@ -3,12 +3,14 @@ package veille_test
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"maps"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -290,7 +292,8 @@ func TestTheWholeLogIsSentWithItsData(t *testing.T) {
 		logger.WarnContext(r, "Late", slog.Group("card", "number", 4242), "password", "hunter2", "error", errors.New("refused for 'Smith'"))
 		slog.InfoContext(r, "Read", "ids", []int{3, 4}, "by", map[string]any{"name": "Smith", "id": int64(5)}, "order", &order, "none", nil,
 			"took", 1500*time.Millisecond, "at", time.Date(2026, 12, 25, 19, 41, 22, 0, time.UTC), "raw", []byte("Smith"), "list", []string{})
-		slog.InfoContext(r, " ")
+		slog.InfoContext(r, "Shipped", slog.Attr{}, slog.Group("", "seats", 2))
+		slog.With(slog.Group("customer", slog.Attr{})).InfoContext(r, " ", slog.Attr{})
 
 		return web.NoContent()
 	}), withLogs)
@@ -301,6 +304,7 @@ func TestTheWholeLogIsSentWithItsData(t *testing.T) {
 		"200 Order 290255 paid by [email] id=7 customer=? total=40.04 paid=true",
 		"300 Late: refused for ? shop=3 order.id=290255 order.card=? order.password=?",
 		"200 Read ids.0=3 ids.1=4 by.id=5 by.name=? order=? none=null took=1.5s at=2026-12-25T19:41:22Z raw=? list=[]",
+		"200 Shipped seats=2",
 	})
 	for _, line := range entries(frames, "line") {
 		if !line.has("kept") || !line.has("detail") || line.number("sample_percent") != 100 {
@@ -434,6 +438,19 @@ type code int
 
 func (*code) MarshalJSON() ([]byte, error) { return []byte(`"hidden"`), nil }
 
+// The other ways to choose how a number is written.
+type (
+	formatted int
+	quoted    int
+	marshaled int
+	logged    int
+)
+
+func (formatted) Format(state fmt.State, _ rune)      { _, _ = io.WriteString(state, "hidden") }
+func (quoted) GoString() string                       { return "hidden" }
+func (marshaled) MarshalText() (text []byte, _ error) { return []byte("hidden"), nil }
+func (*logged) LogValue() slog.Value                  { return slog.StringValue("hidden") }
+
 // An account chooses its data.
 type account struct{ id int }
 
@@ -449,14 +466,17 @@ func TestDataNeverSaysMoreThanTheApplicationWrites(t *testing.T) {
 	}{
 		"error":            {errors.New("4242"), "v=?"},
 		"writes itself":    {pin(4242), "v=?"},
-		"list of them":     {[]pin{4242}, "v.0=?"},
+		"list of them":     {[]any{pin(4242), formatted(4242), quoted(4242), marshaled(4242), logged(4242)}, "v.0=? v.1=? v.2=? v.3=? v.4=?"},
 		"key of them":      {map[pin]int{4242: 1}, "v.?=1"},
 		"through pointer":  {[]code{4242}, "v.0=?"},
 		"chooses its data": {[]any{account{7}}, "v.0.id=7 v.0.name=?"},
 		"behind pointers":  {new(&account{4242}), "v=?"},
 		"characters":       {[]rune("4242"), "v=?"},
+		"UTF-16":           {[]uint16{4242}, "v=?"},
 		"structure":        {struct{ Number int }{4242}, "v=?"},
 		"pointer":          {new(7), "v=7"},
+		"pointers":         {[]any{new(true), new(uint(7)), new(1.5), new("7"), new("Smith"), new(any(7)), (*url.URL)(nil)}, "v.0=true v.1=7 v.2=1.5 v.3=7 v.4=? v.5=7 v.6=null"},
+		"keys":             {map[any]int{1: 1, uint(2): 2, "status": 3, 1.5: 4}, "v.?=4 v.1=1 v.2=2 v.status=3"},
 		"address":          {map[string]int{"ada@example.test": 1}, "v.?=1"},
 		"long":             {[]any{numbers, 7}, strings.Join(first(mask.MaxFields-2), " ")},
 	} {
@@ -469,13 +489,45 @@ func TestDataNeverSaysMoreThanTheApplicationWrites(t *testing.T) {
 			}), withLogs)
 			app.Get("/orders")
 
+			lines := entries(app.received(), "line")
+			if len(lines) != 2 {
+				t.Fatalf("got %v", lines)
+			}
 			// An error that comes with a line ends its text.
-			for _, line := range entries(app.received(), "line") {
+			for _, line := range lines {
 				if got := line.text("label"); got != test.want && got != ": 4242" {
 					t.Errorf("got %q, want %q", got, test.want)
 				}
 			}
 		})
+	}
+}
+
+// A counted value tells how many times it is read.
+type counted struct{ reads *int }
+
+func (c counted) LogValue() slog.Value {
+	*c.reads++
+
+	return slog.IntValue(1)
+}
+
+func TestOnlyTheStartOfLongDataIsRead(t *testing.T) {
+	reads := 0
+	rows, list := map[int]counted{}, make([]counted, 1000)
+	for i := range list {
+		rows[i], list[i] = counted{&reads}, counted{&reads}
+	}
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		slog.InfoContext(r, "", "rows", rows)
+		slog.InfoContext(r, "", "list", list)
+
+		return web.NoContent()
+	}), withLogs)
+	app.Get("/orders")
+
+	if lines := entries(app.received(), "line"); len(lines) != 2 || reads > 2*mask.MaxFields {
+		t.Errorf("%d values are read for %v", reads, lines)
 	}
 }
 
@@ -535,6 +587,59 @@ func TestTheQueriesThatLaravelLogsNeverLeave(t *testing.T) {
 	}
 }
 
+func TestTwoLoggersOfOneGroupKeepTheirOwnNames(t *testing.T) {
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		shared := slog.Default().WithGroup("a").WithGroup("b").WithGroup("c")
+		first, second := shared.WithGroup("first"), shared.WithGroup("second")
+		first.InfoContext(r, "", "id", 1)
+		second.InfoContext(r, "", "id", 2)
+
+		return web.NoContent()
+	}), withLogs)
+	app.Get("/orders")
+
+	frames := app.received()
+	equal(t, journalOf(frames, only(t, frames, "request")), []string{"200 a.b.c.first.id=1", "200 a.b.c.second.id=2"})
+}
+
+func TestALineSaysThatItIsCutOrEntirelyMasked(t *testing.T) {
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		slog.InfoContext(r, strings.Repeat("word ", 4000))
+		slog.InfoContext(r, "\nOutput:\nSmith")
+
+		return web.NoContent()
+	}), withLogs)
+	app.Get("/orders")
+
+	lines := entries(app.received(), "line")
+	if len(lines) != 2 || !lines[0].has("cut_text") || lines[1].has("cut_text") || lines[1].text("label") != mask.Masked {
+		t.Errorf("got %v", lines)
+	}
+}
+
+func TestTheLinesThatVeilleDoesNotReceiveAreCounted(t *testing.T) {
+	socket := testsocket.New(t)
+	app := monitor(t, logging(t, slog.LevelInfo, func(*web.Request) *web.Response { return web.NoContent() }), map[string]string{"VEILLE_LOGS": "true", "VEILLE_SOCKET": socket})
+	for range 1000 {
+		slog.Info("Order paid")
+	}
+	// Without any time left, some are not even masked.
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	_ = app.shutdown(ended)
+	losses, err := os.ReadFile(socket + ".lost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := uint32(0)
+	for count := range slices.Chunk(losses, 4) {
+		total += binary.BigEndian.Uint32(count)
+	}
+	if total != 1000 {
+		t.Errorf("%d lost lines", total)
+	}
+}
+
 func TestALineLeavesWithoutWaitingForTheEndOfTheApplication(t *testing.T) {
 	socket := testsocket.New(t)
 	listener, err := net.Listen("unix", socket)
@@ -563,12 +668,18 @@ func TestALineLeavesWithoutWaitingForTheEndOfTheApplication(t *testing.T) {
 }
 
 func TestAnErrorThatTheLogLeavesOutIsNotOneOfItsLines(t *testing.T) {
-	app := monitor(t, logging(t, slog.LevelError+1, func(r *web.Request) *web.Response {
+	options := logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
 		slog.ErrorContext(r, "Order lost")
 
 		return web.Fail(errors.New("no stock"))
-	}), withLogs)
+	})
+	var written bytes.Buffer
+	options.Logger = slog.New(slog.NewTextHandler(&written, &slog.HandlerOptions{Level: slog.LevelError + 1}))
+	app := monitor(t, options, withLogs)
 	app.Get("/orders")
+	if written.Len() > 0 {
+		t.Errorf("the log has %s", &written)
+	}
 
 	frames := app.received()
 	for _, line := range slices.Concat(entries(frames, "log"), entries(frames, "line")) {

@@ -134,7 +134,7 @@ const WRONG_NAME: &str = "certificate not valid for name";
 /// certificate with a wrong name lists.
 fn origin(error: &(dyn Error + 'static)) -> String {
     let origin = Chain::new(error).last();
-    let text = origin.map_or_else(String::new, ToString::to_string);
+    let text = origin.map_or_default(ToString::to_string);
     if text.contains(WRONG_NAME) {
         return format!("{WRONG_NAME} of this server");
     }

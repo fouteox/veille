@@ -108,7 +108,7 @@ impl Repository {
             }
             _ => repository.join("/"),
         };
-        let repository = repository.strip_suffix(".git").unwrap_or(&repository);
+        let repository = repository.trim_suffix(".git");
         Some(Self {
             service,
             address: format!("{origin}/{repository}"),

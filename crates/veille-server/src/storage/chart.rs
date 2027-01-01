@@ -98,7 +98,7 @@ impl Reader<'_> {
                     _ => ("calls", "errors", "durations", ""),
                 };
                 let key = key.map(u64::cast_signed);
-                let only = key.map_or_else(String::new, |key| format!("AND key = {key}"));
+                let only = key.map_or_default(|key| format!("AND key = {key}"));
                 let window = self.sums(
                     period,
                     closed,

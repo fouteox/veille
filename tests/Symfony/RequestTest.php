@@ -19,6 +19,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
+use Veille\Recorders\EntryTracker;
 use Veille\Symfony\Recorders\CurrentUser;
 use Veille\Tests\Support\SymfonyApplication;
 use Veille\Tests\Support\Unavailable;
@@ -220,6 +221,38 @@ it('sends each page that a cache asks for before it answers', function () {
         ->and($page->int('duration_us'))->toBeGreaterThan(4_000_000)
         ->and($fragment->get('label', 'status'))->toBe(['GET /account', 404])
         ->and($fragment->int('duration_us'))->toBeLessThan(4_000_000);
+});
+
+it('sends the error of a listener that fails instead of answering an exception', function () {
+    $this->application()->work = static fn () => throw new LogicException('No stock');
+    $this->listen(KernelEvents::EXCEPTION, static fn () => throw new DomainException('No template'), 64);
+    $kernel = $this->kernel->getContainer()->get('http_kernel');
+    assert($kernel instanceof HttpKernel);
+    $request = Request::create('/orders/42');
+    try {
+        $this->kernel->handle($request);
+    } catch (DomainException $error) {
+        // What the error handler of Symfony does, then the end of the process.
+        // @phpstan-ignore method.internal
+        expect(fn () => $kernel->terminateWithException($error, $request))->toThrow(DomainException::class);
+    }
+    $this->tracker()->record(static function (EntryTracker $tracker): void {
+        $tracker->status = 500;
+        $tracker->processEnded();
+    });
+
+    expect($this->frames()->entries()->rows('status', 'message'))->toBe([[500, 'No template']]);
+});
+
+it('sends a request that fails without any response in a worker that goes on', function () {
+    $this->application()->work = static fn () => throw new LogicException('No stock');
+    $this->listen(KernelEvents::EXCEPTION, static fn () => throw new DomainException('No template'), 64);
+    expect(fn () => $this->visit('/orders/42'))->toThrow(DomainException::class);
+    $this->application()->work = null;
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->entries()->rows('status', 'message'))->toBe([[500, 'No stock'], [200, '']]);
 });
 
 it('does not count the time until the next request when nothing tells the end of one', function () {

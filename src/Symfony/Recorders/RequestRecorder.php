@@ -15,6 +15,7 @@ use Symfony\Component\HttpKernel\Event\KernelEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\Event\TerminateEvent;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
 use Veille\Entries\EntryKind;
@@ -71,6 +72,9 @@ final class RequestRecorder implements EventSubscriberInterface
                 // When it already has the page, it does not tell the end: in a worker, the next request may come much later.
                 $tracker->finish($tracker->status, $this->answeredUs);
                 $startedAt = null;
+            } elseif (! $tracker->isFollowingUp()) {
+                // A listener failed instead of answering its exception, but the worker goes on.
+                $this->fail($tracker);
             }
             $this->thrown = null;
             $this->answeredUs = null;
@@ -102,7 +106,14 @@ final class RequestRecorder implements EventSubscriberInterface
     /** Before the application turns this exception into another one, or into a response. */
     public function threw(ExceptionEvent $event): void
     {
-        $this->onRequest($event, fn (): Throwable => $this->thrown = $event->getThrowable());
+        $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
+            $error = $event->getThrowable();
+            if ($this->thrown !== null && $event->isMainRequest() && ! $error instanceof HttpExceptionInterface) {
+                // A listener failed instead of answering the first one. If it fails again, nothing else comes.
+                $tracker->report($error);
+            }
+            $this->thrown = $error;
+        });
     }
 
     public function responded(ResponseEvent $event): void
@@ -114,13 +125,8 @@ final class RequestRecorder implements EventSubscriberInterface
     public function left(FinishRequestEvent $event): void
     {
         $this->onRequest($event, function (EntryTracker $tracker): void {
-            if ($this->thrown === null) {
-                return;
-            }
-            $tracker->report($this->thrown);
-            $this->thrown = null;
-            if (! $tracker->isFollowingUp()) {
-                $tracker->finish(500);
+            if ($this->thrown !== null) {
+                $this->fail($tracker);
             }
         });
     }
@@ -144,6 +150,17 @@ final class RequestRecorder implements EventSubscriberInterface
     public function terminated(KernelEvent $event): void
     {
         $this->onOutermost($event, static fn (EntryTracker $tracker) => $tracker->closeFollowUp());
+    }
+
+    private function fail(EntryTracker $tracker): void
+    {
+        if ($this->thrown !== null) {
+            $tracker->report($this->thrown);
+            $this->thrown = null;
+        }
+        if (! $tracker->isFollowingUp()) {
+            $tracker->finish(500);
+        }
     }
 
     private function answer(EntryTracker $tracker, Response $response): void

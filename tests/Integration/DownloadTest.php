@@ -25,5 +25,4 @@ it('downloads a program in an application of Symfony, with or without its HttpCl
     expect($program->getOutput())->toBe('the content')
         ->and($error->isSuccessful())->toBeFalse()
         ->and($error->getOutput().$error->getErrorOutput())->toContain('503');
-    // This file alone finds no other class.
-})->with(['vendor/autoload.php', 'src/Symfony/Download.php']);
+})->with(['with' => 'vendor/autoload.php', 'without' => 'src/Symfony/Download.php']);

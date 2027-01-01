@@ -8,7 +8,6 @@ use Override;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
-use Veille\Symfony\Recorders\LogRecorder;
 
 /** Gives every line of every channel of Monolog to Veille, whatever the handlers of the application keep. */
 final class LogPass implements CompilerPassInterface
@@ -21,7 +20,7 @@ final class LogPass implements CompilerPassInterface
     {
         foreach (array_keys($container->findTaggedServiceIds('monolog.channel_logger')) as $logger) {
             // The last one added comes first: a handler of the application may stop the line.
-            $container->getDefinition($logger)->addMethodCall('pushHandler', [new Reference(LogRecorder::class)]);
+            $container->getDefinition($logger)->addMethodCall('pushHandler', [new Reference('veille.recorder.log')]);
         }
     }
 }

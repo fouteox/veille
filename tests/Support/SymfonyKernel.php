@@ -18,7 +18,6 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Component\Security\Core\User\InMemoryUser;
-use Veille\Symfony\Recorders\SafeTracker;
 use Veille\VeilleBundle;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -87,7 +86,7 @@ final class SymfonyKernel extends Kernel
             ->set(TestHandler::class)->public()->args([Level::Debug, false])
             ->set(RemoteService::class)->public()
             ->set('clock', MockClock::class)->public()->args(['2027-03-10 02:59:30'])
-            ->alias('test.tracker', SafeTracker::class)->public()
+            ->alias('test.tracker', 'veille.tracker')->public()
             ->alias('test.retried', 'retried')->public()
             ->set(SymfonyApplication::class)->public()->autowire()->autoconfigure()->tag('controller.service_arguments')
             ->set(SymfonySchedule::class)->public()->autoconfigure()

@@ -145,6 +145,7 @@ test('the lines still awaited do not move another screen', async ({page, api}) =
   api.answers['log?before=20000-101'] = {lines, next: null, reached_us: 0, any: true}
   await page.goto('/log')
   await page.getByRole('button', {name: 'Show older lines'}).click()
+  await expect(page.locator('tbody tr')).toHaveCount(100)
   await page.locator('tbody a').last().click()
   await expect(page.getByRole('heading', {name: 'GET /blog', level: 1})).toBeVisible()
   const held = Promise.withResolvers<Route>()

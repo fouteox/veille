@@ -125,24 +125,32 @@ final class ScheduleRecorder implements EventSubscriberInterface
         return $this->read;
     }
 
-    /** @return list<array<array-key, callable>> those of each event */
+    /** @return list<list<array{callable, int}>> those of each event, with their priorities */
     private function listeners(): array
     {
-        return array_map($this->dispatcher->getListeners(...), self::EVENTS);
+        return array_map(fn (string $event): array => array_map(
+            fn (callable $listener): array => [$listener, $this->dispatcher->getListenerPriority($event, $listener) ?? 0],
+            $this->dispatcher->getListeners($event),
+        ), self::EVENTS);
     }
 
     /**
      * Symfony reads by itself the schedules that it runs: a listener added by both would run twice.
      *
-     * @param  list<array<array-key, callable>>  $before  those of each event
+     * @param  list<list<array{callable, int}>>  $before  those of each event
      */
     private function keepOnly(array $before): void
     {
         foreach ($this->listeners() as $index => $listeners) {
-            foreach ($listeners as $listener) {
-                if (! in_array($listener, $before[$index], true)) {
-                    $this->dispatcher->removeListener(self::EVENTS[$index], $listener);
-                }
+            if ($listeners === $before[$index]) {
+                continue;
+            }
+            // All of them: removing one also removes those equal to it, which another schedule may have added.
+            foreach ($listeners as [$listener]) {
+                $this->dispatcher->removeListener(self::EVENTS[$index], $listener);
+            }
+            foreach ($before[$index] as [$listener, $priority]) {
+                $this->dispatcher->addListener(self::EVENTS[$index], $listener, $priority);
             }
         }
     }

@@ -298,6 +298,22 @@ it('sends a request that fails without any response in a worker that goes on', f
         ->and($entries[0]->int('duration_us'))->toBeLessThan(300_000);
 });
 
+it('counts the time of each request that fails without any response', function () {
+    $this->application()->work = static fn () => throw new LogicException;
+    $this->listen(KernelEvents::EXCEPTION, static fn () => throw new DomainException, 64);
+    expect(fn () => $this->visit('/orders/42'))->toThrow(DomainException::class);
+    $this->application()->work = static function (): never {
+        usleep(300_000);
+        throw new LogicException;
+    };
+    expect(fn () => $this->visit('/orders/42'))->toThrow(DomainException::class);
+    $this->application()->work = null;
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->entries()[1]->int('duration_us'))->toBeGreaterThan(300_000);
+});
+
 it('does not count the time until the next request when nothing tells the end of one', function () {
     // The cache of Symfony had the page, and asked only for its fragment.
     $this->kernel->handle(Request::create('/orders/42'));

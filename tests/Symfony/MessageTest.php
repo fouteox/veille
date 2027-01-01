@@ -408,13 +408,14 @@ describe('scheduler', function () {
             }
         };
         $recorder = new ScheduleRecorder($this->tracker(), ['bad' => $bad, 'good' => $good], null, new EventDispatcher);
+        $recorder->started(new WorkerStartedEvent(new Worker(['scheduler_good' => new InMemoryTransport], $this->application()->bus)));
 
         foreach (['03:00', '03:01'] as $time) {
             $context = new MessageContext('good', 'id', RecurringMessage::every('1 minute', new Receipt)->getTrigger(), new DateTimeImmutable("2027-03-10 $time"));
             $recorder->received(new WorkerMessageReceivedEvent(new Envelope(new Receipt, [new ScheduledStamp($context)]), 'scheduler_good'));
         }
 
-        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class]])
+        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class], [Receipt::class]])
             ->and($good::$reads)->toBe(1);
     });
 
@@ -472,6 +473,40 @@ describe('scheduler', function () {
 
         expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount(1);
     });
+
+    it('leaves the listener that two schedules share', function (Closure $listen, bool $isFirst) {
+        $dispatcher = new EventDispatcher;
+        $shared = new ArrayObject;
+        // Both keep their schedule, but this worker runs only one.
+        $provider = static fn (): ScheduleProviderInterface => new class(static fn () => $listen($dispatcher, $shared)) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly Closure $listen) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null) {
+                    $this->schedule = new Schedule;
+                    ($this->listen)();
+                }
+
+                return $this->schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        $providers = ['reports' => $provider(), 'other' => $provider()];
+
+        new ScheduleRecorder($this->tracker(), $isFirst ? $providers : array_reverse($providers), null, $dispatcher)->started(new WorkerStartedEvent($worker));
+
+        $listeners = $dispatcher->getListeners(PreRunEvent::class);
+        expect($listeners)->toHaveCount(1)
+            ->and($dispatcher->getListenerPriority(PreRunEvent::class, $listeners[0]))->toBe(8);
+    })->with([
+        'as a closure' => [static fn (EventDispatcher $dispatcher, ArrayObject $shared) => $dispatcher->addListener(PreRunEvent::class, $shared->count(...), 8)],
+        'as an array' => [static fn (EventDispatcher $dispatcher, ArrayObject $shared) => $dispatcher->addListener(PreRunEvent::class, [$shared, 'count'], 8)],
+    ])->with([true, false]);
 
     it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {
         $dispatcher = new EventDispatcher;

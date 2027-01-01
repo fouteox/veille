@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 9338e9a398ff04510529973ad724eacebc4d21a7 -->
+<!-- Translated from docs/laravel.md, git blob 0c014404e2e3b0f21ec6723aefae24f9a4a7a839 -->
 
 # Laravel for PHP
 
@@ -18,6 +18,10 @@ php artisan veille
 
 La seconde commande télécharge Veille, la démarre et affiche l'adresse du tableau de bord. Ouvrez une page de votre
 application : sa route apparaît en quelques secondes. `php artisan veille:url` affiche à nouveau l'adresse.
+
+Réglez `APP_NAME` avant de démarrer Veille. Une application qui change de nom ensuite [repart sans son
+historique](installation.md#plusieurs-applications), et le tableau de bord s'ouvre toujours sur l'ancien nom, qui ne
+peut pas être retiré.
 
 `php artisan dev` démarre désormais Veille aussi, de même que `composer dev` s'il lance cette commande. Pour l'en
 exclure, appelez `\Illuminate\Foundation\DevCommands::except('veille')` dans la méthode `boot()` d'un fournisseur de

@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 637c52992dd42c920120ead23ac81c21c973838c -->
+<!-- Translated from docs/limits.md, git blob 5c0545d6a640f6bb68bef9fe2022efb8d706fed5 -->
 
 # Limites connues
 
@@ -8,31 +8,33 @@ Go](laravel-go.md#ce-qui-nest-pas-enregistré), [Laravel for Rust](laravel-rust.
 
 ## Ce qu'aucun paquet n'enregistre
 
+- Les e-mails, les notifications, le cache et Redis. Un e-mail ou une notification qui passe par une file n'est vu que
+  comme un job.
 - Ce qui s'exécute après la réponse, sauf ses erreurs.
 - Une erreur journalisée après la première, ou en plus d'une erreur signalée.
 - Le journal de l'application, sauf [ses dernières lignes avant une erreur](configuration.md#le-journal-avant-une-erreur).
   Vous pouvez demander [toutes les lignes](configuration.md#tout-le-journal).
 - Dans une requête, un job, une commande ou une tâche planifiée à plus de dix erreurs, celles entre la dixième et la
-  dernière. Celles qui ont la même classe et la même pile ne comptent qu'une fois.
+  dernière. Les erreurs de même classe et de même pile ne comptent qu'une fois.
 
 ## Capacité
 
-Une installation de Veille suit au plus 50 applications : [retirez-en une](maintenance.md#désinstaller) pour faire de la
-place. Elle accepte au plus 256 relais actifs. Ses données demandent un disque local ou un volume en mode bloc, avec
-environ 100 Mo par million d'événements. Une requête avec dix requêtes SQL en fait onze. Une erreur
-accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand ces lignes sont toutes différentes. Les
-événements perdus sont comptés pour toutes les applications ensemble.
+- Une installation de Veille suit au plus 50 applications : [retirez-en une](maintenance.md#désinstaller) pour faire de
+  la place. Elle accepte au plus 256 relais actifs.
+- Ses données demandent un disque local ou un volume en mode bloc, avec environ 100 Mo par million d'événements. Une
+  requête avec dix requêtes SQL en fait onze. Une erreur accompagnée de 20 lignes du journal en fait 21, et prend
+  environ 3,5 Ko quand ces lignes sont toutes différentes.
 
 ## Événements perdus
 
 - Si Veille est tuée, la dernière seconde d'événements est perdue, ou jusqu'à quatre minutes si son disque refusait les
   écritures. Un relais tué perd ce qu'il garde en mémoire.
-- Certaines pertes ne sont pas comptées : quand Veille est tuée, avant son premier démarrage, après 262 144 échecs
-  d'affilée et, sous macOS, au moment où Veille s'arrête.
+- Les pertes sont comptées pour toutes les applications ensemble. Certaines ne le sont pas : quand Veille est tuée,
+  avant son premier démarrage, après 262 144 échecs d'affilée et, sous macOS, au moment où Veille s'arrête.
 - Veille cesse d'écrire les événements quand il reste moins de 5 % d'espace libre sur son volume, ou moins de 1 Gio sur
   un grand volume. Le tableau de bord répond toujours. Si ce sont ses données qui prennent la place, baissez
-  `VEILLE_RETENTION_DAYS` et redémarrez-la. Si le disque est complètement plein, Veille ne démarre pas : libérez d'abord
-  un peu d'espace.
+  `VEILLE_RETENTION_DAYS` et redémarrez Veille. Si le disque est complètement plein, Veille ne démarre pas : libérez
+  d'abord un peu d'espace.
 - [Tout le journal](configuration.md#tout-le-journal) cède la place au reste : Veille refuse ses lignes quand il reste
   moins de 25 % de libre sur son volume, ou moins de 5 Gio sur un grand volume, et quand elles arrivent plus vite
   qu'elle ne peut les écrire. Les lignes qu'elle a déjà restent jusqu'à l'expiration de leur jour : si elle en refuse
@@ -48,16 +50,16 @@ accompagnée de 20 lignes du journal en fait 21, et prend environ 3,5 Ko quand c
   données. Avec Docker, il faut pour cela [une autre image](maintenance.md#désinstaller).
   - `./veille.db` est celui de la première application, souvent la seule. Déplacez ce fichier, avec `veille.db-wal` et
     `veille.db-shm` s'ils existent, et rien d'autre. Veille retrouve les problèmes et les totaux par heure dans les
-    jours que `VEILLE_RETENTION_DAYS` garde. Les plus anciens sont perdus, comme vos choix sur les problèmes : leurs
-    alertes sont envoyées de nouveau.
+    jours que `VEILLE_RETENTION_DAYS` garde. Les plus anciens sont perdus, comme vos choix sur les problèmes : les
+    problèmes des dernières 24 heures envoient de nouveau leur alerte, même ceux que vous aviez ignorés.
   - `./applications/<numéro>` est une autre application. Déplacez ce dossier entier : l'application repart sans son
     historique.
 
 ## Tableau de bord
 
 - Il demande un navigateur de mai 2024 ou plus récent.
-- Une trace montre ses 2 000 premiers événements. Au-delà, elle laisse d'abord de côté les lignes du journal en dessous
-  d'un avertissement, que l'écran Journal montre aussi.
+- Une trace montre ses 2 000 premiers événements. Au-delà, elle laisse d'abord de côté les lignes du journal de niveau
+  inférieur à un avertissement, que l'écran Journal montre aussi.
 - L'écran Journal cherche un numéro en entier : `290` ne trouve pas `290255`. Il ne distingue pas les majuscules, mais
   distingue les accents.
 - Avec un taux d'échantillonnage inférieur à 100 %, le p95 des requêtes SQL et des appels sortants (95 % sont plus

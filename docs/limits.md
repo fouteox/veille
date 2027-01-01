@@ -6,6 +6,7 @@ package does not record.
 
 ## What no package records
 
+- Mails, notifications, the cache and Redis. A mail or a notification sent through a queue is only seen as a job.
 - What runs after the response, except its errors.
 - An error logged after the first one, or in addition to a reported error.
 - The log of the application, except [its last lines before an error](configuration.md#log-before-an-error). You can ask
@@ -15,17 +16,18 @@ package does not record.
 
 ## Capacity
 
-One Veille monitors at most 50 applications: [remove one](maintenance.md#uninstall) to make room. It accepts at most 256
-active relays. Its data needs a local disk or a block volume, with about 100 MB for each million events. A request with
-ten queries makes eleven events. An error that comes with 20 lines of the log makes 21, and takes about 3.5 KB when these
-lines are all different. The lost events are counted for all the applications together.
+- One Veille monitors at most 50 applications: [remove one](maintenance.md#uninstall) to make room. It accepts at most
+  256 active relays.
+- Its data needs a local disk or a block volume, with about 100 MB for each million events. A request with ten queries
+  makes eleven events. An error that comes with 20 lines of the log makes 21, and takes about 3.5 KB when these lines
+  are all different.
 
 ## Lost events
 
 - If Veille is killed, the last second of events is lost, or up to four minutes if its disk was refusing writes. A relay
   that is killed loses what it holds in memory.
-- Some losses are not counted: when Veille is killed, before its first start, after 262,144 failures in a row and, on
-  macOS, at the moment when Veille stops.
+- The losses are counted for all the applications together. Some are not counted: when Veille is killed, before its
+  first start, after 262,144 failures in a row and, on macOS, at the moment when Veille stops.
 - Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
   still answers. If its own data takes the room, lower `VEILLE_RETENTION_DAYS` and restart Veille. If the disk is
   completely full, Veille does not start: free some space first.
@@ -42,16 +44,16 @@ lines are all different. The lost events are counted for all the applications to
   Docker, this takes [another image](maintenance.md#uninstall).
   - `./veille.db` is that of the first application, often the only one. Move this file, with `veille.db-wal` and
     `veille.db-shm` if they exist, and nothing else. Veille draws the issues and the hourly totals again from the days
-    that `VEILLE_RETENTION_DAYS` keeps. The older ones are lost, and so are your choices on the issues: their alerts are
-    sent again.
+    that `VEILLE_RETENTION_DAYS` keeps. The older ones are lost, and so are your choices on the issues: the issues of
+    the last 24 hours send their alert again, even those that you ignored.
   - `./applications/<number>` is another application. Move this whole folder: the application starts again without its
     history.
 
 ## Dashboard
 
 - It needs a browser from May 2024 or later.
-- A trace shows its first 2,000 events. Beyond, it first leaves out the lines of the log below a warning, which the Log
-  screen also has.
+- A trace shows its first 2,000 events. Beyond, it first leaves out the lines of the log of a lower level than a
+  warning, which the Log screen also has.
 - The Log screen searches a number as a whole: `290` does not find `290255`. It ignores the case, but not the accents.
 - With a sampling rate below 100%, the p95 of queries and outgoing requests (95% are faster) is too high, because slow
   traces are always kept. The totals, the errors and the means are corrected.

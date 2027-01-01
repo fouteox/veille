@@ -45,7 +45,7 @@ Settings are read at startup. If Laravel for PHP keeps its configuration in a ca
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket of the applications, in a folder that nothing else uses |
 
 Two thresholds are fixed: a request is slow after one second, and an N+1 query is one that runs at least five times in
-the same request, job, command or scheduled task. [Alerts](alerts.md) says when they become issues.
+the same request, job, command or scheduled task. [Alerts](alerts.md#what-sends-no-alert) says when they become issues.
 
 `php artisan veille` chooses the data folder and the socket itself, in `storage/veille`. The Helm chart sets one more,
 `VEILLE_RELAY_SECRET`, the Kubernetes secret where the relays find their key.
@@ -83,8 +83,9 @@ the address depends on the service:
   commit, or Veille shows no link.
 - The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
   times it happened, how many users it affects, its first and last dates with their versions, and the address of the
-  issue. It leaves out the servers and the latest occurrences. The service receives this text when you open the form, and
-  publishes it when you submit it: in a public repository, read it again first.
+  issue. It leaves out the log, the servers and the latest occurrences, which the text of the "Copy" button holds. The
+  service receives this text when you open the form, and publishes it when you submit it: in a public repository, read
+  it again first.
 
 ## Relay
 
@@ -121,12 +122,13 @@ Go](laravel-go.md#settings), [Laravel for Rust](laravel-rust.md#settings) and [S
 
 SQL values are always masked. In the message of an error, the package masks by default:
 
-- quoted values, emails, IP addresses, long numbers and most tokens of 16 characters or more;
+- quoted values, emails, IP addresses, numbers of five digits or more and most tokens of 16 characters or more;
 - the word after `=`, or after `password:`, `token:` and the like;
 - passwords in an address, and what follows the host in a URL.
 
 The rest stays visible, such as a name without quotes, or the end of `password: two words`. With
-`VEILLE_MASK_MESSAGES=true`, nothing of the message is sent. Write `true` or `false`, not `on` or `off`.
+`VEILLE_MASK_MESSAGES=true`, nothing of the message is sent, nor any line of the log. Write `true` or `false`, not `on`
+or `off`.
 
 ### Log before an error
 
@@ -135,33 +137,33 @@ the application wrote to its log before this error. The issue and the trace show
 sent, unless you ask for [the whole log](#the-whole-log).
 
 - Only what your log keeps is sent: with `LOG_LEVEL=error`, a warning is not. In Symfony, [the level of your handlers
-  does not count](symfony.md#what-is-recorded-in-the-log). In PHP, neither are the deprecations, and in Go and Rust, the
-  lines of Laravel itself below a warning. In Rust, neither are the lines of the other dependencies below an error.
+  does not count](symfony.md#what-veille-receives-from-the-log).
+- Never sent: in PHP, the deprecations; in Go and Rust, the lines of Laravel itself below a warning; in Rust, those of
+  the other dependencies below an error.
 - A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
-  with the text stays in the application, except the error that a line of Go or Rust holds, which ends its text.
-- With `VEILLE_MASK_MESSAGES=true`, no line is sent.
+  with the text stays in the application, except the error that a line of Go holds, or the field `error` of a line of
+  Rust, which ends its text.
 
 ### The whole log
 
 With `VEILLE_LOGS=true`, Veille keeps every line that your application writes to its log. The Log screen searches them,
-and each line leads to its trace, which shows the lines of the same request, job or command. Update Veille and its relays
-before you turn this on: an older relay refuses the lines, and an older Veille refuses everything that a newer relay
-sends with them, errors included.
+and each line leads to its trace, which shows the lines of the same request, job or command. Update Veille and its
+relays to 0.6 or later before you turn this on: an older one refuses the lines, and can refuse the errors sent with
+them.
 
 - The same lines as [before an error](#log-before-an-error) are sent, but all of them and with their data. That of
-  `Context` in Laravel for PHP, of `extra` in Symfony, of Laravel's `log.With` in Go and of the spans in Rust stays in
-  the application. In Go, that of `slog.With` is sent.
+  `Context` in Laravel for PHP, of `extra` in Symfony, of Laravel's `log.With` in Go, and of the spans and
+  `laravel::context` in Rust stays in the application. In Go, that of `slog.With` is sent.
 - Numbers up to eight digits, dates and references such as `ORD-290255` stay visible: they lead to an order or a user.
   The rest is [masked](#masking-of-messages) like the message of an error. In the data, any other text becomes `?`, but
-  the names of its keys stay. In PHP, so do the value of an enum and the number of a model. In Rust, a list that is
-  written with `?`, such as `ids = ?ids`, becomes `?` too.
+  the names of its keys stay. In PHP, so does the value of an enum, and in Laravel, the number of a model. In Rust, a
+  list that is written with `?`, such as `ids = ?ids`, becomes `?` too.
 - A phone, card or one-time code is recognized by the word before it, as in `phone: 91234567` or `otp=482913`.
   `Code 482913 sent` stays visible, as do a name without quotes and a password written in a sentence: put such values in
-  the data.
+  the data. Name a code `otp` there, for example: under the name `code`, it stays visible.
 - In PHP, the lines leave after the response. A request or a job that lasts sends them about every second, or every
   500 lines, when it writes a new one. If it is killed, those that it wrote since it last sent some are lost. In Go and
   Rust, they leave within a fraction of a second.
 - A million short lines, of about 100 characters, take from 10 to 40 MB. Long ones, with a lot of data, can take 200 MB.
-  They are deleted with their day, after `VEILLE_RETENTION_DAYS`. When the volume is [almost
-  full](limits.md#lost-events), the new lines are refused until then.
-- With `VEILLE_MASK_MESSAGES=true`, no line is sent.
+  They are deleted with their day, after `VEILLE_RETENTION_DAYS`. New lines are refused [well before the volume is
+  full](limits.md#lost-events).

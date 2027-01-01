@@ -37,8 +37,8 @@ To work on the dashboard, serve it with the data of a running Veille:
 VEILLE_URL="$(php /path/to/application/artisan veille:url)" npm run dev --prefix dashboard
 ```
 
-The site shows the pages of `docs/` as they are, and refuses a broken link between them. To read a change before it is
-published:
+The site shows the pages of `docs/` as they are, and its tests refuse a broken link between them. To read a change
+before it is published:
 
 ```bash
 npm ci --prefix site && npm run dev --prefix site
@@ -83,12 +83,13 @@ cargo build
 `composer lint`, `golangci-lint fmt`, `cargo fmt` and `npm run format` fix the style.
 
 When a coding agent runs them, [Laravel PAO](https://github.com/laravel/pao) shortens the output of Pest and PHPStan.
-`PAO_DISABLE=1` gives the whole output back, with the seed of the random order of the tests. To replay it, add
-`--order-by=random --random-order-seed=<seed>`.
+`PAO_DISABLE=1` gives the whole output back. To run the tests in the same order again, add
+`--order-by=random --random-order-seed=<seed>`, with the seed that the output shows.
+
+Some integration tests of the package fail while a Veille listens in `/run/veille`: stop it first.
 
 The end-to-end tests send some traffic to a **new** Veille, then read it back. The first command deletes the data of the
-previous one. The last one also stops it, because some tests of the package fail while a Veille listens in
-`/run/veille`:
+previous one. The last one also stops it:
 
 ```bash
 docker compose down --volumes

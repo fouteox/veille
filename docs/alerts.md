@@ -42,27 +42,25 @@ Their end is always announced at once.
 When Veille monitors several applications, each has its own alerts, and the message begins with `Veille:` and its name,
 such as `Veille: [Shop]`. Only the alert about the disk is for all of them.
 
-Slow routes and N+1 queries send no alert. They become issues when they happen five times in 24 hours. For a route, more
-than 5% of its requests must also take over a second.
+A message that could not be sent is tried again for 24 hours. If the service refuses only this one, the next ones leave
+without waiting for it. When you change the address of a channel, the messages still waiting go to the new address.
+
+## Resolve an issue
 
 When an issue is fixed, click "Resolve". If it happens again, it comes back to the list, with an alert if it is an error
 or a missed task. "Ignore" stops its alerts for good.
 
 If the fix is not online yet, open the issue and click "Resolve at next deployment". It then comes back only if it
-happens in a version that Veille had not seen before your click. The versions already seen no longer bring it back,
-whether an old server still answers during a gradual deployment or you return to an earlier version. The issue shows the
-version that Veille waits to see replaced, until anything runs in a new one: a request, a job or a command.
+happens in a version that Veille had not seen before your click. An old server that still answers, or a return to an
+earlier version, does not bring it back.
 
-If the new version has already run something, wait until it has replaced the old one everywhere, then click "Resolve".
-For a slow route, the 5% count every server: it can come back while old servers still answer.
-
-This button is there when Veille knows the [version of the application](configuration.md#packages), `VEILLE_RELEASE`,
-and never for a missed task. The version must change with each deployment. In PHP, it is by default the
-commit seen by the last `composer install`: if you deploy without this command, set `VEILLE_RELEASE` yourself, or the
-issue will never come back. An error without a version always brings the issue back.
-
-A message that could not be sent is tried again for 24 hours. If the service refuses only this one, the next ones leave
-without waiting for it. When you change the address of a channel, the messages still waiting go to the new address.
+- This button needs the [version of the application](configuration.md#packages), `VEILLE_RELEASE`, which must change
+  with each deployment. In PHP, it is by default the commit seen by the last `composer install`: if you deploy without
+  this command, set `VEILLE_RELEASE` yourself, or the issue will never come back. An error without a version always
+  brings the issue back.
+- A missed task does not have this button.
+- If the new version has already run something, wait until it has replaced the old one everywhere, then click "Resolve".
+  For a slow route, [the 5%](#what-sends-no-alert) count every server: it can come back while old servers still answer.
 
 ## When Veille itself stops
 
@@ -80,6 +78,11 @@ In the service, choose a period of one minute and a tolerance of five minutes, w
 
 ## What sends no alert
 
+- Slow routes and N+1 queries. They become issues when they happen five times in 24 hours. For a route, more than 5% of
+  its requests must also take over a second.
+- A queue that grows. In Laravel for PHP, schedule
+  [`queue:monitor`](https://laravel.com/docs/queues#monitoring-your-queues) and log an error when it fires `QueueBusy`:
+  the error becomes an issue, with its alert. Resolve it to be alerted the next time.
 - A task that the framework skips because of a condition, an overlap or another server. It is not a missed task.
 - The error rate of jobs and scheduled tasks that last more than six minutes. From about four minutes, this alert is
   not reliable: they count in the minute when they started, but Veille only knows them once they end. Their errors are

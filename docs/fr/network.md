@@ -1,4 +1,4 @@
-<!-- Translated from docs/network.md, git blob fab577fc4566d87c8a0678332c730170b4850a56 -->
+<!-- Translated from docs/network.md, git blob 2e35323da9e48bc47090b587ad929e2f14e0ab31 -->
 
 # Accès à distance et relais
 
@@ -50,22 +50,27 @@ La commande devient alors `ssh -N veille`.
 seuls les appareils de ce réseau peuvent ouvrir. C'est [gratuit pour un usage non
 commercial](https://tailscale.com/pricing), jusqu'à six utilisateurs. Une entreprise doit payer un abonnement.
 
-Lancez ces commandes sur le serveur, même si Veille tourne dans Docker. Si le serveur utilise déjà Tailscale, ne lancez
-que la dernière :
+Lancez ces commandes sur le serveur, même si Veille tourne dans Docker.
 
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up --accept-dns=false # Garde les réglages DNS du serveur.
-sudo tailscale serve --bg --https=8345 8345
-```
+1. Si le serveur n'utilise pas encore Tailscale, installez-le. La seconde commande affiche un lien : ouvrez-le pour vous
+   connecter et ajouter le serveur.
 
-1. La deuxième commande affiche un lien. Ouvrez-le pour vous connecter et ajouter le serveur.
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --accept-dns=false # Garde les réglages DNS du serveur.
+   ```
+
 2. Le nom du serveur sera public, dans le [registre des
-   certificats](https://tailscale.com/docs/how-to/set-up-https-certificates). S'il en dit trop, changez-le dans [la liste
-   de vos machines](https://console.tailscale.com/admin/machines) avant la troisième commande.
-3. La troisième commande affiche un autre lien la première fois. Ouvrez-le, **décochez « Tailscale Funnel »**, qui peut
-   ouvrir un serveur à tout Internet, et activez le HTTPS. La commande affiche alors l'adresse du tableau de bord, comme
-   `https://server.tail1234.ts.net:8345`.
+   certificats](https://tailscale.com/docs/how-to/set-up-https-certificates). S'il en dit trop, changez-le maintenant
+   dans [la liste de vos machines](https://console.tailscale.com/admin/machines).
+3. Ouvrez le tableau de bord à vos appareils avec la commande ci-dessous. La première fois, elle affiche un lien :
+   ouvrez-le, **décochez « Tailscale Funnel »**, qui peut ouvrir un serveur à tout Internet, et activez le HTTPS. Elle
+   affiche alors l'adresse du tableau de bord, comme `https://server.tail1234.ts.net:8345`.
+
+   ```bash
+   sudo tailscale serve --bg --https=8345 8345
+   ```
+
 4. Installez [Tailscale](https://tailscale.com/download) sur votre téléphone ou votre ordinateur, connectez-vous avec le
    même compte, et ouvrez cette adresse. La première fois, elle peut mettre une minute à répondre.
 
@@ -76,7 +81,7 @@ Avant de la laisser en place :
 - Par défaut, les appareils du réseau peuvent joindre tous les ports les uns des autres, même ceux que le pare-feu du
   serveur bloque. Si d'autres personnes utilisent ce réseau, limitez cela dans ses [règles
   d'accès](https://tailscale.com/docs/features/access-control/acls).
-- Le serveur doit se reconnecter au bout de 180 jours. Pour l'éviter, choisissez « Disable key expiry » dans le menu du
+- Le serveur doit se reconnecter au bout de 180 jours. Pour l'éviter, choisissez « Disable key expiry » dans le menu du
   serveur, dans la liste de vos machines.
 
 Pour fermer cette adresse, lancez `sudo tailscale serve --https=8345 off`. Pour sortir le serveur du réseau, lancez

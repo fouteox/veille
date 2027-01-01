@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob 5e60c39957b52272d29c4f5690907d016bc47423 -->
+<!-- Translated from docs/protocol.md, git blob bcd069094ff04d2f5b37424bae2a879754884ae0 -->
 
 # Protocole
 
@@ -65,8 +65,10 @@ Veille refuse une trame qui enfreint une de ces règles, et la compte comme perd
 - La classe, le message et la pile sont vides sans le drapeau 4.
 - `sample_percent` vaut 100 pour une entrée dont le statut est de 500 ou plus, ou avec le drapeau 4. À 100, le drapeau 1
   est présent. À 0, il est absent.
-- Seul un job a un numéro d'essai, une attente, une file ou le drapeau 32, et seule une tâche planifiée a le drapeau 64.
+- Un job a un numéro d'essai de 1 ou plus. Seul un job a un numéro d'essai, une attente, une file ou le drapeau 32, et
+  seule une tâche planifiée a le drapeau 64.
 - `repeat_max` ne dépasse pas `query_count`. Quand il vaut 0, `repeat_key` vaut 0 et `repeat_location` est vide.
+- Un détail a les drapeaux 1 et 2, et aucun autre que 16.
 
 ### Pile
 
@@ -94,10 +96,9 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
 - Une erreur est envoyée avec sa classe, son message et sa pile. Dans le message, les valeurs entre guillemets, les
   e-mails, les adresses IP, les jetons, les longs nombres et tout ce qui suit l'hôte dans une URL sont masqués, et la
   pile n'a pas d'arguments.
-- Une ligne du journal qui précède une erreur est masquée comme le message d'une erreur.
-  Les données qui l'accompagnent ne sont pas lues, sauf l'erreur qu'elle porte. Les lignes d'une erreur qui revient dans
-  son entrée sont celles qui précèdent sa dernière fois. En PHP, la même exception signalée de nouveau n'est pas une
-  autre fois.
+- Une ligne du journal qui précède une erreur est masquée comme le message d'une erreur. Les données qui l'accompagnent
+  ne sont pas lues, sauf l'erreur qu'elle porte. Quand une erreur se répète dans la même entrée, ses lignes sont celles
+  qui précèdent sa dernière occurrence. En PHP, la même exception signalée de nouveau n'est pas une nouvelle occurrence.
 - Une ligne de tout le journal garde ses nombres jusqu'à huit chiffres, sauf après un mot qui annonce un secret, un
   téléphone ou une carte. Les données qui l'accompagnent suivent son texte sous la forme `nom=valeur`, et tout texte y
   devient `?`.
@@ -121,8 +122,8 @@ et n'est alors pas masquée. Laravel et Doctrine n'écrivent jamais leurs valeur
 | Application, file, serveur, version, tâche planifiée, `repeat_location` | 255 octets | Tronqués |
 | Libellé d'un détail | 12 288 octets | Tronqué, drapeau 16 |
 | Détails d'une entrée | 1 000 détails, et 128 Kio pour toute l'écriture | Le reste est abandonné, drapeau 8. `query_count` reste exact |
-| Lignes du journal | Les 20 dernières avant chaque erreur, de 1 024 octets chacune | Les plus anciennes ne sont pas envoyées. Une ligne trop longue est tronquée, drapeau 16 |
-| Ligne de tout le journal | 1 024 octets, avec ses données | Tronquée, drapeau 16 |
+| Lignes du journal | Les 20 dernières avant chaque erreur, de 1 024 octets chacune | Les plus anciennes ne sont pas envoyées. Une ligne trop longue est tronquée, drapeau 16 |
+| Ligne de tout le journal | 1 024 octets, avec ses données | Tronquée, drapeau 16 |
 | Lot | 1 024 événements, et 256 Kio avant compression | Un nouveau lot commence |
 
 ### Pertes

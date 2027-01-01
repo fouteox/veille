@@ -1,11 +1,11 @@
-<!-- Translated from docs/maintenance.md, git blob f656523b5b820af3a02877aa74bc3c9dcec976b3 -->
+<!-- Translated from docs/maintenance.md, git blob 9eecc3e63591d2b8352279314e4bf7cf5f8f4753 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
 ## Mettre à jour
 
 Le paquet et Veille portent le même numéro de version : mettez les deux à jour. Les données et les clés sont conservées.
-Avant une nouvelle version mineure, comme la 0.4, lisez ses [notes de
+Avant une nouvelle version mineure, comme la 0.8, lisez ses [notes de
 version](https://github.com/fouteox/veille/releases).
 
 - **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`, ou

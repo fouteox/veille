@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob 6bbbb13934b198d2433f18414b99f5e64d882864 -->
+<!-- Translated from docs/laravel-rust.md, git blob a0da77b5964c201da68010027718c03fd1ca4c95 -->
 
 # Laravel for Rust
 
@@ -32,8 +32,9 @@ dans le tableau de bord en quelques secondes.
 Les traces que vous exportez avec les variables `OTEL_*` arrivent toujours à votre exportateur. Le crate ajoute sa
 propre tâche planifiée, `veille:announce-schedule`, qui dit à Veille quand les autres doivent s'exécuter.
 
-Si votre application reste en 0.5 ou en 0.6, `cargo update` peut ajouter la 0.7 à côté pour ce crate, et la compilation
-échoue alors. Redonnez la même version aux deux, ici la 0.5.0 :
+Si votre application reste en 0.5 ou en 0.6, `cargo update` peut ajouter la 0.7 à côté pour ce crate. La compilation
+échoue alors et demande un pilote de base de données, même si vous en avez un. Redonnez la même version aux deux, ici la
+0.5.0 :
 
 ```bash
 cargo update --package laravel-rust@0.7.0 --precise 0.5.0
@@ -72,8 +73,8 @@ Avec `"line-tables-only"`, les fonctions asynchrones perdent leur nom, et leurs 
 que leur ligne change.
 
 À sa première erreur, le processus charge de quoi nommer les fonctions, et le garde. Une nouvelle application passe
-alors d'environ 60 à 70 Mo de mémoire, et à environ 85 Mo avec ce profil. Les lignes des dépendances
-ajouteraient plus de 250 Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
+alors d'environ 60 à 80 Mo de mémoire, et à environ 95 Mo avec ce profil. Les lignes des dépendances ajouteraient plus
+de 250 Mo. La mémoire augmente avec l'application : tenez-en compte si vous fixez une limite.
 
 ## Réglages
 
@@ -101,8 +102,7 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
   [Tout le journal](configuration.md#tout-le-journal) a aussi les lignes de cette tâche, mais sans lien avec leur requête.
 - Le travail d'une commande déclarée `long_running`, erreurs comprises.
 - Un appel sortant qui ne passe pas par le client HTTP de Laravel.
-- En dessous d'une erreur, une ligne qu'une dépendance écrit dans le journal, ou que l'application écrit avec le crate
-  `log` au lieu de `tracing`.
+- Une ligne qu'une dépendance écrit dans le journal, quand son niveau est inférieur à une erreur.
 - L'erreur d'un job dont le contenu est illisible, et une requête SQL en échec dont l'application ne signale pas
   l'erreur.
 - La durée d'une requête SQL qui échoue.

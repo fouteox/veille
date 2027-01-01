@@ -3,7 +3,7 @@
 ## Update
 
 The package and Veille share the same version number, so update both. The data and the keys are kept. Before a new minor
-version, such as 0.4, read its [release notes](https://github.com/fouteox/veille/releases).
+version, such as 0.8, read its [release notes](https://github.com/fouteox/veille/releases).
 
 - **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`, or
   `php bin/console veille:restart` in Symfony. The new program is downloaded before the old one stops. If the download

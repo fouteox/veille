@@ -16,6 +16,10 @@ php artisan veille
 The second command downloads Veille, starts it and prints the address of the dashboard. Open a page of your application:
 its route appears within seconds. `php artisan veille:url` prints the address again.
 
+Set `APP_NAME` before you start Veille. An application that changes its name later [starts again without its
+history](installation.md#several-applications), and the dashboard still opens on the former name, which cannot be
+removed.
+
 `php artisan dev` now starts Veille too, and so does `composer dev` if it runs this command. To leave Veille out, call
 `\Illuminate\Foundation\DevCommands::except('veille')` in the `boot()` method of a service provider.
 

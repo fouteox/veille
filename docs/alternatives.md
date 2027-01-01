@@ -10,6 +10,7 @@ December 2026: check their own sites before you choose.
 | Nightwatch | On Laravel's servers, in the region that you choose | A free plan, then paid ones |
 | Pulse | In your application, with MySQL, MariaDB or PostgreSQL | Free, MIT |
 | Telescope | In your application, with its database or another one | Free, MIT |
+| Messenger Monitor | In your Symfony application, with its database | Free, MIT |
 | Sentry, self-hosted | On your server, with the databases that it starts | Free, [Fair Source](https://github.com/getsentry/self-hosted/blob/master/LICENSE.md) |
 
 ## Nightwatch
@@ -23,7 +24,7 @@ Choose Nightwatch if:
 - you do not want to host the dashboard and its data. Nightwatch is
   [fully managed](https://laravel.com/nightwatch/pricing) by the team behind Laravel: you only run its agent;
 - you also want to follow your mail, your notifications and your cache, which Veille does not record;
-- you want an issue for each slow job too, or your own thresholds. Veille has neither;
+- you also want an issue for each slow job, command or scheduled task, or your own thresholds. Veille has neither;
 - your team needs one account for each person, or wants to assign issues. Veille has a single password;
 - you want to see which users met an error. Veille only counts them;
 - your application uses a version of Laravel older than 13.17, or of PHP older than 8.4.
@@ -37,8 +38,8 @@ Choose Veille if:
 
 ## Pulse
 
-[Pulse](https://laravel.com/docs/pulse) adds a dashboard to your application, with its slow routes, slow jobs and most
-active users. It shows totals, not what happened in one request.
+[Pulse](https://laravel.com/docs/pulse) adds a dashboard to your application, with its slow routes, slow jobs, slow
+queries, errors, queues and most active users. It shows totals, not what happened in one request.
 
 Choose Pulse if these totals are enough, or to follow your cache and the processor, memory and disk of your servers.
 Choose Veille to go from an error or a slow route to the request behind it, and to be [alerted](alerts.md) of new
@@ -50,6 +51,14 @@ errors.
 models and cache. It is made for local development more than for production.
 
 The two do not compete: use Telescope where you write the code, and Veille where your users are.
+
+## Messenger Monitor
+
+[Messenger Monitor](https://github.com/zenstruck/messenger-monitor-bundle) adds to a Symfony application a page with the
+workers, transports, schedules and messages of Messenger. It can send a failed message again, which Veille cannot.
+
+Choose it if you only want to follow Messenger. Choose Veille to also see the requests, their queries and their errors,
+and to be alerted. The two work well together.
 
 ## Sentry
 

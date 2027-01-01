@@ -133,6 +133,7 @@ it('works in an application that has only the core of Symfony', function (string
     expect($veille->frames()->entries()->rows('label', 'status', 'exception_class'))->toBe([$entry]);
 })->with([
     ['answer', [RouteLabel::UNMATCHED, 200, '']],
+    ['clear', [RouteLabel::UNMATCHED, 200, '']],
     ['fail', [RouteLabel::UNMATCHED, 500, 'LogicException']],
     ['exit', [RouteLabel::UNMATCHED, 200, '']],
 ]);

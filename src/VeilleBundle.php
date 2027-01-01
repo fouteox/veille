@@ -84,7 +84,7 @@ final class VeilleBundle extends AbstractBundle
             ->args([service('veille.tracker'), service('request_stack'), service('veille.route_paths')])
             ->tag('kernel.event_subscriber');
         // The application may have neither messages nor scheduled tasks: nothing calls these two.
-        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker'), self::sqsReadsContent()])->tag('kernel.event_subscriber');
+        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker'), self::sqsComparesContent()])->tag('kernel.event_subscriber');
         $services->set('veille.recorder.schedule', ScheduleRecorder::class)
             ->args([service('veille.tracker'), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid(), service('event_dispatcher')])
             ->tag('kernel.event_subscriber');
@@ -96,7 +96,7 @@ final class VeilleBundle extends AbstractBundle
         $services->set('veille.recorder.log', LogRecorder::class)->args([service('veille.tracker')]);
     }
 
-    private static function sqsReadsContent(): bool
+    private static function sqsComparesContent(): bool
     {
         $sqs = 'symfony/amazon-sqs-messenger';
 
@@ -128,7 +128,10 @@ final class VeilleBundle extends AbstractBundle
     private static function storage(ContainerBuilder $container): string
     {
         $shared = $container->hasParameter('kernel.share_dir') ? $container->getParameter('kernel.share_dir') : null;
+        $cache = $container->getParameter('kernel.cache_dir');
 
-        return is_string($shared) && $shared !== $container->getParameter('kernel.cache_dir') ? $shared : '%kernel.project_dir%/var';
+        // Without its own setting, it is the cache. "cache:clear" builds the container in a folder next to it, where only
+        // the last character changes.
+        return is_string($shared) && is_string($cache) && substr($shared, 0, -1) !== substr($cache, 0, -1) ? $shared : '%kernel.project_dir%/var';
     }
 }

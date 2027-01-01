@@ -240,12 +240,13 @@ test.describe('on a phone', () => {
     await expect(page.locator('nav [aria-current] .short')).toHaveText('Jobs')
     await expect(page.locator('nav [aria-current]')).toBeInViewport({ratio: 1})
     await settled(page)
+    // The browser only shows the focus after a key, which moves it: once further down, it would move the page too.
+    await page.keyboard.press('Tab')
     // The lamp steps aside on the way down, and comes back on the way up. At the very end, it covers nothing.
     await expect(lamp).toBeInViewport({ratio: 1})
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
     await expect(lamp).not.toBeInViewport()
-    // Nor does the keyboard reach it out of sight. The browser only shows the focus after a key.
-    await page.keyboard.press('Shift')
+    // Nor does the keyboard reach it out of sight.
     await lamp.focus()
     await expect(lamp).toBeInViewport({ratio: 1})
     await lamp.blur()
@@ -257,6 +258,22 @@ test.describe('on a phone', () => {
     await expect(lamp).toBeInViewport({ratio: 1})
     await lamp.click()
     await expect(page.locator('#traffic')).toBeInViewport({ratio: 1})
+  })
+
+  test('the dates of a chart do not touch each other', async ({page, api}) => {
+    const start = chart.now - 7 * 86_400
+    api.answers['charts/exceptions?period=7d'] = {...chart, start, step: 7200, points: [[start, 10, 0, null]]}
+    await page.setViewportSize({width: 320, height: 740})
+    await page.goto('/exceptions?period=7d')
+    await page.getByRole('button', {name: 'Show the chart'}).click()
+    await writeAsPhones(page)
+    const dates = page.locator('.dates text:visible')
+    expect(await dates.count()).toBeGreaterThan(2)
+    const boxes = await dates.evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect()).map(({left, right}) => ({left, right}))
+    )
+    for (const [index, {left}] of boxes.slice(1).entries())
+      expect(left).toBeGreaterThan(boxes[index]?.right ?? Infinity)
   })
 })
 

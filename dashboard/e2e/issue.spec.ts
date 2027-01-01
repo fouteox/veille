@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test'
-import {issues, listed, occurrence} from './data.ts'
+import {issues, listed, logged, occurrence} from './data.ts'
 import {expect, settled, test, texts} from './fixtures.ts'
 
 const panel = (page: Page) => page.locator('.issue')
@@ -31,9 +31,9 @@ test('an issue shows what it is, its chart over seven days and its occurrences',
   // Even without an occurrence in the period, it says where to look.
   await expect(panel(page)).toContainText('Last seen in GET /a')
   expect(await texts(panel(page).locator('.figures > div'))).toEqual([
-    'Times 1,234more than 100 users',
-    'First 2d agoversion v1',
-    'Last 12h agoversion v2'
+    'Times 1,234 more than 100 users',
+    'First 2d ago version v1',
+    'Last 12h ago version v2'
   ])
   const stack = panel(page).getByRole('button', {name: 'stack'})
   await expect(stack).toHaveText('Show the stack, 2 lines')
@@ -50,7 +50,7 @@ test('an issue shows what it is, its chart over seven days and its occurrences',
   await expect(rows(page).locator('.red')).toHaveText(['500', 'Failed for good'])
 })
 
-test('an error comes with what the log said just before', async ({page}) => {
+test('an error comes with what the log said just before', async ({page, api}) => {
   await page.goto('/issues/3')
   const lines = panel(page).getByRole('listitem')
   await expect(panel(page).getByRole('heading', {name: 'Log before the last error'})).toBeVisible()
@@ -65,8 +65,13 @@ test('an error comes with what the log said just before', async ({page}) => {
   await panel(page).getByRole('button', {name: 'Show the 6 lines'}).click()
   await expect(lines).toHaveCount(6)
   await expect(lines.first()).toContainText('Cart opened')
-  await panel(page).getByRole('button', {name: 'Show the last lines only'}).press('Enter')
+  await panel(page).getByRole('button', {name: 'Show the last lines only', expanded: true}).press('Enter')
   await expect(lines).toHaveCount(5)
+
+  api.answers['issues/6'] = {issue: issues.repeated, occurrences: [], log: [logged('Alone', 'info', 1)]}
+  await page.goto('/issues/6')
+  await expect(lines).toHaveText(/Alone/)
+  await expect(panel(page).getByRole('button', {name: /lines/})).toHaveCount(0)
 
   await page.goto('/issues/4')
   await expect(panel(page)).toContainText('api.test answered 503')
@@ -226,11 +231,15 @@ test('with a repository, an issue leads to its code and to the form of a new iss
   expect(form.origin + form.pathname).toBe('https://github.com/acme/shop/issues/new')
   expect(form.searchParams.get('title')).toBe('Refusal: balance')
   expect(form.searchParams.get('body')).toMatch(/#L1\nhttp:.*\/issues\/3\?period=7d$/)
+  // So does the line that repeats a query.
+  api.answers['issues/6'] = {issue: issues.repeated, occurrences: [], log: []}
+  await page.goto('/issues/6')
+  await expect(panel(page).locator('.stack a')).toHaveAttribute('href', `${shop.address}/blob/HEAD/app/Blog.php#L14`)
 
   // Bitbucket has no issues.
   const bitbucket = {...shop, service: 'bitbucket', address: 'https://bitbucket.org/acme/shop'}
   api.answers['applications'] = [{...application, repository: bitbucket}]
-  await page.reload()
+  await page.goto('/issues/3?period=7d')
   await expect(panel(page).locator('.stack a')).toHaveAttribute('href', `${bitbucket.address}/src/v2/app/A.php#lines-1`)
   await expect(link).toHaveCount(0)
 })

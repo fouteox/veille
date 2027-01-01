@@ -148,6 +148,24 @@ for (const [language, {home, docs, menu, search, found, headings, levels}] of Ob
   })
 }
 
+test('the search finds a word that French writes after an apostrophe', async ({page}) => {
+  await page.goto(french.home)
+  await page.getByRole('button', {name: french.search}).click()
+  await page.getByRole('textbox', {name: french.search}).fill('échantillonnage')
+  await expect(page.getByRole('dialog').getByRole('link', {name: 'Limites connues'}).first()).toBeVisible()
+})
+
+test('a shared link shows the issues in the language of its page', async ({page, request, baseURL}) => {
+  const images = []
+  for (const {home} of Object.values(languages)) {
+    await page.goto(home)
+    const image = (await page.locator('meta[property="og:image"]').getAttribute('content')) ?? ''
+    expect((await request.get(new URL(new URL(image).pathname, baseURL).href)).status()).toBe(200)
+    images.push(image)
+  }
+  expect(new Set(images).size).toBe(images.length)
+})
+
 for (const width of [360, 1280]) {
   test(`what each setting does can be read without scrolling its table, ${width} px wide`, async ({page}) => {
     await page.setViewportSize({width, height: 740})

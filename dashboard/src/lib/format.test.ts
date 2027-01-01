@@ -30,12 +30,12 @@ test('a duration has three digits', () => {
 })
 
 test('beyond a minute, a duration has two units', () => {
-  expect([59_950_000, 61_600_000, 3_599_499_999, 3_599_500_000, 266_700_000_000].map(duration)).toEqual([
+  expect([59_950_000, 61_600_000, 3_599_499_999, 3_599_500_000, 268_500_000_000].map(duration)).toEqual([
     '1m 0s',
     '1m 2s',
     '59m 59s',
     '1h 0m',
-    '74h 5m'
+    '74h 35m'
   ])
   expect(plain(m.duration_min({minutes: 1, seconds: 2}, inFrench))).toBe('1 min 2 s')
   expect(plain(m.duration_h({hours: 1, minutes: 5}, inFrench))).toBe('1 h 5 min')

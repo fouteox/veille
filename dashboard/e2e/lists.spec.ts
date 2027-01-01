@@ -127,7 +127,7 @@ test('an empty list is good news, not a failure', async ({page, api}) => {
   await expect(rows(page).locator('.red')).toHaveText(['500'])
   api.answers['slow-requests'] = []
   await refresh(page).click()
-  await expect(page.getByRole('status').last()).toHaveText('No request took longer than 1s.')
+  await expect(page.getByRole('status').last()).toHaveText('No request took longer than 1s in this period.')
 })
 
 test('the period is in the address and follows from one screen to the next', async ({page}) => {
@@ -228,7 +228,7 @@ test('the chart of one route is read with the keyboard', async ({page}) => {
   // Its new title is what a screen reader says.
   await expect(page).toHaveTitle('GET /a · Routes · Veille')
   await expect(rows(page)).toHaveClass(/chosen/)
-  await expect(page.locator('.drawing > svg > text')).toHaveText(['10', 'p95, scale to 1s', '20:00'])
+  await expect(page.locator('.drawing > svg > text, .dates text')).toHaveText(['10', 'p95, scale to 1s', '20:00'])
   // Ten calls, none, then four, one of them with an error. The line of the durations stops where nothing was measured, and
   // the smallest one is not on the axis.
   await expect(page.locator('.chart .failed')).toHaveCount(1)
@@ -251,7 +251,7 @@ test('the chart of one route is read with the keyboard', async ({page}) => {
   expect(await slider.boundingBox()).toEqual(await page.locator('.chart .drawing > svg').boundingBox())
   await expect(reading).toBeEmpty()
   // The browser only shows the focus after a key.
-  await page.keyboard.press('Shift')
+  await page.keyboard.press('Tab')
   await slider.focus()
   await expect(reading).toHaveText(last)
   await expect(drawing).toHaveCSS('outline-style', 'solid')
@@ -358,7 +358,7 @@ test('jobs and queues, then the runs of one job', async ({page, api}) => {
 
 test('without anything to show, the order can still be changed', async ({page}) => {
   await page.goto('/runs/task/3?order=longest')
-  await expect(page.getByRole('status').last()).toHaveText('No runs to show.')
+  await expect(page.getByRole('status').last()).toHaveText('No runs in this period.')
   await expect(page.getByRole('group', {name: 'Order'}).locator('[aria-current]')).toHaveText('Longest')
   // Only a job, a command or a task has runs.
   await page.goto('/runs/request/3')

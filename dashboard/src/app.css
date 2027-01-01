@@ -90,6 +90,8 @@ code {
     monospace;
   white-space: normal;
   overflow-wrap: anywhere;
+  /* A text written from right to left does not move what follows it. */
+  unicode-bidi: isolate;
 }
 /* The method or the kind, before the name. */
 em {
@@ -158,6 +160,12 @@ option {
 button:hover,
 .button:hover {
   background: var(--soft);
+}
+/* What was asked is on its way. */
+[aria-disabled='true'] {
+  opacity: 0.6;
+  transition: opacity 0.2s 0.15s;
+  cursor: progress;
 }
 button.link {
   display: inline;

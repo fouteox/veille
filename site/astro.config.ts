@@ -10,7 +10,13 @@ export default defineConfig({
   site: 'https://veille.fadogen.app',
   trailingSlash: 'always',
   redirects: {'/docs': '/docs/installation/', '/fr/docs': '/fr/docs/installation/'},
-  markdown: {processor: satteri({mdastPlugins: [githubMarkdown]})},
+  markdown: {
+    processor: satteri({
+      mdastPlugins: [githubMarkdown],
+      // The search splits words at a straight apostrophe only: with the other one, "l’adresse" hides "adresse".
+      features: {smartPunctuation: {quotes: false}}
+    })
+  },
   integrations: [
     starlight({
       title: 'Veille',

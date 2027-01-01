@@ -48,18 +48,20 @@ test.describe('with several applications', () => {
 
     api.asked.length = 0
     await page.getByRole('link', {name: 'Issues'}).click()
-    await expect(page).toHaveURL('/issues?app=2&period=7d')
     await page.getByRole('link', {name: 'Unreadable'}).click()
     await expect(page).toHaveURL('/issues/3?app=2&period=7d')
     await settled(page)
     await page.getByRole('button', {name: 'Resolve'}).click()
     await expect(page.getByText('Resolved', {exact: true})).toBeVisible()
     expect(api.changes).toEqual([{id: '3?app=2', state: {state: 'resolved'}}])
-    // The list of the applications is the same for all.
-    expect(api.asked.filter(path => !path.includes('app=2'))).toEqual([])
     await page.getByRole('link', {name: 'Back'}).click()
     await page.getByRole('link', {name: 'Errors'}).click()
     await expect(page.getByRole('link', {name: 'Alpha'})).toHaveAttribute('href', '/issues/3?app=2&period=7d')
+    await page.getByRole('link', {name: 'Log', exact: true}).click()
+    await page.getByRole('button', {name: 'Show older lines'}).click()
+    await expect(page.locator('tbody tr')).toHaveCount(6)
+    await expect(page.locator('tbody a').last()).toHaveAttribute('href', '/traces/7?app=2&period=7d')
+    expect(api.asked.filter(path => !path.includes('app=2'))).toEqual([])
   })
 
   test('an issue leads to the list of the other application, where the same number is another issue', async ({
@@ -67,13 +69,18 @@ test.describe('with several applications', () => {
   }) => {
     await page.goto('/issues/3?app=2')
     await settled(page)
+    const held = Promise.withResolvers<Route>()
+    await page.route('**/api/issues/3?app=2', route => held.resolve(route))
     await page.getByRole('button', {name: 'Resolve'}).click()
-    await expect(page.getByText('Resolved', {exact: true})).toBeVisible()
     await expect(page.getByRole('link', {name: 'Back'})).toHaveAttribute('href', '/issues?app=2')
     await page.getByRole(menu).getByRole('combobox', {name: 'Application'}).selectOption('1')
     await expect(page).toHaveURL('/issues')
     const first = page.locator('tbody tr').first()
     await expect(first).toContainText(issues.exception.exception_class)
+    // Even when the answer comes that late.
+    const counted = page.waitForResponse('**/api/traffic')
+    await (await held.promise).fulfill({status: 204})
+    await counted
     await expect(first.getByRole('button')).toHaveText(['Resolve', 'Ignore'])
   })
 

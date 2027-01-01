@@ -36,6 +36,7 @@ final class SymfonyApplication
         public readonly LoggerInterface $logger,
         public readonly LoggerInterface $paymentLogger,
         public readonly LoggerInterface $securityLogger,
+        public readonly LoggerInterface $deprecationLogger,
         public readonly TestHandler $log,
         public readonly Environment $twig,
         public readonly HttpClientInterface $http,

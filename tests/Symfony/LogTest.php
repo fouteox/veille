@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Veille\Entries\EntryKind;
 use Veille\Tests\Support\SymfonyApplication;
 
@@ -65,13 +66,22 @@ it('counts an exception once when the application logs it and lets it through', 
 
 it('leaves the refusals and the deprecations, that no one can count', function () {
     $this->start(['VEILLE_LOGS' => 'true']);
-    $this->application()->work = static fn () => trigger_deprecation('acme/shop', '1.0', 'Too old');
+    $this->application()->work = static fn (SymfonyApplication $app) => $app->deprecationLogger->warning('Too old');
 
     $this->visit('/missing');
     $this->visit('/orders/42');
 
     expect($this->frames()->details())->toBeEmpty()
         ->and($this->frames()->entries()->rows('exception_class'))->toBe([[''], ['']]);
+});
+
+it('keeps a refusal that the application logs itself', function () {
+    $this->start(['VEILLE_LOGS' => 'true']);
+    $this->application()->work = static fn (SymfonyApplication $app) => $app->logger->warning('Order unknown', ['exception' => new NotFoundHttpException]);
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Order unknown']]);
 });
 
 it('masks every message when the setting asks for it', function () {

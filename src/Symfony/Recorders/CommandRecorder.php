@@ -85,7 +85,12 @@ final class CommandRecorder implements EventSubscriberInterface
             if ($tracker->isRunning($event->getInput())) {
                 // The end of the process finishes the entry.
                 $tracker->release();
-                $tracker->status = $event->getExitCode() === 0 ? 200 : 500;
+                $isStopped = $event->getInterruptingSignal() !== null;
+                $tracker->status = $isStopped || $event->getExitCode() === 0 ? 200 : 500;
+                if ($isStopped && $tracker->current !== null) {
+                    // By a person or a deployment, for example when it never ends: only what it reported counts.
+                    $tracker->current->onlyFailure = true;
+                }
             }
         });
     }

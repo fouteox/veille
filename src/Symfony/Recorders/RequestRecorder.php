@@ -8,11 +8,13 @@ use Closure;
 use Override;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\FinishRequestEvent;
 use Symfony\Component\HttpKernel\Event\KernelEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
 use Veille\Entries\EntryKind;
@@ -104,14 +106,7 @@ final class RequestRecorder implements EventSubscriberInterface
 
     public function responded(ResponseEvent $event): void
     {
-        $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
-            $this->answered = true;
-            $tracker->status = $event->getResponse()->getStatusCode();
-            if ($tracker->status >= 500 && $this->thrown !== null) {
-                $tracker->report($this->thrown);
-            }
-            $this->thrown = null;
-        });
+        $this->onRequest($event, fn (EntryTracker $tracker) => $this->answer($tracker, $event->getResponse()));
     }
 
     /** Without a response, the exception goes on to the error handler of PHP: nothing else may come. */
@@ -130,19 +125,34 @@ final class RequestRecorder implements EventSubscriberInterface
     }
 
     /** The response is gone. What the application still does has not delayed it. */
-    public function sent(KernelEvent $event): void
+    public function sent(TerminateEvent $event): void
     {
-        $this->onRequest($event, function (EntryTracker $tracker): void {
-            if (! $tracker->isFollowingUp()) {
-                $this->answered = false;
-                $tracker->follow($tracker->finish($tracker->status));
+        $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
+            if ($tracker->isFollowingUp()) {
+                return;
             }
+            if (! $this->answered) {
+                // A listener of the application fails for every response: Symfony sends its error page without the next ones.
+                $this->answer($tracker, $event->getResponse());
+            }
+            $this->answered = false;
+            $tracker->follow($tracker->finish($tracker->status));
         });
     }
 
     public function terminated(KernelEvent $event): void
     {
         $this->onOutermost($event, static fn (EntryTracker $tracker) => $tracker->closeFollowUp());
+    }
+
+    private function answer(EntryTracker $tracker, Response $response): void
+    {
+        $this->answered = true;
+        $tracker->status = $response->getStatusCode();
+        if ($tracker->status >= 500 && $this->thrown !== null) {
+            $tracker->report($this->thrown);
+        }
+        $this->thrown = null;
     }
 
     /** @param Closure(EntryTracker): mixed $record called unless a command or a job asked for this page */

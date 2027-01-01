@@ -247,6 +247,13 @@ it('keeps the status that the application chooses last', function () {
     expect($this->frames()->entries()->rows('status'))->toBe([[418]]);
 });
 
+it('keeps the status and the error of a page whose response a listener refuses each time', function () {
+    $this->listen(KernelEvents::RESPONSE, static fn (ResponseEvent $event) => $event->isMainRequest() ? throw new LogicException('No header') : null);
+
+    expect($this->visit('/orders/42')->getStatusCode())->toBe(500)
+        ->and($this->frames()->entries()->rows('status', 'message'))->toBe([[500, 'No header']]);
+});
+
 it('sends at once an error that is logged after the response', function () {
     $this->application()->afterResponse = static fn (SymfonyApplication $app) => $app->logger->error('Printer off');
 

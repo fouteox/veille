@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
@@ -282,4 +283,29 @@ it('names the command that waited in a queue, without its arguments', function (
     emptyQueue();
 
     expect($this->frames()->entries()->rows('label'))->toBe([['artisan about'], ['artisan about']]);
+});
+
+it('does not give to another task the line of an error that comes once a task is started in the background', function () {
+    config(['veille.logs' => true]);
+    app()->instance(Schedule::class, $schedule = new Schedule);
+    $schedule->call(static fn () => null)->name('import');
+    $schedule->exec('true')->runInBackground();
+    event(new CommandStarting('schedule:run', new ArrayInput([]), new NullOutput));
+    // After Veille, which listens from the start of the command.
+    Event::listen(ScheduledTaskFinished::class, static fn (ScheduledTaskFinished $event) => $event->task->runInBackground ? throw new LogicException('No stock') : null);
+    Artisan::call('schedule:run');
+    app(EntryTracker::class)->processEnded();
+
+    $frames = $this->frames();
+    expect($frames->details(EntryKind::Line)->sole()->id('entry_id'))->not->toBe($frames->entries()[0]->id('entry_id'));
+});
+
+it('holds no longer a finished entry once another one begins', function () {
+    $tracker = app(EntryTracker::class);
+    $finished = WeakReference::create($tracker->begin(EntryKind::Request, 'GET /orders'));
+    $tracker->finish(200);
+
+    $tracker->begin(EntryKind::Request, 'GET /orders');
+
+    expect($finished->get())->toBeNull();
 });

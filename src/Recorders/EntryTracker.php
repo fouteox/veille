@@ -80,7 +80,7 @@ final class EntryTracker
 
     public function begin(EntryKind $kind, string $label, ?TraceContext $trace = null, ?float $startedAt = null): Entry
     {
-        $this->settled = null;
+        $this->settled = $this->finished = null;
 
         return $this->current = new Entry($kind, $label, $trace ?? TraceContext::start($this->samplePercent()), $this->origin, $startedAt);
     }
@@ -250,7 +250,7 @@ final class EntryTracker
      */
     public function log(string $level, string $message, array $context, ?Throwable $error = null): void
     {
-        // Before its line, which does not precede it.
+        // The error first: its own line is not one of those that precede it.
         if (in_array($level, self::ERRORS, true)) {
             $error ??= array_find($context, static fn (mixed $value): bool => $value instanceof Throwable);
             // The framework also logs each exception that is reported. Already known, it counts only once.

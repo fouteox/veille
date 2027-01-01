@@ -24,8 +24,8 @@ Self-hosted monitoring for Laravel and Symfony
 Veille shows the requests, jobs, commands and scheduled tasks of your applications, with their SQL queries and errors.
 It supports [Laravel for PHP](https://laravel.com), [Laravel for Go](https://github.com/laravel/go-framework), [Laravel
 for Rust](https://crates.io/crates/laravel-rust) and [Symfony](https://symfony.com). You add a package to each
-application and run one program, which keeps its data in SQLite. It is an open source alternative to
-Laravel Nightwatch: see [how they compare](docs/alternatives.md).
+application and run one program, which keeps its data in SQLite. It is an open source alternative to Laravel Nightwatch:
+see [how they compare](https://veille.fadogen.app/docs/alternatives/).
 
 ## What it does
 
@@ -122,7 +122,7 @@ The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/doc
 
 - [Laravel for PHP](https://veille.fadogen.app/docs/laravel/), [Laravel for
   Go](https://veille.fadogen.app/docs/laravel-go/), [Laravel for Rust](https://veille.fadogen.app/docs/laravel-rust/)
-  and [Symfony](docs/symfony.md): settings, and what is not recorded
+  and [Symfony](https://veille.fadogen.app/docs/symfony/): settings, and what is not recorded
 - [Configuration](https://veille.fadogen.app/docs/configuration/), [alerts](https://veille.fadogen.app/docs/alerts/) and
   [coding assistants](https://veille.fadogen.app/docs/assistants/)
 - [Remote access and relays](https://veille.fadogen.app/docs/network/): an SSH tunnel, Tailscale, a domain name, an

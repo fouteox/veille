@@ -1,4 +1,4 @@
-<!-- Translated from docs/symfony.md, git blob 2f3ec91dea270eec0c47f0be2cb63a6ca18191e5 -->
+<!-- Translated from docs/symfony.md, git blob 0f9032e0e7046e944b2918fe87153e2fcbfccc35 -->
 
 # Symfony
 
@@ -34,6 +34,9 @@ workers:
 Les autres pages de cette documentation écrivent `php artisan`, la commande de Laravel. Dans Symfony, les commandes de
 Veille ont les mêmes noms, après `php bin/console`. Là où ces pages écrivent `storage/veille`, lisez
 `var/share/prod/veille`, avec le nom de votre environnement, ou `var/veille` si `APP_SHARE_DIR` n'est pas défini.
+
+Si vous passez de `php bin/console veille` à Docker, arrêtez Veille et supprimez ce dossier, avec les données qu'il
+contient. Sinon, le paquet continue d'envoyer à cet endroit.
 
 ## Sur un serveur
 
@@ -98,15 +101,19 @@ par défaut le commit vu par le dernier `composer install` : donnez-lui une val
 
 ## Messages et tâches planifiées
 
-Veille montre les messages de Messenger comme des jobs, avec le nom de leur classe, et leur transport comme file. Un
-message appartient à la trace de la requête qui l'a envoyé. Son temps d'attente n'est connu que pour le premier essai.
+Veille montre comme des jobs les messages que traite un worker de Messenger, avec le nom de leur classe, et leur
+transport comme file. Un message appartient à la trace de la requête qui l'a envoyé. Son temps d'attente n'est connu que
+pour le premier essai. Un message traité aussitôt, sans transport ou avec `sync://`, n'est pas un job : ce qu'il fait
+compte dans la requête.
 
 Les messages de Scheduler sont des tâches planifiées. Si un planning en envoie un à un autre transport, le worker de ce
-transport a ensuite un job. Veille signale une [tâche non lancée](alerts.md) quand le worker du planificateur redémarre,
-à ces conditions :
+transport a ensuite un job. Quand le worker du planificateur redémarre, Veille signale une [tâche non lancée](alerts.md)
+si elle a une expression cron sans délai aléatoire (*jitter*) : Veille ne peut pas savoir quand finit une période ou un
+tel délai.
 
-- La tâche a une expression cron, sans délai aléatoire (*jitter*) : personne d'autre ne sait quand finit une période ou
-  un délai aléatoire.
+- Si un planning est `stateful`, comme l'est `default` dans les nouvelles applications, ces signalements attendent la
+  première tâche que le worker exécute. Les tâches manquées de ce planning n'en ont pas : Symfony les exécute lui-même
+  quand le worker redémarre.
 - Une tâche qui occupe le worker plus de cinq minutes retarde les autres, et Veille dit alors que le planificateur est
   arrêté. Envoyez les longues tâches à un transport qui a son propre worker, avec `RedispatchMessage`.
 - Si plusieurs workers se partagent les plannings, Veille voit seulement qu'ils sont tous arrêtés, pas que l'un d'eux
@@ -115,22 +122,25 @@ transport a ensuite un job. Veille signale une [tâche non lancée](alerts.md) q
 ## Ce que Veille reçoit du journal
 
 Veille reçoit les lignes que l'application écrit avec Monolog, quel que soit le niveau de ses *handlers*. Celles de
-Symfony et de Doctrine ne comptent qu'à partir d'un avertissement, et les annonces d'obsolescence (*deprecations*)
-jamais. Le reste est le même [que partout](configuration.md#le-journal-avant-une-erreur).
+Symfony et de Doctrine ne comptent qu'à partir d'un avertissement. Les annonces d'obsolescence (*deprecations*) ne
+comptent jamais, ni les exceptions que Symfony transforme en réponse 4xx. Le reste est le même [que
+partout](configuration.md#le-journal-avant-une-erreur).
 
 ## Ce qui n'est pas enregistré
 
 En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregistre) :
 
-- Une commande qui ne finit jamais, comme `messenger:consume`, sauf si une erreur l'arrête. Une commande qui vous
-  attend, et une commande de déploiement qui réussit, comme `cache:clear` ou `doctrine:migrations:migrate`.
+- Une commande qui ne se termine jamais, comme `messenger:consume`, sauf si une erreur l'arrête. Une commande qui attend
+  vos saisies, et une commande de déploiement qui réussit, comme `cache:clear` ou `doctrine:migrations:migrate`.
 - Un message ou une commande que le système a tués.
+- Ce que fait un message quand `messenger:consume` a l'option `--concurrency`, de Symfony 8.2 : un autre processus fait
+  le travail. Veille ne voit alors ni ses requêtes SQL ni sa vraie durée.
+- L'attente et la trace d'un message que son transport envoie en XML ou, avant Symfony 8.2, à une file Amazon SQS FIFO.
 - Les requêtes SQL d'une connexion qui ne vient pas de DoctrineBundle, et ce qui utilise PDO directement.
 - Les appels sortants d'un autre client que les services de Symfony, comme `HttpClient::create()` ou Guzzle.
 - L'utilisateur quand `APP_SECRET` est vide, ou quand rien dans la requête n'a demandé qui il est.
 - Ce qui arrive avant le démarrage du paquet, comme une erreur dans la configuration.
 - Les visites auxquelles le cache de Symfony (`HttpCache`) répond seul.
-- Les e-mails et le cache.
 
 Une commande qui appelle `exit()` compte comme un échec. Sous macOS, PHP a besoin de l'extension `sockets`, sinon un
 événement de plus de 8 Kio est perdu. Homebrew l'inclut.

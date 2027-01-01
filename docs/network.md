@@ -48,22 +48,27 @@ The command is then `ssh -N veille`.
 the devices of this network can open. It is [free for non-commercial use](https://tailscale.com/pricing), up to six
 users. A company needs a paid plan.
 
-Run these commands on the server, even if Veille runs in Docker. If the server already uses Tailscale, only run the last
-one:
+Run these commands on the server, even if Veille runs in Docker.
 
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up --accept-dns=false # Keeps the DNS settings of the server.
-sudo tailscale serve --bg --https=8345 8345
-```
+1. If the server does not use Tailscale yet, install it. The second command prints a link: open it to sign in and add
+   the server.
 
-1. The second command prints a link. Open it to sign in and add the server.
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --accept-dns=false # Keeps the DNS settings of the server.
+   ```
+
 2. The name of the server will be public, in the [register of
-   certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). If it says too much, change it in [the
-   list of your machines](https://console.tailscale.com/admin/machines) before the third command.
-3. The third command prints another link the first time. Open it, **untick "Tailscale Funnel"**, which can open a server
-   to the whole Internet, and enable HTTPS. The command then prints the address of the dashboard, such as
-   `https://server.tail1234.ts.net:8345`.
+   certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). If it says too much, change it now in
+   [the list of your machines](https://console.tailscale.com/admin/machines).
+3. Open the dashboard to your devices with the command below. The first time, it prints a link: open it, **untick
+   "Tailscale Funnel"**, which can open a server to the whole Internet, and enable HTTPS. It then prints the address of
+   the dashboard, such as `https://server.tail1234.ts.net:8345`.
+
+   ```bash
+   sudo tailscale serve --bg --https=8345 8345
+   ```
+
 4. Install [Tailscale](https://tailscale.com/download) on your phone or your computer, sign in with the same account,
    and open this address. The first time, it can take a minute to answer.
 

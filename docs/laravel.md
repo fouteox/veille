@@ -16,6 +16,10 @@ php artisan veille
 The second command downloads Veille, starts it and prints the address of the dashboard. Open a page of your application:
 its route appears within seconds. `php artisan veille:url` prints the address again.
 
+Set `APP_NAME` before you start Veille. An application that changes its name later [starts again without its
+history](installation.md#several-applications), and the dashboard still opens on the former name, which cannot be
+removed.
+
 `php artisan dev` now starts Veille too, and so does `composer dev` if it runs this command. To leave Veille out, call
 `\Illuminate\Foundation\DevCommands::except('veille')` in the `boot()` method of a service provider.
 
@@ -117,6 +121,10 @@ Besides [what no package records](limits.md#what-no-package-records):
   a command when the application cannot start.
 - The line of an error in a Blade view. The issue only names the view.
 - Which page of Laravel Folio was visited: all of them share one route.
+- A line written with `Log::getLogger()`, which goes around the events of Laravel.
+
+A scheduled task has the name of its command, without the options. If several tasks run the same command, or a closure,
+name each of them with `->description()`.
 
 The closures of `Concurrency::run()` appear as commands in the trace, but not in the list of commands, and their errors
 appear twice. A command that calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event

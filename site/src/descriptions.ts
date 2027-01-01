@@ -73,5 +73,9 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
   protocol: {
     en: 'The format of the events that the packages send to Veille, in MessagePack over a Unix socket.',
     fr: 'Le format des événements que les paquets envoient à Veille, en MessagePack sur une socket Unix.'
+  },
+  'personal-data': {
+    en: 'What Veille can hold about the users of your application, for the GDPR: which data, how long, where it goes, and how to erase it.',
+    fr: 'Ce que Veille peut garder sur les utilisateurs de votre application, pour le RGPD : quelles données, combien de temps, où elles vont et comment les effacer.'
   }
 }

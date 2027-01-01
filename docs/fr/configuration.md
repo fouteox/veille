@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob ed8211189eadc4ec05aadf3da58734c842fa4837 -->
+<!-- Translated from docs/configuration.md, git blob 6c7ece12d873afc1fddd1b9b420331836f41aa40 -->
 
 # Configuration
 
@@ -35,7 +35,7 @@ Les réglages sont lus au démarrage. Si Laravel for PHP garde sa configuration 
 | Réglage | Par défaut | Effet |
 |---|---|---|
 | `VEILLE_PASSWORD` | aléatoire | Mot de passe de l'utilisateur `veille` du tableau de bord, 16 caractères ou plus |
-| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder, de 1 à 90. Les totaux par heure restent 90 jours, et un problème 90 jours après sa dernière occurrence, avec son dernier message et sa pile |
+| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder en plus du jour en cours, de 1 à 90. Les jours sont en UTC. Les totaux par heure restent 90 jours, et un problème 90 jours après sa dernière occurrence, avec son dernier message et sa pile |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Adresse du tableau de bord. Par défaut, le premier port libre à partir de 8345. Dans l'image, `0.0.0.0:8345` : changez plutôt le port publié |
 | `VEILLE_RELAY_LISTEN` | aucune | Adresse qui reçoit les [relais](network.md#une-application-sur-une-autre-machine). Dans l'image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | aléatoire | Clé des relais, 64 caractères hexadécimaux |
@@ -49,8 +49,8 @@ Les réglages sont lus au démarrage. Si Laravel for PHP garde sa configuration 
 | `VEILLE_SOCKET` | `/run/veille/events.sock` | Socket des applications, dans un dossier qui ne sert à rien d'autre |
 
 Deux seuils sont fixes : une requête est lente au-delà d'une seconde, et un N+1 est une requête SQL exécutée au moins
-cinq fois dans la même requête, le même job, la même commande ou la même tâche planifiée. La page [Alertes](alerts.md)
-dit quand ils deviennent des problèmes.
+cinq fois dans la même requête, le même job, la même commande ou la même tâche planifiée. La page
+[Alertes](alerts.md#ce-qui-nenvoie-pas-dalerte) dit quand ils deviennent des problèmes.
 
 `php artisan veille` choisit lui-même le dossier des données et la socket, dans `storage/veille`. Le chart Helm fixe un
 réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais trouvent leur clé.
@@ -58,10 +58,10 @@ réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais tro
 ## Des liens vers votre code
 
 Indiquez à Veille où se trouve le code de l'application, sur GitHub, GitLab ou Bitbucket. Sur la page d'un problème,
-chaque ligne de votre code y mène alors. Avec GitHub et GitLab, le bouton « Créer une issue » ouvre aussi un formulaire
-déjà rempli. Bitbucket [n'a plus
-d'issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis) :
-copiez plutôt le texte du problème avec le bouton « Copier ». Veille n'a besoin ni d'un accès à ces services, ni d'un
+chaque ligne de votre code mène alors à son fichier sur ce service. Avec GitHub et GitLab, le bouton « Créer une issue
+GitHub » ou « Créer une issue GitLab » ouvre aussi un formulaire déjà rempli. Bitbucket [n'a plus
+d'issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis) :
+copiez plutôt le texte du problème avec le bouton « Copier ». Veille n'a besoin ni d'un accès à ces services, ni d'un
 jeton.
 
 ```bash
@@ -74,24 +74,25 @@ VEILLE_REPOSITORY=Shop=https://github.com/acme/shop,Blog=https://gitlab.com/acme
 ```
 
 Une adresse sans nom est celle de la première application seulement, celle que le tableau de bord ouvre par défaut. La
-forme de l'adresse dépend du service :
+forme de l'adresse dépend du service :
 
 | Service | Adresse, puis le dossier de l'application si elle en a un |
 |---|---|
 | GitHub, ou un serveur GitHub Enterprise | `https://github.com/acme/shop/apps/api` |
 | GitLab, ou un serveur dont le nom contient `gitlab` | `https://gitlab.com/acme/web/shop/-/apps/api`. Le `/-/` termine le nom du projet, qui peut être dans plusieurs groupes |
-| GitLab sur un serveur qui porte un autre nom | `https://git.example.com/acme/shop/-/`. Gardez le `/-/`, même sans dossier : il indique à Veille qu'il s'agit d'un GitLab |
-| Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, comme le navigateur l'affiche. Gardez `src/main`, ou une autre branche : Veille la laisse de côté, et `src/api` seul désignerait une branche nommée `api` |
+| GitLab sur un serveur qui porte un autre nom | `https://git.example.com/acme/shop/-/`. Gardez le `/-/`, même sans dossier : il indique à Veille qu'il s'agit d'un GitLab |
+| Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, comme le navigateur l'affiche. Gardez `src/main`, ou une autre branche : Veille la laisse de côté, et `src/api` seul désignerait une branche nommée `api` |
 | Bitbucket Data Center | `https://git.example.com/projects/ACME/repos/shop/browse/apps/api` |
 
-- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une branche
-  que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust, réglez
-  `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche dont le nom contient un `/` :
-  donnez le commit, sinon Veille n'affiche pas de lien.
+- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une
+  branche que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust,
+  réglez `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche dont le nom contient
+  un `/` : donnez le commit, sinon Veille n'affiche pas de lien.
 - Le formulaire contient l'erreur, sa route ou son job, sa pile ou sa requête SQL, masqués comme tout dans Veille, le
   nombre d'occurrences et d'utilisateurs touchés, sa première et sa dernière date avec leur version, et l'adresse du
-  problème. Il laisse de côté les serveurs et les dernières occurrences. Le service reçoit ce texte quand vous ouvrez le
-  formulaire, et le publie quand vous l'envoyez : dans un dépôt public, relisez-le avant.
+  problème. Il laisse de côté le journal, les serveurs et les dernières occurrences, que le texte du bouton « Copier »
+  contient. Le service reçoit ce texte quand vous ouvrez le formulaire, et le publie quand vous l'envoyez : dans un
+  dépôt public, relisez-le avant.
 
 ## Relais
 
@@ -128,13 +129,18 @@ Go](laravel-go.md#réglages), [Laravel for Rust](laravel-rust.md#réglages) et [
 
 Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet masque par défaut :
 
-- les valeurs entre guillemets, les e-mails, les adresses IP, les longs nombres et la plupart des jetons de 16 caractères
-  ou plus ;
+- les valeurs entre guillemets, les e-mails, les adresses IP, les nombres de cinq chiffres ou plus et la plupart des
+  jetons de 16 caractères ou plus ;
 - le mot qui suit `=`, ou `password:`, `token:` et d'autres mots semblables ;
 - les mots de passe dans une adresse, et ce qui suit l'hôte dans une URL.
 
 Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`. Avec `VEILLE_MASK_MESSAGES=true`,
-rien du message n'est envoyé. Écrivez `true` ou `false`, pas `on` ni `off`.
+rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`, pas `on` ni `off`.
+
+Pour compter les utilisateurs touchés par un problème, le paquet envoie aussi une empreinte de l'utilisateur connecté,
+jamais son identifiant ni son nom. En Rust, il le fait [si vous le
+demandez](laravel-rust.md#compter-les-utilisateurs-touchés). [Données personnelles](personal-data.md) dit ce que Veille
+peut garder d'autre sur une personne, et comment l'effacer.
 
 ### Le journal avant une erreur
 
@@ -143,36 +149,37 @@ les 20 dernières lignes que l'application a écrites dans son journal avant cet
 montrent. Sans erreur, aucune ligne n'est envoyée, sauf si vous demandez [tout le journal](#tout-le-journal).
 
 - Seul ce que garde votre journal est envoyé : avec `LOG_LEVEL=error`, un avertissement ne l'est pas. Dans Symfony, [le
-  niveau de vos *handlers* ne compte pas](symfony.md#ce-que-veille-reçoit-du-journal). Ne le sont
-  pas non plus, en PHP, les annonces d'obsolescence (*deprecations*) et, en Go et en Rust, les lignes de Laravel
-  lui-même en dessous d'un avertissement. En Rust, les lignes des autres dépendances en dessous d'une erreur ne le sont
-  pas non plus.
-- Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
-  accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go ou en Rust, qui termine son
-  texte.
-- Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.
+  niveau de vos *handlers* ne compte pas](symfony.md#ce-que-veille-reçoit-du-journal).
+- Ne sont jamais envoyées : en PHP, les annonces d'obsolescence (*deprecations*) ; en Go et en Rust, les lignes de
+  Laravel lui-même de niveau inférieur à un avertissement ; en Rust, celles des autres dépendances de niveau inférieur à
+  une erreur.
+- Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
+  accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go, ou le champ `error` d'une
+  ligne en Rust, qui termine son texte. Dans Symfony, les numéros courts, les dates, les références et les valeurs
+  d'enum remplissent aussi ses `{placeholders}`.
 
 ### Tout le journal
 
-Avec `VEILLE_LOGS=true`, Veille garde toutes les lignes que votre application écrit dans son journal. L'écran Journal les
-recherche, et chaque ligne mène à sa trace, qui montre les lignes de la même requête, du même job ou de la même commande.
-Mettez à jour Veille et ses relais avant d'activer ce réglage : un relais plus ancien refuse ces lignes, et une Veille
-plus ancienne refuse tout ce qu'un relais plus récent envoie avec elles, erreurs comprises.
+Avec `VEILLE_LOGS=true`, Veille garde toutes les lignes que votre application écrit dans son journal. L'écran Journal
+les recherche, et chaque ligne mène à sa trace, qui montre les lignes de la même requête, du même job ou de la même
+commande. Mettez à jour Veille et ses relais en 0.6 ou plus récent avant d'activer ce réglage : une version plus
+ancienne refuse ces lignes, et peut refuser les erreurs envoyées avec elles.
 
-- Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs données.
-  Celles de `Context` dans Laravel for PHP, de `extra` dans Symfony, du `log.With` de Laravel en Go et des spans en Rust
-  restent dans l'application. En Go, celles de `slog.With` sont envoyées.
+- Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs
+  données. Celles de `Context` dans Laravel for PHP, de `extra` dans Symfony, du `log.With` de Laravel en Go, des spans
+  et de `laravel::context` en Rust restent dans l'application. En Go, celles de `slog.With` sont envoyées.
 - Les nombres jusqu'à huit chiffres, les dates et les références comme `ORD-290255` restent visibles : ils mènent à une
   commande ou à un utilisateur. Le reste est [masqué](#le-masquage-des-messages) comme le message d'une erreur. Dans les
-  données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum et le numéro
-  d'un modèle restent aussi. En Rust, une liste écrite avec `?`, comme `ids = ?ids`, devient `?` elle aussi.
+  données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum reste aussi
+  et, dans Laravel, le numéro d'un modèle. En Rust, une liste écrite avec `?`, comme `ids = ?ids`, devient `?` elle
+  aussi.
 - Un téléphone, une carte ou un code à usage unique est reconnu au mot qui le précède, comme dans `phone: 91234567` ou
   `otp=482913`. `Code 482913 envoyé` reste visible, comme un nom sans guillemets ou un mot de passe écrit dans une
-  phrase : placez ces valeurs dans les données.
+  phrase : placez ces valeurs dans les données. Nommez-y un code `otp`, par exemple : sous le nom `code`, il reste
+  visible.
 - En PHP, les lignes partent après la réponse. Une requête ou un job qui dure les envoie environ toutes les secondes,
   ou toutes les 500 lignes, quand il en écrit une nouvelle. S'il est tué, celles qu'il a écrites depuis le dernier envoi sont
   perdues. En Go et en Rust, elles partent en une fraction de seconde.
 - Un million de lignes courtes, d'une centaine de caractères, prend de 10 à 40 Mo. Des lignes longues, avec beaucoup de
-  données, peuvent prendre 200 Mo. Elles sont supprimées avec leur jour, après `VEILLE_RETENTION_DAYS`. Quand le volume
-  est [presque plein](limits.md#événements-perdus), les nouvelles lignes sont refusées jusque-là.
-- Avec `VEILLE_MASK_MESSAGES=true`, aucune ligne n'est envoyée.
+  données, peuvent prendre 200 Mo. Elles sont supprimées avec leur jour, après `VEILLE_RETENTION_DAYS`. Les nouvelles
+  lignes sont refusées [bien avant que le volume soit plein](limits.md#événements-perdus).

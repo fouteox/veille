@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 9338e9a398ff04510529973ad724eacebc4d21a7 -->
+<!-- Translated from docs/laravel.md, git blob 2e596924742fe2d0fe3e79f49961edb7c22baee0 -->
 
 # Laravel for PHP
 
@@ -18,6 +18,10 @@ php artisan veille
 
 La seconde commande télécharge Veille, la démarre et affiche l'adresse du tableau de bord. Ouvrez une page de votre
 application : sa route apparaît en quelques secondes. `php artisan veille:url` affiche à nouveau l'adresse.
+
+Réglez `APP_NAME` avant de démarrer Veille. Une application qui change de nom ensuite [repart sans son
+historique](installation.md#plusieurs-applications), et le tableau de bord s'ouvre toujours sur l'ancien nom, qui ne
+peut pas être retiré.
 
 `php artisan dev` démarre désormais Veille aussi, de même que `composer dev` s'il lance cette commande. Pour l'en
 exclure, appelez `\Illuminate\Foundation\DevCommands::except('veille')` dans la méthode `boot()` d'un fournisseur de
@@ -126,6 +130,10 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
   fournisseur de services, et une commande quand l'application ne peut pas démarrer.
 - La ligne d'une erreur dans une vue Blade. Le problème ne nomme que la vue.
 - La page de Laravel Folio visitée : toutes partagent une seule route.
+- Une ligne écrite avec `Log::getLogger()`, qui ne passe pas par les événements de Laravel.
+
+Une tâche planifiée porte le nom de sa commande, sans les options. Si plusieurs tâches lancent la même commande, ou une
+fonction anonyme, nommez chacune avec `->description()`.
 
 Les fonctions passées à `Concurrency::run()` apparaissent comme des commandes dans la trace, mais pas dans la liste des
 commandes, et leurs erreurs apparaissent deux fois. Une commande qui appelle `exit()` compte comme un échec. Sous macOS,

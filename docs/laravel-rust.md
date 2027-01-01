@@ -30,8 +30,8 @@ the dashboard within seconds.
 Traces that you export with the `OTEL_*` variables still reach your exporter. The crate adds a scheduled task of its
 own, `veille:announce-schedule`, which tells Veille when the others must run.
 
-If your application stays on 0.5 or 0.6, `cargo update` can bring 0.7 next to it for this crate, and the build then
-fails. Give both the same version again, here 0.5.0:
+If your application stays on 0.5 or 0.6, `cargo update` can bring 0.7 next to it for this crate. The build then fails
+and asks for a database driver, even if you have one. Give both the same version again, here 0.5.0:
 
 ```bash
 cargo update --package laravel-rust@0.7.0 --precise 0.5.0
@@ -68,7 +68,7 @@ debug = false
 With `"line-tables-only"`, the async functions lose their names, and their errors look new each time their line moves.
 
 At its first error, the process loads what it needs to name the functions, and keeps it. A new application then goes
-from about 60 to 70 MB of memory, and to about 85 MB with this profile. The lines of the dependencies would add over
+from about 60 to 80 MB of memory, and to about 95 MB with this profile. The lines of the dependencies would add over
 250 MB. Memory grows with the application: allow for it if you set a limit.
 
 ## Settings
@@ -97,8 +97,7 @@ Besides [what no package records](limits.md#what-no-package-records):
   [The whole log](configuration.md#the-whole-log) has the lines of this task too, but without a link to their request.
 - The work of a command declared `long_running`, errors included.
 - An outgoing request that does not use the HTTP client of Laravel.
-- Below an error, a line that a dependency writes to the log, or that the application writes with the crate `log` instead
-  of `tracing`.
+- A line that a dependency writes to the log, when its level is lower than an error.
 - The error of a job whose payload cannot be read, and a failed query whose error the application does not report.
 - The duration of a query that fails.
 - A deployment command that succeeds, such as `migrate`.

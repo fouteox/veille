@@ -3,7 +3,7 @@
 ## Update
 
 The package and Veille share the same version number, so update both. The data and the keys are kept. Before a new minor
-version, such as 0.4, read its [release notes](https://github.com/fouteox/veille/releases).
+version, such as 0.8, read its [release notes](https://github.com/fouteox/veille/releases).
 
 - **With `php artisan veille`**: `composer require fouteox/veille`, then `php artisan reload`, or
   `php bin/console veille:restart` in Symfony. The new program is downloaded before the old one stops. If the download
@@ -51,9 +51,10 @@ docker start veille
 With Compose, the same three commands start with `docker compose`. Without Docker, copy the folder as the user who runs
 Veille, or as root with `cp -a`, which keeps the owner of the files.
 
-In Kubernetes, run `kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of the volume,
-then scale back to 1. The relays keep the events in the meantime, for five minutes. The default volume of k3s has no
-snapshots. It is a folder of the node, which you copy as root with `cp -a`. This command prints it:
+In Kubernetes, if Argo CD or Flux manages Veille, first suspend its automatic synchronization, which would start Veille
+again during your copy. Then run `kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of
+the volume, then scale back to 1. The relays keep the events in the meantime, for five minutes. The default volume of
+k3s has no snapshots. It is a folder of the node, which you copy as root with `cp -a`. This command prints it:
 
 ```bash
 kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \
@@ -78,8 +79,8 @@ First remove the package from the application:
 - **Symfony**: run `composer remove fouteox/veille`. Without Flex, first remove its line from `config/bundles.php`.
 
 Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here. The data expires after
-90 days, and the removed application leaves the dashboard at the next start of Veille. Only the first application that
-Veille monitored stays in the list, empty.
+90 days, except the [`.damaged` files](limits.md#lost-events), which you delete yourself. The removed application leaves
+the dashboard at the next start of Veille. Only the first application that Veille monitored stays in the list, empty.
 
 To remove it at once, with its history, stop Veille, delete the folder `applications/<number>` in its data folder, then
 start Veille. The number is the value of `app` in the address of the dashboard when it shows this application. The first

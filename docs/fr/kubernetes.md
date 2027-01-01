@@ -1,4 +1,4 @@
-<!-- Translated from docs/kubernetes.md, git blob d457a9d06335642752462b8a445a004932908ab6 -->
+<!-- Translated from docs/kubernetes.md, git blob 56cc94922e613ce4e9975f4b91958f957937169f -->
 
 # Kubernetes
 
@@ -13,6 +13,9 @@ kubectl port-forward --namespace veille service/veille 8345
 
 Le tableau de bord s'ouvre à l'adresse affichée par la deuxième commande. Cette adresse contient l'utilisateur, `veille`,
 et le mot de passe : le navigateur les demande si vous passez par un nom de domaine.
+
+Si la première commande se termine par `context deadline exceeded`, lisez
+`kubectl logs --namespace veille deployment/veille` : un réglage faux y est nommé.
 
 Veille tourne une seule fois dans le cluster. Sur chaque nœud, un relais reçoit les événements de vos pods par une socket
 et les transmet à Veille, qui donne elle-même leur clé à ces relais.
@@ -60,7 +63,7 @@ avec `helm upgrade --install` à la place de `helm install`.
 
 | Valeur | Ce qu'elle règle |
 |---|---|
-| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets, `VEILLE_RETENTION_DAYS: "30"`, ou utilisez `--set-string`. Le programme les reçoit tels quels : `$$` et `$(NOM)` n'ont pas de sens particulier |
+| `settings` | Mot de passe de l'utilisateur `veille`, durée de conservation et alertes, comme dans [Configuration](configuration.md#veille). Mettez les nombres entre guillemets, `VEILLE_RETENTION_DAYS: "30"`, ou utilisez `--set-string`, où une virgule dans une valeur s'écrit `\,`. Le programme les reçoit tels quels : `$$` et `$(NOM)` n'ont pas de sens particulier |
 | `envFrom` | Secrets qui contiennent ces réglages, comme le mot de passe ou le webhook. `VEILLE_KEY`, `VEILLE_CA_KEY` et `VEILLE_ASSISTANT_KEY` ne sont acceptés qu'ici |
 | `persistence` | Taille et classe du volume, 10 Gio par défaut. Un disque local ou un volume en mode bloc, pas de NFS |
 | `ingress` | Nom de domaine du tableau de bord. Remplissez aussi `ingress.tls`, sinon le mot de passe circule en clair |

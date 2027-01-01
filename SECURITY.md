@@ -22,8 +22,9 @@ fixed or not.
   command revokes it.
 - **The machine.** Started as root, the program switches to an unprivileged user before it receives anything.
 
-Any account of the machine can write to the socket of Veille, as to `/dev/log`. It can send false events, or so many
-that Veille loses those of the applications, but it cannot read them: this is a choice, not a vulnerability.
+Any account of the machine can write to the socket of Veille, as to `/dev/log`. It can send false events, take the [50
+places for applications](docs/limits.md#capacity) with false names, or send so many events that Veille loses those of
+the applications, but it cannot read them: this is a choice, not a vulnerability.
 
 Root can do more, even in a container that mounts the folder of the socket: it can take the place of Veille there, and
 receive the events of the other applications. If several applications share this folder, [mount it

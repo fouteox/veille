@@ -91,7 +91,7 @@ final class LogMasker
         }
         // In one piece: what comes before may announce a secret, or open a quote, that ends after.
         $around = MessageMasker::logLine($parts['before'].self::PLACE.$parts['after'], $root);
-        $line = Text::line(trim(str_replace(self::PLACE, '{'.self::context($values).'}', $around->value)), MessageMasker::MAX_SENT_BYTES);
+        $line = Text::line(str_replace(self::PLACE, '{'.self::context($values).'}', $around->value), MessageMasker::MAX_SENT_BYTES);
 
         return new Text($line->value, $around->truncated || $line->truncated);
     }

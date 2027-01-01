@@ -34,7 +34,7 @@ Nulle part, tant que vous ne le demandez pas :
   d'utilisateurs touchés à votre webhook ou à votre serveur d'e-mail.
 - **Les [assistants de code](assistants.md)** envoient ce qu'ils lisent à l'entreprise qui fait tourner leur modèle.
   Avec les [corrections de nuit](nightly.md), GitHub le garde aussi dans ses journaux, 90 jours par défaut.
-- **Un ticket que vous créez** sur GitHub ou GitLab contient le message et la pile. Le service les reçoit dès
+- **Une issue que vous créez** sur GitHub ou GitLab contient le message et la pile. Le service les reçoit dès
   l'ouverture du formulaire.
 
 L'empreinte voyage aussi avec les jobs et les messages qu'une requête envoie, dans la file de votre application. En Go,

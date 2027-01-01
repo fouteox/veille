@@ -64,16 +64,6 @@ final class LogRecorder extends Handler
             $cause = $error->getPrevious();
             $error = $cause?->getMessage() === $error->getMessage() ? $cause : $error;
         }
-        $level = $record->level->toPsrLogLevel();
-        $message = LogMasker::fill($record->message, $record->context);
-        if ($record->level->value >= Level::Error->value) {
-            if ($error instanceof Throwable) {
-                $tracker->report($error);
-            } else {
-                $tracker->logError($level, $message);
-            }
-        }
-        // After its own error, which it does not precede.
-        $tracker->log($level, $message, $record->context);
+        $tracker->log($record->level->toPsrLogLevel(), LogMasker::fill($record->message, $record->context), $record->context, $error);
     }
 }

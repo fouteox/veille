@@ -20,6 +20,9 @@ final class EntryTracker
 {
     private const int MAX_DEPTH = 16;
 
+    /** Levels of the log that announce an error. */
+    private const array ERRORS = ['error', 'critical', 'alert', 'emergency'];
+
     /** The last one of this process, for shutdown.php, which knows no container. */
     private static ?self $last = null;
 
@@ -231,20 +234,23 @@ final class EntryTracker
         }
     }
 
-    public function logError(string $level, string $message): void
-    {
-        $this->current?->logError($level, $message, $this->masksMessages());
-    }
-
     /**
-     * Entirely masked, a line would say nothing.
+     * A line of the log, which may also be an error.
      *
      * @param  array<array-key, mixed>  $context
+     * @param  ?Throwable  $error  the one that it announces, by default the one in its context
      */
-    public function log(string $level, string $message, array $context): void
+    public function log(string $level, string $message, array $context, ?Throwable $error = null): void
     {
+        // Before its line, which does not precede it.
+        if (in_array($level, self::ERRORS, true)) {
+            $error ??= array_find($context, static fn (mixed $value): bool => $value instanceof Throwable);
+            // The framework also logs each exception that is reported. Already known, it counts only once.
+            $error instanceof Throwable ? $this->report($error) : $this->current?->logError($level, $message, $this->masksMessages());
+        }
         // Read at once: an application can write thousands of lines.
         $settings = ($this->settings)();
+        // Entirely masked, a line would say nothing.
         if ((bool) ($settings['mask_messages'] ?? false)) {
             return;
         }

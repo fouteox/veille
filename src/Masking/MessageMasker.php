@@ -20,6 +20,26 @@ final class MessageMasker
     /** Key words that announce a secret, in English and in French. */
     public const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
 
+    /** Where a query names a column, in the words of MySQL and of MariaDB. */
+    private const string PLACE = '(?:[a-z]++ (?:list|clause|statement|function)|SELECT|FROM|ON|WHERE|(?:GROUP|ORDER|PARTITION) BY|HAVING|INSERT INTO|VALUES|UPDATE|SET|RETURNING)';
+
+    /**
+     * What PHP and the databases quote in a fixed sentence, and which is the whole error: the name of a class, a
+     * property, a table or a column. It is only kept when it has the shape of a name. A value that a query forgot to
+     * quote, and that the database took for a column, has it too.
+     */
+    private const string NAMES = '~\b(?:(?:Class|Interface|Trait) "[\w\\\\]++" (?:not found|does not exist)|Undefined constant "[\w\\\\]++"(?![\pL\pN]|\s*+[=:])'
+        .'|Attempt to (?:read|modify|assign|increment/decrement) property "\w++" on '
+        .'|(?:column|table|relation) "(?:\?\.)?\w++" (?:of relation "\w++" )?(?:does not exist|violates not-null constraint)|column reference "\w++" is ambiguous'
+        .'|Unknown column \'(?:\w++\.)?\w++\' in \''.self::PLACE.'\'(?![\pL\pN])|Column \'(?:\w++\.)?\w++\' (?:cannot be null|in '.self::PLACE.' is ambiguous)'
+        .'|Table \'(?:\?\.)?[\w-]++\' doesn\'t exist|(?:Data too long|Data truncated|Out of range value) for column \'\w++\' at row |Field \'\w++\' doesn\'t have a default value)~u';
+
+    /** Stand for the quotes of these sentences while the others are masked. Unicode promises that they are never characters. */
+    private const array KEPT_QUOTES = ['"' => "\u{FDD1}", "'" => "\u{FDD2}"];
+
+    /** The database of a table, before its name: some applications create one for each customer. */
+    private const string DATABASE = '~\b(?:Table \'|relation ")\K[\w-]++(?=\.[\w-]++(?:\' doesn\'t|" does not) exist)~u';
+
     /**
      * A database copies a value between quotes without escaping those that it holds. PostgreSQL ends its message with
      * the value, after a colon. The others write apostrophes: all is masked from the first one to the last one before a
@@ -156,6 +176,10 @@ final class MessageMasker
         $text = preg_replace('/\s*+\bStack trace:\s*+#0 .*+/s', '', $text) ?? self::MASKED;
         // The application may have copied the message of Laravel in its own exception.
         $text = preg_replace('/\s*+\((?:Connection|SQL): .*+/s', '', $text) ?? self::MASKED;
+        if (strpbrk($text, '"\'') !== false) {
+            $text = preg_replace(self::DATABASE, '?', $text) ?? self::MASKED;
+            $text = preg_replace_callback(self::NAMES, static fn (array $sentence): string => strtr($sentence[0], self::KEPT_QUOTES), $text) ?? self::MASKED;
+        }
         if (str_contains($text, 'An exception occurred ')) {
             // Doctrine copies the message of the driver, which only PDO begins with this code. HY000 is any error.
             $text = preg_replace(['~\bSQLSTATE \[~', '~\b(An exception occurred (?:while executing a query|in the driver): )(?!SQLSTATE\[)~'], ['SQLSTATE[', '$1SQLSTATE[HY000]: '], $text) ?? self::MASKED;
@@ -185,7 +209,7 @@ final class MessageMasker
         ], ['$1', 'The $1 ?', '', '$1(?)', '$1?', '$1?', '$1(?)', '$1?', '[code]'], $text) ?? self::MASKED;
         $folder = rtrim($root, '/');
         $text = $folder === '' ? $text : str_replace($folder.'/', '', $text);
-        $line = Text::line(self::replace($patterns, $text), self::MAX_SENT_BYTES);
+        $line = Text::line(str_replace(array_values(self::KEPT_QUOTES), array_keys(self::KEPT_QUOTES), self::replace($patterns, $text)), self::MAX_SENT_BYTES);
 
         return new Text(trim($line->value), $line->truncated || $truncated);
     }

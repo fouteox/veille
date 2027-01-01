@@ -132,6 +132,10 @@ it('keeps its data when "cache:clear" has built the container', function () {
     expect($container->get('veille.installation'))->toHaveProperty('directory', '/app/var/veille');
 });
 
+it('keeps its data in the application when Symfony shares no folder', function () {
+    expect(Environment::installation(null, '/app/var/cache/prod', '/app', null)->directory)->toBe('/app/var/veille');
+});
+
 it('works in an application that has only the core of Symfony', function (string $action, array $entry) {
     // Without a shared folder, Symfony gives its cache, which each deployment empties.
     mkdir("$this->directory/var/veille", recursive: true);

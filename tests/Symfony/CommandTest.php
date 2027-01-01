@@ -97,6 +97,18 @@ it('sends only the errors of a command that a signal stops', function (Closure $
     'with one' => [static fn (EntryTracker $tracker) => $tracker->report(new LogicException), [['console app:watch', 200, 'LogicException']]],
 ]);
 
+it('sends the failure of a command that reaches its own time limit', function () {
+    $command = new Command('app:import');
+    $input = new ArrayInput([]);
+    $recorder = new CommandRecorder($this->tracker());
+
+    $recorder->starting(new ConsoleCommandEvent($command, $input, new NullOutput));
+    $recorder->finished(new ConsoleTerminateEvent($command, $input, new NullOutput, 142, SIGALRM));
+    $this->tracker()->record(static fn (EntryTracker $tracker) => $tracker->processEnded());
+
+    expect($this->frames()->entries()->rows('label', 'status'))->toBe([['console app:import', 500]]);
+});
+
 it('leaves an error that the application forgives', function () {
     $this->application()->work = static fn () => throw new LogicException;
     $this->listen(ConsoleEvents::ERROR, static fn (ConsoleErrorEvent $event) => $event->setExitCode(0));

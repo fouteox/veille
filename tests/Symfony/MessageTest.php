@@ -366,11 +366,11 @@ describe('scheduler', function () {
     it('reads each schedule once, and those that it can', function () {
         $good = new class implements ScheduleProviderInterface
         {
-            public int $reads = 0;
+            public static int $reads = 0;
 
             public function getSchedule(): Schedule
             {
-                $this->reads++;
+                self::$reads++;
 
                 return new Schedule()->with(RecurringMessage::cron('0 3 * * *', new Receipt));
             }
@@ -390,7 +390,7 @@ describe('scheduler', function () {
         }
 
         expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class]])
-            ->and($good->reads)->toBe(1);
+            ->and($good::$reads)->toBe(1);
     });
 
     it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {

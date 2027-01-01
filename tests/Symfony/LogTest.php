@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use Monolog\Logger;
+use Symfony\Component\DependencyInjection\ChildDefinition;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Veille\Entries\EntryKind;
+use Veille\Symfony\LogPass;
 use Veille\Tests\Support\SymfonyApplication;
 
 /** What an application writes while it answers a request. */
@@ -123,4 +128,15 @@ it('receives the warnings of Symfony, not its messages', function () {
     $this->visit('/orders/42');
 
     expect($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Too many attempts']]);
+});
+
+it('finds the channels that MonologBundle 3.10 does not tag', function () {
+    $container = new ContainerBuilder;
+    $container->setDefinition('monolog.logger_prototype', new Definition(Logger::class)->setAbstract(true));
+    $container->setDefinition('monolog.logger.payment', new ChildDefinition('monolog.logger_prototype'));
+
+    new LogPass()->process($container);
+
+    expect($container->getDefinition('monolog.logger.payment')->hasMethodCall('pushHandler'))->toBeTrue()
+        ->and($container->getDefinition('monolog.logger_prototype')->hasMethodCall('pushHandler'))->toBeFalse();
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Veille\Symfony;
 
 use Override;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
@@ -15,12 +16,18 @@ final class LogPass implements CompilerPassInterface
     /** After Monolog, which creates its channels at 0. */
     public const int PRIORITY = -16;
 
+    /** What every channel of Monolog extends. */
+    private const string CHANNEL = 'monolog.logger_prototype';
+
     #[Override]
     public function process(ContainerBuilder $container): void
     {
-        foreach (array_keys($container->findTaggedServiceIds('monolog.channel_logger')) as $logger) {
-            // The last one added comes first: a handler of the application may stop the line.
-            $container->getDefinition($logger)->addMethodCall('pushHandler', [new Reference('veille.recorder.log')]);
+        foreach ($container->getDefinitions() as $definition) {
+            // Their tag only exists since MonologBundle 3.11.
+            if ($definition instanceof ChildDefinition && $definition->getParent() === self::CHANNEL) {
+                // The last one added comes first: a handler of the application may stop the line.
+                $definition->addMethodCall('pushHandler', [new Reference('veille.recorder.log')]);
+            }
         }
     }
 }

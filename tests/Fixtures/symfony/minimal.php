@@ -43,11 +43,6 @@ $kernel = new class('prod', false) extends Kernel
         $loader->load(static fn (ContainerBuilder $container) => $container->loadFromExtension('framework', ['router' => false]));
     }
 };
-if (getenv('TEST_ACTION') === 'clear') {
-    // The container that "cache:clear" leaves is built in this folder.
-    $kernel->boot();
-    $kernel->reboot(dirname($kernel->getCacheDir()).'/pro_');
-}
 $request = Request::create('/');
 $request->attributes->set('_controller', static fn (): Response => match (getenv('TEST_ACTION')) {
     'fail' => throw new LogicException,

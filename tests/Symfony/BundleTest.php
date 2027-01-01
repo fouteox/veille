@@ -7,6 +7,8 @@ use Symfony\Component\Config\ConfigCacheFactory;
 use Symfony\Component\Config\Resource\FileResource;
 use Symfony\Component\Config\Resource\SelfCheckingResourceChecker;
 use Symfony\Component\Config\ResourceCheckerConfigCacheFactory;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Routing\Loader\ClosureLoader;
 use Symfony\Component\Routing\Route;
@@ -16,6 +18,7 @@ use Veille\Entries\RouteLabel;
 use Veille\Symfony\Environment;
 use Veille\Symfony\RoutePaths;
 use Veille\Tests\Support\Listener;
+use Veille\VeilleBundle;
 
 it('reads the settings that a Laravel application reads', function () {
     $names = static function (string ...$files): array {
@@ -118,6 +121,17 @@ it('leaves nothing behind when the process starts the application again', functi
     expect($before->get())->toBeNull();
 });
 
+it('keeps its data when "cache:clear" has built the container', function () {
+    $container = new ContainerBuilder(new ParameterBag([
+        'kernel.environment' => 'prod', 'kernel.project_dir' => '/app', 'kernel.cache_dir' => '/app/var/cache/pro_', 'kernel.share_dir' => '/app/var/cache/prod',
+    ]));
+    new VeilleBundle()->getContainerExtension()?->load([], $container);
+    // It then gives the name of the cache to this folder.
+    $container->setParameter('kernel.cache_dir', '/app/var/cache/prod');
+
+    expect($container->get('veille.installation'))->toHaveProperty('directory', '/app/var/veille');
+});
+
 it('works in an application that has only the core of Symfony', function (string $action, array $entry) {
     // Without a shared folder, Symfony gives its cache, which each deployment empties.
     mkdir("$this->directory/var/veille", recursive: true);
@@ -133,7 +147,6 @@ it('works in an application that has only the core of Symfony', function (string
     expect($veille->frames()->entries()->rows('label', 'status', 'exception_class'))->toBe([$entry]);
 })->with([
     ['answer', [RouteLabel::UNMATCHED, 200, '']],
-    ['clear', [RouteLabel::UNMATCHED, 200, '']],
     ['fail', [RouteLabel::UNMATCHED, 500, 'LogicException']],
     ['exit', [RouteLabel::UNMATCHED, 200, '']],
 ]);

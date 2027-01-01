@@ -59,7 +59,12 @@ final class VeilleBundle extends AbstractBundle
         $services = $container->services();
         $services->set('veille.installation', Installation::class)
             ->factory([Environment::class, 'installation'])
-            ->args([self::storage($builder).'/veille', $builder->getParameter('kernel.environment') === 'test' ? 'test' : null]);
+            ->args([
+                $builder->hasParameter('kernel.share_dir') ? '%kernel.share_dir%' : null,
+                '%kernel.cache_dir%',
+                '%kernel.project_dir%',
+                $builder->getParameter('kernel.environment') === 'test' ? 'test' : null,
+            ]);
         self::record($services);
         // An application can answer requests without the console.
         if (class_exists(Command::class)) {
@@ -122,16 +127,5 @@ final class VeilleBundle extends AbstractBundle
             ->args([service('veille.installation'), '%env(default::VEILLE_SERVER)%'])
             ->tag('console.command');
         $services->set('veille.command.restart', RestartCommand::class)->args([service('veille.binary')])->tag('console.command');
-    }
-
-    /** A folder that the next deployment and "cache:clear" keep. */
-    private static function storage(ContainerBuilder $container): string
-    {
-        $shared = $container->hasParameter('kernel.share_dir') ? $container->getParameter('kernel.share_dir') : null;
-        $cache = $container->getParameter('kernel.cache_dir');
-
-        // Without its own setting, it is the cache. "cache:clear" builds the container in a folder next to it, where only
-        // the last character changes.
-        return is_string($shared) && is_string($cache) && substr($shared, 0, -1) !== substr($cache, 0, -1) ? $shared : '%kernel.project_dir%/var';
     }
 }

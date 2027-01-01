@@ -26,10 +26,16 @@ final class Environment
         return filter_var(self::get($name), FILTER_VALIDATE_BOOL);
     }
 
-    public static function installation(string $directory, ?string $tests): Installation
+    /**
+     * In a folder that the next deployment and "cache:clear" keep: Symfony shares its cache when nothing else is set. It is
+     * compared here, because "cache:clear" builds the container in another folder.
+     *
+     * @param  ?string  $shared  null before Symfony shares a folder
+     */
+    public static function installation(?string $shared, string $cache, string $project, ?string $tests): Installation
     {
         return new Installation(
-            $directory,
+            ($shared === null || $shared === $cache ? "$project/var" : $shared).'/veille',
             self::get('VEILLE_SOCKET'),
             $tests,
             'php bin/console',

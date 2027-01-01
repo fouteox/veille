@@ -7,6 +7,7 @@ use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
@@ -21,6 +22,9 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SerializerStamp;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Worker;
+use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
 use Symfony\Component\Scheduler\Messenger\ServiceCallMessage;
@@ -378,7 +382,7 @@ describe('scheduler', function () {
                 throw new LogicException('No database');
             }
         };
-        $recorder = new ScheduleRecorder($this->tracker(), ['bad' => $bad, 'good' => $good], null);
+        $recorder = new ScheduleRecorder($this->tracker(), ['bad' => $bad, 'good' => $good], null, new EventDispatcher);
 
         foreach (['03:00', '03:01'] as $time) {
             $context = new MessageContext('good', 'id', RecurringMessage::every('1 minute', new Receipt)->getTrigger(), new DateTimeImmutable("2027-03-10 $time"));
@@ -388,4 +392,35 @@ describe('scheduler', function () {
         expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class]])
             ->and($good->reads)->toBe(1);
     });
+
+    it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {
+        $dispatcher = new EventDispatcher;
+        $dispatcher->addListener(PreRunEvent::class, static fn () => null);
+        // As a provider does with Symfony 7.4, whose schedule gives its listeners to the application.
+        $provider = new class($dispatcher, $isKept) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly EventDispatcher $dispatcher, private readonly bool $isKept) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null || ! $this->isKept) {
+                    $this->schedule = new Schedule;
+                    $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+                }
+
+                return $this->schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_'.($isOwn ? 'reports' : 'other') => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+        if ($isOwn) {
+            // Then Symfony reads it.
+            $provider->getSchedule();
+        }
+
+        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount($isOwn ? 2 : 1);
+    })->with([[true, true], [false, true], [true, false], [false, false]]);
 });

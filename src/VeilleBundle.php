@@ -86,7 +86,7 @@ final class VeilleBundle extends AbstractBundle
         // The application may have neither messages nor scheduled tasks: nothing calls these two.
         $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker')])->tag('kernel.event_subscriber');
         $services->set('veille.recorder.schedule', ScheduleRecorder::class)
-            ->args([service('veille.tracker'), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid()])
+            ->args([service('veille.tracker'), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid(), service('event_dispatcher')])
             ->tag('kernel.event_subscriber');
         $services->set('veille.http_client', RecordedHttpClient::class)
             ->decorate('http_client.transport', invalidBehavior: ContainerInterface::IGNORE_ON_INVALID_REFERENCE)

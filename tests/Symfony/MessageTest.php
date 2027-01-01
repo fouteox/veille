@@ -26,6 +26,8 @@ use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Messenger\Worker;
+use Symfony\Component\Scheduler\Event\FailureEvent;
+use Symfony\Component\Scheduler\Event\PostRunEvent;
 use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
@@ -107,15 +109,15 @@ it('does not count the delay that the application asked for as a wait', function
     expect($this->frames()->entries()->sole()->int('waited_us'))->toBe(1);
 });
 
-it('leaves to Amazon SQS the messages that it compares', function (bool $readsContent) {
-    $transport = new AmazonSqsTransportFactory()->createTransport('sqs://default/orders.fifo', [], new PhpSerializer);
+it('leaves to Amazon SQS the messages that it compares', function (bool $comparesContent, string $queue, bool $isLeft) {
+    $transport = new AmazonSqsTransportFactory()->createTransport("sqs://default/$queue", [], new PhpSerializer);
     $envelope = new Envelope(new Invoice('Ada'));
-    $event = new SendMessageToTransportsEvent($envelope, ['orders' => $transport]);
+    $event = new SendMessageToTransportsEvent($envelope, ['memory' => new InMemoryTransport, 'orders' => $transport]);
 
-    new JobRecorder($this->tracker(), $readsContent)->sending($event);
+    new JobRecorder($this->tracker(), $comparesContent)->sending($event);
 
-    expect($event->getEnvelope() === $envelope)->toBe($readsContent);
-})->with([true, false]);
+    expect($event->getEnvelope() === $envelope)->toBe($isLeft);
+})->with([[true, 'orders.fifo', true], [true, 'orders', false], [false, 'orders.fifo', false]]);
 
 it('leaves in a request a message that it treats itself', function () {
     $this->application()->work = function (SymfonyApplication $app): void {
@@ -416,9 +418,65 @@ describe('scheduler', function () {
             ->and($good::$reads)->toBe(1);
     });
 
+    it('follows a schedule that the application changes while its worker runs', function () {
+        $provider = new class implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function getSchedule(): Schedule
+            {
+                return $this->schedule ??= new Schedule()->add(RecurringMessage::cron('0 3 * * *', new Invoice('Ada')));
+            }
+        };
+        $recorder = new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, new EventDispatcher);
+        $recorder->started(new WorkerStartedEvent(new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus)));
+
+        $provider->getSchedule()->clear()->add($task = RecurringMessage::cron('5 3 * * *', new Receipt));
+        $context = new MessageContext('reports', $task->getId(), $task->getTrigger(), new DateTimeImmutable('2027-03-10 03:05'));
+        $recorder->received(new WorkerMessageReceivedEvent(new Envelope(new Receipt, [new ScheduledStamp($context)]), 'scheduler_reports'));
+
+        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Invoice::class], [Receipt::class]]);
+    });
+
+    it('leaves the listeners of a schedule that another service keeps', function () {
+        $dispatcher = new EventDispatcher;
+        $inner = new class($dispatcher) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly EventDispatcher $dispatcher) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null) {
+                    $this->schedule = new Schedule;
+                    $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+                }
+
+                return $this->schedule;
+            }
+        };
+        $provider = new class($inner) implements ScheduleProviderInterface
+        {
+            public function __construct(private readonly ScheduleProviderInterface $inner) {}
+
+            public function getSchedule(): Schedule
+            {
+                return $this->inner->getSchedule();
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+        $provider->getSchedule();
+
+        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount(1);
+    });
+
     it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {
         $dispatcher = new EventDispatcher;
-        $dispatcher->addListener(PreRunEvent::class, static fn () => null);
+        $own = static fn () => null;
+        $dispatcher->addListener(PreRunEvent::class, $own);
         // As a provider does with Symfony 7.4, whose schedule gives its listeners to the application.
         $provider = new class($dispatcher, $isKept) implements ScheduleProviderInterface
         {
@@ -430,7 +488,9 @@ describe('scheduler', function () {
             {
                 if ($this->schedule === null || ! $this->isKept) {
                     $this->schedule = new Schedule;
-                    $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+                    foreach ([PreRunEvent::class, PostRunEvent::class, FailureEvent::class] as $event) {
+                        $this->dispatcher->addListener($event, static fn () => null);
+                    }
                 }
 
                 return $this->schedule;
@@ -444,6 +504,9 @@ describe('scheduler', function () {
             $provider->getSchedule();
         }
 
-        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount($isOwn ? 2 : 1);
-    })->with([[true, true], [false, true], [true, false], [false, false]]);
+        $added = $isOwn ? 1 : 0;
+        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount(1 + $added)->toContain($own)
+            ->and($dispatcher->getListeners(PostRunEvent::class))->toHaveCount($added)
+            ->and($dispatcher->getListeners(FailureEvent::class))->toHaveCount($added);
+    })->with([true, false])->with([true, false]);
 });

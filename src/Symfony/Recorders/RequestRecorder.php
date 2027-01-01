@@ -41,6 +41,9 @@ final class RequestRecorder implements EventSubscriberInterface
     /** What the request in progress threw. Its response says whether it is an error: a 404 comes with an exception too. */
     private ?Throwable $thrown = null;
 
+    /** When it was thrown, in microseconds since the start of the request. */
+    private ?int $thrownUs = null;
+
     /** When the request in progress got its response, in microseconds since its start, if nothing told yet that it was sent. */
     private ?int $answeredUs = null;
 
@@ -66,18 +69,16 @@ final class RequestRecorder implements EventSubscriberInterface
             if ($tracker->current !== null && ! self::isRequest($tracker)) {
                 return;
             }
+            // A listener failed instead of answering its exception, but the worker goes on, maybe much later.
+            $this->fail($tracker);
             $startedAt = $event->getRequest()->server->get('REQUEST_TIME_FLOAT');
             if ($this->answeredUs !== null) {
                 // The cache of Symfony asks for a page, then for its fragments with the same start, and sends them together.
                 // When it already has the page, it does not tell the end: in a worker, the next request may come much later.
                 $tracker->finish($tracker->status, $this->answeredUs);
                 $startedAt = null;
-            } elseif (! $tracker->isFollowingUp()) {
-                // A listener failed instead of answering its exception, but the worker goes on.
-                $this->fail($tracker);
+                $this->answeredUs = null;
             }
-            $this->thrown = null;
-            $this->answeredUs = null;
             $tracker->reset();
             $tracker->begin(EntryKind::Request, RouteLabel::UNMATCHED, startedAt: is_numeric($startedAt) ? (float) $startedAt : null);
         });
@@ -108,11 +109,12 @@ final class RequestRecorder implements EventSubscriberInterface
     {
         $this->onRequest($event, function (EntryTracker $tracker) use ($event): void {
             $error = $event->getThrowable();
-            if ($this->thrown !== null && $event->isMainRequest() && ! $error instanceof HttpExceptionInterface) {
+            if ($this->thrown !== null && ! $error instanceof HttpExceptionInterface) {
                 // A listener failed instead of answering the first one. If it fails again, nothing else comes.
                 $tracker->report($error);
             }
             $this->thrown = $error;
+            $this->thrownUs = $tracker->current?->elapsedUs();
         });
     }
 
@@ -124,11 +126,7 @@ final class RequestRecorder implements EventSubscriberInterface
     /** Without a response, the exception goes on to the error handler of PHP: nothing else may come. */
     public function left(FinishRequestEvent $event): void
     {
-        $this->onRequest($event, function (EntryTracker $tracker): void {
-            if ($this->thrown !== null) {
-                $this->fail($tracker);
-            }
-        });
+        $this->onRequest($event, $this->fail(...));
     }
 
     /** The response is gone. What the application still does has not delayed it. */
@@ -139,7 +137,7 @@ final class RequestRecorder implements EventSubscriberInterface
                 return;
             }
             if ($this->answeredUs === null) {
-                // A listener of the application fails for every response: Symfony sends its error page without the next ones.
+                // A listener of the application fails for every response: Symfony sends its error page, but does not call the listeners that follow.
                 $this->answer($tracker, $event->getResponse());
             }
             $this->answeredUs = null;
@@ -154,12 +152,13 @@ final class RequestRecorder implements EventSubscriberInterface
 
     private function fail(EntryTracker $tracker): void
     {
-        if ($this->thrown !== null) {
-            $tracker->report($this->thrown);
-            $this->thrown = null;
+        if ($this->thrown === null) {
+            return;
         }
+        $tracker->report($this->thrown);
+        $this->thrown = null;
         if (! $tracker->isFollowingUp()) {
-            $tracker->finish(500);
+            $tracker->finish(500, $this->thrownUs);
         }
     }
 

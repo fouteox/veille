@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Veille\Symfony\Recorders;
 
 use Override;
+use ReflectionProperty;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Bridge\AmazonSqs\Transport\AmazonSqsTransport;
 use Symfony\Component\Messenger\Envelope;
@@ -45,8 +46,8 @@ final class JobRecorder implements EventSubscriberInterface
     /** The one that the worker has given last. */
     private ?object $received = null;
 
-    /** @param bool $sqsReadsContent whether Amazon SQS drops a message with the same content as another one, before its version 8.2 */
-    public function __construct(private readonly SafeTracker $tracker, private readonly bool $sqsReadsContent) {}
+    /** @param bool $sqsComparesContent whether two identical messages must count as one for Amazon SQS, as Symfony asks before its version 8.2 */
+    public function __construct(private readonly SafeTracker $tracker, private readonly bool $sqsComparesContent) {}
 
     #[Override]
     public static function getSubscribedEvents(): array
@@ -63,11 +64,11 @@ final class JobRecorder implements EventSubscriberInterface
 
     public function sending(SendMessageToTransportsEvent $event): void
     {
-        if ($this->sqsReadsContent && array_any($event->getSenders(), static fn (object $sender): bool => $sender instanceof AmazonSqsTransport)) {
-            // With what Veille adds, no two messages would have the same content.
-            return;
-        }
-        $this->tracker->record(static function (EntryTracker $tracker) use ($event): void {
+        $this->tracker->record(function (EntryTracker $tracker) use ($event): void {
+            if ($this->sqsComparesContent && array_any($event->getSenders(), self::isFifo(...))) {
+                // With what Veille adds, no two messages would have the same content.
+                return;
+            }
             $envelope = $event->getEnvelope();
             $event->setEnvelope($envelope->withoutAll(SerializerStamp::class)->with(new SerializerStamp([
                 ...$envelope->last(SerializerStamp::class)?->getContext() ?? [],
@@ -153,6 +154,19 @@ final class JobRecorder implements EventSubscriberInterface
             $tracker->current->requeued = $requeued;
         }
         $tracker->follow($tracker->resume($status));
+    }
+
+    /** Whether it leads to a queue of Amazon SQS that refuses a second identical message. The name of these queues always ends so. */
+    private static function isFifo(object $sender): bool
+    {
+        if (! $sender instanceof AmazonSqsTransport) {
+            return false;
+        }
+        $connection = new ReflectionProperty(AmazonSqsTransport::class, 'connection')->getValue($sender);
+        $configuration = is_object($connection) ? new ReflectionProperty($connection, 'configuration')->getValue($connection) : null;
+        $queue = is_array($configuration) ? $configuration['queue_name'] ?? null : null;
+
+        return ! is_string($queue) || str_ends_with($queue, '.fifo');
     }
 
     /** Since when a worker could take this message, in Unix seconds. */

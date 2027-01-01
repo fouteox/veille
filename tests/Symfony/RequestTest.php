@@ -5,11 +5,13 @@ declare(strict_types=1);
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBag;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBag;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernel;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -142,6 +144,19 @@ it('leaves a request made inside another one in it', function (int $type) {
     expect($this->frames()->entries()->rows('label', 'query_count'))->toBe([['GET /orders/{id}', 1]]);
 })->with([HttpKernelInterface::SUB_REQUEST, HttpKernelInterface::MAIN_REQUEST]);
 
+it('counts once a request that the application gives to Symfony again', function () {
+    $request = Request::create('/orders/42');
+    $this->application()->work = function (SymfonyApplication $app) use ($request): Response {
+        $app->work = null;
+
+        return $this->kernel->handle($request, HttpKernelInterface::SUB_REQUEST);
+    };
+
+    $this->kernel->terminate($request, $this->kernel->handle($request));
+
+    expect($this->frames()->entries()->rows('status'))->toBe([[200]]);
+});
+
 it('counts the time that a streamed response takes', function () {
     $this->application()->work = static fn (): Response => new StreamedResponse(static function (): void {
         usleep(20_000);
@@ -253,15 +268,34 @@ it('sends the error of a listener that fails instead of answering an exception',
     expect($this->frames()->entries()->rows('status', 'message'))->toBe([[500, 'No template']]);
 });
 
+it('takes no refusal for an error when a listener makes it of an exception', function () {
+    $this->application()->work = static fn () => throw new LogicException('No stock');
+    $this->listen(KernelEvents::EXCEPTION, static fn (ExceptionEvent $event) => $event->getThrowable() instanceof NotFoundHttpException
+        ? $event->setResponse(new Response(status: 404))
+        : throw new NotFoundHttpException, 64);
+    $request = Request::create('/orders/42');
+    expect(fn () => $this->kernel->handle($request))->toThrow(NotFoundHttpException::class);
+
+    // What the error handler of Symfony does with it, without sending its page.
+    $event = new ExceptionEvent($this->kernel, $request, HttpKernelInterface::MAIN_REQUEST, new NotFoundHttpException);
+    $this->service(EventDispatcherInterface::class, 'event_dispatcher')->dispatch($event, KernelEvents::EXCEPTION);
+    $this->kernel->terminate($request, $event->getResponse() ?? new Response);
+
+    expect($this->frames()->entries()->rows('status', 'exception_class'))->toBe([[404, '']]);
+});
+
 it('sends a request that fails without any response in a worker that goes on', function () {
     $this->application()->work = static fn () => throw new LogicException('No stock');
     $this->listen(KernelEvents::EXCEPTION, static fn () => throw new DomainException('No template'), 64);
     expect(fn () => $this->visit('/orders/42'))->toThrow(DomainException::class);
     $this->application()->work = null;
+    usleep(300_000);
 
     $this->visit('/orders/42');
 
-    expect($this->frames()->entries()->rows('status', 'message'))->toBe([[500, 'No stock'], [200, '']]);
+    $entries = $this->frames()->entries();
+    expect($entries->rows('status', 'message'))->toBe([[500, 'No stock'], [200, '']])
+        ->and($entries[0]->int('duration_us'))->toBeLessThan(300_000);
 });
 
 it('does not count the time until the next request when nothing tells the end of one', function () {

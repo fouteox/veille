@@ -196,9 +196,9 @@ it('sends a request that is too slow for the application that reads its response
         }
     };
 
-    $this->visit('/orders/42');
-
-    expect($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
+    // Otherwise, Symfony would hide that this expectation fails.
+    expect($this->visit('/orders/42')->getStatusCode())->toBe(200)
+        ->and($this->frames()->details(EntryKind::Http)->rows('status'))->toBe([[Entry::NO_RESPONSE]]);
 });
 
 it('sends the time until the answer, even when the application keeps the response', function (Closure $read) {

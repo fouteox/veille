@@ -125,13 +125,19 @@ final class ScheduleRecorder implements EventSubscriberInterface
         return $this->read;
     }
 
-    /** @return list<list<array{callable, int}>> those of each event, with their priorities */
+    /** @return list<list<array{callable, int}>> those of each event, in their order, with their priorities */
     private function listeners(): array
     {
-        return array_map(fn (string $event): array => array_map(
-            fn (callable $listener): array => [$listener, $this->dispatcher->getListenerPriority($event, $listener) ?? 0],
-            $this->dispatcher->getListeners($event),
-        ), self::EVENTS);
+        return array_map(function (string $event): array {
+            $listeners = [];
+            $priority = PHP_INT_MAX;
+            foreach ($this->dispatcher->getListeners($event) as $listener) {
+                // For one that is there several times, Symfony gives a single priority, which must not change the order.
+                $listeners[] = [$listener, $priority = min($priority, $this->dispatcher->getListenerPriority($event, $listener) ?? 0)];
+            }
+
+            return $listeners;
+        }, self::EVENTS);
     }
 
     /**

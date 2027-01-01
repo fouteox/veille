@@ -508,6 +508,32 @@ describe('scheduler', function () {
         'as an array' => [static fn (EventDispatcher $dispatcher, ArrayObject $shared) => $dispatcher->addListener(PreRunEvent::class, [$shared, 'count'], 8)],
     ])->with([true, false]);
 
+    it('keeps the order of the listeners of the application', function (int ...$priorities) {
+        $dispatcher = new EventDispatcher;
+        $twice = new ArrayObject()->count(...);
+        $guard = static fn () => null;
+        $dispatcher->addListener(PreRunEvent::class, $guard, 10);
+        foreach ($priorities as $priority) {
+            $dispatcher->addListener(PreRunEvent::class, $twice, $priority);
+        }
+        $provider = new class($dispatcher) implements ScheduleProviderInterface
+        {
+            public function __construct(private readonly EventDispatcher $dispatcher) {}
+
+            public function getSchedule(): Schedule
+            {
+                $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+
+                return new Schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+
+        expect($dispatcher->getListeners(PreRunEvent::class))->toBe([$twice, $guard, $twice]);
+    })->with([[20, 0], [0, 20]]);
+
     it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {
         $dispatcher = new EventDispatcher;
         $own = static fn () => null;

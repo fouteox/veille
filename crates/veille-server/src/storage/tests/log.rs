@@ -1,7 +1,12 @@
 use super::*;
 
 /// Enough lines for several blocks, with the number of each.
-const MANY: u64 = 15_000;
+const MANY: u64 = 2_000;
+
+/// Long, so that few lines make several blocks.
+fn order(n: u64) -> String {
+    format!("Order {} paid with {n:<300x}", 100_000 + n)
+}
 
 fn found(page: &LogPage) -> Vec<&str> {
     let lines = page.lines.iter();
@@ -37,10 +42,7 @@ impl Store {
     fn log_many(&mut self, by: usize) {
         let numbers = (1..=MANY).collect::<Vec<_>>();
         for numbers in numbers.chunks(by) {
-            let line = |n: &u64| {
-                let text = format!("Order {} paid with {n:x}", 100_000 + n);
-                logged(NOW - 3600 + n / 10, *n, level::INFO, &text)
-            };
+            let line = |n: &u64| logged(NOW - 3600 + n / 10, *n, level::INFO, &order(*n));
             self.insert(numbers.iter().map(line).collect());
         }
     }
@@ -141,8 +143,8 @@ fn a_search_stays_in_its_period() {
 
 #[test]
 fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
-    // One line for each write, then many of them.
-    for by in [7, 5_000] {
+    // So few lines in each write that the number of blocks decides, then their size.
+    for by in [2, 700] {
         let mut store = Store::new();
         store.log_many(by);
         let blocks = store.blocks();
@@ -152,10 +154,7 @@ fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
 
         for n in [1, MANY / 2, MANY] {
             let page = store.look_for(&format!("ORDER {}", 100_000 + n));
-            assert_eq!(
-                found(&page),
-                [format!("Order {} paid with {n:x}", 100_000 + n)]
-            );
+            assert_eq!(found(&page), [order(n)]);
             assert_eq!(store.trace(n).len(), 1);
         }
         assert!(store.look_for("paid absent").lines.is_empty());
@@ -165,7 +164,7 @@ fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
 #[test]
 fn a_search_goes_on_from_where_it_stopped() {
     let mut store = Store::new();
-    store.log_many(1000);
+    store.log_many(200);
     store.now += DAY;
     store.insert(vec![logged(store.now - 1, 1, level::INFO, "Order 1 paid")]);
     let search = |q: &str| Search {
@@ -202,14 +201,14 @@ fn a_search_goes_on_while_its_lines_are_gathered() {
         ..Search::default()
     };
     search.before = store.search(&search).next;
-    store.log_many(5_000);
+    store.log_many(700);
     assert_eq!(store.search(&search).lines.len(), 50);
 }
 
 #[test]
 fn a_block_that_lacks_what_is_wanted_is_not_read() {
     let mut store = Store::new();
-    store.log_many(5_000);
+    store.log_many(700);
     let day = store.files.write_day(NOW / DAY).unwrap();
     // To read it would be an error.
     day.execute("UPDATE line SET block = 9 WHERE filter IS NOT NULL", [])
@@ -238,7 +237,7 @@ fn a_damaged_block_only_hides_its_own_lines() {
         .unwrap();
     assert_eq!(found(&store.look_for("")), ["second"]);
     assert_eq!(store.trace(1).len(), 1);
-    store.log_many(5000);
+    store.log_many(700);
     assert_eq!(found(&store.look_for("second")), ["second"]);
 }
 

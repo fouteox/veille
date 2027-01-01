@@ -157,7 +157,7 @@ final class LogMasker
     {
         $attributes = $record->getAttributes();
 
-        return implode(',', array_map(static fn (string $name): string => self::value($attributes[$name] ?? null), (array) $record->getKeyName()));
+        return implode(',', array_map(static fn (string $name): string => self::isSecret($name) ? '?' : self::value($attributes[$name] ?? null), (array) $record->getKeyName()));
     }
 
     private static function plain(string $value): string

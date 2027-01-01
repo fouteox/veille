@@ -56,7 +56,7 @@ test('a record known by several columns, or by none, stops nothing', function (?
         public $incrementing = false;
     };
     new ReflectionProperty(Model::class, 'primaryKey')->setValue($stock, $key);
-    $stock->forceFill(['shop_id' => 1, 'product_id' => 2]);
+    $stock->forceFill(['shop_id' => 1, 'product_id' => 2, 'access_code' => 482193]);
 
     set_error_handler(static fn (int $level, string $message) => throw new ErrorException($message));
     try {
@@ -66,7 +66,7 @@ test('a record known by several columns, or by none, stops nothing', function (?
     }
 
     expect($line)->toBe("stock=Model@anonymous($expected) left=3");
-})->with([[['shop_id', 'product_id'], '1,2'], [null, '']]);
+})->with([[['shop_id', 'product_id'], '1,2'], [['shop_id', 'access_code'], '1,?'], [null, '']]);
 
 test('a date stays, whatever its class', function () {
     $at = new DateTimeImmutable('2026-12-26 03:12:45.123456', new DateTimeZone('Europe/Paris'));

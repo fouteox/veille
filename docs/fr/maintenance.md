@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob 6e831695498426b5d5eb073f390659b88f72079a -->
+<!-- Translated from docs/maintenance.md, git blob f9c06314f35af48fa1ccbc2dfa67b8ce6df01999 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -86,8 +86,9 @@ Retirez d'abord le paquet de l'application :
 - **Symfony** : lancez `composer remove fouteox/veille`. Sans Flex, retirez d'abord sa ligne de `config/bundles.php`.
 
 Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres applications, arrêtez-vous là. Les données de
-celle que vous retirez expirent après 90 jours, et elle quitte le tableau de bord au démarrage suivant de Veille. Seule
-la première application que Veille a surveillée reste dans la liste, vide.
+celle que vous retirez expirent après 90 jours, sauf les [fichiers `.damaged`](limits.md#événements-perdus), à supprimer
+vous-même. Elle quitte le tableau de bord au démarrage suivant de Veille. Seule la première application que Veille a
+surveillée reste dans la liste, vide.
 
 Pour la retirer tout de suite, avec son historique, arrêtez Veille, supprimez le dossier `applications/<numéro>` de son
 dossier de données, puis démarrez Veille. Le numéro est la valeur de `app` dans l'adresse du tableau de bord quand il

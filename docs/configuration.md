@@ -31,7 +31,7 @@ Settings are read at startup. If Laravel for PHP keeps its configuration in a ca
 | Setting | Default | What it does |
 |---|---|---|
 | `VEILLE_PASSWORD` | random | Password of the user `veille` of the dashboard, 16 characters or more |
-| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep, from 1 to 90. The hourly totals stay for 90 days, and an issue for 90 days after its last occurrence, with its last message and stack trace |
+| `VEILLE_RETENTION_DAYS` | `7` | Days of events to keep besides the current one, from 1 to 90. The days are in UTC. The hourly totals stay for 90 days, and an issue for 90 days after its last occurrence, with its last message and stack trace |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Address of the dashboard. By default, the first free port from 8345. In the image, `0.0.0.0:8345`: change the published port instead |
 | `VEILLE_RELAY_LISTEN` | none | Address that receives the [relays](network.md#an-application-on-another-machine). In the image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | random | Key of the relays, 64 hexadecimal characters |
@@ -130,6 +130,10 @@ The rest stays visible, such as a name without quotes, or the end of `password: 
 `VEILLE_MASK_MESSAGES=true`, nothing of the message is sent, nor any line of the log. Write `true` or `false`, not `on`
 or `off`.
 
+To count the users that an issue affects, the package also sends a fingerprint of the signed-in user, never their
+identifier or their name. Only someone who has the key of the application and its list of users can find who it is. In
+Rust, it does so [if you ask for it](laravel-rust.md#count-affected-users).
+
 ### Log before an error
 
 When a request, job, command or scheduled task fails, or meets an error, the package also sends the last 20 lines that
@@ -142,7 +146,8 @@ sent, unless you ask for [the whole log](#the-whole-log).
   the other dependencies below an error.
 - A line has its time, its level and its text, masked like the message of an error and cut at 1 KB. The data that comes
   with the text stays in the application, except the error that a line of Go holds, or the field `error` of a line of
-  Rust, which ends its text.
+  Rust, which ends its text. In Symfony, short numbers, dates, references and enum values also fill its
+  `{placeholders}`.
 
 ### The whole log
 

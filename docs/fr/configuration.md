@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 8d4f0e703e0e385801d81ebb387fbb6aedf65701 -->
+<!-- Translated from docs/configuration.md, git blob fbe82df91d7c31e925db563625ff9b6298285984 -->
 
 # Configuration
 
@@ -35,7 +35,7 @@ Les réglages sont lus au démarrage. Si Laravel for PHP garde sa configuration 
 | Réglage | Par défaut | Effet |
 |---|---|---|
 | `VEILLE_PASSWORD` | aléatoire | Mot de passe de l'utilisateur `veille` du tableau de bord, 16 caractères ou plus |
-| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder, de 1 à 90. Les totaux par heure restent 90 jours, et un problème 90 jours après sa dernière occurrence, avec son dernier message et sa pile |
+| `VEILLE_RETENTION_DAYS` | `7` | Nombre de jours d'événements à garder en plus du jour en cours, de 1 à 90. Les jours sont en UTC. Les totaux par heure restent 90 jours, et un problème 90 jours après sa dernière occurrence, avec son dernier message et sa pile |
 | `VEILLE_LISTEN` | `127.0.0.1:8345` | Adresse du tableau de bord. Par défaut, le premier port libre à partir de 8345. Dans l'image, `0.0.0.0:8345` : changez plutôt le port publié |
 | `VEILLE_RELAY_LISTEN` | aucune | Adresse qui reçoit les [relais](network.md#une-application-sur-une-autre-machine). Dans l'image, `0.0.0.0:8443` |
 | `VEILLE_KEY` | aléatoire | Clé des relais, 64 caractères hexadécimaux |
@@ -137,6 +137,10 @@ Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet
 Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`. Avec `VEILLE_MASK_MESSAGES=true`,
 rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`, pas `on` ni `off`.
 
+Pour compter les utilisateurs touchés par un problème, le paquet envoie aussi une empreinte de l'utilisateur connecté,
+jamais son identifiant ni son nom. Seul quelqu'un qui a la clé de l'application et la liste de ses utilisateurs peut
+retrouver de qui il s'agit. En Rust, il le fait [si vous le demandez](laravel-rust.md#compter-les-utilisateurs-touchés).
+
 ### Le journal avant une erreur
 
 Quand une requête, un job, une commande ou une tâche planifiée échoue, ou rencontre une erreur, le paquet envoie aussi
@@ -150,7 +154,8 @@ montrent. Sans erreur, aucune ligne n'est envoyée, sauf si vous demandez [tout 
   une erreur.
 - Une ligne a son heure, son niveau et son texte, masqué comme le message d'une erreur et coupé à 1 Ko. Les données qui
   accompagnent le texte restent dans l'application, sauf l'erreur que porte une ligne en Go, ou le champ `error` d'une
-  ligne en Rust, qui termine son texte.
+  ligne en Rust, qui termine son texte. Dans Symfony, les numéros courts, les dates, les références et les valeurs
+  d'enum remplissent aussi ses `{placeholders}`.
 
 ### Tout le journal
 

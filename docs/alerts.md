@@ -42,6 +42,9 @@ Their end is always announced at once.
 When Veille monitors several applications, each has its own alerts, and the message begins with `Veille:` and its name,
 such as `Veille: [Shop]`. Only the alert about the disk is for all of them.
 
+The message about an issue holds its error, [masked](configuration.md#masking-of-messages), its route, job or command,
+and the number of users that it affects. The service that receives it keeps its own copy.
+
 A message that could not be sent is tried again for 24 hours. If the service refuses only this one, the next ones leave
 without waiting for it. When you change the address of a channel, the messages still waiting go to the new address.
 

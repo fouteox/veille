@@ -79,8 +79,8 @@ First remove the package from the application:
 - **Symfony**: run `composer remove fouteox/veille`. Without Flex, first remove its line from `config/bundles.php`.
 
 Delete the `VEILLE_` settings if there are any. If Veille monitors other applications, stop here. The data expires after
-90 days, and the removed application leaves the dashboard at the next start of Veille. Only the first application that
-Veille monitored stays in the list, empty.
+90 days, except the [`.damaged` files](limits.md#lost-events), which you delete yourself. The removed application leaves
+the dashboard at the next start of Veille. Only the first application that Veille monitored stays in the list, empty.
 
 To remove it at once, with its history, stop Veille, delete the folder `applications/<number>` in its data folder, then
 start Veille. The number is the value of `app` in the address of the dashboard when it shows this application. The first

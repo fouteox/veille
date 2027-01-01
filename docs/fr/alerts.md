@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 9c436a061a7d87f6063132e7d61f6f1dc3826914 -->
+<!-- Translated from docs/alerts.md, git blob 1cb3d9610b9746e722ab8b7028d75b0e4c3d02b5 -->
 
 # Alertes
 
@@ -44,6 +44,9 @@ fois toutes les 5 minutes. Leur fin est toujours annoncée aussitôt.
 
 Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par `Veille:` et
 son nom, par exemple `Veille: [Shop]`. Seule l'alerte sur le disque vaut pour toutes.
+
+Le message sur un problème contient son erreur, [masquée](configuration.md#le-masquage-des-messages), sa route, son job
+ou sa commande, et le nombre d'utilisateurs touchés. Le service qui le reçoit en garde sa propre copie.
 
 Un message qui n'a pas pu partir est retenté pendant 24 heures. Si le service ne refuse que celui-là, les suivants
 partent sans l'attendre. Quand vous changez l'adresse d'un canal, les messages encore en attente partent à la nouvelle

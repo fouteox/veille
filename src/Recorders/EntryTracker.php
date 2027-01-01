@@ -56,6 +56,9 @@ final class EntryTracker
     /** @var ?WeakReference<Throwable> that of a job or task which is over, until another entry begins */
     private ?WeakReference $settled = null;
 
+    /** The last one that ended, for the line that the framework then writes about the error of a job or task. */
+    private ?Entry $finished = null;
+
     private bool $processEnding = false;
 
     /** Created by the first line: most applications send none. */
@@ -175,6 +178,7 @@ final class EntryTracker
         if ($entry === null || $entry->pid !== getmypid()) {
             return null;
         }
+        $this->finished = $entry;
         if (! $entry->onlyFailure || $status >= 500 || $entry->hasFailed()) {
             // The entry first: if the stream is full, it says the most.
             foreach ([$entry->finish($status), ...$entry->earlierErrors()] as $encoded) {
@@ -256,13 +260,22 @@ final class EntryTracker
         }
         $timeUs = $this->current?->log($level, $message);
         if (filter_var($settings['logs'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $entry = $this->current ?? ($this->isSettled($context) ? $this->finished : null);
             $this->journal ??= new Journal($this->transport, $this->origin->root);
-            $this->journal->write($this->current, $level, $message, $context, $timeUs);
+            $this->journal->write($entry, $level, $message, $context, $timeUs);
             if ($this->processEnding) {
                 // Written by a destructor, or by another shutdown function: nothing else may come to send it.
                 $this->journal->flush();
             }
         }
+    }
+
+    /** @param array<array-key, mixed> $context */
+    private function isSettled(array $context): bool
+    {
+        $error = $this->settled?->get();
+
+        return $error !== null && in_array($error, $context, true);
     }
 
     /** Called first when the process ends, see shutdown.php. */

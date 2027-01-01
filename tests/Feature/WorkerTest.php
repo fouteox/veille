@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -25,6 +26,7 @@ use Symfony\Component\Console\Output\NullOutput;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
 use Veille\Recorders\EntryTracker;
+use Veille\Tests\Support\Frame;
 use Workbench\App\Jobs\DeclaresFailure;
 use Workbench\App\Jobs\FailsAlways;
 use Workbench\App\Jobs\FailsTwice;
@@ -136,6 +138,31 @@ it('keeps the errors of the tasks out of the request that runs the scheduler', f
         ['GET /cron', 200, ''],
     ]);
 });
+
+it('gives to its job or task the line of an error, which Laravel writes once it is over', function (Closure $run) {
+    config(['veille.logs' => true]);
+    $run();
+    Log::info('Nothing to do');
+    app(EntryTracker::class)->processEnded();
+
+    $frames = $this->frames();
+    $owners = array_map(static fn (Frame $entry): string => $entry->id('entry_id'), $frames->entries()->all());
+    $lines = array_map(static fn (Frame $line): string => $line->id('entry_id'), $frames->details(EntryKind::Line)->all());
+    // One for each attempt. What the worker does next belongs to nobody.
+    $last = array_pop($lines);
+    expect($owners)->not->toBeEmpty()->toBe($lines)->not->toContain($last);
+})->with([
+    'job' => [function (): void {
+        Queue::push(new FailsAlways);
+        emptyQueue();
+    }],
+    'task' => [function (): void {
+        app()->instance(Schedule::class, $schedule = new Schedule);
+        $schedule->call(fn () => throw new LogicException('No stock'))->name('import');
+        event(new CommandStarting('schedule:run', new ArrayInput([]), new NullOutput));
+        Artisan::call('schedule:run');
+    }],
+]);
 
 it('sends a command whose worker stops in what follows a job', function () {
     Queue::push(static fn () => defer(static fn () => app(EntryTracker::class)->processEnded()));

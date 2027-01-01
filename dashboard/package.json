@@ -33,11 +33,11 @@
     "@axe-core/playwright": "4.14.1",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
-    "@lucide/svelte": "1.95.0",
+    "@lucide/svelte": "1.96.0",
     "@playwright/test": "1.66.1",
     "@size-limit/file": "14.3.0",
     "@sveltejs/adapter-static": "4.0.2",
-    "@sveltejs/kit": "3.6.0",
+    "@sveltejs/kit": "3.7.0",
     "@sveltejs/ts-content-mapper": "0.2.2",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@types/d3-array": "3.2.2",
@@ -51,7 +51,7 @@
     "typescript": "7.1.2",
     "valibot": "1.6.0",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001",
-    "vite-plus": "1.11.1"
+    "vite-plus": "1.12.0"
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"

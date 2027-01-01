@@ -146,10 +146,18 @@ final class LogMasker
             // Not its own method, which the application may have changed.
             $value instanceof DateTimeInterface => DateTimeImmutable::createFromInterface($value)->format(DATE_ATOM),
             // Not getKey(), which runs the code of the application, and may throw.
-            $value instanceof Model => self::shortName($value).'('.self::value($value->getAttributes()[$value->getKeyName()] ?? null).')',
+            $value instanceof Model => self::shortName($value).'('.self::recordKey($value).')',
             is_object($value) => self::shortName($value),
             default => '?',
         };
+    }
+
+    /** Some applications name several columns, or none, where Laravel expects one. */
+    private static function recordKey(Model $record): string
+    {
+        $attributes = $record->getAttributes();
+
+        return implode(',', array_map(static fn (string $name): string => self::value($attributes[$name] ?? null), (array) $record->getKeyName()));
     }
 
     private static function plain(string $value): string

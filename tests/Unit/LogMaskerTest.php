@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 use Veille\Entries\EntryKind;
 use Veille\Masking\LogMasker;
@@ -38,6 +39,24 @@ test('an object gives its class, and a record its number', function () {
 
     expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) partial=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
 })->after(fn () => User::preventAccessingMissingAttributes(false));
+
+test('a record known by several columns, or by none, stops nothing', function (?array $key, string $expected) {
+    $stock = new class extends Model
+    {
+        public $incrementing = false;
+    };
+    new ReflectionProperty(Model::class, 'primaryKey')->setValue($stock, $key);
+    $stock->forceFill(['shop_id' => 1, 'product_id' => 2]);
+
+    set_error_handler(static fn (int $level, string $message) => throw new ErrorException($message));
+    try {
+        $line = LogMasker::context(['stock' => $stock, 'left' => 3]);
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($line)->toBe("stock=Model@anonymous($expected) left=3");
+})->with([[['shop_id', 'product_id'], '1,2'], [null, '']]);
 
 test('a date stays, whatever its class', function () {
     $at = new DateTimeImmutable('2026-12-26 03:12:45.123456', new DateTimeZone('Europe/Paris'));

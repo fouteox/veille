@@ -191,8 +191,10 @@ fn lexer(driver: Driver, is_cut: bool) -> String {
 /// `select "name" from t` from `select "value" from t`. So only the places where Laravel never writes a name
 /// are masked: after an operator, among several arguments, without FROM.
 fn mask_sqlite_strings(template: &str) -> Option<String> {
-    static STRING: LazyLock<Regex> =
-        LazyLock::new(|| ascii_pattern(r#"(?<!\.)"[^"]*+"(?!\s*+\.)"#));
+    // The names around a dot are read whole: a quote that closes one would seem to open a string.
+    static STRING: LazyLock<Regex> = LazyLock::new(|| {
+        ascii_pattern(r#"(?<names>(?:"[^"]*+"\s*+\.\s*+)++(?:"[^"]*+")?|\.\s*+"[^"]*+")|"[^"]*+""#)
+    });
     static WITHOUT_FROM: LazyLock<Regex> =
         LazyLock::new(|| ascii_pattern(r"(?is)^\s*+select\b(?!.*\bfrom\b)"));
     static PLACES: LazyLock<Regex> = LazyLock::new(|| {
@@ -200,21 +202,32 @@ fn mask_sqlite_strings(template: &str) -> Option<String> {
             r#"(?:[=<>|+*/%-]|\b(?:like|glob|match|regexp|escape|is|not|between|then|else))\s*+"[^"]*+"(?!\s*+\.)"#,
             r#"\bin\s*+\(\s*+"[^()]*+\)"#,
             r"\b(?!(?:in|key|unique|index|on|over|exists|as)\b)[a-z_]\w*+\([^(),]*+,[^()]*+\)",
-            r#""[^"]*+"(?=\s*+\|\|)"#,
+            r#"(?:\.\s*+)?"[^"]*+"(?=\s*+\|\|)"#,
             r"\bvalues\b.*?(?=\breturning\b|\bon\s++conflict\b|\z)",
+            // Any other name is read whole: nothing may start inside it.
+            r#"(?<name>"[^"]*+")"#,
         ];
         ascii_pattern(&format!("(?is){}", places.join("|")))
     });
 
     let mask = |part: &str| {
-        let masked = STRING.try_replacen(part, 0, "?");
+        let masked = STRING.try_replacen(part, 0, |found: &Captures<str>| {
+            found
+                .name("names")
+                .map_or("?", |names| names.as_str())
+                .to_owned()
+        });
         masked.map_or_else(|_| "?".to_owned(), Into::into)
     };
     if WITHOUT_FROM.is_match(template).ok()? {
         return Some(mask(template));
     }
     let masked = PLACES.try_replacen(template, 0, |found: &Captures<str>| {
-        mask(found.get(0).map_or("", |place| place.as_str()))
+        let place = found.get(0).map_or("", |place| place.as_str());
+        if found.name("name").is_some() {
+            return place.to_owned();
+        }
+        mask(place)
     });
     masked.ok().map(Into::into)
 }

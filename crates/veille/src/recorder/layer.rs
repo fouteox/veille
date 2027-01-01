@@ -100,9 +100,13 @@ where
 {
     let channels = logging.channels.iter().filter(|_| lines != Lines::None);
     // As Laravel reads it for this channel.
-    let levels = channels.map(|channel| channel.level.as_ref().unwrap_or(&logging.level));
+    let levels = channels.map(|channel| channel.level.as_ref().unwrap_or(&logging.level).as_str());
+    let levels: Vec<_> = levels.collect();
+    // As in "warn,[checkout]=debug". Otherwise, the spans say nothing to a channel, and there are many.
+    let depends_on_spans = levels.iter().any(|level| level.contains('['));
     let filters: Vec<Channel<S>> = levels
-        .map(|level| Arc::new(EnvFilter::new(level.as_str())) as _)
+        .iter()
+        .map(|level| Arc::new(EnvFilter::new(level)) as _)
         .collect();
     let recorder = Recorder {
         queue,
@@ -114,6 +118,9 @@ where
     let watched = filter_fn(is_watched).with_max_level_hint(Level::INFO);
     let watched: Box<dyn Filter<S> + Send + Sync> = Box::new(watched);
     recorder.with_filter(filters.into_iter().fold(watched, |watched, written| {
+        let is_known = move |metadata: &Metadata| {
+            (metadata.is_event() || depends_on_spans) && is_known(metadata)
+        };
         let is_known = filter_fn(is_known).with_max_level_hint(Level::TRACE);
         Box::new(watched.or(written.and(is_known)))
     }))
@@ -135,7 +142,7 @@ fn is_known(metadata: &Metadata) -> bool {
     // Its folder has any name in a program that Nix or Bazel builds.
     let is_laravel = is_named_laravel(metadata);
     let is_told = |file| is_told(file, *metadata.level(), is_laravel);
-    metadata.is_event() && metadata.target() != REPORTED && metadata.file().is_some_and(is_told)
+    metadata.target() != REPORTED && metadata.file().is_some_and(is_told)
 }
 
 fn is_told(file: &str, level: Level, is_laravel: bool) -> bool {
@@ -418,7 +425,8 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder<S> {
         let field = |name| read(name, |reader| event.record(reader));
         let mut message = field("message").unwrap_or_default();
         if let Some(error) = field("error") {
-            let _ = write!(message, ": {error}");
+            let separator = if message.is_empty() { "" } else { ": " };
+            let _ = write!(message, "{separator}{error}");
         }
         let message = readable_message(&message).to_owned();
         let mut data = Data::default();
@@ -502,6 +510,12 @@ mod tests {
                 Level::WARN,
                 false,
                 false,
+            ),
+            (
+                "/cargo/registry/src/index/laravel-rust-http-0.7.0/src/session.rs",
+                Level::WARN,
+                false,
+                true,
             ),
             ("/nix/store/framework/src/http.rs", Level::INFO, true, false),
             ("/nix/store/framework/src/http.rs", Level::WARN, true, true),

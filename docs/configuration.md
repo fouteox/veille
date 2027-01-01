@@ -131,8 +131,8 @@ The rest stays visible, such as a name without quotes, or the end of `password: 
 or `off`.
 
 To count the users that an issue affects, the package also sends a fingerprint of the signed-in user, never their
-identifier or their name. Only someone who has the key of the application and its list of users can find who it is. In
-Rust, it does so [if you ask for it](laravel-rust.md#count-affected-users).
+identifier or their name. In Rust, it does so [if you ask for it](laravel-rust.md#count-affected-users). [Personal
+data](personal-data.md) says what else Veille can hold about a person, and how to erase it.
 
 ### Log before an error
 

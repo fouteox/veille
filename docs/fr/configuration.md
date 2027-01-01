@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob fbe82df91d7c31e925db563625ff9b6298285984 -->
+<!-- Translated from docs/configuration.md, git blob 6c7ece12d873afc1fddd1b9b420331836f41aa40 -->
 
 # Configuration
 
@@ -138,8 +138,9 @@ Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux 
 rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`, pas `on` ni `off`.
 
 Pour compter les utilisateurs touchés par un problème, le paquet envoie aussi une empreinte de l'utilisateur connecté,
-jamais son identifiant ni son nom. Seul quelqu'un qui a la clé de l'application et la liste de ses utilisateurs peut
-retrouver de qui il s'agit. En Rust, il le fait [si vous le demandez](laravel-rust.md#compter-les-utilisateurs-touchés).
+jamais son identifiant ni son nom. En Rust, il le fait [si vous le
+demandez](laravel-rust.md#compter-les-utilisateurs-touchés). [Données personnelles](personal-data.md) dit ce que Veille
+peut garder d'autre sur une personne, et comment l'effacer.
 
 ### Le journal avant une erreur
 

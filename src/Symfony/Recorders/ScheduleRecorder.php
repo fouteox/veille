@@ -101,17 +101,18 @@ final class ScheduleRecorder implements EventSubscriberInterface
     private function schedules(): array
     {
         if ($this->read === null) {
-            $this->read = [];
+            $read = [];
             $before = $this->listeners();
             foreach ($this->schedules as $name => $provider) {
                 try {
                     // A copy: the provider may keep what it gives, which Symfony then must create with its listeners.
-                    $this->read[$name] = (clone $provider)->getSchedule();
+                    $read[$name] = (clone $provider)->getSchedule();
                 } catch (Throwable) {
                     // It may read a database. The others are still watched.
                 }
             }
             $this->keepOnly($before);
+            $this->read = $read;
         }
 
         return $this->read;

@@ -84,7 +84,7 @@ final class VeilleBundle extends AbstractBundle
             ->args([service('veille.tracker'), service('request_stack'), service('veille.route_paths')])
             ->tag('kernel.event_subscriber');
         // The application may have neither messages nor scheduled tasks: nothing calls these two.
-        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker')])->tag('kernel.event_subscriber');
+        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker'), self::sqsReadsContent()])->tag('kernel.event_subscriber');
         $services->set('veille.recorder.schedule', ScheduleRecorder::class)
             ->args([service('veille.tracker'), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid(), service('event_dispatcher')])
             ->tag('kernel.event_subscriber');
@@ -94,6 +94,13 @@ final class VeilleBundle extends AbstractBundle
         // Nothing uses these two in an application without Doctrine or Monolog, whose container then leaves them out.
         $services->set('veille.doctrine.middleware', QueryMiddleware::class)->args([service('veille.tracker')])->tag('doctrine.middleware');
         $services->set('veille.recorder.log', LogRecorder::class)->args([service('veille.tracker')]);
+    }
+
+    private static function sqsReadsContent(): bool
+    {
+        $sqs = 'symfony/amazon-sqs-messenger';
+
+        return InstalledVersions::isInstalled($sqs) && version_compare(InstalledVersions::getVersion($sqs) ?? '', '8.2', '<');
     }
 
     private static function commands(ServicesConfigurator $services): void

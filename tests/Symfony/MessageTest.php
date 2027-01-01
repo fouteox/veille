@@ -8,6 +8,7 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Bridge\AmazonSqs\Transport\AmazonSqsTransportFactory;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
@@ -23,6 +24,7 @@ use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SerializerStamp;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
 use Symfony\Component\Messenger\Worker;
 use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
@@ -38,6 +40,7 @@ use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Recorders\EntryTracker;
 use Veille\Symfony\MessageName;
+use Veille\Symfony\Recorders\JobRecorder;
 use Veille\Symfony\Recorders\ScheduleRecorder;
 use Veille\Tests\Support\Frame;
 use Veille\Tests\Support\Invoice;
@@ -103,6 +106,16 @@ it('does not count the delay that the application asked for as a wait', function
 
     expect($this->frames()->entries()->sole()->int('waited_us'))->toBe(1);
 });
+
+it('leaves to Amazon SQS the messages that it compares', function (bool $readsContent) {
+    $transport = new AmazonSqsTransportFactory()->createTransport('sqs://default/orders.fifo', [], new PhpSerializer);
+    $envelope = new Envelope(new Invoice('Ada'));
+    $event = new SendMessageToTransportsEvent($envelope, ['orders' => $transport]);
+
+    new JobRecorder($this->tracker(), $readsContent)->sending($event);
+
+    expect($event->getEnvelope() === $envelope)->toBe($readsContent);
+})->with([true, false]);
 
 it('leaves in a request a message that it treats itself', function () {
     $this->application()->work = function (SymfonyApplication $app): void {

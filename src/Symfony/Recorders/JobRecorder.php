@@ -6,6 +6,7 @@ namespace Veille\Symfony\Recorders;
 
 use Override;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Messenger\Bridge\AmazonSqs\Transport\AmazonSqsTransport;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\AbstractWorkerMessageEvent;
 use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
@@ -44,7 +45,8 @@ final class JobRecorder implements EventSubscriberInterface
     /** The one that the worker has given last. */
     private ?object $received = null;
 
-    public function __construct(private readonly SafeTracker $tracker) {}
+    /** @param bool $sqsReadsContent whether Amazon SQS drops a message with the same content as another one, before its version 8.2 */
+    public function __construct(private readonly SafeTracker $tracker, private readonly bool $sqsReadsContent) {}
 
     #[Override]
     public static function getSubscribedEvents(): array
@@ -61,6 +63,10 @@ final class JobRecorder implements EventSubscriberInterface
 
     public function sending(SendMessageToTransportsEvent $event): void
     {
+        if ($this->sqsReadsContent && array_any($event->getSenders(), static fn (object $sender): bool => $sender instanceof AmazonSqsTransport)) {
+            // With what Veille adds, no two messages would have the same content.
+            return;
+        }
         $this->tracker->record(static function (EntryTracker $tracker) use ($event): void {
             $envelope = $event->getEnvelope();
             $event->setEnvelope($envelope->withoutAll(SerializerStamp::class)->with(new SerializerStamp([

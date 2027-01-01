@@ -38,7 +38,7 @@ use crate::{
     ingest::Group,
 };
 use alert_rules::Subject;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use files::Files;
 use std::{
     path::PathBuf,
@@ -152,7 +152,11 @@ impl Storage {
         work: impl FnOnce(&Inner) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let inner = self.inner.clone();
-        spawn_blocking(move || work(&inner)).await?
+        // The errors of the system name no file, and each application has its own.
+        let folder = || self.inner.files.folder.display().to_string();
+        spawn_blocking(move || work(&inner))
+            .await?
+            .with_context(folder)
     }
 
     async fn read<T: Send + 'static>(

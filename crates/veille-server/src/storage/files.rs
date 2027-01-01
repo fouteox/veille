@@ -31,7 +31,7 @@ static DURABLE_FILE: Migrations =
 const DAYS: &str = "days";
 
 pub struct Files {
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// Room that the events leave to the rest of the machine. In bytes.
     pub kept_free: u128,
     /// The last time without this room. In seconds.

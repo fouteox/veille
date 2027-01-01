@@ -29,13 +29,9 @@
         <Figure title={main.kind === 'request' ? m.column_status() : m.column_outcome()} red={hasFailed(main)}>
           {outcome(main)}
         </Figure>
-        <Figure title={m.trace_queries()}>
-          {number(main.query_count)} <small>{duration(main.query_us)}</small>
-        </Figure>
+        <Figure title={m.trace_queries()}>{number(main.query_count)} <small>{duration(main.query_us)}</small></Figure>
         {#if main.http_count}
-          <Figure title={m.trace_calls()}>
-            {number(main.http_count)} <small>{duration(main.http_us)}</small>
-          </Figure>
+          <Figure title={m.trace_calls()}>{number(main.http_count)} <small>{duration(main.http_us)}</small></Figure>
         {/if}
       </dl>
     </div>
@@ -47,9 +43,11 @@
       {const {summary, lines, missing, received} = $derived(entry)}
       <!-- Lines written outside any request or job have a trace of their own, and nothing else is missing. -->
       {#if !summary}
-        {#if list.length > 1 || lines.some(({first}) => first.kind !== 'log')}<p class="warning">
+        {#if list.length > 1 || lines.some(({first}) => first.kind !== 'log')}
+          <p class="warning">
             {m.trace_no_summary()}
-          </p>{/if}
+          </p>
+        {/if}
       {:else if missing}
         <p class="warning">
           {summary === main
@@ -63,7 +61,9 @@
     {/each}
     <More left={list.length - shown} more={() => (shown += PAGE_SIZE)} />
     <Note text={m.trace_note()} />
-  {:else}<p role="status">{m.trace_none()}</p>{/if}
+  {:else}
+    <p role="status">{m.trace_none()}</p>
+  {/if}
 </Screen>
 
 <style>

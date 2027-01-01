@@ -86,7 +86,11 @@
     <div class="table">
       <table>
         <thead>
-          <tr><th>{m.column_trace()}</th><th>{m.logs_level()}</th><th>{m.logs_title()}</th></tr>
+          <tr>
+            <th>{m.column_trace()}</th>
+            <th>{m.logs_level()}</th>
+            <th>{m.logs_title()}</th>
+          </tr>
         </thead>
         <tbody>
           {#each lines as line (line)}
@@ -105,10 +109,13 @@
     </div>
   {/if}
   <div role="status">
-    {#if failure}<p>{failure}</p>
+    {#if failure}
+      <p>{failure}</p>
     {:else if last.next !== null && !last.lines.length && last.reached_us !== null}
       <p>{m.logs_reached({at: m.date_minute({at: last.reached_us / 1000})})}</p>
-    {:else if last.any && !lines.length}<p>{m.logs_no_match()}</p>{/if}
+    {:else if last.any && !lines.length}
+      <p>{m.logs_no_match()}</p>
+    {/if}
   </div>
   {#if last.next !== null}
     <button class="more" aria-disabled={reading} onclick={older}>

@@ -10,7 +10,11 @@
 </script>
 
 <td>
-  {#if id === null}{UNKNOWN}{:else}<a href={link(page.url, `/traces/${id}`, {period: periodOf(page.url)})}>
+  {#if id === null}
+    {UNKNOWN}
+  {:else}
+    <a href={link(page.url, `/traces/${id}`, {period: periodOf(page.url)})}>
       {m.list_trace()}
-    </a>{/if}
+    </a>
+  {/if}
 </td>

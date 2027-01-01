@@ -63,17 +63,12 @@ jobs:
       # The default values, then the files that turn on the optional parts.
       - name: Check the chart
         run: |
-          mkdir rendered
           helm lint --strict charts/veille
           for values in charts/veille/ci/*.yaml; do
               helm lint --strict charts/veille --values "$values"
-              helm template veille charts/veille --values "$values" > "rendered/$(basename "$values")"
           done
           # Kubernetes reads `$$` as `$`: the program receives the password as it was chosen.
           helm template veille charts/veille --set-string 'settings.VEILLE_PASSWORD=secret$$' | grep --fixed-strings '"secret$$$$"'
-      - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
-        with:
-          args: -strict -summary rendered
 
   dashboard:
     runs-on: ubuntu-24.04
@@ -343,6 +338,12 @@ jobs:
         with:
           cluster_name: veille
           config: tests/EndToEnd/kind.yaml
+      # Kubernetes checks every field, and creates nothing.
+      - name: Check the optional parts of the chart
+        run: |
+          for values in charts/veille/ci/*.yaml; do
+              helm template veille charts/veille --values "$values" | kubectl apply --dry-run=server --filename -
+          done
       # What is already installed has to accept this chart: Kubernetes refuses to change some of the fields.
       - name: Update the last published chart
         run: |

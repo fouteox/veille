@@ -23,6 +23,8 @@ updates:
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
     groups: {npm: {patterns: ['*']}}
+    # The check of Astro refuses TypeScript 7, which would block the other updates of the group.
+    ignore: [{dependency-name: typescript, update-types: ['version-update:semver-major']}]
     commit-message: {prefix: 'build(deps)'}
   - package-ecosystem: docker
     directories: [/, /site, /tests/EndToEnd]

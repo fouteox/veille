@@ -7,7 +7,14 @@ use super::{
     *,
 };
 use crate::protocol::Loss;
-use std::{cell::Cell, fs, mem, path::Path, sync::atomic::Ordering};
+use std::{
+    cell::Cell,
+    fs::{self, Permissions},
+    mem,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::atomic::Ordering,
+};
 
 #[test]
 fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
@@ -330,6 +337,22 @@ fn a_day_that_cannot_be_created_does_not_condemn_the_one_before() {
     fs::remove_dir(obstacle).unwrap();
     store.write(NOW + DAY, &batches).unwrap();
     assert_eq!(store.files.days().unwrap().len(), 2);
+}
+
+/// A backup copied back by another account. For root, every file can be written.
+#[test]
+fn a_day_is_written_again_once_its_rights_are_repaired() {
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW, 7)]);
+    let day = store.folder.path().join(format!("days/{}.db", NOW / DAY));
+    let allow = |mode| fs::set_permissions(&day, Permissions::from_mode(mode)).unwrap();
+    allow(0o444);
+    store.writer = Writer::open(&store.files, NOW).unwrap();
+    let batches = [queued(9, 1)];
+    let _ = store.write(NOW, &batches);
+    allow(0o600);
+    store.write(NOW, &batches).unwrap();
+    assert_eq!(store.list(List::Routes)[0]["hits"], 2);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob 9eecc3e63591d2b8352279314e4bf7cf5f8f4753 -->
+<!-- Translated from docs/maintenance.md, git blob 6e831695498426b5d5eb073f390659b88f72079a -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -56,10 +56,11 @@ docker start veille
 Avec Compose, les trois mêmes commandes commencent par `docker compose`. Sans Docker, copiez le dossier avec
 l'utilisateur qui fait tourner Veille, ou en root avec `cp -a`, qui garde le propriétaire des fichiers.
 
-Dans Kubernetes, lancez `kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un instantané du
-volume, puis remettez une réplique. Pendant ce temps, les relais gardent les événements, cinq minutes au plus. Le volume
-par défaut de k3s ne permet pas d'instantané. C'est un dossier du nœud, à copier en root avec `cp -a`. Cette commande
-l'affiche :
+Dans Kubernetes, si Argo CD ou Flux gère Veille, suspendez d'abord sa synchronisation automatique, qui relancerait
+Veille pendant votre copie. Lancez ensuite `kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un
+instantané du volume, puis remettez une réplique. Pendant ce temps, les relais gardent les événements, cinq minutes au
+plus. Le volume par défaut de k3s ne permet pas d'instantané. C'est un dossier du nœud, à copier en root avec `cp -a`.
+Cette commande l'affiche :
 
 ```bash
 kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \

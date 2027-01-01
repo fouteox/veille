@@ -51,9 +51,10 @@ docker start veille
 With Compose, the same three commands start with `docker compose`. Without Docker, copy the folder as the user who runs
 Veille, or as root with `cp -a`, which keeps the owner of the files.
 
-In Kubernetes, run `kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of the volume,
-then scale back to 1. The relays keep the events in the meantime, for five minutes. The default volume of k3s has no
-snapshots. It is a folder of the node, which you copy as root with `cp -a`. This command prints it:
+In Kubernetes, if Argo CD or Flux manages Veille, first suspend its automatic synchronization, which would start Veille
+again during your copy. Then run `kubectl scale --namespace veille deployment/veille --replicas 0`, take a snapshot of
+the volume, then scale back to 1. The relays keep the events in the meantime, for five minutes. The default volume of
+k3s has no snapshots. It is a folder of the node, which you copy as root with `cp -a`. This command prints it:
 
 ```bash
 kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \

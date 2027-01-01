@@ -58,8 +58,7 @@ réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais tro
 ## Des liens vers votre code
 
 Indiquez à Veille où se trouve le code de l'application, sur GitHub, GitLab ou Bitbucket. Sur la page d'un problème,
-chaque ligne de votre code y mène alors. Avec GitHub et GitLab, le bouton « Créer une issue GitHub » ou
-« Créer une issue GitLab » ouvre aussi un formulaire
+chaque ligne de votre code y mène alors. Avec GitHub et GitLab, le bouton « Créer une issue » ouvre aussi un formulaire
 déjà rempli. Bitbucket [n'a plus
 d'issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis) :
 copiez plutôt le texte du problème avec le bouton « Copier ». Veille n'a besoin ni d'un accès à ces services, ni d'un

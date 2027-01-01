@@ -84,6 +84,13 @@ it('keeps a refusal that the application logs itself', function () {
     expect($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Order unknown']]);
 });
 
+it('leaves a refusal that the application logs in a channel of its own', function () {
+    $this->application()->work = static fn () => throw new OutOfBoundsException('Unknown order');
+
+    expect($this->visit('/orders/42')->getStatusCode())->toBe(404)
+        ->and($this->frames()->entries()->rows('exception_class'))->toBe([['']]);
+});
+
 it('masks every message when the setting asks for it', function () {
     $this->start(['VEILLE_LOGS' => 'true', 'VEILLE_MASK_MESSAGES' => 'true']);
     $this->application()->work = static function (SymfonyApplication $app): never {

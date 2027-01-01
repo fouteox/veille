@@ -7,6 +7,7 @@ namespace Veille\Tests\Support;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
+use OutOfBoundsException;
 use Override;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
@@ -57,7 +58,10 @@ final class SymfonyKernel extends Kernel
             'secret' => '%env(APP_SECRET)%',
             'router' => ['utf8' => true],
             'session' => ['storage_factory_id' => 'session.storage.factory.mock_file'],
-            'exceptions' => [Unavailable::class => ['status_code' => 503]],
+            'exceptions' => [
+                Unavailable::class => ['status_code' => 503],
+                OutOfBoundsException::class => ['status_code' => 404, 'log_level' => 'error', 'log_channel' => 'payment'],
+            ],
             'messenger' => [
                 'failure_transport' => 'failed',
                 'transports' => ['failed' => 'queue://', 'async' => [

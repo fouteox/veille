@@ -27,6 +27,9 @@ final class LogRecorder extends Handler
     /** A single request can have more of them than the lines that are kept. */
     private const string DEPRECATIONS = 'deprecation';
 
+    /** How Symfony begins the line of an exception that stops a request. */
+    private const string UNCAUGHT = 'Uncaught PHP Exception ';
+
     public function __construct(private readonly SafeTracker $tracker) {}
 
     #[Override]
@@ -55,7 +58,9 @@ final class LogRecorder extends Handler
             // a message: see CommandRecorder and JobRecorder.
             return;
         }
-        if ($error instanceof HttpExceptionInterface && $record->channel === 'request') {
+        // The application may choose another channel for an exception.
+        $isOfSymfony = $record->channel === 'request' || str_starts_with($record->message, self::UNCAUGHT);
+        if ($error instanceof HttpExceptionInterface && $isOfSymfony) {
             if ($error->getStatusCode() < 500) {
                 // A 404 or a 403. Any robot can cause thousands of them.
                 return;

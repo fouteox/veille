@@ -1,4 +1,4 @@
-<!-- Translated from docs/symfony.md, git blob 32d2b9bdd8bd9f435afe6b43b36572bf84e643b5 -->
+<!-- Translated from docs/symfony.md, git blob 0f9032e0e7046e944b2918fe87153e2fcbfccc35 -->
 
 # Symfony
 
@@ -111,8 +111,9 @@ transport a ensuite un job. Quand le worker du planificateur redémarre, Veille 
 si elle a une expression cron sans délai aléatoire (*jitter*) : Veille ne peut pas savoir quand finit une période ou un
 tel délai.
 
-- Un planning `stateful`, comme l'est `default` dans les nouvelles applications, n'a pas ce signalement : Symfony
-  exécute lui-même la tâche manquée quand le worker redémarre.
+- Si un planning est `stateful`, comme l'est `default` dans les nouvelles applications, ces signalements attendent la
+  première tâche que le worker exécute. Les tâches manquées de ce planning n'en ont pas : Symfony les exécute lui-même
+  quand le worker redémarre.
 - Une tâche qui occupe le worker plus de cinq minutes retarde les autres, et Veille dit alors que le planificateur est
   arrêté. Envoyez les longues tâches à un transport qui a son propre worker, avec `RedispatchMessage`.
 - Si plusieurs workers se partagent les plannings, Veille voit seulement qu'ils sont tous arrêtés, pas que l'un d'eux
@@ -132,6 +133,9 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - Une commande qui ne se termine jamais, comme `messenger:consume`, sauf si une erreur l'arrête. Une commande qui attend
   vos saisies, et une commande de déploiement qui réussit, comme `cache:clear` ou `doctrine:migrations:migrate`.
 - Un message ou une commande que le système a tués.
+- Ce que fait un message quand `messenger:consume` a l'option `--concurrency`, de Symfony 8.2 : un autre processus fait
+  le travail. Veille ne voit alors ni ses requêtes SQL ni sa vraie durée.
+- L'attente et la trace d'un message que son transport envoie en XML ou, avant Symfony 8.2, à une file Amazon SQS FIFO.
 - Les requêtes SQL d'une connexion qui ne vient pas de DoctrineBundle, et ce qui utilise PDO directement.
 - Les appels sortants d'un autre client que les services de Symfony, comme `HttpClient::create()` ou Guzzle.
 - L'utilisateur quand `APP_SECRET` est vide, ou quand rien dans la requête n'a demandé qui il est.

@@ -23,7 +23,8 @@ updates:
     schedule: {interval: monthly}
     cooldown: {default-days: 7}
     groups: {npm: {patterns: ['*']}}
-    # The check of Astro refuses TypeScript 7, which would block the other updates of the group.
+    # The check of Astro refuses TypeScript 7, which would block the other updates of the group. The dashboard already has
+    # it: remove this line when the site can have it too.
     ignore: [{dependency-name: typescript, update-types: ['version-update:semver-major']}]
     commit-message: {prefix: 'build(deps)'}
   - package-ecosystem: docker

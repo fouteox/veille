@@ -30,6 +30,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "veille.serviceAccountName" . }}
+      # Without it, Veille cannot give the relays their access: an existing account may refuse it by default.
+      automountServiceAccountToken: true
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

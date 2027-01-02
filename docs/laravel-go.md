@@ -56,3 +56,6 @@ Besides [what no package records](limits.md#what-no-package-records):
 - How long a job waited after its first attempt. The first wait includes the delay that the application chose, and the
   jobs before it in a chain. After `queue:retry`, it is counted from the first dispatch.
 - A deployment command that succeeds, such as `migrate`.
+
+If several scheduled tasks have the same name but not the same schedule, each also takes its own, such as
+`reports:send (0 2 * * *)`. Name those that share a schedule too with `.Name()`.

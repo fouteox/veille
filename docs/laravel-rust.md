@@ -105,3 +105,6 @@ Besides [what no package records](limits.md#what-no-package-records):
 On Linux, a scheduled command belongs to the trace of its task, and its failure is a single issue. The command must be
 declared with `schedule.command()`: started by `shell()` or `exec()`, it has a trace of its own and counts apart from its
 task. So does every scheduled command on macOS.
+
+If several scheduled tasks have the same name but not the same schedule, each also takes its own, such as
+`reports:send (0 2 * * *)`. Name those that share a schedule too with `.name()`.

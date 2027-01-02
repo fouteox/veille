@@ -25,7 +25,7 @@ func (e *entry) encode() []byte {
 	log := e.encodeLog()
 	calls, sent := e.encodeCalls(protocol.MaxEntryBytes - protocol.MaxFrameBytes - len(log))
 	frame := protocol.Entry{
-		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.label, unknown), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
+		Header:     e.header(e.kind, protocol.NewLabel(cmp.Or(e.recorder.taskNames.of(e.label, e.schedule), unknown), protocol.MaxLabel), e.status, e.startedAt, e.duration, e.flags),
 		QueryCount: e.queryCount, QueryUS: microseconds(e.queryTime),
 		HTTPCount: e.httpCount, HTTPUS: microseconds(e.httpTime),
 		Attempt: e.job.attempt, WaitedUS: microseconds(e.job.waited), User: e.trace.user,

@@ -124,8 +124,9 @@ Besides [what no package records](limits.md#what-no-package-records):
 - Which page of Laravel Folio was visited: all of them share one route.
 - A line written with `Log::getLogger()`, which goes around the events of Laravel.
 
-A scheduled task has the name of its command, without the options. If several tasks run the same command, or a closure,
-name each of them with `->description()`.
+A scheduled task has the name of its command, without the options. If several tasks have the same name but not the same
+schedule, each also takes its own, such as `artisan reports:send (0 2 * * *)`. Name those that share a schedule too, or
+run a closure, with `->description()`.
 
 The closures of `Concurrency::run()` appear as commands in the trace, but not in the list of commands, and their errors
 appear twice. A command that calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event

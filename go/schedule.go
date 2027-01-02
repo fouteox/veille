@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"go.laravel.com/schedule"
@@ -25,8 +25,31 @@ const maxListing = 2 * time.Second
 // announcements tell Veille when each task must run next, so that it notices the one that does not come.
 type announcements struct {
 	schedule *schedule.Schedule
+	// announcing makes the tasks that start together wait until the announcement is on its way: their names depend on it.
+	announcing sync.Mutex
 	// announced is the last minute announced, in Unix minutes.
-	announced atomic.Int64
+	announced int64
+	// taskNames are those of the last announcement. Only the goroutine that sends uses them.
+	taskNames taskNames
+}
+
+// taskNames are the schedules of each name. One that has several takes that of each task, which could hide another.
+type taskNames map[string]map[string]bool
+
+func (n taskNames) add(name, schedule string) {
+	if n[name] == nil {
+		n[name] = map[string]bool{}
+	}
+	n[name][schedule] = true
+}
+
+// of leaves the name of an entry that is not a task, which has no schedule.
+func (n taskNames) of(name, schedule string) string {
+	if schedule != "" && len(n[name]) > 1 {
+		return name + " (" + schedule + ")"
+	}
+
+	return name
 }
 
 func (r *recorder) keepSchedule(_ context.Context, s *schedule.Schedule) {
@@ -56,7 +79,9 @@ func (r *recorder) taskFailed(ctx context.Context, event schedule.TaskFailed) er
 func (r *recorder) beginTask(ctx context.Context, task schedule.TaskInfo) {
 	r.announce(ctx)
 	if e := entryOf(ctx); e != nil {
-		e.update(func() { e.kind, e.label, e.onlyFailure, e.carried = protocol.Task, taskName(task), false, nil })
+		e.update(func() {
+			e.kind, e.label, e.schedule, e.onlyFailure, e.carried = protocol.Task, taskName(task), task.Expression, false, nil
+		})
 	}
 }
 
@@ -65,9 +90,12 @@ func (r *recorder) beginTask(ctx context.Context, task schedule.TaskInfo) {
 func (r *recorder) announce(ctx context.Context) {
 	now := time.Now()
 	minute := now.Unix() / 60
-	if last := r.announced.Load(); r.schedule == nil || last == minute || !r.announced.CompareAndSwap(last, minute) {
+	r.announcing.Lock()
+	defer r.announcing.Unlock()
+	if r.schedule == nil || r.announced == minute {
 		return
 	}
+	r.announced = minute
 	// Out of the entry of the task: these cache operations are not its own.
 	ctx = trace.ContextWithSpanContext(context.WithoutCancel(ctx), trace.SpanContext{})
 	r.transport.Send(transport.Message{Events: 1, Encode: func() []byte { return r.nextDates(ctx, now) }})
@@ -82,13 +110,17 @@ func (r *recorder) nextDates(ctx context.Context, now time.Time) []byte {
 	if err != nil {
 		return nil
 	}
+	// Laravel will not run the others: nobody must wait for them.
+	listed = slices.DeleteFunc(listed, func(task schedule.Listed) bool {
+		return len(task.Environments) > 0 && !slices.Contains(task.Environments, r.environment) || task.Next.IsZero()
+	})
+	r.taskNames = taskNames{}
+	for _, task := range listed {
+		r.taskNames.add(taskName(task.TaskInfo), task.Expression)
+	}
 	var tasks []protocol.ScheduledTask
 	for _, task := range listed {
-		// Laravel will not run the others: nobody must wait for them.
-		if len(task.Environments) > 0 && !slices.Contains(task.Environments, r.environment) || task.Next.IsZero() {
-			continue
-		}
-		name, _ := mask.Line(taskName(task.TaskInfo), protocol.MaxShortText)
+		name, _ := mask.Line(r.taskNames.of(taskName(task.TaskInfo), task.Expression), protocol.MaxShortText)
 		tasks = append(tasks, protocol.ScheduledTask{Name: name, Next: uint32(task.Next.Unix())})
 	}
 

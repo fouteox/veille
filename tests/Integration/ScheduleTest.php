@@ -24,7 +24,7 @@ afterEach(fn () => $this->application->stop());
 it('sends the tasks that ran, with their real results and without their arguments', function () {
     expect($this->tasks->rows('label', 'status', 'exception_class', 'query_count', 'flags'))->toEqualCanonicalizing([
         ['artisan about', 200, '', 0, Flag::KEPT],
-        ['artisan missing:command', 500, '', 0, Flag::KEPT],
+        ['artisan missing:command (* * * * *)', 500, '', 0, Flag::KEPT],
         ['artisan report', 500, '', 0, Flag::KEPT],
         ['system command', 200, '', 0, Flag::KEPT],
         ['env', 200, '', 0, Flag::KEPT],
@@ -35,7 +35,7 @@ it('sends the tasks that ran, with their real results and without their argument
         ['sending', 500, 'LogicException', 0, Flag::KEPT | Flag::EXCEPTION | Flag::BACKGROUND],
         // Their result is known only at their end, in another process.
         ['rotation', 200, '', 0, Flag::KEPT | Flag::BACKGROUND],
-        ['artisan missing:background', 500, '', 0, Flag::KEPT | Flag::BACKGROUND],
+        ['artisan missing:background (* * * * *)', 500, '', 0, Flag::KEPT | Flag::BACKGROUND],
         ['backup', 500, 'LogicException', 0, Flag::KEPT | Flag::EXCEPTION | Flag::BACKGROUND],
     ])->and($this->application->veille->bytes())->not->toContain(CANARY);
 });
@@ -46,12 +46,17 @@ it('announces all the tasks of this machine, due or not, with their next date', 
     $next = $minute->copy()->addMinute()->getTimestamp();
     $expected = $this->tasks->toBase()->mapWithKeys(fn (Frame $task): array => [$task->text('label') => $next])->all();
 
-    expect($announcement->tasks())->toEqualCanonicalizing([
+    $nextYear = $minute->copy()->addYear()->startOfYear()->getTimestamp();
+    $expected = [
         ...$expected,
         'running' => $next,
         'refused' => $next,
-        'rare' => $minute->copy()->addYear()->startOfYear()->getTimestamp(),
-    ])->toHaveKeys([...array_keys($expected), 'running', 'refused', 'rare']);
+        'rare' => $nextYear,
+        'artisan missing:command (0 0 1 1 *)' => $nextYear,
+        'artisan missing:background (0 0 1 1 *)' => $nextYear,
+    ];
+
+    expect($announcement->tasks())->toEqualCanonicalizing($expected)->toHaveKeys(array_keys($expected));
 });
 
 it('follows a task in its jobs and its commands, even in the background', function () {

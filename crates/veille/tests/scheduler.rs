@@ -15,6 +15,8 @@ use veille::laravel::VeilleServiceProvider;
 use veille_protocol::{Event, Frame, Kind, flag};
 
 const SOCKET: &str = "VEILLE_SOCKET";
+/// Another task runs the same command once a year.
+const DUE: &str = "reports:send (* * * * *)";
 
 #[laravel::console::command("reports:send")]
 async fn send_reports(#[arg(long)] key: String) -> laravel::Result<()> {
@@ -32,6 +34,7 @@ fn application() -> ExitCode {
         .with_schedule(|schedule, _| {
             schedule.command("reports:send --key='a b'");
             schedule.command("reports:send --key=c");
+            schedule.command("reports:send --key=d").yearly();
             schedule.call(async || {}).name("");
         })
         .create()
@@ -89,6 +92,7 @@ fn a_scheduled_command_belongs_to_the_trace_of_its_task(key: &str) {
         if linked {
             let task = received.event(is_task);
             assert_eq!((task.status, &*task.exception_class), (500, ""));
+            assert_eq!(&*task.label, DUE);
         }
         command.trace_id
     });
@@ -97,7 +101,8 @@ fn a_scheduled_command_belongs_to_the_trace_of_its_task(key: &str) {
         Frame::Application(_) | Frame::Event(_) => None,
     });
     let names: Vec<_> = tasks.iter().map(|(name, _)| &**name).collect();
-    assert_eq!(names, ["reports:send", "reports:send", "unnamed task"]);
+    let later = "reports:send (0 0 1 1 *)";
+    assert_eq!(names, [DUE, DUE, later, "unnamed task"]);
     assert_eq!(
         traces[0] == traces[1],
         key.is_empty() && cfg!(target_os = "linux")

@@ -532,3 +532,44 @@ func TestScheduledTasksAreEntriesAndTheirNextDatesAreAnnounced(t *testing.T) {
 		}
 	}
 }
+
+func TestTheTasksThatHaveTheSameNameTakeTheirSchedule(t *testing.T) {
+	// It is always due, unlike the others.
+	const due = "* * * * *"
+	app := monitor(t, laravel.Options{
+		Commands: []laravel.Command{&importOrders{}},
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Command("orders:import").EveryMinute()
+			s.Command("orders:import").Cron("0 0 1 1 *")
+			s.Call("export", func(ctx context.Context) error {
+				laravel.Report(ctx, errors.New("first"))
+				laravel.Report(ctx, io.ErrUnexpectedEOF)
+
+				return nil
+			}).EveryMinute()
+			s.Call("export", func(context.Context) error { return nil }).Yearly()
+			s.Call("cleanup", func(context.Context) error { return nil }).EveryMinute()
+			s.Call("cleanup", func(context.Context) error { return nil }).EveryMinute()
+			s.Call("prune", func(context.Context) error { return nil }).EveryMinute()
+			s.Call("prune", func(context.Context) error { return nil }).Yearly().Environments("production")
+		},
+	}, nil)
+	app.Command("schedule:run").AssertSuccessful()
+
+	frames := app.received()
+	var names, labels []string
+	tasks, _ := announced(frames)
+	for _, task := range tasks {
+		names = append(names, task.([]any)[0].(string))
+	}
+	if want := []string{"orders:import (" + due + ")", "orders:import (0 0 1 1 *)", "export (" + due + ")", "export (0 0 1 1 *)", "cleanup", "cleanup", "prune"}; !slices.Equal(names, want) {
+		t.Errorf("announced %q, want %q", names, want)
+	}
+	for _, task := range entries(frames, "task") {
+		labels = append(labels, task.text("label"))
+	}
+	slices.Sort(labels)
+	if want := []string{"cleanup", "cleanup", "export (" + due + ")", "export (" + due + ")", "orders:import (" + due + ")", "prune"}; !slices.Equal(labels, want) {
+		t.Errorf("got the tasks %q, want %q", labels, want)
+	}
+}

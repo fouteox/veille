@@ -36,6 +36,7 @@ use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Component\Scheduler\Trigger\CallbackMessageProvider;
+use Symfony\Component\Scheduler\Trigger\CallbackTrigger;
 use Symfony\Component\Scheduler\Trigger\ExcludeTimeTrigger;
 use Veille\Entries\Entry;
 use Veille\Entries\EntryKind;
@@ -114,7 +115,7 @@ it('leaves to Amazon SQS the messages that it compares', function (bool $compare
     $envelope = new Envelope(new Invoice('Ada'));
     $event = new SendMessageToTransportsEvent($envelope, ['memory' => new InMemoryTransport, 'orders' => $transport]);
 
-    new JobRecorder($this->tracker(), $comparesContent)->sending($event);
+    new JobRecorder($this->tracker(), new ScheduleRecorder($this->tracker(), [], null, new EventDispatcher), $comparesContent)->sending($event);
 
     expect($event->getEnvelope() === $envelope)->toBe($isLeft);
 })->with([[true, 'orders.fifo', true], [true, 'orders', false], [false, 'orders.fifo', false]]);
@@ -328,6 +329,32 @@ describe('scheduler', function () {
         ])
             ->and($frames->entries()->rows('kind', 'label', 'status', 'queue'))->toBe([[EntryKind::Task->value, Invoice::class, 200, '']])
             ->and($this->veille->bytes())->not->toContain(CANARY);
+    });
+
+    it('adds their schedule to the tasks that have the same name', function () {
+        $once = new DateTimeImmutable('2027-03-10 03:30:00', new DateTimeZone('UTC'));
+        $this->schedule->add(
+            RecurringMessage::cron('0 3 * * *', new Invoice('Ada')),
+            RecurringMessage::cron('0 5 10 * *', new Invoice('Ada'))->withJitter(30),
+            RecurringMessage::cron('0 3 * * *', new Receipt),
+            RecurringMessage::every('2 hours', new Receipt),
+            RecurringMessage::trigger(new CallbackTrigger(static fn (DateTimeImmutable $now): ?DateTimeImmutable => $now < $once ? $once : null), new Receipt),
+            RecurringMessage::cron('0 4 * * *', new RunCommandMessage('app:import '.CANARY)),
+        );
+
+        ($this->run)('2027-03-10 05:30:00');
+
+        $frames = $this->frames();
+        expect(array_keys($frames->firstOrFail(static fn ($frame) => $frame->isSchedule())->tasks()))->toBe([Invoice::class.' (0 3 * * *)', Receipt::class.' (0 3 * * *)', 'console app:import'])
+            ->and($frames->entries()->rows('label'))->toEqualCanonicalizing([
+                [Invoice::class.' (0 3 * * *)'],
+                [Receipt::class.' (0 3 * * *)'],
+                ['console app:import'],
+                [Receipt::class.' (every 2 hours)'],
+                [Invoice::class.' (0 5 10 * *)'],
+                // What this trigger says of itself changes with each worker.
+                [Receipt::class],
+            ]);
     });
 
     it('gives a late task the date when it had to run', function () {

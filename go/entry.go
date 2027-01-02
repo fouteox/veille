@@ -47,8 +47,10 @@ type entry struct {
 	carried *trace.TraceState
 	kind    protocol.Kind
 	label   string
-	flags   protocol.Flags
-	job     job
+	// schedule is when a task runs, as a cron expression.
+	schedule string
+	flags    protocol.Flags
+	job      job
 	// onlyFailure says that a success teaches nothing and is not worth sending.
 	onlyFailure bool
 	matched     bool
@@ -348,7 +350,7 @@ func (e *entry) sendAlone(r *report) {
 	trace := e.trace
 	trace.samplePercent, trace.kept = 100, true
 	e.recorder.send(&entry{
-		recorder: e.recorder, id: newID(), startedAt: r.at, trace: trace, kind: e.kind, label: e.label, job: e.job,
+		recorder: e.recorder, id: newID(), startedAt: r.at, trace: trace, kind: e.kind, label: e.label, schedule: e.schedule, job: e.job,
 		flags: e.flags | protocol.Counted, status: protocol.ErrorOnly, errors: []*report{r}, lines: r.lines, finished: true,
 	})
 }

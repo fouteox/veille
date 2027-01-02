@@ -720,7 +720,7 @@ fn a_command_is_recorded_with_its_error() {
 #[test]
 fn a_scheduled_task_is_recorded_without_its_arguments() {
     run(async |app, received| {
-        let list = r#"[{"command": "app backup", "description": null, "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}]"#;
+        let list = r#"[{"expression": "* * * * *", "command": "app backup", "description": null, "next_due_date": "2026-12-23 13:00:00 +00:00", "environments": []}]"#;
         app.scope(async || {
             let _processes = process::fake().with("*schedule:list*", list);
             app.command("schedule:run").await.assert_failed();

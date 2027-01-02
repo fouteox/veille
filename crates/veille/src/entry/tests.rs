@@ -567,6 +567,8 @@ fn what_follows_a_job_is_sent_only_for_its_errors() {
         ..Entry::new(Kind::Job, "SendInvoice".to_owned(), Trace::start(100))
     };
     job.flags = flag::REQUEUED;
+    job.schedule = "0 2 * * *".to_owned();
+    assert_eq!(job.follow_up().schedule, job.schedule);
     assert!(job.follow_up().finish(200).is_none());
     let mut next = job.follow_up();
     next.report(laravel::Error::msg("refused"), "refused".to_owned());

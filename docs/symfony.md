@@ -105,6 +105,10 @@ The messages of Scheduler are scheduled tasks. If a schedule sends one to anothe
 transport then has a job. When the worker of the scheduler starts again, Veille reports a [task that did not
 run](alerts.md) if it has a cron expression without a jitter: Veille cannot know when a period or a random delay ends.
 
+If several tasks have the same name but not the same schedule, each also takes its own, such as
+`App\Message\SendReport (0 2 * * *)`. Two messages of the same class with the same cron expression, even in two time
+zones, count as one task: give each its own class.
+
 - If a schedule is `stateful`, as `default` is in new applications, these reports wait for the first task that the
   worker runs. The missed tasks of this schedule have none: Symfony runs them itself when the worker starts again.
 - A task that keeps the worker for more than five minutes delays the others, and Veille then says that the scheduler has

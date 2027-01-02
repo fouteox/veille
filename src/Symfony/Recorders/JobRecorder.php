@@ -47,7 +47,11 @@ final class JobRecorder implements EventSubscriberInterface
     private ?object $received = null;
 
     /** @param bool $sqsComparesContent whether two identical messages must count as one for Amazon SQS, as Symfony asks before its version 8.2 */
-    public function __construct(private readonly SafeTracker $tracker, private readonly bool $sqsComparesContent) {}
+    public function __construct(
+        private readonly SafeTracker $tracker,
+        private readonly ScheduleRecorder $tasks,
+        private readonly bool $sqsComparesContent,
+    ) {}
 
     #[Override]
     public static function getSubscribedEvents(): array
@@ -80,23 +84,23 @@ final class JobRecorder implements EventSubscriberInterface
     public function received(WorkerMessageReceivedEvent $event): void
     {
         $this->tracker->record(function (EntryTracker $tracker) use ($event): void {
-            self::begin($tracker, $event);
+            $this->begin($tracker, $event);
             $this->received = $event->getEnvelope()->getMessage();
         });
     }
 
     public function handled(WorkerMessageHandledEvent $event): void
     {
-        $this->tracker->record(static function (EntryTracker $tracker) use ($event): void {
-            self::begin($tracker, $event);
+        $this->tracker->record(function (EntryTracker $tracker) use ($event): void {
+            $this->begin($tracker, $event);
             self::finish($tracker, 200);
         });
     }
 
     public function threw(WorkerMessageFailedEvent $event): void
     {
-        $this->tracker->record(static function (EntryTracker $tracker) use ($event): void {
-            self::begin($tracker, $event);
+        $this->tracker->record(function (EntryTracker $tracker) use ($event): void {
+            $this->begin($tracker, $event);
             $error = $event->getThrowable();
             // Symfony gathers those of all the handlers.
             foreach ($error instanceof WrappedExceptionsInterface ? $error->getWrappedExceptions(recursive: true) : [$error] as $cause) {
@@ -125,7 +129,7 @@ final class JobRecorder implements EventSubscriberInterface
     }
 
     /** Does nothing for the message in progress. The others were waiting to be treated together: only their end is known. */
-    private static function begin(EntryTracker $tracker, AbstractWorkerMessageEvent $event): void
+    private function begin(EntryTracker $tracker, AbstractWorkerMessageEvent $event): void
     {
         $envelope = $event->getEnvelope();
         $message = $envelope->getMessage();
@@ -139,7 +143,7 @@ final class JobRecorder implements EventSubscriberInterface
             return;
         }
         $context = $envelope->last(SerializerStamp::class)?->getContext()[self::CONTEXT] ?? null;
-        $entry = $tracker->begin($isTask ? EntryKind::Task : EntryKind::Job, MessageName::of($message), TraceContext::fromArray($context));
+        $entry = $tracker->begin($isTask ? EntryKind::Task : EntryKind::Job, $isTask ? $this->tasks->name($envelope) : MessageName::of($message), TraceContext::fromArray($context));
         if (! $isTask) {
             $attempt = RedeliveryStamp::getRetryCountFromEnvelope($envelope) + 1;
             $entry->fromQueue(MessageMasker::queue($event->getReceiverName()), $attempt, self::readyAt($envelope, $context));

@@ -5,6 +5,7 @@ mod encoder;
 mod failure;
 mod label;
 mod log;
+mod names;
 mod site;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ mod tests;
 pub(crate) use encoder::{Frames, Origin};
 pub(crate) use failure::Failure;
 pub(crate) use label::Label;
+pub(crate) use names::TaskNames;
 pub(crate) use site::Site;
 
 use crate::{
@@ -37,6 +39,8 @@ pub(crate) const MAX_FOLLOW_UPS: usize = 10;
 pub(crate) struct Entry {
     pub kind: Kind,
     pub label: String,
+    /// When a task runs, as a cron expression. Empty for any other entry.
+    pub schedule: String,
     pub trace: Trace,
     pub queue: String,
     /// From 1 for a job, zero for any other entry.
@@ -120,6 +124,7 @@ impl Entry {
         Self {
             kind,
             label,
+            schedule: String::new(),
             trace,
             queue: String::new(),
             attempt: 0,
@@ -283,6 +288,7 @@ impl Entry {
     /// worth sending.
     pub fn follow_up(&self) -> Self {
         Self {
+            schedule: self.schedule.clone(),
             queue: self.queue.clone(),
             attempt: self.attempt,
             flags: flag::COUNTED,
@@ -295,6 +301,14 @@ impl Entry {
 }
 
 impl Finished {
+    pub fn is_task(&self) -> bool {
+        self.entry.kind == Kind::Task
+    }
+
+    pub fn name_task(&mut self, names: &TaskNames) {
+        self.entry.label = names.of(std::mem::take(&mut self.entry.label), &self.entry.schedule);
+    }
+
     /// About what it holds in memory.
     pub fn weight(&self) -> usize {
         const ENTRY: usize = 1024;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Veille\Laravel\Recorders;
 
+use DateTimeZone;
 use Illuminate\Console\Application as Artisan;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -13,12 +14,14 @@ use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\Event as Task;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Str;
 use Throwable;
 use Veille\Entries\EntryKind;
 use Veille\Entries\ScheduleAnnouncement;
+use Veille\Entries\TaskNames;
 use Veille\Entries\TraceContext;
 use Veille\Masking\MessageMasker;
 use Veille\Recorders\EntryTracker;
@@ -27,6 +30,9 @@ use Veille\Recorders\EntryTracker;
 final class ScheduleRecorder
 {
     private bool $listening = false;
+
+    /** Set by these commands, before any of their tasks. */
+    private TaskNames $names;
 
     public function __construct(
         private readonly EntryTracker $tracker,
@@ -41,10 +47,18 @@ final class ScheduleRecorder
                 return;
             }
             $this->listen($events);
+            $environment = (string) $this->app->environment();
+            $schedule = $this->app->make(Schedule::class);
+            // Laravel never runs the others here.
+            $tasks = array_filter($schedule->events(), static fn (Task $task): bool => $task->runsInEnvironment($environment));
+            $this->names = new TaskNames;
+            foreach ($tasks as $task) {
+                $this->names->add(self::name($task), $this->when($task));
+            }
             if ($event->command === 'schedule:run') {
-                $this->announce($this->app->make(Schedule::class));
+                $this->announce($tasks);
             } else {
-                $this->startInBackground($this->app->make(Schedule::class), $event->input->getArgument('id'));
+                $this->startInBackground($schedule, $event->input->getArgument('id'));
             }
         });
     }
@@ -88,7 +102,7 @@ final class ScheduleRecorder
     private function start(Task $task, ?TraceContext $trace = null): void
     {
         if ($this->tracker->interruptFor($task)) {
-            $this->tracker->begin(EntryKind::Task, self::name($task), $trace)->background = $task->runInBackground;
+            $this->tracker->begin(EntryKind::Task, $this->fullName($task), $trace)->background = $task->runInBackground;
         }
     }
 
@@ -125,24 +139,42 @@ final class ScheduleRecorder
         $this->tracker->settle($event->exception);
     }
 
-    /** Lets Veille notice the task that does not come. */
-    private function announce(Schedule $schedule): void
+    /**
+     * Lets Veille notice the task that does not come.
+     *
+     * @param  array<Task>  $tasks
+     */
+    private function announce(array $tasks): void
     {
         $announcement = new ScheduleAnnouncement;
-        $environment = (string) $this->app->environment();
         $down = $this->app->isDownForMaintenance();
-        foreach ($schedule->events() as $task) {
+        foreach ($tasks as $task) {
             // Laravel will not run these: nobody must wait for them.
-            if (! $task->runsInEnvironment($environment) || ($down && ! $task->runsInMaintenanceMode())) {
+            if ($down && ! $task->runsInMaintenanceMode()) {
                 continue;
             }
             try {
-                $announcement->add(self::name($task), $task->nextRunDate()->getTimestamp());
+                $announcement->add($this->fullName($task), $task->nextRunDate()->getTimestamp());
             } catch (Throwable) {
                 // A date that does not exist, like February 31, disables a task. The others still count.
             }
         }
         $this->tracker->announce($announcement);
+    }
+
+    /** With its schedule when others have the same name. */
+    private function fullName(Task $task): string
+    {
+        return $this->names->of(self::name($task), $this->when($task));
+    }
+
+    /** Its cron expression, and its time zone unless it has that of the others. */
+    private function when(Task $task): string
+    {
+        $zone = $task->timezone instanceof DateTimeZone ? $task->timezone->getName() : $task->timezone;
+        $config = $this->app->make(Repository::class);
+
+        return $zone === $config->get('app.schedule_timezone', $config->get('app.timezone')) ? $task->expression : trim("$task->expression $zone");
     }
 
     /**

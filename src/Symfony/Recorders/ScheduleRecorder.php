@@ -9,6 +9,7 @@ use Override;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\AbstractWorkerMessageEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Event\WorkerStartedEvent;
@@ -17,17 +18,18 @@ use Symfony\Component\Scheduler\Event\PostRunEvent;
 use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
-use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Component\Scheduler\Trigger\AbstractDecoratedTrigger;
 use Symfony\Component\Scheduler\Trigger\CronExpressionTrigger;
 use Symfony\Component\Scheduler\Trigger\ExcludeTimeOfDayTrigger;
 use Symfony\Component\Scheduler\Trigger\ExcludeTimeTrigger;
+use Symfony\Component\Scheduler\Trigger\PeriodicalTrigger;
 use Symfony\Component\Scheduler\Trigger\StaticMessageProvider;
 use Symfony\Component\Scheduler\Trigger\TriggerInterface;
 use Throwable;
 use Veille\Entries\ScheduleAnnouncement;
+use Veille\Entries\TaskNames;
 use Veille\Recorders\EntryTracker;
 use Veille\Symfony\MessageName;
 
@@ -42,6 +44,8 @@ final class ScheduleRecorder implements EventSubscriberInterface
 
     private int $minute = 0;
 
+    private TaskNames $names;
+
     /** @var array<array-key, mixed> names of the transports that this worker reads */
     private array $transports = [];
 
@@ -54,7 +58,9 @@ final class ScheduleRecorder implements EventSubscriberInterface
         private readonly iterable $schedules,
         private readonly ?ClockInterface $clock,
         private readonly EventDispatcherInterface $dispatcher,
-    ) {}
+    ) {
+        $this->names = new TaskNames;
+    }
 
     #[Override]
     public static function getSubscribedEvents(): array
@@ -72,6 +78,14 @@ final class ScheduleRecorder implements EventSubscriberInterface
         $context = $event->getEnvelope()->last(ScheduledStamp::class)?->messageContext;
 
         return $context !== null && $event->getReceiverName() === self::TRANSPORT.$context->name;
+    }
+
+    /** The name of the entry of this task. */
+    public function name(Envelope $task): string
+    {
+        $context = $task->last(ScheduledStamp::class)?->messageContext;
+
+        return $this->names->of(MessageName::of($task), $context === null ? '' : self::words($context->trigger));
     }
 
     public function started(WorkerStartedEvent $event): void
@@ -173,27 +187,38 @@ final class ScheduleRecorder implements EventSubscriberInterface
             return;
         }
         $this->minute = $minute;
-        $announcement = new ScheduleAnnouncement((float) $date->format('U.u'));
+        $this->names = new TaskNames;
+        $tasks = [];
         foreach ($this->schedules() as $name => $schedule) {
             foreach ($schedule->getRecurringMessages() as $task) {
-                self::add($announcement, $name, $task, $date);
+                $provider = $task->getProvider();
+                // The other providers run the code of the application.
+                if (! $provider instanceof StaticMessageProvider) {
+                    continue;
+                }
+                $trigger = $task->getTrigger();
+                foreach ($provider->getMessages(new MessageContext($name, $task->getId(), $trigger, $date)) as $message) {
+                    $tasks[] = [$message = MessageName::of($message), $trigger];
+                    $this->names->add($message, self::words($trigger));
+                }
+            }
+        }
+        $announcement = new ScheduleAnnouncement((float) $date->format('U.u'));
+        foreach ($tasks as [$name, $trigger]) {
+            $next = self::isKnownAhead($trigger) ? $trigger->getNextRunDate($date) : null;
+            if ($next !== null) {
+                $announcement->add($this->names->of($name, self::words($trigger)), $next->getTimestamp());
             }
         }
         $tracker->announce($announcement);
     }
 
-    private static function add(ScheduleAnnouncement $announcement, string $schedule, RecurringMessage $task, DateTimeImmutable $date): void
+    /** The cron expression or the period. A trigger of the application may say anything, even a number that changes. */
+    private static function words(TriggerInterface $trigger): string
     {
-        $trigger = $task->getTrigger();
-        $provider = $task->getProvider();
-        // The other providers run the code of the application.
-        $next = $provider instanceof StaticMessageProvider && self::isKnownAhead($trigger) ? $trigger->getNextRunDate($date) : null;
-        if ($next === null) {
-            return;
-        }
-        foreach ($provider->getMessages(new MessageContext($schedule, $task->getId(), $trigger, $date, $next)) as $message) {
-            $announcement->add(MessageName::of($message), $next->getTimestamp());
-        }
+        $trigger = $trigger instanceof AbstractDecoratedTrigger ? $trigger->inner() : $trigger;
+
+        return $trigger instanceof CronExpressionTrigger || $trigger::class === PeriodicalTrigger::class ? (string) $trigger : '';
     }
 
     /**

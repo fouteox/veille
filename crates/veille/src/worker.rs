@@ -1,7 +1,7 @@
 //! Everything that is slow happens on one thread: masking, encoding, and writing to Veille. The threads of the
 //! application only leave their entries in its queue.
 use crate::{
-    entry::{Finished, Frames, Origin},
+    entry::{Finished, Frames, Origin, TaskNames},
     journal::{Batch, Line},
     transport::Transport,
 };
@@ -33,7 +33,8 @@ const PAUSE: Duration = Duration::from_millis(20);
 enum Message {
     Entry(Box<Finished>),
     Line(Box<Line>),
-    Schedule(Schedule),
+    /// `None` when the application could not list its tasks.
+    Schedule(Option<(TaskNames, Schedule)>),
     /// Answered once everything before it is sent.
     Flush(mpsc::Sender<()>),
 }
@@ -82,6 +83,8 @@ pub(crate) fn start(transport: Transport, origin: Origin) -> Queue {
         transport,
         waiting: VecDeque::new(),
         lines: Batch::default(),
+        names: None,
+        tasks: Vec::new(),
     };
     let work = move || worker.run(&received);
     let started = thread::Builder::new().name("veille".to_owned()).spawn(work);
@@ -123,8 +126,8 @@ impl Queue {
     }
 
     /// One comes each minute at most.
-    pub fn announce(&self, schedule: Schedule) {
-        let _ = self.messages.send(Message::Schedule(schedule));
+    pub fn announce(&self, listed: Option<(TaskNames, Schedule)>) {
+        let _ = self.messages.send(Message::Schedule(listed));
     }
 
     pub fn last_entries(&self, socket: PathBuf) -> LastEntries {
@@ -164,6 +167,10 @@ struct Worker {
     waiting: VecDeque<Box<Line>>,
     /// They gather with those of the other entries.
     lines: Batch,
+    /// Those of the last announcement.
+    names: Option<TaskNames>,
+    /// They wait here for the first announcement of this process, which says whether others have the same name.
+    tasks: Vec<Finished>,
 }
 
 impl Worker {
@@ -188,19 +195,22 @@ impl Worker {
 
     fn handle(&mut self, message: Message) {
         match message {
-            Message::Entry(finished) => {
-                let (weight, events) = (finished.weight(), finished.event_count());
-                // Whatever happens to one entry, the next ones are sent.
-                let encode = AssertUnwindSafe(|| self.origin.encode(*finished));
-                match catch_unwind(encode) {
-                    Ok(sends) => sends.iter().for_each(|frames| self.transport.send(frames)),
-                    Err(_) => self.transport.lose(events),
-                }
-                self.pressure.release(weight, events);
+            Message::Entry(finished) if finished.is_task() && self.names.is_none() => {
+                self.tasks.push(*finished);
             }
+            Message::Entry(finished) => self.send(*finished),
             Message::Line(line) => self.waiting.push_back(line),
-            Message::Schedule(schedule) => self.transport.send(&Frames::one(schedule.encode())),
+            Message::Schedule(listed) => {
+                if let Some((names, schedule)) = listed {
+                    self.names = Some(names);
+                    self.transport.send(&Frames::one(schedule.encode()));
+                }
+                // The tasks must not wait for a list that fails.
+                self.names.get_or_insert_default();
+                self.send_tasks();
+            }
             Message::Flush(done) => {
+                self.send_tasks();
                 while let Some(line) = self.waiting.pop_front() {
                     self.mask(&line);
                 }
@@ -211,6 +221,26 @@ impl Worker {
             }
         }
         self.transport.lose(self.pressure.lost.swap(0, Relaxed));
+    }
+
+    fn send_tasks(&mut self) {
+        for finished in mem::take(&mut self.tasks) {
+            self.send(finished);
+        }
+    }
+
+    fn send(&mut self, mut finished: Finished) {
+        let (weight, events) = (finished.weight(), finished.event_count());
+        if let Some(names) = &self.names {
+            finished.name_task(names);
+        }
+        // Whatever happens to one entry, the next ones are sent.
+        let encode = AssertUnwindSafe(|| self.origin.encode(finished));
+        match catch_unwind(encode) {
+            Ok(sends) => sends.iter().for_each(|frames| self.transport.send(frames)),
+            Err(_) => self.transport.lose(events),
+        }
+        self.pressure.release(weight, events);
     }
 
     fn mask(&mut self, line: &Line) {
@@ -235,7 +265,7 @@ mod tests {
     use super::*;
     use crate::{entry::Entry, trace::Trace};
     use std::{io::Read, os::unix::net::UnixListener};
-    use veille_protocol::Kind;
+    use veille_protocol::{Frame, Kind, parse_frame};
 
     fn finished(label: &str) -> Finished {
         let entry = Entry::new(Kind::Request, label.to_owned(), Trace::start(100));
@@ -256,10 +286,11 @@ mod tests {
         for index in 0..100 {
             queue.send(finished(&format!("GET /{index}")));
         }
-        queue.announce(Schedule {
+        let schedule = Schedule {
             start_us: 1,
             tasks: vec![("backup".to_owned(), 1)],
-        });
+        };
+        queue.announce(Some((TaskNames::default(), schedule)));
         let pressure = queue.pressure.clone();
         drop((queue, last_entries));
         // What is sent leaves its room.
@@ -270,6 +301,55 @@ mod tests {
         client.read_to_end(&mut read).unwrap();
         assert!(read.windows(7).any(|bytes| bytes == b"GET /99"));
         assert!(read.windows(6).any(|bytes| bytes == b"backup"));
+    }
+
+    #[test]
+    fn a_task_waits_for_the_list_that_says_whether_others_have_its_name() {
+        let schedule = || Schedule {
+            start_us: 1,
+            tasks: Vec::new(),
+        };
+        let names = || {
+            let mut names = TaskNames::default();
+            names.add("backup".to_owned(), "0 2 * * *".to_owned());
+            names.add("backup".to_owned(), "0 0 1 * *".to_owned());
+            names
+        };
+        for (list, expected) in [
+            (Some(Some(names())), "backup (0 2 * * *)"),
+            (Some(None), "backup"),
+            // The application stops before.
+            (None, "backup"),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("events.sock");
+            let listener = UnixListener::bind(&path).unwrap();
+            let queue = start(Transport::new(path.clone(), ""), Origin::default());
+            let last_entries = queue.last_entries(path);
+            let mut task = Entry::new(Kind::Task, "backup".to_owned(), Trace::start(100));
+            task.schedule = "0 2 * * *".to_owned();
+            queue.send(task.finish(200).unwrap());
+            let command = Entry::new(Kind::Command, "backup".to_owned(), Trace::start(100));
+            if let Some(listed) = list {
+                queue.announce(listed.map(|names| (names, schedule())));
+            }
+            queue.send(command.finish(200).unwrap());
+            let pressure = queue.pressure.clone();
+            drop((queue, last_entries));
+            assert_eq!(pressure.waiting.load(Relaxed), 0);
+            let (mut client, _) = listener.accept().unwrap();
+            let mut labels = Vec::new();
+            let mut length = [0; 2];
+            while client.read_exact(&mut length).is_ok() {
+                let mut frame = vec![0; u16::from_be_bytes(length).into()];
+                client.read_exact(&mut frame).unwrap();
+                if let Frame::Event(event) = parse_frame(&frame).unwrap() {
+                    labels.push(event.label);
+                }
+            }
+            labels.sort();
+            assert_eq!(labels, ["backup", expected]);
+        }
     }
 
     #[test]
@@ -320,6 +400,8 @@ mod tests {
             transport: Transport::new(path, ""),
             waiting: VecDeque::new(),
             lines: Batch::default(),
+            names: None,
+            tasks: Vec::new(),
         };
         let sending = thread::spawn(move || worker.run(&received));
         let (mut client, _) = listener.accept().unwrap();

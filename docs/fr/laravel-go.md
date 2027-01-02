@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-go.md, git blob 088dc237757193a1c913a3b3b8e7122ba44bbf61 -->
+<!-- Translated from docs/laravel-go.md, git blob 929134d0dfc1ec73dcf405314248bdbc564022a6 -->
 
 # Laravel for Go
 
@@ -60,3 +60,6 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - L'attente d'un job après son premier essai. La première attente comprend le délai choisi par l'application et les jobs
   qui le précèdent dans une chaîne. Après `queue:retry`, elle part du premier envoi.
 - Une commande de déploiement qui réussit, comme `migrate`.
+
+Si plusieurs tâches planifiées ont le même nom mais pas le même horaire, chacune prend aussi le sien, par exemple
+`reports:send (0 2 * * *)`. Nommez avec `.Name()` celles qui partagent aussi leur horaire.

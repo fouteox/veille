@@ -101,6 +101,8 @@ docker compose down --volumes
 ```
 
 The CI runs all of this, on each version of PHP and each machine that Veille supports, then in a Kubernetes cluster.
+Every night, `.github/workflows/next-versions.yml` also runs the tests of the packages with the next versions of the
+frameworks.
 
 ## Pull requests
 

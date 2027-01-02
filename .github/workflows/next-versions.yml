@@ -1,0 +1,72 @@
+name: Next versions
+
+# Runs the tests of the packages with the next Laravel and the next Symfony, before anyone can install them, and with
+# the latest Laravel for Go and Laravel for Rust, which the CI of a change does not follow. GitHub writes to the last
+# person who changed the schedule, only when it fails.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [laravel/framework, 'symfony/*']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.6'
+          extensions: pcntl, posix, pdo_sqlite
+          coverage: none
+      # The development branch of the major version that composer.json accepts. The next major one waits for the tools
+      # of the tests, such as Testbench, to accept it: this job would fail for weeks before.
+      - run: |
+          composer config minimum-stability dev
+          composer config prefer-stable false
+          composer update --no-interaction "$PACKAGE"
+        env:
+          PACKAGE: ${{ matrix.package }}
+      - run: composer test
+
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache: false
+      - run: go get go.laravel.com@latest && go mod tidy
+      - run: go test ./...
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Otherwise Cargo leaves out a version that asks for a newer Rust.
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: allow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The crate refuses the versions that it does not know yet.
+      - run: |
+          sed --in-place '/^laravel = /s/version = "[^"]*"/version = ">=0.5"/' crates/veille/Cargo.toml
+          cargo update --package laravel-rust
+      - run: cargo test --package veille

@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::{
     fs::{self, File, Permissions},
     iter,
-    net::TcpListener,
+    net::TcpStream,
     os::unix::{fs::PermissionsExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Output, Stdio},
@@ -30,7 +30,8 @@ pub fn free_address() -> String {
     static NEXT: AtomicU16 = AtomicU16::new(20_000);
     let mut addresses =
         iter::repeat_with(|| format!("127.0.0.1:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
-    let is_free = |address: &String| TcpListener::bind(address).is_ok();
+    // Opening it to know would hold it longer on macOS, where a program started at this moment inherits the socket.
+    let is_free = |address: &String| TcpStream::connect(address).is_err();
     addresses.find(is_free).unwrap()
 }
 

@@ -117,8 +117,8 @@
       {#if pointed !== undefined}<rect class="pointed" x="{at * width}%" width="{width}%" height={bottom} />{/if}
       {@render frame(VOLUME, format(top))}
       <svg y={VOLUME.y} height={VOLUME.height} width="100%" {viewBox} preserveAspectRatio="none">
-        {#each values as { value }, x (x)}{@render bar(x, value, false)}{/each}
-        {#each values as { errors }, x (x)}{@render bar(x, errors, true)}{/each}
+        {#each values as {value}, x (x)}{@render bar(x, value, false)}{/each}
+        {#each values as {errors}, x (x)}{@render bar(x, errors, true)}{/each}
       </svg>
       {#if measured}
         {@render frame(DELAY, m.chart_p95({duration: duration(slowest)}))}
@@ -127,7 +127,7 @@
         </svg>
       {/if}
       <g class={['dates', {days: period === '7d'}]}>
-        {#each marks(chart, period) as { x, text } (x)}
+        {#each marks(chart, period) as {x, text} (x)}
           <text x="{x}%" y={bottom + 20} text-anchor="middle">{text}</text>
         {/each}
       </g>

@@ -30,7 +30,9 @@
 </script>
 
 {#snippet cells(route: Total)}
-  <td><a href={change(page.url, {key: route.key})} title={m.routes_chart()}><RequestName label={route.label} /></a></td>
+  <td>
+    <a href={change(page.url, {key: route.key})} title={m.routes_chart()}><RequestName label={route.label} /></a>
+  </td>
   <td>{number(route.hits)}</td>
   <FailuresCell count={route.failures} />
   <td class={{none: !route.client_errors}}>

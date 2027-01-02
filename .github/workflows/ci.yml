@@ -25,7 +25,8 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         if: github.event_name == 'pull_request'
         with:
-          # The list of deny.toml, then the licenses of development tools, which are not delivered.
+          # The list of deny.toml, then the licenses of development tools, which are not delivered: this action cannot tell
+          # them apart, so a new dependency of the packages or of the dashboard is for the review to check.
           allow-licenses: >-
             0BSD, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-2-Clause, BSD-3-Clause, CC0-1.0,
             CDLA-Permissive-2.0, ISC, MIT, MIT-0, Unicode-3.0, Unlicense, Zlib, BlueOak-1.0.0,
@@ -63,17 +64,12 @@ jobs:
       # The default values, then the files that turn on the optional parts.
       - name: Check the chart
         run: |
-          mkdir rendered
           helm lint --strict charts/veille
           for values in charts/veille/ci/*.yaml; do
               helm lint --strict charts/veille --values "$values"
-              helm template veille charts/veille --values "$values" > "rendered/$(basename "$values")"
           done
           # Kubernetes reads `$$` as `$`: the program receives the password as it was chosen.
           helm template veille charts/veille --set-string 'settings.VEILLE_PASSWORD=secret$$' | grep --fixed-strings '"secret$$$$"'
-      - uses: docker://ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
-        with:
-          args: -strict -summary rendered
 
   dashboard:
     runs-on: ubuntu-24.04
@@ -170,6 +166,12 @@ jobs:
           name: veille-${{ matrix.os }}
           path: target/debug/veille
           if-no-files-found: error
+      # Last, because it changes Cargo.lock, which has the newest Laravel for Rust that the crate accepts.
+      - name: Test the crate with the oldest versions of Laravel for Rust and of Rust that it accepts
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          cargo update --package laravel-rust --precise 0.5.0
+          cargo +1.99.0 test --package veille
 
   # An application may be written on Windows. Veille records nothing there, but must not stop it from compiling.
   windows:
@@ -343,6 +345,12 @@ jobs:
         with:
           cluster_name: veille
           config: tests/EndToEnd/kind.yaml
+      # Kubernetes checks every field, and creates nothing.
+      - name: Check the optional parts of the chart
+        run: |
+          for values in charts/veille/ci/*.yaml; do
+              helm template veille charts/veille --values "$values" | kubectl apply --dry-run=server --filename -
+          done
       # What is already installed has to accept this chart: Kubernetes refuses to change some of the fields.
       - name: Update the last published chart
         run: |

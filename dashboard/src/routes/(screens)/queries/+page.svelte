@@ -19,9 +19,7 @@
     <Sql text={query.label ?? m.sql_missing()} />
     <div><a href={change(page.url, {key: query.key})}>{m.costs_chart()}</a></div>
   </td>
-  <td>
-    {duration(query.total_us)}<small>{m.costs_share({share: percent(query.total_us, query.overall_us)})}</small>
-  </td>
+  <td>{duration(query.total_us)}<small>{m.costs_share({share: percent(query.total_us, query.overall_us)})}</small></td>
   <td>{number(query.hits)}</td>
   <td>{duration(query.mean_us)}</td>
   <td>{duration(query.p95_us)}</td>

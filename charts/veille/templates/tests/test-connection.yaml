@@ -17,7 +17,7 @@ spec:
   {{- end }}
   containers:
     - name: connection
-      image: busybox:1.37
+      image: busybox:1.38
       {{- with .Values.securityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

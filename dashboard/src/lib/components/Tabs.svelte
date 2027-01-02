@@ -13,7 +13,7 @@
 
 <!-- The choice is in the address. The page keeps its place, and the keyboard its tab. -->
 <div class="tabs" role="group" aria-label={label} data-sveltekit-reset="false">
-  {#each tabs as { text, changes, current } (text)}
+  {#each tabs as {text, changes, current} (text)}
     <a href={change(page.url, changes)} aria-current={current ? 'true' : undefined}>{text}</a>
   {/each}
 </div>

@@ -427,6 +427,40 @@ async fn an_application_without_any_data_left_disappears() {
 }
 
 #[tokio::test]
+async fn the_number_of_an_application_that_is_gone_is_never_given_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let other = |id: u32| folder.path().join(format!("applications/{id}"));
+    let applications = open(folder.path());
+    let shares = ["Shop", "Blog", "Forum"].map(failing).to_vec();
+    send(&applications, 1, shares).await;
+    drop(applications);
+    // Removed by hand, as docs/maintenance.md says.
+    fs::remove_dir_all(other(3)).unwrap();
+    let applications = open(folder.path());
+    // The number of the new one cannot be kept at first: the previous one stays.
+    let obstacle = folder.path().join("applications/last.tmp");
+    fs::create_dir(&obstacle).unwrap();
+    let wiki = || vec![batch(2, vec![failing("Wiki")])];
+    applications.insert(wiki()).await.unwrap_err();
+    fs::remove_dir(&obstacle).unwrap();
+    applications.insert(wiki()).await.unwrap();
+    drop(applications);
+    assert!(!other(3).exists() && other(4).exists());
+    // Veille 0.8 did not keep the last number, and nothing is left of this application at the next start.
+    fs::remove_file(folder.path().join("applications/last")).unwrap();
+    fs::remove_dir_all(other(4)).unwrap();
+    fs::create_dir(other(4)).unwrap();
+    // Its folder stays as long as its number is not kept elsewhere.
+    fs::create_dir(&obstacle).unwrap();
+    assert!(open(folder.path()).get(4).is_some());
+    fs::remove_dir(&obstacle).unwrap();
+    let applications = open(folder.path());
+    assert!(!other(4).exists());
+    send(&applications, 3, vec![failing("News")]).await;
+    assert!(applications.get(4).is_none() && applications.get(5).is_some());
+}
+
+#[tokio::test]
 async fn an_alert_names_its_application_when_there_are_several() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());

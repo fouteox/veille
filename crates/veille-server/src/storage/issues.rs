@@ -26,6 +26,9 @@ const SECOND: u64 = 1_000_000;
 const MAX_ISSUES: u64 = 10_000;
 /// Beyond, the oldest ones go: back to one of them, the application would seem to have a new version.
 pub const MAX_DEPLOYMENTS: u64 = 1000;
+/// The number of the last issue, if it is gone: see `keep_last_number`.
+const LAST_GONE: &str = "(SELECT seq FROM sqlite_sequence \
+    WHERE name = 'issue' AND seq > (SELECT coalesce(max(id), 0) FROM issue))";
 
 /// Where an issue stands. The numbers are those of the column `choice`.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, JsonSchema, PartialEq)]
@@ -136,18 +139,33 @@ pub fn track(files: &Files, now_us: u64, started: u64, closed: u64) -> Result<()
     raise_slow_requests(files, &db, now, closed)?;
     outbox::expire(&db, now)?;
     let oldest = now.saturating_sub(HOURS_KEPT_DAYS * DAY) * SECOND;
-    db.execute(
+    // Together: an issue that arrived in between would go without its number.
+    let tx = db.transaction()?;
+    keep_last_number(&tx)?;
+    tx.execute(
         "DELETE FROM issue WHERE last_us < ?1
          OR id IN (SELECT id FROM issue ORDER BY last_us DESC LIMIT -1 OFFSET ?2)",
         params![oldest, MAX_ISSUES],
     )?;
     // The run alone is not enough: some packages announce nothing before a task is due, which can take a year.
-    db.execute(
+    tx.execute(
         "DELETE FROM schedule WHERE start_us < ?1
          AND NOT EXISTS (SELECT 1 FROM json_each(tasks) WHERE value ->> 1 >= ?1 / 1000000)",
         [oldest],
     )?;
-    Ok(())
+    Ok(tx.commit()?)
+}
+
+/// Before any removal. SQLite would give the number of the last issue again once it is gone: an old link, or a screen
+/// left open, would then reach another issue. AUTOINCREMENT keeps its numbers in the same table, but it would use one
+/// each time a known issue happens again.
+fn keep_last_number(db: &Connection) -> Result<()> {
+    Ok(db.execute_batch(
+        "INSERT INTO sqlite_sequence
+             SELECT 'issue', 0 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'issue');
+         UPDATE sqlite_sequence SET seq = last FROM (SELECT max(id) AS last FROM issue)
+             WHERE name = 'issue' AND seq < last",
+    )?)
 }
 
 fn track_day(
@@ -193,7 +211,7 @@ fn track_day(
             )?;
         }
         tx.execute(
-            include_str!("queries/track_issues.sql"),
+            &include_str!("queries/track_issues.sql").replace('$', LAST_GONE),
             params![known.0, last.0, now_us, day],
         )?;
         // An error is an issue from the first time, an N+1 from five in a day.
@@ -218,8 +236,9 @@ fn track_day(
 fn track_missed_tasks(tx: &Transaction, known: u64, now_us: u64, started: u64) -> Result<()> {
     let mut runs = tx.prepare("SELECT id FROM day.schedule WHERE id > ?1 ORDER BY id")?;
     let runs = runs.query_map([known], |row| row.get::<_, u64>(0))?;
+    let missed = include_str!("queries/track_missed_tasks.sql").replace('$', LAST_GONE);
     for run in runs.collect::<rusqlite::Result<Vec<_>>>()? {
-        tx.prepare_cached(include_str!("queries/track_missed_tasks.sql"))?
+        tx.prepare_cached(&missed)?
             .execute([run, started, now_us])?;
         tx.execute(
             "INSERT OR REPLACE INTO main.schedule

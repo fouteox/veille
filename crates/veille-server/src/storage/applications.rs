@@ -18,7 +18,7 @@ use futures_util::{
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
-    fs, mem,
+    fs, io, mem,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock},
     time::Duration,
@@ -27,6 +27,8 @@ use tokio::{sync::Semaphore, task::spawn_blocking, time::Instant};
 use tracing::error;
 
 const FOLDER: &str = "applications";
+/// Next to their folders.
+const LAST: &str = "last";
 pub const FIRST: u32 = 1;
 /// Any account of the machine can send a new name, and each one takes some memory and some files.
 const MAX_APPLICATIONS: usize = 50;
@@ -87,8 +89,10 @@ impl Applications {
             let storage = Storage::open(id, path.clone(), retention_days, readers.clone());
             let storage = storage.with_context(|| path.display().to_string())?;
             // Its creation was interrupted, or everything it had received is now too old.
-            // An unreadable file proves nothing: the application stays.
-            if storage.is_unused().unwrap_or_default() {
+            // An unreadable file proves nothing: the application stays. So does one whose number cannot be kept, because
+            // an older Veille did not do it and the disk is full.
+            let is_kept = keep_last_number(&folder, id).is_ok();
+            if is_kept && storage.is_unused().unwrap_or_default() {
                 drop(storage);
                 fs::remove_dir_all(path)?;
             } else {
@@ -145,7 +149,8 @@ impl Applications {
     /// The number that a new application would take.
     fn next(&self) -> u32 {
         let others = self.others.read().unwrap_or_else(PoisonError::into_inner);
-        others.last_key_value().map_or(FIRST, |(id, _)| *id) + 1
+        let last = others.last_key_value().map_or(FIRST, |(id, _)| *id);
+        last.max(last_number(&self.folder)) + 1
     }
 
     /// The one that receives the events under this name. The first one also keeps those without any name.
@@ -172,6 +177,7 @@ impl Applications {
         );
         let storage = spawn_blocking(move || Storage::open(id, path, days, readers)).await??;
         storage.rename(name.clone()).await?;
+        keep_last_number(&self.folder, id)?;
         let storage = Arc::new(storage);
         let mut others = self.others.write().unwrap_or_else(PoisonError::into_inner);
         others.insert(id, storage.clone());
@@ -346,6 +352,24 @@ impl Applications {
 
 fn path(folder: &Path, id: u32) -> PathBuf {
     folder.join(FOLDER).join(id.to_string())
+}
+
+/// The number of the last application, even once it is gone: an old link, or a screen left open, would reach the one
+/// that takes it. Without this file, the folders tell enough to start.
+fn last_number(folder: &Path) -> u32 {
+    let last = fs::read_to_string(folder.join(FOLDER).join(LAST));
+    last.ok().and_then(|id| id.parse().ok()).unwrap_or(FIRST)
+}
+
+/// The previous number stays until this one is written.
+fn keep_last_number(folder: &Path, id: u32) -> io::Result<()> {
+    if id <= last_number(folder) {
+        return Ok(());
+    }
+    let last = folder.join(FOLDER).join(LAST);
+    let draft = last.with_extension("tmp");
+    fs::write(&draft, id.to_string())?;
+    fs::rename(draft, last)
 }
 
 /// The folders of the other applications.

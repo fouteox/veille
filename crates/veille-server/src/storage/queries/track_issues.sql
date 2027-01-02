@@ -1,5 +1,6 @@
 -- Files the entries ?1 (excluded) to ?2 (included) of the attached "day" under the issues they report.
 -- ?3: the present, which a clock ahead must not exceed. ?4: the day of this file.
+-- "$": the number of the last issue, if it is gone. Null otherwise: SQLite then chooses the next one.
 WITH waiting AS (
     -- Not many issues wait. Named, their index answers alone, instead of a row of "issue" for each error.
     SELECT type, entry_kind, entry_key, query_key, class, location, after_deployment
@@ -21,8 +22,8 @@ WITH waiting AS (
         arg_max(source, -at) AS first_source
     FROM dated GROUP BY type, entry_kind, entry_key, query_key, class, location
 ), last_entry AS MATERIALIZED (
-    SELECT g.*, e.trace_id AS last_trace, e.entry_id, e.key, e.source, e.failure, e.status, e.duration_us,
-        e.repeat_max, e.repeat_location,
+    SELECT g.*, row_number() OVER () AS position, e.trace_id AS last_trace, e.entry_id, e.key, e.source, e.failure,
+        e.status, e.duration_us, e.repeat_max, e.repeat_location,
         -- A failed outgoing request only explains a failure without an exception, even logged, or an exception
         -- of the HTTP client. Anywhere else, an ordinary 404 would pass for the cause.
         type <= 2 AND (class = '' OR class GLOB 'Illuminate\Http\Client\*' OR (class GLOB 'Log::*' AND status >= 500))
@@ -41,10 +42,10 @@ WITH waiting AS (
     SELECT last_entry.*, iif(has_request, request, NULL) AS request
     FROM last_entry LEFT JOIN request USING (last_trace, entry_id)
 )
-INSERT INTO issue (type, entry_kind, entry_key, query_key, class, location, first_us, last_us, hits, latest,
+INSERT INTO issue (id, type, entry_kind, entry_key, query_key, class, location, first_us, last_us, hits, latest,
     trace_id, trace_us, trace_day, users, first_release, last_release, label, query, message, stack,
     status, duration_us, repeats, query_location, cause_host, cause_status)
-SELECT type, entry_kind, entry_key, query_key, d.class, d.location, first_us, last_us, hits, latest,
+SELECT position + $, type, entry_kind, entry_key, query_key, d.class, d.location, first_us, last_us, hits, latest,
     trace_id, trace_us, ?4, (SELECT json_group_array(value) FROM (SELECT value FROM json_each(users) LIMIT 101)),
     (SELECT release FROM day.source WHERE id = first_source),
     (SELECT release FROM day.source WHERE id = d.source),

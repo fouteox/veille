@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob 7be3f2d64aeaa6c5fce67ab47c5315ce0356ad50 -->
+<!-- Translated from docs/protocol.md, git blob fed078c9bf51ac48948b4c5ff13cc2b2984d9b0e -->
 
 # Protocole
 
@@ -105,8 +105,8 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
   devient `?`.
 - Pour un appel sortant, seul l'hôte est envoyé, avec son port s'il est inhabituel (jamais en Rust). Une partie de l'hôte
   qui ressemble à un numéro de compte ou à un jeton devient `*`.
-- Pour un utilisateur, seuls sont envoyés les huit premiers octets d'un HMAC-SHA256 de son type et de son identifiant,
-  signé avec la clé de l'application.
+- Pour un utilisateur, seuls sont envoyés les huit premiers octets d'un HMAC-SHA256 de son type et de son identifiant
+  (en Go, de son identifiant seul), signé avec la clé de l'application.
 
 Dans une requête SQL écrite à la main pour SQLite, une valeur entre guillemets doubles peut passer pour un nom de colonne,
 et n'est alors pas masquée. Laravel et Doctrine n'écrivent jamais leurs valeurs ainsi.

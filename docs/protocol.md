@@ -98,8 +98,8 @@ Every package that implements this protocol must mask data before it leaves the 
   card. The data that comes with it follows its text as `name=value`, and any text in it becomes `?`.
 - For an outgoing request, only the host is sent, with its port when it is unusual (never in Rust). A part of the host
   that looks like an account number or a token becomes `*`.
-- For a user, only the first eight bytes of an HMAC-SHA256 of the type of user and its identifier are sent, signed with
-  the key of the application.
+- For a user, only the first eight bytes of an HMAC-SHA256 of its type and its identifier are sent (in Go, of its
+  identifier only), signed with the key of the application.
 
 In a SQL query written by hand for SQLite, a value between double quotes may read as a column name, and is then not
 masked. Laravel and Doctrine never write their values this way.

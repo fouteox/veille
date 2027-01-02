@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob a0da77b5964c201da68010027718c03fd1ca4c95 -->
+<!-- Translated from docs/laravel-rust.md, git blob ea41599af8c94f6664867b643dd5bb8efeecb8c6 -->
 
 # Laravel for Rust
 
@@ -34,7 +34,7 @@ propre tâche planifiée, `veille:announce-schedule`, qui dit à Veille quand le
 
 Si votre application reste en 0.5 ou en 0.6, `cargo update` peut ajouter la 0.7 à côté pour ce crate. La compilation
 échoue alors et demande un pilote de base de données, même si vous en avez un. Redonnez la même version aux deux, ici la
-0.5.0 :
+0.5.0. Le `cargo update` suivant oublie ce choix : relancez cette commande après chacun.
 
 ```bash
 cargo update --package laravel-rust@0.7.0 --precise 0.5.0
@@ -69,8 +69,8 @@ debug = "limited"
 debug = false
 ```
 
-Avec `"line-tables-only"`, les fonctions asynchrones perdent leur nom, et leurs erreurs semblent nouvelles chaque fois
-que leur ligne change.
+Ne mettez pas `strip = true` : les fonctions perdraient leur nom. Avec `"line-tables-only"`, les fonctions asynchrones
+perdent leur nom, et leurs erreurs semblent nouvelles chaque fois que leur ligne change.
 
 À sa première erreur, le processus charge de quoi nommer les fonctions, et le garde. Une nouvelle application passe
 alors d'environ 60 à 80 Mo de mémoire, et à environ 95 Mo avec ce profil. Les lignes des dépendances ajouteraient plus

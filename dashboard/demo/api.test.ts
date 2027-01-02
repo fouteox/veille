@@ -169,6 +169,21 @@ test('an erased issue leaves every list, in its application only', async () => {
   expect(await (await answer(trace)).json()).toEqual([])
 })
 
+test('an erased user leaves their trace', async () => {
+  const fresh = new Api(NOW)
+  const answer = (path: string, init?: RequestInit) =>
+    fresh.answer(new Request(`https://veille.test/api/${path}`, init), NOW)
+  const [request] = v.parse(SlowRequests, await (await answer('slow-requests')).json())
+  const path = `traces/${request?.trace_id}`
+  const users = async () => v.parse(Trace, await (await answer(path)).json()).flatMap(({user}) => user ?? [])
+  const [user] = await users()
+  expect(user).toMatch(/^[0-9a-f]+$/)
+  const erase = () => answer(`users/${user}`, {method: 'DELETE'})
+  expect((await erase()).status).toBe(204)
+  expect(await users()).toEqual([])
+  expect((await erase()).status).toBe(404)
+})
+
 test('an error and a repeated query lead to their issue', async () => {
   for (const app of APPS) {
     const lists = [

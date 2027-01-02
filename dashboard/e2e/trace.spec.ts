@@ -1,5 +1,5 @@
 import {detail, event} from './data.ts'
-import {attributes, expect, settled, test, texts} from './fixtures.ts'
+import {attributes, checkAccessibility, expect, settled, test, texts} from './fixtures.ts'
 
 test('a trace shows its entries, their queries and their outgoing requests', async ({page}) => {
   await page.goto('/traces/8')
@@ -202,4 +202,22 @@ test('an unknown trace or a wrong address is not an empty page', async ({page, a
   await expect(page.getByRole('status')).toHaveText('Trace not found.')
   await page.goto('/traces/nothing')
   await expect(page.getByRole('alert')).toContainText('Unknown address.')
+})
+
+test('a user is erased from their trace once the reader confirms it', async ({page, api}) => {
+  const user = '00ff00ff00ff00ff'
+  api.answers['traces/9'] = [
+    event('request', {user}),
+    event('job', {entry_id: '2', user}),
+    event('job', {entry_id: '3'})
+  ]
+  await page.goto('/traces/9?app=2')
+  await expect(page.getByRole('button', {name: 'Erase'})).toHaveCount(1)
+  await page.getByRole('button', {name: 'Erase'}).click()
+  const dialog = page.getByRole('dialog', {name: `Erase user ${user} for good?`})
+  await checkAccessibility(page)
+  expect(api.erased).toEqual([])
+  await dialog.getByRole('button', {name: 'Erase'}).click()
+  await expect(page).toHaveURL('/issues?app=2')
+  expect(api.erased).toEqual([`users/${user}?app=2`])
 })

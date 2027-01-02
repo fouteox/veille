@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Erase from '#lib/components/Erase.svelte'
   import Figure from '#lib/components/Figure.svelte'
   import More from '#lib/components/More.svelte'
   import Note from '#lib/components/Note.svelte'
@@ -18,6 +19,8 @@
   let list = $derived(entries(events.slice(0, TRACE_LIMIT)))
   let main = $derived(foremost(list)?.summary)
   let began = $derived(list[0]?.start ?? 0)
+  /** Almost always one: a request and its jobs are those of the same person. */
+  let users = $derived([...new Set(list.flatMap(({summary}) => summary?.user ?? []))])
   let shown = $state(PAGE_SIZE)
 </script>
 
@@ -34,6 +37,17 @@
           <Figure title={m.trace_calls()}>{number(main.http_count)} <small>{duration(main.http_us)}</small></Figure>
         {/if}
       </dl>
+      {#each users as user (user)}
+        <div class="user">
+          {m.trace_user({user})}
+          <Erase
+            what="users/{user}"
+            title={m.trace_erase_title({user})}
+            about={m.trace_erase_about()}
+            next={trail.screen}
+          />
+        </div>
+      {/each}
     </div>
   {/if}
   {#if list.length}
@@ -67,6 +81,13 @@
 </Screen>
 
 <style>
+  .user {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    color: var(--muted);
+  }
   h2 span {
     margin-left: 8px;
     font-size: 13px;

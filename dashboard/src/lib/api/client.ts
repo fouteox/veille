@@ -87,6 +87,6 @@ export async function decide(url: Asker['url'], id: number, state: Decision): Pr
   await request({fetch, url}, `issues/${id}`, {}, init)
 }
 
-export async function erase(url: Asker['url'], id: number): Promise<void> {
-  await request({fetch, url}, `issues/${id}`, {}, {method: 'DELETE', signal: AbortSignal.timeout(ERASURE_TIMEOUT)})
+export async function erase(url: Asker['url'], what: string): Promise<void> {
+  await request({fetch, url}, what, {}, {method: 'DELETE', signal: AbortSignal.timeout(ERASURE_TIMEOUT)})
 }

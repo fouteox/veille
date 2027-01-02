@@ -230,6 +230,13 @@ fn an_issue_only_changes_from_the_dashboard_itself() {
     assert_eq!(status(erase().header(ORIGIN, &origin)), known);
     assert_eq!(status(erase().header(&site, "cross-site")), refused);
     assert_eq!(status(erase().header(ORIGIN, "null")), refused);
+    let user = |fingerprint| veille.request(Method::DELETE, &format!("/api/users/{fingerprint}"));
+    assert_eq!(status(user("00ff00ff00ff00ff")), known);
+    assert_eq!(status(user("1").header(&site, "cross-site")), refused);
+    // Zero would be everyone who is not signed in.
+    for wrong in ["0", "0000000000000000", "nobody", "-1", "10000000000000000"] {
+        assert_eq!(status(user(wrong)), StatusCode::BAD_REQUEST, "{wrong}");
+    }
     let body = veille
         .request(Method::PATCH, "/api/issues/1")
         .body("{\"state\":\"resolved\"}");

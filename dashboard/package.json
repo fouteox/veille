@@ -26,7 +26,7 @@
   "size-limit": [
     {
       "path": "build/_app/immutable/**/*.{js,css}",
-      "limit": "83 kB"
+      "limit": "84 kB"
     }
   ],
   "devDependencies": {

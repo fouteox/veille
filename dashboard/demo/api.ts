@@ -7,6 +7,7 @@ import {
   type Issue,
   type Issues,
   type LiveCounts,
+  type Trace,
   type Traffic
 } from '#lib/api/schemas.ts'
 import {isSlowdown} from '#lib/issues.ts'
@@ -44,6 +45,8 @@ class Followed {
   readonly #texts: string[]
   /** What the visitor chose for each issue, until the page is closed. */
   readonly #choices = new Map<number, Decision>()
+  /** The fingerprints that the visitor erased. */
+  readonly #forgotten = new Set<string>()
 
   constructor(application: Application, now: number) {
     this.name = application.name
@@ -69,12 +72,24 @@ class Followed {
     return source !== undefined
   }
 
-  /** False when there is no such issue. */
-  erase(id: string | undefined): boolean {
+  /** False when there is no such issue. A user is only known by their traces. */
+  erase([name, id = '']: string[]): boolean {
+    if (name === 'users') {
+      const known = !this.#forgotten.has(id)
+      this.#forgotten.add(id)
+      return known
+    }
     const source = this.#sources[numbered(id)]
     if (!source || source.erased) return false
     source.erased = true
     return true
+  }
+
+  /** Without the entries of the erased users. */
+  #trace(id: string, now: number): InferInput<typeof Trace> {
+    const events = trace(this.#sources, id, now)
+    const gone = new Set(events.filter(({user}) => this.#forgotten.has(user ?? '')).map(({entry_id}) => entry_id))
+    return events.filter(({entry_id}) => !gone.has(entry_id))
   }
 
   #of = (...kinds: string[]) => this.#sources.filter(({entry}) => kinds.includes(entry.kind))
@@ -157,7 +172,7 @@ class Followed {
       case 'log':
         return log(sources, span, query)
       case 'traces':
-        return trace(sources, id ?? '', now)
+        return this.#trace(id ?? '', now)
       case 'runs': {
         const source = sources[numbered(key)]
         const kind = parse(RunKind, id)
@@ -215,7 +230,7 @@ export class Api {
       const {state} = parse(Choice, await request.json())
       return new Response(null, {status: followed?.choose(path[1], state) === true ? 204 : 404})
     }
-    if (request.method === 'DELETE') return new Response(null, {status: followed?.erase(path[1]) === true ? 204 : 404})
+    if (request.method === 'DELETE') return new Response(null, {status: followed?.erase(path) === true ? 204 : 404})
     const answer = followed?.answer(path, searchParams, now)
     return answer === undefined ? new Response(null, {status: 404}) : Response.json(answer)
   }

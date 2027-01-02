@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob c310a39b7d74740b9c0e7d7bba0be3cb795e62e5 -->
+<!-- Translated from docs/personal-data.md, git blob 0daaf1b573841c740d836d0dc8c06573891fe4c8 -->
 
 # Données personnelles
 
@@ -42,34 +42,43 @@ si vous réglez un propagateur d'OpenTelemetry, elle part dans l'en-tête `trace
 
 ## Répondre à une demande
 
-Pour trouver ce qui concerne une personne, cherchez son numéro dans l'écran Journal si `VEILLE_LOGS=true`, puis son nom
-dans les messages des problèmes, y compris ceux qui sont résolus ou ignorés. Un problème montre le message de sa
-dernière occurrence, et sa page les 20 dernières : le nom peut aussi être dans une plus ancienne.
+Si la personne quitte votre application, supprimez d'abord son compte et laissez finir ses jobs en attente : sinon,
+Veille l'enregistre de nouveau. Trouvez ensuite une de ses traces. Cherchez son numéro dans l'écran Journal si
+`VEILLE_LOGS=true`, ou son nom dans les messages des problèmes, y compris ceux qui sont résolus ou ignorés. Un problème
+montre le message de sa dernière occurrence, et sa page les 20 dernières de la période choisie : le nom peut aussi être
+dans une plus ancienne.
 
-Ouvrez chacun de ces problèmes, puis choisissez « Effacer ». Veille l'efface avec toutes ses occurrences, même celles
-d'autres personnes : messages, piles, détails, empreintes et lignes du journal. C'est définitif. Si la même erreur se
-reproduit, c'est un nouveau problème. « Résoudre » et « Ignorer » n'effacent rien.
+1. **Effacez la personne.** Une trace montre l'empreinte de son utilisateur : choisissez « Effacer » à côté. Toutes ses
+   requêtes et tous ses jobs quittent les jours que Veille garde, avec leurs erreurs, leurs détails et leurs lignes du
+   journal. Son empreinte quitte tous les problèmes, même plus anciens que les traces. Un problème que la personne a
+   rencontré reste, avec le message de quelqu'un d'autre, ou sans message. La même personne a une autre empreinte dans une
+   autre application, ou après un changement de sa clé.
+2. **Effacez les problèmes qui la nomment encore**, comme l'échec d'une tâche de nuit. Ouvrez chacun d'eux, puis
+   choisissez « Effacer ». Veille l'efface avec toutes ses occurrences, même celles d'autres personnes : messages, piles,
+   détails, empreintes et lignes du journal. Si la même erreur se reproduit, c'est un nouveau problème.
 
-Une alerte sur des problèmes qui attendait encore son envoi part aussi, et Veille annonce à nouveau les autres
-problèmes, sans celui-ci.
+Les deux sont définitifs. « Résoudre » et « Ignorer » n'effacent rien.
+
+Une alerte sur des problèmes qui attendait encore son envoi part aussi, et Veille annonce à nouveau les problèmes qui
+restent.
 
 Le texte quitte aussi les fichiers, que Veille réécrit un par un. En plus de [ce qu'elle laisse toujours
 libre](limits.md#événements-perdus), il faut sur le disque deux fois la taille du plus gros. Sans cette place, ou si une
-longue lecture utilise un fichier, le problème quitte les écrans, mais Veille écrit `an erasure is not over` dans son
-journal et réessaie jusqu'à y arriver.
+longue lecture utilise un fichier, ce que vous avez effacé quitte les écrans, mais Veille écrit `an erasure is not over`
+dans son journal et réessaie jusqu'à y arriver.
 
-Ce qui reste :
+Ce qui reste :
 
-- **Les nombres** de requêtes, de jobs et d'erreurs, qui ne parlent de personne.
-- **Ce qu'ont laissé les autres requêtes et jobs de cette personne**, dont les jobs lancés par une requête effacée :
-  leur empreinte et, avec `VEILLE_LOGS=true`, leurs lignes du journal. Ils partent à la fin de la durée de conservation,
-  ou [avec leur jour](#effacer-un-jour).
-- **Les autres problèmes de cette personne**, avec leur message et leur empreinte, jusqu'à 90 jours après leur dernière
-  occurrence. Une seule requête peut en avoir plusieurs : une erreur et une requête SQL répétée, par exemple.
-- **Ce que votre application envoie pendant l'effacement ou après** : la même erreur crée alors un nouveau problème.
-- **Ce qui est déjà sorti de Veille** : les alertes, les issues créées sur GitHub ou GitLab, et vos sauvegardes. Notez
-  les problèmes que vous effacez, sans nommer la personne, pour recommencer si vous restaurez une sauvegarde.
-- **Les fichiers [`.damaged`](limits.md#événements-perdus)**, que Veille ne lit plus : supprimez-les vous-même.
+- **Les nombres** de requêtes, de jobs, d'erreurs et d'utilisateurs touchés, qui ne parlent de personne.
+- **Ce que la personne a fait sans être connectée**, et ce que les requêtes des autres disent d'elle. Cela part à la fin
+  de la durée de conservation, ou [avec son jour](#effacer-un-jour).
+- **L'empreinte d'une personne dont vous ne trouvez aucune trace.** Elle part à la fin de la durée de conservation, et
+  d'un problème 90 jours après sa dernière occurrence.
+- **Ce que votre application envoie pendant l'effacement ou après** : la même erreur crée alors un nouveau problème.
+- **Ce qui est déjà sorti de Veille** : les alertes, les issues créées sur GitHub ou GitLab, et vos sauvegardes. Notez
+  les empreintes et les problèmes que vous effacez, sans nommer la personne, pour recommencer si vous restaurez une
+  sauvegarde.
+- **Les fichiers [`.damaged`](limits.md#événements-perdus)**, que Veille ne lit plus : supprimez-les vous-même.
 
 ### Effacer un jour
 

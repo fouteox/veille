@@ -259,17 +259,37 @@ impl Storage {
     }
 
     /// Erases an issue and its occurrences. False when it does not exist.
-    pub async fn erase(&self, id: u32) -> Result<bool> {
+    pub async fn erase_issue(&self, id: u32) -> Result<bool> {
+        self.erase(format!("issue {id}"), move |files, now| {
+            erase::erase_issue(files, now, id)
+        })
+        .await
+    }
+
+    /// Erases what a user did, known by their fingerprint. False when nothing is known of them.
+    pub async fn erase_user(&self, user: u64) -> Result<bool> {
+        // The log must not keep what was just erased.
+        self.erase("a user".into(), move |files, now| {
+            erase::erase_user(files, now, user)
+        })
+        .await
+    }
+
+    async fn erase(
+        &self,
+        what: String,
+        erase: impl Fn(&Files, u64) -> Result<bool> + Send + 'static,
+    ) -> Result<bool> {
         // An occurrence can report other issues, which must know it before it goes. This also keeps the number of the last
         // issue, for no other one to take it.
         self.track_issues().await?;
         let application = self.id;
         self.run(move |inner| {
             let _alone = inner.erasure.lock().unwrap_or_else(PoisonError::into_inner);
-            let erase = || erase::erase_issue(&inner.files, now(), id);
+            let erase = || erase(&inner.files, now());
             let erased = inner.files.without_damage(now(), erase);
             if let Ok(true) = erased {
-                info!(application, issue = id, "erased");
+                info!(application, "erased {what}");
             }
             inner.end_erasures();
             erased

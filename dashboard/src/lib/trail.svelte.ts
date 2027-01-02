@@ -14,7 +14,7 @@ class Trail {
   /** The list of the issues, as it was left. */
   issues = $derived(this.steps.find(step => step.split('?', 1)[0] === `${ROOT}issues`) ?? this.#issues)
   /** A trace belongs to the screen it was opened from. */
-  screen = $derived(this.steps.findLast(step => !step.startsWith(`${ROOT}traces/`)) ?? `${ROOT}issues`)
+  screen = $derived(this.steps.findLast(step => !step.startsWith(`${ROOT}traces/`)) ?? this.issues)
 
   /** Remembers the screen just opened. */
   visit(route: string | null, url: URL): void {

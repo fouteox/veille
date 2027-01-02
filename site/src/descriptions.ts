@@ -1,6 +1,54 @@
 // What a search engine or a shared link shows of each page of docs/. Apart from the pages, because GitHub would show a
 // front matter as a table. The site can show the pages of the last release: until then, keep the former name of a page
 // and announce nothing new.
+// A page that is not here keeps its name as its title: in a menu it is clear, in a list of results it is not always.
+export const titles: Record<string, Record<'en' | 'fr', string>> = {
+  alerts: {
+    en: 'Alerts for Laravel and Symfony applications',
+    fr: 'Alertes pour les applications Laravel et Symfony'
+  },
+  alternatives: {
+    en: 'An open source alternative to Laravel Nightwatch',
+    fr: 'Une alternative open source à Laravel Nightwatch'
+  },
+  assistants: {
+    en: 'MCP server for Laravel and Symfony errors',
+    fr: 'Serveur MCP pour les erreurs Laravel et Symfony'
+  },
+  docker: {
+    en: 'Laravel and Symfony monitoring with Docker',
+    fr: 'Monitoring de Laravel et de Symfony avec Docker'
+  },
+  installation: {
+    en: 'Install monitoring for Laravel and Symfony',
+    fr: 'Installer un monitoring pour Laravel et Symfony'
+  },
+  kubernetes: {
+    en: 'Laravel and Symfony monitoring in Kubernetes',
+    fr: 'Monitoring de Laravel et de Symfony dans Kubernetes'
+  },
+  laravel: {
+    en: 'Self-hosted monitoring for Laravel in PHP',
+    fr: 'Monitoring auto-hébergé pour Laravel en PHP'
+  },
+  'laravel-go': {
+    en: 'Self-hosted Laravel for Go monitoring',
+    fr: 'Monitoring auto-hébergé pour Laravel for Go'
+  },
+  'laravel-rust': {
+    en: 'Self-hosted Laravel for Rust monitoring',
+    fr: 'Monitoring auto-hébergé pour Laravel for Rust'
+  },
+  'personal-data': {
+    en: 'Personal data and the GDPR in Veille',
+    fr: 'Données personnelles et RGPD dans Veille'
+  },
+  symfony: {
+    en: 'Self-hosted monitoring for Symfony',
+    fr: 'Monitoring auto-hébergé pour Symfony'
+  }
+}
+
 export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
   alerts: {
     en: 'Be told by Slack, Discord, another webhook or email when an application meets a new error, its scheduler stops or its requests stop arriving.',

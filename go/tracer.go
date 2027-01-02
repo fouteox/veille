@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -88,6 +89,8 @@ func (t *tracer) Start(ctx context.Context, name string, options ...trace.SpanSt
 		return trace.ContextWithSpan(ctx, &s), &s
 	case kind == trace.SpanKindInternal && parent == nil:
 		s.entry = t.recorder.beginCommand(name, t.recorder.trace(nil, remote))
+	case kind == trace.SpanKindInternal && strings.HasPrefix(name, "workflow "):
+		parent.advances(name)
 	}
 	if s.entry != parent {
 		if !s.Span.SpanContext().IsValid() {

@@ -464,7 +464,7 @@ fn a_message_tells_its_causes_and_can_be_masked_as_a_whole() {
             ..Origin::default()
         };
         Failure::Error(error(), format!("{:#}", error()))
-            .report(&origin)
+            .report(&origin, None)
             .message
     };
     assert_eq!(report(false), "the order can't be sent: refused");

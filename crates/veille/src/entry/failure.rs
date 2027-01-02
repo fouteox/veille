@@ -50,9 +50,10 @@ impl Failure {
             && (known == message || other.location().is_some_and(is_ours))
     }
 
-    pub(super) fn report(&self, origin: &Origin) -> Report {
+    /// `workflow` names the one that the entry advances.
+    pub(super) fn report(&self, origin: &Origin, workflow: Option<&str>) -> Report {
         let (class, message, stack) = match self {
-            Self::Error(error, message) => (error.type_name(), message, stack(error)),
+            Self::Error(error, message) => (error.type_name(), message, stack(error, workflow)),
             Self::Log { message, site } => (LOGGED_ERROR, message, site.stack()),
         };
         let class = Text::line(class, MAX_EXCEPTION_CLASS);
@@ -78,16 +79,25 @@ pub(super) fn place(file: &str, line: u32, is_in_app: bool) -> String {
 }
 
 /// Finding the names of the calls is slow, and never done on a thread of the application.
-fn stack(error: &laravel::Error) -> Text {
+fn stack(error: &laravel::Error, workflow: Option<&str>) -> Text {
     let calls = error.frames().into_iter().map(|frame| Call {
         place: frame
             .file
             .map(|file| place(&file, frame.line.unwrap_or(0), frame.in_app)),
         function: frame.function,
     });
-    let calls = calls.collect::<Vec<_>>();
+    let mut calls = calls.collect::<Vec<_>>();
     // Kept with the error, it is the line of the application, even for an error of the framework.
     let origin = error.location().map(masking::caller);
     let origin = origin.or_else(|| calls.first()?.place.clone());
-    masking::stack(origin.unwrap_or_default(), &calls)
+    let origin = origin.unwrap_or_default();
+    // The failed steps of all the workflows come from the same line of Laravel.
+    if let Some(workflow) = workflow.filter(|_| !masking::is_application(&origin)) {
+        let call = Call {
+            function: Some(workflow.to_owned()),
+            place: None,
+        };
+        calls.insert(0, call);
+    }
+    masking::stack(origin, &calls)
 }

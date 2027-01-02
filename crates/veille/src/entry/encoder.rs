@@ -72,7 +72,7 @@ impl Origin {
             log,
         } = finished;
         let report = entry.failures.first();
-        let report = report.map(|known| known.failure.report(self));
+        let report = report.map(|known| known.failure.report(self, entry.workflow()));
         let lines = self.lines(entry, log);
         let labels = entry.trace.kept.then(|| entry.labels());
         let details = labels

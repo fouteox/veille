@@ -27,6 +27,8 @@ const (
 	maxWrite = time.Second
 	// retryAfter is the time left to Veille after it refused a connection, or did not read.
 	retryAfter = 100 * time.Millisecond
+	// maxPart is what Linux takes at once, or not at all, so that a full stream holds no cut frame.
+	maxPart = 32 << 10
 	// maxIdle is how long a silent stream is used. Veille closes it after 60 seconds.
 	maxIdle = 30 * time.Second
 	// maxLock is how long Veille may keep the file of the losses locked: it only reads and empties it.
@@ -239,23 +241,49 @@ func (t *Transport) writeOnce(frames []byte) int {
 	}
 	t.sentAt = time.Now()
 	_ = t.conn.SetWriteDeadline(t.sentAt.Add(maxWrite))
-	sent, err := t.conn.Write(frames)
-	if err != nil {
-		t.close()
-		if errors.Is(err, os.ErrDeadlineExceeded) {
+	sent := 0
+	for sent < len(frames) {
+		taken, err := t.conn.Write(frames[sent : sent+firstPart(frames[sent:])])
+		sent += taken
+		if err == nil {
+			continue
+		}
+		isFull := errors.Is(err, os.ErrDeadlineExceeded)
+		if isFull {
 			t.retryAt = time.Now().Add(retryAfter)
 		}
+		// A full stream that holds no cut frame is still good. Veille, when something freezes it, would keep what was
+		// sent on each of those that the application closes.
+		if taken > 0 || !isFull {
+			t.close()
+		}
+
+		break
 	}
 
 	return sent
 }
 
-func (t *Transport) connect() bool {
-	if t.conn != nil {
-		return true
+// firstPart returns the size of the first frames that fit in maxPart, or of the first one.
+func firstPart(frames []byte) int {
+	size := 0
+	for len(frames)-size >= 2 {
+		next := size + 2 + int(binary.BigEndian.Uint16(frames[size:]))
+		if size > 0 && next > maxPart {
+			break
+		}
+		size = next
 	}
+
+	return min(size, len(frames))
+}
+
+func (t *Transport) connect() bool {
 	if time.Now().Before(t.retryAt) {
 		return false
+	}
+	if t.conn != nil {
+		return true
 	}
 	conn, err := t.dial()
 	if err != nil {

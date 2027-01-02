@@ -104,6 +104,9 @@ test('an issue leads to a trace that shows it', async () => {
       expect(log.map(({message, start_us}) => ({message, start_us}))).toEqual(
         isError ? before.map(line => ({...line, message: line.message.replace(/\d{5,}/, '?')})) : []
       )
+      expect(log.map(({whole}) => whole?.message)).toEqual(
+        isError ? before.map(({message}) => (index ? undefined : message)) : []
+      )
       if (exception_class && !index) expect(written.at(-1)?.message).toBe(issue.message)
       expect(written).toEqual(written.toSorted((a, b) => a.start_us - b.start_us))
     }

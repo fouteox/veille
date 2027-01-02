@@ -5,13 +5,13 @@
 use super::{
     HOURS_KEPT_DAYS, details,
     files::Files,
-    outbox,
+    log, outbox,
     period::Period,
     window::{Reader, Rows, first_rows, rows, union},
 };
 use crate::{
     clock::{DAY, MINUTE},
-    protocol::{Kind, MAX_LOG_LINES, flag},
+    protocol::{Event, Kind, MAX_LOG_LINES, flag},
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -61,7 +61,7 @@ pub struct IssuePage {
     pub issue: Box<RawValue>,
     pub occurrences: Rows,
     /// What the application logged before the last occurrence, in this order.
-    pub log: Vec<LogLine>,
+    pub log: Vec<LineBefore>,
 }
 
 #[derive(Debug, Serialize)]
@@ -72,6 +72,26 @@ pub struct LogLine {
     pub message: String,
     /// The package cut its text.
     pub cut: bool,
+}
+
+impl From<Event> for LogLine {
+    fn from(event: Event) -> Self {
+        Self {
+            start_us: event.start_us,
+            level: event.status,
+            cut: event.has(flag::CUT_TEXT),
+            message: event.label,
+        }
+    }
+}
+
+/// A line that came with an error.
+#[derive(Debug, Serialize)]
+pub struct LineBefore {
+    #[serde(flatten)]
+    pub line: LogLine,
+    /// The same line with its data, when the application sends its whole log.
+    pub whole: Option<LogLine>,
 }
 
 /// The last entry, the last run of the scheduler and the last source examined in a file. No source: an older Veille
@@ -295,7 +315,7 @@ impl Reader<'_> {
 
     /// The lines that came with the last trace of an error, whatever the period: like its stack, the issue shows them
     /// as long as their day is kept.
-    fn last_log(&self, id: u32) -> Result<Vec<LogLine>> {
+    fn last_log(&self, id: u32) -> Result<Vec<LineBefore>> {
         let mut db = self.files.read_durable()?;
         self.limit_time(&mut db)?;
         let day = "SELECT trace_day FROM issue WHERE id = ?1 AND type <= 2";
@@ -307,21 +327,32 @@ impl Reader<'_> {
         let mut blocks = db.prepare(include_str!("queries/last_details.sql"))?;
         let mut blocks = blocks.query([id])?;
         let mut label = db.prepare("SELECT text FROM day.label WHERE key = ?1")?;
-        let mut log = Vec::new();
-        while let Some(block) = blocks.next()? {
-            for (event, _) in details::read(0, block.get_ref(0)?.as_blob()?) {
+        let mut log = Vec::<LineBefore>::new();
+        let mut trace_id = 0;
+        while let Some(row) = blocks.next()? {
+            trace_id = row.get::<_, i64>(0)?.cast_unsigned();
+            for (mut event, _) in details::read(0, row.get_ref(1)?.as_blob()?) {
                 if event.kind == Kind::Log && log.len() < MAX_LOG_LINES {
                     let text = label.query_row([event.key.cast_signed()], |row| row.get(0));
-                    log.push(LogLine {
-                        start_us: event.start_us,
-                        level: event.status,
-                        message: text.optional()?.unwrap_or_default(),
-                        cut: event.has(flag::CUT_TEXT),
+                    event.label = text.optional()?.unwrap_or_default();
+                    log.push(LineBefore {
+                        line: event.into(),
+                        whole: None,
                     });
                 }
             }
         }
-        log.sort_by_key(|line| line.start_us);
+        log.sort_by_key(|before| before.line.start_us);
+        if let (Some(first), Some(last)) = (log.first(), log.last()) {
+            let times = first.line.start_us..=last.line.start_us;
+            log::of_trace(&db, trace_id, times, |event| {
+                // The same line has the same time.
+                let mut waiting = log.iter_mut().filter(|before| before.whole.is_none());
+                if let Some(same) = waiting.find(|before| before.line.start_us == event.start_us) {
+                    same.whole = Some(event.into());
+                }
+            })?;
+        }
         Ok(log)
     }
 

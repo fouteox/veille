@@ -255,7 +255,9 @@ fn find_lines(days: &[(u64, Rc<Connection>)], id: u64, first: &mut First) -> Res
     let mut lines = First::default();
     for (day, db) in days {
         if day + 1 >= start {
-            log::of_trace(db, id, |event| lines.push(Found::detail(db, event, false)))?;
+            log::of_trace(db, id, 0..=i64::MAX as u64, |event| {
+                lines.push(Found::detail(db, event, false));
+            })?;
         }
     }
     if !lines.0.is_empty() {

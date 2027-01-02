@@ -174,6 +174,75 @@ fn the_page_of_an_error_shows_what_was_logged_before_its_last_occurrence() {
 }
 
 #[test]
+fn the_lines_before_an_error_show_their_data_when_the_whole_log_is_sent() {
+    let mut store = Store::new();
+    let cut = |event| Event {
+        flags: DETAIL | flag::CUT_TEXT,
+        ..event
+    };
+    let before = |ago, text| line(NOW - ago, NOW, level::INFO, text);
+    let whole = |ago, text| logged(NOW - ago, NOW, level::INFO, text);
+    let sent = [
+        refusal(NOW),
+        before(9, "Order paid"),
+        before(8, "Order paid"),
+        // In Go and Rust, the error that a line holds ends its text.
+        before(7, "Not paid: no stock"),
+        before(5, "Lost"),
+        before(4, "Same time"),
+        before(4, "Same time"),
+    ];
+    let of_one = |event| Event {
+        entry_id: 1,
+        ..event
+    };
+    store.receive(sent.map(of_one).into());
+    let log = |store: &Store| {
+        let page = store.page(1, Period::Hour).unwrap();
+        let lines = page["log"].as_array().unwrap().iter();
+        let lines = lines.map(|line| match &line["whole"] {
+            Value::Null => line["message"].clone(),
+            whole => {
+                assert_eq!(whole["start_us"], line["start_us"]);
+                json!([line["message"], whole["message"], whole["cut"]])
+            }
+        });
+        lines.collect::<Vec<_>>()
+    };
+    let alone = [
+        "Order paid",
+        "Order paid",
+        "Not paid: no stock",
+        "Lost",
+        "Same time",
+        "Same time",
+    ];
+    assert_eq!(log(&store), alone);
+
+    store.insert(vec![
+        whole(10, "Before those of the error order=7"),
+        whole(9, "Order paid order=1"),
+        cut(whole(8, "Order paid order=2")),
+        whole(7, "Not paid order=3 err=no stock"),
+        // Another trace.
+        logged(NOW - 5, 1, level::INFO, "Lost order=6"),
+        whole(4, "Same time order=4"),
+        whole(4, "Same time order=5"),
+    ]);
+    assert_eq!(
+        log(&store),
+        [
+            json!(["Order paid", "Order paid order=1", false]),
+            json!(["Order paid", "Order paid order=2", true]),
+            json!(["Not paid: no stock", "Not paid order=3 err=no stock", false]),
+            json!("Lost"),
+            json!(["Same time", "Same time order=4", false]),
+            json!(["Same time", "Same time order=5", false]),
+        ]
+    );
+}
+
+#[test]
 fn the_page_of_an_error_reads_a_limited_log() {
     let mut store = Store::new();
     let of = |entry_id, event| Event { entry_id, ..event };

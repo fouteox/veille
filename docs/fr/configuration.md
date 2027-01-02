@@ -177,6 +177,8 @@ ancienne refuse ces lignes, et peut refuser les erreurs envoyées avec elles.
 - Les mêmes lignes qu'[avant une erreur](#le-journal-avant-une-erreur) sont envoyées, mais toutes, et avec leurs
   données. Celles de `Context` dans Laravel for PHP, de `extra` dans Symfony, du `log.With` de Laravel en Go, des spans
   et de `laravel::context` en Rust restent dans l'application. En Go, celles de `slog.With` sont envoyées.
+- La page d'un problème montre aussi ces données, dans les lignes qui précèdent sa dernière erreur. Le bouton « Copier »
+  et les [assistants de code](assistants.md) les laissent de côté.
 - Les nombres jusqu'à huit chiffres, les dates et les références comme `ORD-290255` restent visibles : ils mènent à une
   commande ou à un utilisateur. Le reste est [masqué](#le-masquage-des-messages) comme le message d'une erreur. Dans les
   données, tout autre texte devient `?`, mais les noms de leurs clés restent. En PHP, la valeur d'un enum reste aussi

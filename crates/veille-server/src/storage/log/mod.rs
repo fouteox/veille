@@ -16,7 +16,10 @@ use block::{Block, FULL, Line};
 use rusqlite::{Connection, Transaction, params};
 use search::Words;
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
+use std::{
+    ops::RangeInclusive,
+    time::{Duration, Instant},
+};
 
 /// Open blocks gathered even before they fill one: each of them slows the searches down.
 const MAX_OPEN: usize = 256;
@@ -120,14 +123,21 @@ fn read_block(db: &Connection, id: i64) -> Result<Option<Block>> {
     Ok(block.query_row([id], |row| Ok(Block::read(row.get_ref(0)?.as_blob()?)))?)
 }
 
-/// The lines of a trace in the file of a day, as details of its entries.
-pub fn of_trace(db: &Connection, id: u64, mut each: impl FnMut(Event)) -> Result<()> {
+/// The lines of a trace in the file of a day, as details of its entries. `times`: only the blocks that hold some of them
+/// are read.
+pub fn of_trace(
+    db: &Connection,
+    id: u64,
+    times: RangeInclusive<u64>,
+    mut each: impl FnMut(Event),
+) -> Result<()> {
     if !has_lines(db)? {
         return Ok(());
     }
     let token = [filter::trace_token(id)];
-    let mut blocks = db.prepare("SELECT id, filter FROM line")?;
-    let mut blocks = blocks.query([])?;
+    let mut blocks =
+        db.prepare("SELECT id, filter FROM line WHERE last_us >= ?1 AND first_us <= ?2")?;
+    let mut blocks = blocks.query([times.start(), times.end()])?;
     while let Some(row) = blocks.next()? {
         let filter = row.get_ref(1)?.as_blob_or_null()?;
         if filter.is_some_and(|filter| !filter::may_hold(filter, &token)) {

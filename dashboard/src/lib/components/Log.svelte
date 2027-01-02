@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type {LogLine} from '#lib/api/schemas.ts'
+  import type {LineBefore} from '#lib/api/schemas.ts'
   import {m} from '#lib/paraglide/messages.js'
   import Level from './Level.svelte'
   import Sql from './Sql.svelte'
@@ -7,8 +7,13 @@
   // The closest to the error say the most.
   const LAST = 5
 
-  let {lines}: {lines: LogLine[]} = $props()
+  let {lines}: {lines: LineBefore[]} = $props()
   let whole = $state(false)
+
+  function textOf(line: LineBefore) {
+    const {message: text, cut} = line.whole ?? line
+    return {text, cut}
+  }
 </script>
 
 <div>
@@ -18,7 +23,7 @@
       <li>
         <span>{m.date_clock({at: line.start_us / 1000})}</span>
         <Level level={line.level} />
-        <div><Sql text={line.message} cut={line.cut} /></div>
+        <div><Sql {...textOf(line)} /></div>
       </li>
     {/each}
   </ol>

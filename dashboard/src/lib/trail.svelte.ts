@@ -1,8 +1,6 @@
 import {FIRST_APP, ROOT, appOf, link} from './links.ts'
 import {DEFAULT_PERIOD, periodOf, type Period} from './period.ts'
 
-const pathOf = (address: string) => address.split('?', 1).join('')
-
 /** The screens that led here: a list, then the issues and the traces, which lead to one another. */
 class Trail {
   app = $state(FIRST_APP)
@@ -25,7 +23,7 @@ class Trail {
     this.app = app
     if (isList) this.period = periodOf(url)
     // Seen again, even with another period, a screen forgets what followed it: "Back" never goes round in circles.
-    const seen = this.steps.findIndex(step => pathOf(step) === url.pathname)
+    const seen = this.steps.findIndex(step => step.split('?', 1)[0] === url.pathname)
     this.steps = [...this.steps.slice(0, seen < 0 ? undefined : seen), url.pathname + url.search]
   }
 }

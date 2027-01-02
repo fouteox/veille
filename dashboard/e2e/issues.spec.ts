@@ -231,23 +231,23 @@ test('every issue can be read, searched and announced, however many there are', 
 })
 
 test('an issue missing from a list is not always a new one', async ({page, api}) => {
-  const ids = Array.from({length: 101}, (_, index) => index + 1)
+  const ids = Array.from({length: 91}, (_, index) => index + 1)
   api.answers['issues?state=todo'] = listed(
     ids.slice(1).map(id => issue(id, 'failure')),
     true
   )
   api.answers['traffic'] = {...traffic, todo: ids}
   await page.goto('/issues')
-  await expect(page.getByText('First 100 results only')).toBeVisible()
-  await expect(count(page)).toHaveText('101')
+  await expect(page.getByText('First 90 results only')).toBeVisible()
+  await expect(count(page)).toHaveText('91')
   // Only what is read after the list can announce something.
-  api.answers['traffic'] = {...traffic, todo: [...ids, 102]}
+  api.answers['traffic'] = {...traffic, todo: [...ids, 92]}
   await page.clock.runFor(minute)
-  await expect(count(page)).toHaveText('102')
+  await expect(count(page)).toHaveText('92')
   await expect(page.getByText('new issue')).toHaveCount(0)
   // The filter only reads these ones, and says how many it keeps.
   await page.getByLabel('Filter').fill('get')
-  await expect(page.getByText('100 rows among the first 100', {exact: true})).toBeVisible()
+  await expect(page.getByText('90 rows among the first 90', {exact: true})).toBeVisible()
   // Nor are the issues to do, in the list of the ignored ones.
   api.answers['issues?state=ignored'] = listed([issue(9, 'failure', {state: 'ignored'})])
   await page.getByRole('link', {name: 'Ignored'}).click()

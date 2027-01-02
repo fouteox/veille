@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {Chart} from '#lib/api/schemas.ts'
-  import {ceiling, instant, longest, marks, steps} from '#lib/chart.ts'
+  import {instant, longest, marks, steps} from '#lib/chart.ts'
   import {SEPARATOR} from '#lib/entries.ts'
   import {duration} from '#lib/format.ts'
   import {m} from '#lib/paraglide/messages.js'
@@ -25,7 +25,7 @@
   let width = $derived(100 / values.length)
   let measured = $derived(values.some(({p95}) => p95 !== null))
   let failed = $derived(values.some(({errors}) => errors > 0))
-  let top = $derived(ceiling(values.map(({value}) => value)))
+  let top = $derived(longest(values.map(({value}) => value)))
   let slowest = $derived(longest(values.map(({p95}) => p95)))
   let bottom = $derived(measured ? DELAY.y + DELAY.height : VOLUME.y + VOLUME.height)
   // In percent of the width.
@@ -126,9 +126,11 @@
           <path d={delay} />
         </svg>
       {/if}
-      {#each marks(chart, period) as { x, text } (x)}
-        <text x="{x}%" y={bottom + 20} text-anchor="middle">{text}</text>
-      {/each}
+      <g class={['dates', {days: period === '7d'}]}>
+        {#each marks(chart, period) as { x, text } (x)}
+          <text x="{x}%" y={bottom + 20} text-anchor="middle">{text}</text>
+        {/each}
+      </g>
     </svg>
   </div>
 </div>
@@ -186,6 +188,12 @@
   text {
     font-size: 12px;
     fill: var(--muted);
+  }
+  /* A date for each day does not fit there: one in two. */
+  @media (max-width: 400px) {
+    .days :nth-of-type(even) {
+      display: none;
+    }
   }
   line {
     stroke: var(--line);

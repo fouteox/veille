@@ -23,6 +23,9 @@ test('what the repository does not hold leads nowhere', () => {
     '[external]/tool.php:4 run',
     '[closure]:4',
     './nptl/pthread_create.c:447 start_thread',
+    '@Shop/orders.html.twig:12',
+    'storage/framework/views/0a1b.php:3',
+    'var/cache/prod/twig/ab/deleted.php:9',
     '[3 frames omitted]',
     'caused by: PDOException app/Db.php:2',
     // These would lead to another repository.
@@ -41,13 +44,13 @@ test.for([
     {service: 'github', address: 'https://git.test/acme/shop'},
     '/blob/HEAD/apps/my%20api/app/my%20A.php#L3',
     '/blob/release/1.4%232/app/my%20A.php#L3',
-    {service: 'GitHub', form: '/issues/new?title=A+%26+B&body=%C3%A9'}
+    {service: 'GitHub', form: '/issues/new?title=A+%26+%60B%60&body=%C3%A9'}
   ],
   [
     {service: 'gitlab', address: 'https://gitlab.com/acme/web/shop'},
     '/-/blob/HEAD/apps/my%20api/app/my%20A.php#L3',
     '/-/blob/release/1.4%232/app/my%20A.php#L3',
-    {service: 'GitLab', form: '/-/issues/new?issue%5Btitle%5D=%60A+%26+B%60&issue%5Bdescription%5D=%C3%A9'}
+    {service: 'GitLab', form: '/-/issues/new?issue%5Btitle%5D=%60A+%26+%27B%27%60&issue%5Bdescription%5D=%C3%A9'}
   ],
   [
     {service: 'bitbucket', address: 'https://bitbucket.org/acme/shop'},
@@ -61,19 +64,17 @@ test.for([
     '/browse/app/my%20A.php?at=release%2F1.4%232#3',
     undefined
   ]
-] as const)('$0.service has its own links', ([repository, inFolder, inVersion, issues]) => {
+] as const)('$0 has its own links', ([repository, inFolder, inVersion, issues]) => {
   const {address} = repository
   const line = 'app/my A.php:3 send'
   const latest = codeLinks({...repository, folder: 'apps/my%20api'}, '')
   expect(latest.lineOf(line)).toBe(address + inFolder)
   expect(codeLinks({...repository, folder: ''}, 'release/1.4#2').lineOf(line)).toBe(inVersion && address + inVersion)
   expect(latest.issues?.service).toBe(issues?.service)
-  expect(latest.issues?.form('A & B', 'é')).toBe(issues && address + issues.form)
+  expect(latest.issues?.form('A & `B`', 'é')).toBe(issues && address + issues.form)
 })
 
-test('Bitbucket opens a commit or a tag, unless its name has a slash', () => {
-  const at = (release: string) =>
-    codeLinks({service: 'bitbucket', address: 'https://bitbucket.org/acme/shop', folder: ''}, release)
-  expect(at('v1#2').lineOf('app/a.php:3')).toBe('https://bitbucket.org/acme/shop/src/v1%232/app/a.php#lines-3')
-  expect(at('release/1.4').lineOf('app/a.php:3')).toBe('')
+test('Bitbucket opens a commit or a tag, when its name has no slash', () => {
+  const {lineOf: at} = codeLinks({service: 'bitbucket', address: 'https://bitbucket.org/acme/shop', folder: ''}, 'v1#2')
+  expect(at('app/a.php:3')).toBe('https://bitbucket.org/acme/shop/src/v1%232/app/a.php#lines-3')
 })

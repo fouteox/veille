@@ -5,7 +5,7 @@
   let {level}: {level: number} = $props()
 </script>
 
-<strong class={{red: level >= levels.error, warned: level >= levels.warning && level < levels.error}}>
+<strong class={level >= levels.error ? 'red' : level >= levels.warning ? 'warned' : 'none'}>
   {levelName(level)}
 </strong>
 
@@ -13,12 +13,5 @@
   strong {
     font-size: 12px;
     font-weight: 600;
-    color: var(--muted);
-  }
-  .red {
-    color: var(--danger);
-  }
-  .warned {
-    color: var(--warning);
   }
 </style>

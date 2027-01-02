@@ -19,8 +19,8 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
     fr: 'Laissez votre assistant de code lire par MCP les erreurs, les traces et les requêtes SQL lentes de vos applications, sans rien pouvoir changer.'
   },
   benchmarking: {
-    en: 'Measure what Veille adds to each request of a Laravel application, with PHPBench and two dedicated machines.',
-    fr: 'Mesurez ce que Veille ajoute à chaque requête d’une application Laravel, avec PHPBench et deux machines dédiées.'
+    en: 'Measure what Veille adds to each request of a PHP, Go or Rust application: PHPBench, Callgrind, two dedicated machines.',
+    fr: 'Mesurez ce que Veille ajoute à chaque requête en PHP, Go ou Rust : PHPBench, Callgrind, deux machines dédiées.'
   },
   configuration: {
     en: 'Every setting of Veille and of its packages: retention, sampling, masking, log, password, alerts and links to your code.',

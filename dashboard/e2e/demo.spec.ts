@@ -57,6 +57,14 @@ test('an issue resolved in the demo changes list, until the page is read again',
   await expect(rows).toHaveCount(before)
 })
 
+test('another application of the demo shows the same screen', async ({page}) => {
+  await page.goto('routes')
+  await page.getByRole('combobox', {name: 'Application'}).selectOption('2')
+  await expect(page).toHaveURL(/\/demo\/routes\?app=2$/)
+  await expect(page.getByRole('navigation', {name: 'Views'}).locator('[aria-current]')).toHaveText('By route')
+  await expect(page.locator('tbody tr').first()).toBeVisible()
+})
+
 test('the live screen moves', async ({page}) => {
   await page.goto('live')
   await expect(page.getByRole('main').getByRole('status').first()).toHaveText('Live')

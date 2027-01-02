@@ -37,16 +37,15 @@
   // The line to fix has its own place, below the query.
   let said = $derived(summary({...issue, query_location: ''}))
 
-  // Read again every minute: as long as these values stay the same, so do the links and the form.
   let repository = $derived(data.applications.find(({id}) => String(id) === app)?.repository)
-  let {service, address: root, folder} = $derived(repository ?? {service: null, address: '', folder: ''})
   // What is shown of the code comes from the last occurrence.
-  let code = $derived(service ? codeLinks({service, address: root, folder}, issue.last_release) : null)
+  let code = $derived(repository && codeLinks(repository, issue.last_release))
 </script>
 
 {#snippet seen(name: string, at: string, release: string)}
   <Figure title={name}>
-    <TimeAgo {at} />{#if release}<small>{m.origin_release({release})}</small>{/if}
+    <TimeAgo {at} />
+    {#if release}<small>{m.origin_release({release})}</small>{/if}
   </Figure>
 {/snippet}
 {#snippet cells(occurrence: Occurrence)}
@@ -95,7 +94,8 @@
     {#if log.length}<Log lines={log} />{/if}
     <dl class="figures">
       <Figure title={m.issue_hits()}>
-        {number(issue.hits)}{#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}
+        {number(issue.hits)}
+        {#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}
       </Figure>
       {@render seen(m.issue_first(), issue.first_seen, issue.first_release)}
       {@render seen(m.issue_last(), issue.last_seen, issue.last_release)}
@@ -127,6 +127,16 @@
     margin-right: auto;
     font-size: 13px;
   }
+  /* Its state next to its button, rather than below it. */
+  .issue :global(.actions) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 4px;
+  }
+  .issue :global(.actions [role='status']:not(:empty)) {
+    margin-left: 20px;
+  }
   .issue p {
     margin: 0;
     color: var(--text);
@@ -147,7 +157,7 @@
     font-size: 16px;
   }
   .figures small {
-    margin-left: 8px;
+    margin-left: 4px;
   }
   /* The date of an occurrence, aligned from one line to the next. */
   .when {

@@ -78,12 +78,13 @@ test('it only says what is about the issue', () => {
     query: 'select ```9```',
     query_location: 'app/Blog.php:14',
     repeats: 12,
+    users: 0,
     cause_host: '',
     state: 'ignored'
   } as const
   const text = report({...alone, issue: repeated})
   expect(text).toMatch(
-    /^```\nN\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, .*, ignored\n/
+    /^```\nN\+1 in POST \/payment\n12 times in the last request, app\/Blog.php:14\n\nN\+1, 1,234 times, ignored\n/
   )
   // A logged error can have none.
   expect(report({...alone, issue: {...refusal, stack: ''}})).not.toContain('Stack:')
@@ -119,7 +120,9 @@ const form = (content: Issue) => {
 test('an issue on GitHub is filled in, without what only concerns the team', () => {
   const {title, body} = form({...refusal, message: 'Card of @ann refused', last_release: 'v2'})
   expect(title).toBe('App\\Refusal: Card of @ann refused')
-  expect(form({...refusal, exception_class: '*errors.errorString', message: 'no route'}).title).toBe('no route')
+  expect(form({...refusal, exception_class: '*errors.errorString', message: 'no route\nto host'}).title).toBe(
+    'no route'
+  )
   expect(plain(body)).toBe(`\`\`\`
 App\\Refusal
 Card of @ann refused
@@ -178,6 +181,7 @@ test('GitHub and GitLab accept its address, however long the issue', () => {
     [{...wide, stack: `${'é'.repeat(230)}.php:3`}, false]
   ] as const) {
     const link = linkOf(content, 'gitlab')
+    expect(link.href).not.toContain('*')
     expect(link.href.length).toBeGreaterThan(2900)
     expect(link.href.length).toBeLessThanOrEqual(3000)
     expect(link.searchParams.get('issue[description]')?.includes('/-/blob/')).toBe(hasFile)

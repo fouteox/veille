@@ -20,19 +20,23 @@
   let pages = $derived([first])
   let last = $derived(pages.at(-1) ?? first)
   let lines = $derived(pages.flatMap(({lines: found}) => found))
-  // Nor is its search: what is being typed stays too.
-  let asked = $derived(data.search)
-  let wanted = $derived(asked.q)
-  // Another search forgets it.
-  let failure = $derived.by(() => {
+  // What is being typed stays too, until another text is searched.
+  let asked = $derived(data.search.q)
+  let wanted = $derived(asked)
+  // Another search forgets what the one before was doing.
+  let {failure, reading} = $derived.by(() => {
     void first
-    return ''
+    return {failure: '', reading: false}
   })
-  let reading = $state(false)
+  let list = $state<HTMLTableSectionElement>()
+  let button = $state<HTMLElement>()
 
   function search(event: SubmitEvent) {
     event.preventDefault()
-    void goto(change(page.url, {q: wanted.trim()}), {reset: false})
+    const address = change(page.url, {q: wanted.trim()})
+    // The same search again reads the lines that came since, without a step more to go back.
+    const same = address === page.url.pathname + page.url.search
+    void goto(address, {reset: false, refreshAll: same, replaceState: same})
   }
 
   async function older() {
@@ -43,11 +47,17 @@
     try {
       const more = await readLog({fetch, url: page.url}, data.search, last.next)
       // Another search may have started in the meantime.
-      if (start === first) pages = [...pages, more]
+      if (start !== first) return
+      const count = lines.length
+      const focused = document.activeElement === button
+      pages = [...pages, more]
+      await tick()
+      // The button is now far below the new lines, or gone: the keyboard goes on with the first of them.
+      if (focused) list?.rows[count]?.querySelector('a')?.focus()
     } catch (cause) {
       if (start === first) failure = advice(cause)
     } finally {
-      reading = false
+      if (start === first) reading = false
     }
   }
 
@@ -55,7 +65,12 @@
   snapshot({
     capture: () => ({pages: pages.length, y: scrollY}),
     restore: async left => {
-      for (let count = pages.length; count < left.pages; count++) await older()
+      const {href} = page.url
+      for (let count = pages.length; count < left.pages && !failure; count++) {
+        await older()
+        // The reader may have left in the meantime.
+        if (page.url.href !== href) return
+      }
       await tick()
       scrollTo(0, left.y)
     }
@@ -88,11 +103,12 @@
         <thead>
           <tr><th>{m.column_trace()}</th><th>{m.logs_level()}</th><th>{m.logs_title()}</th></tr>
         </thead>
-        <tbody>
+        <tbody bind:this={list}>
           {#each lines as line (line)}
             <tr>
               <td>
-                <a href={link(page.url, `/traces/${line.trace_id}`)}>
+                <a href={link(page.url, `/traces/${line.trace_id}`, {period: data.search.period})}>
+                  <span class="hidden">{m.issue_trace()}</span>
                   {m.date_second({at: line.start_us / 1000})}
                 </a>
               </td>
@@ -108,10 +124,11 @@
     {#if failure}<p>{failure}</p>
     {:else if last.next !== null && !last.lines.length && last.reached_us !== null}
       <p>{m.logs_reached({at: m.date_minute({at: last.reached_us / 1000})})}</p>
-    {:else if last.any && !lines.length}<p>{m.logs_no_match()}</p>{/if}
+    {:else if last.any && !lines.length}<p>{m.logs_no_match()}</p>
+    {:else if lines.length}<span class="hidden">{m.list_rows({count: lines.length})}</span>{/if}
   </div>
   {#if last.next !== null}
-    <button class="more" aria-disabled={reading} onclick={older}>
+    <button class="more" bind:this={button} aria-disabled={reading} onclick={older}>
       {m.logs_older()}
     </button>
   {/if}

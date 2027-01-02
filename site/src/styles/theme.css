@@ -70,6 +70,12 @@ starlight-lang-select select {
 .sl-markdown-content td code {
   overflow-wrap: anywhere;
 }
+/* On a phone, the room between two columns is for their texts. */
+@media (width < 40rem) {
+  .sl-markdown-content :is(th, td):not(:last-child) {
+    padding-inline: 0 0.75rem;
+  }
+}
 /* With enough room, only the last column gives way: a name and a default value stay whole. */
 @media (min-width: 40rem) {
   .sl-markdown-content td:not(:last-child) code {

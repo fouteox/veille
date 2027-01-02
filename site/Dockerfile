@@ -25,8 +25,11 @@ RUN cp /usr/bin/caddy /caddy
 
 FROM scratch
 COPY --from=server /caddy /caddy
-# Its license asks to come with it.
+# The licenses ask to come with what they cover. Those of the demo are in its folder.
 COPY --from=site /usr/share/common-licenses/Apache-2.0 /usr/share/licenses/caddy/LICENSE
+COPY --from=site /src/site/node_modules/@astrojs/starlight/LICENSE /usr/share/licenses/starlight/LICENSE
+COPY --from=site /src/site/node_modules/expressive-code/LICENSE /usr/share/licenses/expressive-code/LICENSE
+COPY --from=site /src/site/node_modules/pagefind/LICENSE/LICENSE /usr/share/licenses/pagefind/LICENSE
 COPY site/Caddyfile /Caddyfile
 COPY --from=site /src/site/dist /srv
 COPY --from=demo /src/dashboard/build-demo /srv/demo

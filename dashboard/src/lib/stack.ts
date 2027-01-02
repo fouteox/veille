@@ -5,8 +5,9 @@ const NOTE = /^(caused by:|\[\d+ frames? omitted\])/
 const FOREIGN = /^(vendor\/|\[internal\]|\[external\]|public\/index\.php:|artisan:|bin\/console:|src\/main\.rs:)/
 
 // A file of the application and its line, which a Blade template does not have, then the function. Those of the system
-// start with `./`. Unlike above, `src/main.rs` counts: it groups nothing, but its code can be read.
-const PLACE = /^((?!vendor\/|\.\/|caused by:)[^[].*?\.\w+)(?::(\d+))?(?: |$)/
+// start with `./`, and the templates of a Symfony bundle with `@`. What the framework writes is in no repository. Unlike
+// above, `src/main.rs` counts: it groups nothing, but its code can be read.
+const PLACE = /^((?!vendor\/|storage\/framework\/|var\/cache\/|\.\/|@|caused by:)[^[].*?\.\w+)(?::(\d+))?(?: |$)/
 
 export const isOwn = (line: string): boolean => !FOREIGN.test(line)
 

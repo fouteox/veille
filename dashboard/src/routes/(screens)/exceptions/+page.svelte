@@ -37,7 +37,7 @@
     rows={data.rows}
     key={({exception_class, stack}) => `${exception_class}\n${stack}`}
     columns={[m.exceptions_exception(), m.exceptions_hits(), m.column_last_seen(), m.column_trace()]}
-    empty={m.exceptions_none()}
+    empty={m.list_no_errors()}
     texts={({exception_class, message}) => [exception_class, message]}
     {cells}
   />

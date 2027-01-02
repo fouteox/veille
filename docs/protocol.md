@@ -146,7 +146,7 @@ the body smaller, it is compressed and sent with `Content-Encoding: zstd`.
   full relay and 4 for a refused batch, or for the events of an application beyond the first 50. Reason 5, storage, is
   used by the server only. The number of events is between 1 and 2^63 - 1.
 - **Events**: the arrays described above, without their length prefix. A name applies to the next events of the batch.
-  It counts among the 1,024 events.
+  It counts among the 1,024 events. A name that the server cannot read refuses the whole batch.
 
 | Response | Meaning | What the relay does |
 |---|---|---|

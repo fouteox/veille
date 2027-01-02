@@ -4,7 +4,7 @@ use super::{
     MAX_NAME, MAX_STACK, flag,
 };
 use rmp::{
-    decode::read_array_len,
+    decode::{read_array_len, read_int},
     encode::{write_array_len, write_uint},
 };
 use rmp_serde::decode::Deserializer;
@@ -310,10 +310,13 @@ pub fn parse_frame(mut data: &[u8]) -> Option<Frame> {
     read_next(&mut data).filter(|_| data.is_empty())
 }
 
-/// Whether this frame has the size of the name of an application, and of no other frame.
+/// Whether this frame is of the type that names an application, even if nothing else in it is valid.
 #[must_use]
-pub fn is_application(data: &[u8]) -> bool {
-    read_array_len(&mut &*data).is_ok_and(|size| size == u32::from(APPLICATION.1))
+pub fn is_application(mut data: &[u8]) -> bool {
+    let data = &mut data;
+    read_array_len(data).is_ok()
+        && read_int::<u8, _>(data).is_ok()
+        && read_int(data).is_ok_and(|frame_type: u8| frame_type == APPLICATION.0)
 }
 
 /// The name of an application, only if this frame gives one. Any other frame is hardly read.

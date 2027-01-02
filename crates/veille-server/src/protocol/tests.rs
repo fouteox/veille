@@ -108,7 +108,7 @@ fn an_unknown_frame_of_a_batch_is_lost_alone() {
     let events = [1, 2].map(|duration| sample_event(200, duration).encode().unwrap());
     let [first, last] = &events;
     // Another type, then a text in place of a number.
-    for unknown in [&[0x94, 1, 9, 1, 1][..], &[0x94, 1, 3, 0xa1, b'x', 0x90]] {
+    for unknown in [&[0x93, 1, 9, 1][..], &[0x94, 1, 3, 0xa1, b'x', 0x90]] {
         let envelope = batch(&[&name, first, unknown, unknown, last]).unwrap();
         let [share] = &envelope.shares[..] else {
             panic!("one application")
@@ -118,7 +118,13 @@ fn an_unknown_frame_of_a_batch_is_lost_alone() {
         assert_eq!(envelope.losses, [(Loss::Invalid, 3), (Loss::Invalid, 2)]);
     }
     // Without its name, what follows would join another application.
-    assert!(batch(&[&name, first, &[0x93, 1, 4, 0xa0], last]).is_none());
+    for unnamed in [
+        &[0x93, 1, 4, 0xa0][..],
+        &[0x92, 1, 4],
+        &[0x94, 1, 4, 0xa1, b'x', 1],
+    ] {
+        assert!(batch(&[&name, first, unnamed, last]).is_none());
+    }
 }
 
 /// The applications of a batch once received, with the durations that identify their events.

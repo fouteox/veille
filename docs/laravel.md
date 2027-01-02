@@ -120,6 +120,7 @@ Besides [what no package records](limits.md#what-no-package-records):
 - What happens before the package starts: an error in the configuration or in the `register()` method of a provider, and
   a command when the application cannot start.
 - The line of an error in a Blade view. The issue only names the view.
+- A task between 2 and 3 in the morning that Laravel skips when summer time begins, if `app.schedule_timezone` is set.
 - Which page of Laravel Folio was visited: all of them share one route.
 - A line written with `Log::getLogger()`, which goes around the events of Laravel.
 

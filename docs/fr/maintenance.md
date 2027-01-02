@@ -1,4 +1,4 @@
-<!-- Translated from docs/maintenance.md, git blob f9c06314f35af48fa1ccbc2dfa67b8ce6df01999 -->
+<!-- Translated from docs/maintenance.md, git blob a4c998671db058a2c114383e9e5e9891ce815d08 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
@@ -32,6 +32,8 @@ qu'envoie un relais plus récent.
 Pour une nouvelle version mineure, utilisez `composer require` : `composer update` l'ignore. Après le redémarrage, le
 tableau de bord peut signaler des événements perdus : l'application les a envoyés pendant que Veille était arrêtée.
 
+Vous pouvez revenir à une version plus ancienne de Veille, jusqu'à la 0.5, avec les mêmes données.
+
 ### Depuis la 0.4 ou avant
 
 L'historique est conservé. Une fois mises à jour, les données ne s'ouvrent plus avec une Veille plus ancienne :
@@ -45,7 +47,8 @@ Veille surveille déjà.
 
 Tout est dans un seul dossier, clés comprises : `/var/lib/veille` dans le conteneur ou sous systemd,
 `storage/veille/data` avec `php artisan veille`, ou le dossier de `VEILLE_DATA`. Arrêtez Veille, copiez le dossier et
-redémarrez Veille. L'application continue de tourner, mais les événements qu'elle envoie entre-temps sont perdus.
+redémarrez Veille : une copie faite pendant qu'elle tourne peut être abîmée, sans que rien le dise. L'application
+continue de tourner, mais les événements qu'elle envoie entre-temps sont perdus.
 
 ```bash
 docker stop veille
@@ -70,6 +73,9 @@ kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.loca
 Pour restaurer une sauvegarde, créez le conteneur avec un nouveau volume et arrêtez-le. Copiez le dossier avec
 `docker cp veille-2026-12-22-1030/. veille:/var/lib/veille`, puis démarrez-le. Sans Docker, arrêtez Veille, videz son
 dossier de données, copiez-y la sauvegarde de la même façon, puis démarrez Veille.
+
+Ne copiez jamais une sauvegarde par-dessus les fichiers d'une autre Veille : si elle a été tuée, ceux qu'elle laisse
+abîment la sauvegarde.
 
 Dans Kubernetes, faites de même après une nouvelle installation, puis redémarrez les relais, qui ont la clé de cette
 installation : `kubectl rollout restart --namespace veille daemonset/veille-relay`.

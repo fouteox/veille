@@ -28,6 +28,8 @@ relay works with a newer Veille, but an older Veille may refuse what a newer rel
 For a new minor version, use `composer require`: `composer update` skips it. After the restart, the dashboard may report
 lost events: the application sent them while Veille was stopped.
 
+You can go back to an older Veille, down to 0.5, with the same data.
+
 ### From 0.4 or earlier
 
 The history is kept. Once updated, the data cannot be opened by an older Veille: [back it up](#back-up) if you may want
@@ -39,8 +41,9 @@ one](installation.md#several-applications), first update the package of the one 
 ## Back up
 
 Everything is in one folder, keys included: `/var/lib/veille` in the container or under systemd, `storage/veille/data`
-with `php artisan veille`, or the folder of `VEILLE_DATA`. Stop Veille, copy the folder and start Veille again. The
-application keeps running, but the events it sends in the meantime are lost.
+with `php artisan veille`, or the folder of `VEILLE_DATA`. Stop Veille, copy the folder and start Veille again: a copy
+made while it runs can be damaged, and nothing says so. The application keeps running, but the events it sends in the
+meantime are lost.
 
 ```bash
 docker stop veille
@@ -64,6 +67,8 @@ kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.loca
 To restore a backup, create the container with a new volume and stop it. Copy the folder with
 `docker cp veille-2026-12-22-1030/. veille:/var/lib/veille`, then start it. Without Docker, stop Veille, empty its data
 folder, copy the backup into it in the same way, then start Veille.
+
+Never copy a backup over the files of another Veille: if it was killed, those that it leaves damage the backup.
 
 In Kubernetes, do the same after a new installation, then restart the relays, which have the key of this installation:
 `kubectl rollout restart --namespace veille daemonset/veille-relay`.

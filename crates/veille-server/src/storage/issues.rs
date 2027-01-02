@@ -301,13 +301,14 @@ impl Reader<'_> {
 
     /// Nothing when this issue does not exist, or no longer.
     pub fn issue(&self, id: u32, period: Period) -> Result<Option<IssuePage>> {
+        // Before the period opens its files: together, they would hold much more memory.
+        let log = self.last_log(id)?;
         let window = self.occurrences(id.into(), period)?;
         let (mut found, _) = self.describe(&window.db, &format!("id = {id}"), true)?;
         let Some(issue) = found.pop() else {
             return Ok(None);
         };
         let occurrences = rows(&window.db, include_str!("queries/occurrences.sql"), [])?;
-        let log = self.last_log(id)?;
         Ok(Some(IssuePage {
             issue,
             occurrences,

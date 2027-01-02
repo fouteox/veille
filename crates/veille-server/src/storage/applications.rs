@@ -84,20 +84,15 @@ impl Applications {
         let readers = Arc::new(Semaphore::new(READERS));
         let first = Storage::open(FIRST, folder.clone(), retention_days, readers.clone())?;
         let mut others = BTreeMap::new();
-        let numbers = numbers(&folder.join(FOLDER))?;
-        // Like those of an older Veille, a number that was not kept yet. A full disk does not stop the start.
-        if let Some(id) = numbers.last().filter(|id| **id > last_number(&folder))
-            && let Err(error) = keep_last_number(&folder, *id)
-        {
-            error!("the number of the last application was not kept: {error}");
-        }
-        for id in numbers {
+        for id in numbers(&folder.join(FOLDER))? {
             let path = path(&folder, id);
             let storage = Storage::open(id, path.clone(), retention_days, readers.clone());
             let storage = storage.with_context(|| path.display().to_string())?;
             // Its creation was interrupted, or everything it had received is now too old.
-            // An unreadable file proves nothing: the application stays.
-            if storage.is_unused().unwrap_or_default() {
+            // An unreadable file proves nothing: the application stays. So does one whose number cannot be kept, because
+            // an older Veille did not do it and the disk is full.
+            let is_kept = keep_last_number(&folder, id).is_ok();
+            if is_kept && storage.is_unused().unwrap_or_default() {
                 drop(storage);
                 fs::remove_dir_all(path)?;
             } else {
@@ -368,6 +363,9 @@ fn last_number(folder: &Path) -> u32 {
 
 /// The previous number stays until this one is written.
 fn keep_last_number(folder: &Path, id: u32) -> io::Result<()> {
+    if id <= last_number(folder) {
+        return Ok(());
+    }
     let last = folder.join(FOLDER).join(LAST);
     let draft = last.with_extension("tmp");
     fs::write(&draft, id.to_string())?;

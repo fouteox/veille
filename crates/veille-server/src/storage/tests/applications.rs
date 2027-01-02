@@ -442,7 +442,7 @@ async fn the_number_of_an_application_that_is_gone_is_never_given_again() {
     fs::create_dir(&obstacle).unwrap();
     let wiki = || vec![batch(2, vec![failing("Wiki")])];
     applications.insert(wiki()).await.unwrap_err();
-    fs::remove_dir(obstacle).unwrap();
+    fs::remove_dir(&obstacle).unwrap();
     applications.insert(wiki()).await.unwrap();
     drop(applications);
     assert!(!other(3).exists() && other(4).exists());
@@ -450,6 +450,10 @@ async fn the_number_of_an_application_that_is_gone_is_never_given_again() {
     fs::remove_file(folder.path().join("applications/last")).unwrap();
     fs::remove_dir_all(other(4)).unwrap();
     fs::create_dir(other(4)).unwrap();
+    // Its folder stays as long as its number is not kept elsewhere.
+    fs::create_dir(&obstacle).unwrap();
+    assert!(open(folder.path()).get(4).is_some());
+    fs::remove_dir(&obstacle).unwrap();
     let applications = open(folder.path());
     assert!(!other(4).exists());
     send(&applications, 3, vec![failing("News")]).await;

@@ -18,7 +18,7 @@ final class MessageMasker
     public const int MAX_SENT_BYTES = 1024;
 
     /** Key words that announce a secret, in English and in French. */
-    public const string SECRETS = 'pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
+    public const string SECRETS = 'pass(?:word|wd|phrase)?|mot[ _-]?de[ _-]?passe|(?-i:(?<!\pL)mdp|Mdp|MDP)|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential';
 
     /** Where a query names a column, in the words of MySQL and of MariaDB. */
     private const string PLACE = '(?:[a-z]++ (?:list|clause|statement|function)|SELECT|FROM|ON|WHERE|(?:GROUP|ORDER|PARTITION) BY|HAVING|INSERT INTO|VALUES|UPDATE|SET|RETURNING)';
@@ -63,10 +63,10 @@ final class MessageMasker
         '~%40~' => '@',
         '~[^\s<>()\[\],;:=@]++(?:@[\pL\pN.-]+\.\pL{2,}|(*SKIP)(*F))~u' => '[email]',
         // An account and its password without a scheme, as some drivers write them.
-        '~(?<=[\pL\pN_.-]):(?![/:])(?:(?:[^\s@]{0,256}+@)+(?=[\w(\[])|(?:[^\s@]{0,256}+@)++(*SKIP)(*F))~u' => ':?@',
+        '~(?<=[\pL\pN_.-]):(?![/:])(?:(?:[^\s@]{0,256}+@)+(?=[\w(\[/])|(?:[^\s@]{0,256}+@)++(*SKIP)(*F))~u' => ':?@',
         // A header goes to the end of its line, and a value of print_r() to the next key.
         '~((?:authorization|cookie)s?\s*+(?:=>|[:=]))[^\r\n]++~iu' => '$1 ?',
-        '~(\]\s*+=>)(?!\R)(?:[^\[\r\n]++|\[(?!(?&key))|\R\s*+(?!\[(?&key)|[()]\h*+(?:\R|\z)))++(?(DEFINE)(?<key>[^\[\]\r\n]*+\]\s*+=>))~u' => '$1 ?',
+        '~(*BSR_ANYCRLF)(\]\s*+=>)(?!\R)(?:[^\[\r\n]++|\[(?!(?&key))|\R\s*+(?!\[(?&key)|[()]\h*+(?:\R|\z)))++(?(DEFINE)(?<key>[^\[\]\r\n]*+\]\s*+=>))~u' => '$1 ?',
         // A secret in an XML element, whose end may have been cut, then after its name.
         '~(<[\w:.-]*(?:'.self::SECRETS.')[^<>]*+>)(?:(?:[^<]++|<(?!/))++(?=</)|\S.*+)~isu' => '$1?',
         '~((?:'.self::SECRETS.')s?(?:[_-][\w-]{0,64}+)?\s*+(?:=>|[:=]))\s*+(?:(?:bearer|basic|digest)\s++)?\S++~iu' => '$1 ?',
@@ -76,11 +76,17 @@ final class MessageMasker
         '~(?<![\w+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])[A-Za-z\d+/]{32,}+={0,2}~' => '[token]',
     ];
 
-    /** Mixes of letters and digits, from this length. */
-    private const string LONG_MIXES = '(?<![\w\\\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?!\\\\)';
+    /** Mixes of letters and digits, from this length. The name of a class has a capital letter on one side of its backslash. */
+    private const string LONG_MIXES = '(?<![\w-])(?-i:(?<!\\\\)|(?![A-Z]))(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?-i:(?!\\\\++[A-Z]))';
 
     /** IPv6, known by its "::" or its eight groups. A time or Class::method is not one. */
     private const string IPV6 = '~(?<![a-z\d_:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?~iu';
+
+    /**
+     * "passwordConfirmation" and "password2", but not "TokenMismatchException" nor "TokenGuard::user". Last, as in
+     * "PasswordReset: token: a" the other patterns must find the name of the value.
+     */
+    private const string JOINED_SECRETS = '~((?:'.self::SECRETS.')s?(?-i:(?=[A-Z\d?]))(?!\w{0,64}(?:::|(?:Exception|Error)\b))[\w?-]{0,64}+\s*+(?:=>|[:=]))\s*+\S++~iu';
 
     /** In this order: each pattern reads what the previous ones left. */
     private const array ERROR = [
@@ -91,6 +97,7 @@ final class MessageMasker
         self::IPV6 => '?',
         // IPv4, phone numbers and long numbers, but not a SQL state nor the memory that PHP counts.
         '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}|\d{5,}~u' => '?',
+        self::JOINED_SECRETS => '$1 ?',
     ];
 
     /** What a line of the log keeps after "=". */
@@ -104,8 +111,11 @@ final class MessageMasker
     /** Alone in a text, what a line of the log keeps of it. */
     public const string PLAIN_TEXT = '~\A(?:-?\d{1,8}(?:\.\d{1,4})?|'.self::DATE.'|'.self::REFERENCE.')\z~';
 
+    /** Where a key word starts: also at the end of "userPhone", even encoded. The "2" is for "2fa", and this is faster to know first. */
+    private const string WORD = '(?=[\pL2])(?:(?<!\pL)|(?<=%5B))(?:(?<!\d)(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z])))?';
+
     /** Key words that announce a private number, even a short one, also at the end of "userPhone". That of a record stays: "card_id". */
-    public const string PRIVATE_NUMBERS = '(?:(?<![\pL\d])(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z]))?|(?<=%5B))(?:(?:t?otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)(?:[ _-]digits)?|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
+    public const string PRIVATE_NUMBERS = self::WORD.'(?:(?:t?otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)(?:[ _-]digits)?|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode'
         .'|(?:verif(?:ication|y)|validation|activation|recovery|backup|sms|confirmation|security|login|access|auth|reset|one[ _-]?time|two[ _-]?factor|2fa|mfa)[ _-]?code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)'
         .'|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode)(?:s|numbers?)?(?!\pL|[ _-]?ids?(?!\pL))';
 
@@ -127,16 +137,17 @@ final class MessageMasker
         '~(?:"\d{1,8}"|\'\d{1,8}\'|`\d{1,8}`)(?![\pL\pN])(*SKIP)(*F)|'.self::QUOTES.'~su' => '?',
         ...self::ADDRESSES_AND_SECRETS,
         '~(?-i:'.self::REFERENCE.')(*SKIP)(*F)|'.self::LONG_MIXES.'~iu' => '[token]',
-        '~(?:'.self::PRIVATE_NUMBERS.'|(?:(?<!\pL)|(?<=%5B))(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?(?:(?:Some|Ok)?\(|&?\[){0,3}\K\+?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
+        '~(?:'.self::PRIVATE_NUMBERS.'|'.self::WORD.'(?:'.self::SECRETS.')s?(?!\pL)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-][\w-]{0,64}+)?'.self::INDEX.'(?:["\'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){0,3}\s*+["\'`]?(?:(?:Some|Ok)?\(|&?\[){0,3}\K[+-]?\d(?:[\h./()-]{0,3}\d)*+~iu' => '?',
         // "OTP for user 5: 482913", then an element of XML, then the end of a card.
         '~(?:'.self::PRIVATE_NUMBERS.'|(?<!\pL)(?:'.self::SECRETS.')(?!\pL))\s++(?:for|to|of|sent|generated|pour|de|envoyé)\s[^:=\r\n]{0,80}?[\d?\])]\s?[:=]\s*+\K\d{3,8}(?!\d)~iu' => '?',
-        '~<(?:[\w.-]{1,64}:)?'.self::PRIVATE_NUMBERS.'[^<>]*+>\s*+\K[^<\s][^<]*+~iu' => '?',
+        '~<[\w:.-]{0,64}?'.self::PRIVATE_NUMBERS.'[^<>]*+>\s*+\K[^<\s][^<]*+~iu' => '?',
         '~(?:(?<![*•])[*•]{2,}+|(?<!\pL)[xX]{4,}+)[\h-]?\K\d{4}(?!\d)~u' => '?',
         '~(?<=[\pL\pN_\]?])(\s*+=)(?![=>])(?!\s*+(?:'.self::PLAIN_VALUE.')(?:[\s,;&)]|\.?(?:\s|\z)))\s*+[^\s,;&)]++~u' => '$1?',
         self::IPV6 => '?',
         // As in an error, except for what is short, and joined to no other number: the end of a phone number is short too.
         '~(?:SQLSTATE\[|Allowed memory size of |tried to allocate )\d++(*SKIP)(*F)|(?:'.self::DATE.'|'.self::REFERENCE.'|(?<![\d+])\d{1,8}(?:\.\d{1,4})?(?!\d|[\h./-]\d))(*SKIP)(*F)'
         .'|(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])|\d(?:[\h./-]?\d){6,}~u' => '?',
+        self::JOINED_SECRETS => '$1 ?',
     ];
 
     /** @param string $text in UTF-8 */

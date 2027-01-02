@@ -6,6 +6,12 @@ import {Chart, type Decision} from './schemas.ts'
 /** In milliseconds. Without it, a connection cut without notice would leave the screen waiting forever. */
 const TIMEOUT = 30_000
 
+/**
+ * Nobody sees these characters on the screen, and an assistant that reads what was copied there does. The four others
+ * join letters or choose the look of an emoji: see `is_hidden` in assistants.rs.
+ */
+const HIDDEN = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu
+
 /** The API answered with an error status. */
 export class ApiError extends Error {
   readonly status: number
@@ -36,7 +42,7 @@ async function request(
   return response
 }
 
-/** Reads one address of the API and checks the shape of its answer. */
+/** Reads one address of the API and checks the shape of its answer, whose texts hide nothing. */
 export async function read<const Schema extends v.GenericSchema>(
   asker: Asker,
   schema: Schema,
@@ -44,7 +50,8 @@ export async function read<const Schema extends v.GenericSchema>(
   query: Record<string, string> = {}
 ): Promise<v.InferOutput<Schema>> {
   const response = await request(asker, path, query)
-  return v.parse(schema, await response.json())
+  const text = await response.text()
+  return v.parse(schema, JSON.parse(text.replace(HIDDEN, '')))
 }
 
 /** The chart above a list. Without it, the list is still worth showing: null says that it could not be read. */

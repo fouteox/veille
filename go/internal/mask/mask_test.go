@@ -112,6 +112,15 @@ func TestMessagesOfLaravelForGo(t *testing.T) {
 		"httpclient: the request to https://api.test/users/7 returned 422 Unprocessable Entity: Smith is dead":      "httpclient: the request to https://api.test/? returned 422 Unprocessable Entity",
 		"process: `php report` failed with exit code 3\n\nOutput:\nSmith\n\nError output:\nBob":                     "process: ? failed with exit code 3",
 		"httpclient: the response from https://api.test (200) can't be decoded as Rate (its body starts: Smith): x": "httpclient: the response from https://api.test (200) can't be decoded as Rate (its body starts:",
+		"resend: Resend rejected the email with HTTP 422: no account for Smith":                                     "resend: Resend rejected the email with HTTP 422",
+		"social: GitHub's token response is invalid: Smith\nJames":                                                  "social: GitHub's token response is invalid",
+		`ai: provider "openai" failed with status 400 (invalid_prompt): Smith is ill`:                               "ai: provider ? failed with status 400 (invalid_prompt)",
+		`ai: provider "openai" rate limited (retry after 20s): Smith asked too much`:                                "ai: provider ? rate limited (retry after 20s)",
+		`ai: provider "openai" overloaded: Smith`:                                                                   "ai: provider ? overloaded",
+		`ai: provider "openai" failed: Smith left`:                                                                  "ai: provider ? failed",
+		"ai: invalid structured output: the model refused the request: Smith":                                       "ai: invalid structured output",
+		"GitHub refused the token exchange with HTTP 400 and invalid_grant: Smith left":                             "GitHub refused the token exchange with HTTP 400 and invalid_grant",
+		`ai: provider "openai" has insufficient credits: account of Smith`:                                          "ai: provider ? has insufficient credits",
 	} {
 		got, _ := mask.Message(raw, "/srv/app")
 		check(t, raw, got, want)

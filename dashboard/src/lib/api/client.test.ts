@@ -19,6 +19,13 @@ test('a read asks for one address and gives what it answers', async () => {
   expect(fetch.mock.lastCall?.[0]).toBe('/api/losses?app=2')
 })
 
+test('a text hides nothing from who reads it or copies it', async () => {
+  const hidden = 'a\u{e0041}\u202e\u2066\u{e0101}\u200b\ufeffb 👩‍💻 ❤️ می‌خواهم'
+  const fetch = answering(JSON.stringify([{reason: hidden, events: 3, last_seen: ''}]))
+  const [loss] = await read(asker(fetch), Losses, 'losses')
+  expect(loss?.reason).toBe('ab 👩‍💻 ❤️ می‌خواهم')
+})
+
 test('a failed read says what to do', async () => {
   expect(await said(answering('', 400))).toBe('Unknown address.')
   expect(await said(answering('', 403))).toMatch(/^Refused\..* Host header/)

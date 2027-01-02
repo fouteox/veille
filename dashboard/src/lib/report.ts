@@ -18,21 +18,13 @@ const states: Record<Decision, () => string> = {
   ignored: m.report_ignored
 }
 
-/**
- * Nobody sees these characters before sending the text, and an assistant that reads it does. The four others join
- * letters or choose the look of an emoji: see `is_hidden` in assistants.rs.
- */
-const HIDDEN = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu
-
 /** The length of the longest run of backticks. */
 const longestRun = (text: string) => Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length))
 
 /** A code block. Without it, a ticket would read `*`, `_` or `<` as formatting. */
 function quoted(text: string): string {
-  // Before the fence is chosen: a hidden character can split a longer run of backticks.
-  const code = text.replace(HIDDEN, '')
-  const fence = '`'.repeat(Math.max(3, longestRun(code) + 1))
-  return [fence, code, fence].join('\n')
+  const fence = '`'.repeat(Math.max(3, longestRun(text) + 1))
+  return [fence, text, fence].join('\n')
 }
 
 const seen = (at: string, release: string) => {
@@ -53,13 +45,12 @@ interface Report {
 
 type Lines = (string | false)[]
 
-/** Paragraphs, without what is empty, nor what is hidden. */
+/** Paragraphs, without what is empty. */
 const joined = (parts: Lines[]): string =>
   parts
     .map(lines => lines.filter(Boolean).join('\n'))
     .filter(Boolean)
     .join('\n\n')
-    .replace(HIDDEN, '')
 
 /** What happened, how often, and what shows it. */
 function describe(issue: Issue): Lines[] {
@@ -157,7 +148,7 @@ export function newIssue({issue, address, lineOf, issues}: NewIssue): string {
   const file = lineOf(faultyLine(issue))
   const links = joined([[file.length <= issues.longest * FILE_PART && file, address]])
   const body = joined(describe(issue))
-  const [firstLine = ''] = name.replace(HIDDEN, '').split('\n', 1)
+  const [firstLine = ''] = name.split('\n', 1)
   const short = start(Array.from(firstLine).slice(0, LONGEST_TITLE).join(''), issues.longest * TITLE_PART)
   const form = (content: string) => issues.form(short, content)
   const room = issues.longest - form(`\n\n${links}`).length

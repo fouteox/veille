@@ -108,6 +108,24 @@ fn every_answer_forbids_other_sites_to_use_it() {
 }
 
 #[test]
+fn a_page_of_another_site_gets_no_answer() {
+    let veille = Installation::new();
+    let _running = veille.start();
+    let site = HeaderName::from_static("sec-fetch-site");
+    let from = |from: &str, path| status(veille.request(Method::GET, path).header(&site, from));
+    for path in ["/api/log?q=word", "/api/issues", "/api/live"] {
+        for other in ["same-site", "cross-site"] {
+            assert_eq!(from(other, path), StatusCode::FORBIDDEN, "{other} {path}");
+        }
+        for own in ["same-origin", "none"] {
+            assert_eq!(from(own, path), StatusCode::OK, "{own} {path}");
+        }
+    }
+    // The link of an alert opens the page.
+    assert_eq!(from("cross-site", "/issues/1"), StatusCode::OK);
+}
+
+#[test]
 fn an_error_is_a_problem_in_json() {
     let veille = Installation::new();
     let _running = veille.start();

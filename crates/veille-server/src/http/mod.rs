@@ -23,9 +23,10 @@ use anyhow::Result;
 use axum::{
     BoxError, Router,
     error_handling::HandleErrorLayer,
+    extract::Request,
     http::{HeaderName, HeaderValue, StatusCode, header},
-    middleware::map_response,
-    response::Response,
+    middleware::{Next, from_fn, map_response},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use repositories::Repositories;
@@ -90,6 +91,7 @@ fn dashboard(
     let api = api::router(applications.clone(), repositories)
         .merge(live)
         .fallback(async || StatusCode::NOT_FOUND)
+        .layer(from_fn(refuse_other_sites))
         // Axum would say "no-cache" for the live totals, which allows to keep a copy.
         .layer(overriding(header::CACHE_CONTROL, "no-store"));
     let router = Router::new().nest("/api", api).merge(assets::router());
@@ -110,6 +112,16 @@ fn dashboard(
             HeaderName::from_static("cross-origin-resource-policy"),
             "same-origin",
         ))
+}
+
+/// Only the pages of the dashboard call these addresses. The browser says which site a request comes from: none for an
+/// address that someone types.
+async fn refuse_other_sites(request: Request, next: Next) -> Response {
+    let site = request.headers().get("sec-fetch-site");
+    if site.is_some_and(|site| site != "same-origin" && site != "none") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    next.run(request).await
 }
 
 fn overriding(name: HeaderName, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {

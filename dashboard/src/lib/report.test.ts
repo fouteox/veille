@@ -187,15 +187,3 @@ test('GitHub and GitLab accept its address, however long the issue', () => {
     expect(link.searchParams.get('issue[description]')?.includes('/-/blob/')).toBe(hasFile)
   }
 })
-
-test('a text hides nothing from who copies it or opens a ticket', () => {
-  const hidden = 'a\u{e0041}\u202e\u200b\ufeffb 👩‍💻 ❤️'
-  const texts = {...whole, issue: {...refusal, message: hidden, stack: hidden}}
-  expect(report(texts)).toContain('ab 👩‍💻 ❤️')
-  expect(report(texts)).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
-  const {title, body} = form(texts.issue)
-  expect(title + body).not.toMatch(/[\u{e0041}\u202e\u200b\ufeff]/u)
-  // Once joined again, these backticks do not close the block.
-  const split = {...alone, issue: {...refusal, stack: 'a\n``\u200b`\n@name'}}
-  expect(report(split)).toContain('````\na\n```\n@name\n````')
-})

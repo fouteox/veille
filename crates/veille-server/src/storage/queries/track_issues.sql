@@ -20,18 +20,26 @@ WITH waiting AS (
         json_group_array(DISTINCT user) FILTER (WHERE user <> 0) AS users,
         arg_max(source, -at) AS first_source
     FROM dated GROUP BY type, entry_kind, entry_key, query_key, class, location
-), described AS (
-    SELECT g.*, e.key, e.source, e.failure, e.status, e.duration_us, e.repeat_max, e.repeat_location,
+), last_entry AS MATERIALIZED (
+    SELECT g.*, e.trace_id AS last_trace, e.entry_id, e.key, e.source, e.failure, e.status, e.duration_us,
+        e.repeat_max, e.repeat_location,
         -- A failed outgoing request only explains a failure without an exception, even logged, or an exception
         -- of the HTTP client. Anywhere else, an ordinary 404 would pass for the cause.
-        iif(type <= 2 AND (class = '' OR class GLOB 'Illuminate\Http\Client\*' OR (class GLOB 'Log::*' AND status >= 500)), (
-            -- A package sends a thousand details with an entry at most. Entries that lie about their identity would
-            -- share many more, read again for each of them.
-            SELECT worst_request(block) FROM (
-                SELECT block FROM day.detail WHERE trace_id = e.trace_id AND entry_id = e.entry_id LIMIT 1000
-            )
-        ), NULL) AS request
+        type <= 2 AND (class = '' OR class GLOB 'Illuminate\Http\Client\*' OR (class GLOB 'Log::*' AND status >= 500))
+            AS has_request
     FROM grouped AS g JOIN day.entry AS e ON e.id = g.last
+), request AS MATERIALIZED (
+    -- Once for each entry, whatever the number of its issues.
+    SELECT last_trace, entry_id, (
+        -- A package sends a thousand details with an entry at most.
+        SELECT worst_request(block) FROM (
+            SELECT block FROM day.detail WHERE trace_id = last_trace AND detail.entry_id = wanted.entry_id LIMIT 1000
+        )
+    ) AS request
+    FROM (SELECT DISTINCT last_trace, entry_id FROM last_entry WHERE has_request) AS wanted
+), described AS (
+    SELECT last_entry.*, iif(has_request, request, NULL) AS request
+    FROM last_entry LEFT JOIN request USING (last_trace, entry_id)
 )
 INSERT INTO issue (type, entry_kind, entry_key, query_key, class, location, first_us, last_us, hits, latest,
     trace_id, trace_us, trace_day, users, first_release, last_release, label, query, message, stack,

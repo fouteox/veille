@@ -87,6 +87,13 @@ func TestANumberTooLargeHidesNothingOfTheRestOfItsJSON(t *testing.T) {
 	check(t, "1e999", got, "{amount=? verification.code=? id=7}")
 }
 
+func TestJSONThatMayBeCutIsHiddenWithWhatFollows(t *testing.T) {
+	raw := `Sent {"session":91234567,"body":"` + strings.Repeat("x", mask.MaxMessageRead) + `"} to ada@example.test`
+	if got, cut := mask.LogLine(raw, nil, ""); got != "Sent {?}" || !cut {
+		t.Errorf("cut %v, got %q", cut, got)
+	}
+}
+
 func TestATextThatIsNotJSONIsReadAsText(t *testing.T) {
 	for raw, want := range map[string]string{
 		`Sent {"id":7,"name":"Smith"`: `Sent {?:7,?:?`,

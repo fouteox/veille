@@ -171,8 +171,9 @@ pub async fn drain(channel: Arc<dyn Channel>, outbox: Arc<dyn Outbox>, news: Arc
     // would put it off for ever.
     let mut after = Place::default();
     let mut next_turn = None;
+    let mut delivered = None;
     loop {
-        match send_next(&*channel, &*outbox, &mut after).await {
+        match send_next(&*channel, &*outbox, &mut after, &mut delivered).await {
             // A service that limits the rate of the messages still takes some of them.
             Ok(true) => (failures, refused, wait) = (0, 0, FIRST_WAIT),
             Ok(false) => match next_turn {
@@ -215,8 +216,14 @@ fn longer(wait: Duration) -> Duration {
     (wait * 2).min(LONGEST_WAIT)
 }
 
-/// Sends the first message beyond this place, which moves to a refused one. False when none waits.
-async fn send_next(channel: &dyn Channel, outbox: &dyn Outbox, after: &mut Place) -> Result<bool> {
+/// Sends the first message beyond this place, which moves to a refused one. False when none waits. `delivered`: the last
+/// one that left. A full disk keeps it in the queue, and it must not leave again.
+async fn send_next(
+    channel: &dyn Channel,
+    outbox: &dyn Outbox,
+    after: &mut Place,
+    delivered: &mut Option<Place>,
+) -> Result<bool> {
     loop {
         let next = outbox.next_alert(channel.name(), *after).await;
         // An unreadable application must not keep the refused messages of the others from their turn.
@@ -226,12 +233,13 @@ async fn send_next(channel: &dyn Channel, outbox: &dyn Outbox, after: &mut Place
         let is_too_old = message.created_at + TOO_OLD < now();
         if is_too_old {
             warn!(channel = channel.name(), "alert too old to be sent");
-        } else {
+        } else if *delivered != Some(message.place()) {
             deliver(channel, &message).await.inspect_err(|error| {
                 if error.is::<Refused>() {
                     *after = message.place();
                 }
             })?;
+            *delivered = Some(message.place());
         }
         outbox.alert_sent(&message).await?;
         if !is_too_old {

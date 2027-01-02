@@ -43,12 +43,13 @@ const CONTENT_SECURITY_POLICY: &str = "connect-src 'self'; img-src 'self'; style
     form-action 'none'";
 
 /// The dashboard over HTTP, because it does not leave the machine without a tunnel or a proxy that encrypts.
-/// The relays over HTTPS, only when they are given an address.
-pub async fn serve(
+/// The relays over HTTPS, only when they are given an address. Every setting is read and every port is open before it
+/// gives what serves them: a start that fails must fail there.
+pub async fn open(
     settings: &Settings,
     applications: Arc<Applications>,
     intake: Arc<Intake>,
-) -> Result<()> {
+) -> Result<impl Future<Output = Result<()>>> {
     let password = credentials::password(settings.password.as_ref())?;
     let dashboard = dashboard(
         applications,
@@ -58,16 +59,21 @@ pub async fn serve(
         settings.assistant_key.clone(),
     );
     let dashboard = listener::accept(address::open(settings).await?, dashboard, None);
-    let Some(address) = &settings.relay_listen else {
-        address::announce(settings).await?;
-        return dashboard.await;
-    };
-    let relays = relays::router(intake, &credentials::relay_key(settings.key.as_ref())?);
-    let authority = Authority::open(settings.ca_key.as_ref())?;
-    let listener = address::listen("VEILLE_RELAY_LISTEN", address).await?;
-    let relays = listener::accept(listener, relays, Some(listener::certificates(authority)?));
+    let mut relays = None;
+    if let Some(address) = &settings.relay_listen {
+        let router = relays::router(intake, &credentials::relay_key(settings.key.as_ref())?);
+        let authority = Authority::open(settings.ca_key.as_ref())?;
+        let listener = address::listen("VEILLE_RELAY_LISTEN", address).await?;
+        let certificates = listener::certificates(authority)?;
+        relays = Some(listener::accept(listener, router, Some(certificates)));
+    }
     address::announce(settings).await?;
-    tokio::try_join!(dashboard, relays).map(drop)
+    Ok(async {
+        match relays {
+            Some(relays) => tokio::try_join!(dashboard, relays).map(drop),
+            None => dashboard.await,
+        }
+    })
 }
 
 /// What a browser sees, and what a coding assistant reads next to it.

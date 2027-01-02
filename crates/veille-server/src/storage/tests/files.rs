@@ -7,7 +7,7 @@ use super::{
     *,
 };
 use crate::protocol::Loss;
-use std::{cell::Cell, fs, mem, sync::atomic::Ordering};
+use std::{cell::Cell, fs, mem, path::Path, sync::atomic::Ordering};
 
 #[test]
 fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
@@ -467,4 +467,25 @@ fn one_unreadable_page_stops_neither_the_issues_nor_the_hours() {
         assert_eq!(store.files.days().unwrap(), [day + 1, day + 2], "{table}");
         assert_eq!(store.issues(State::Todo)[0]["exception_class"], "Other");
     }
+}
+
+#[test]
+fn a_file_of_a_newer_veille_is_named_and_left_as_it_is() {
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW, 1)]);
+    let refused = |file: &Path, open: &dyn Fn() -> Result<()>| {
+        let db = Connection::open(file).unwrap();
+        db.pragma_update(None, "user_version", 99).unwrap();
+        let error = open().unwrap_err().to_string();
+        let name = file.file_name().unwrap().to_str().unwrap();
+        assert!(error.contains(name) && error.contains("newer"), "{error}");
+        let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0));
+        assert_eq!(version.unwrap(), 99);
+    };
+    let folder = store.folder.path();
+    let day = folder.join(format!("days/{}.db", NOW / DAY));
+    refused(&day, &|| store.files.write_day(NOW / DAY).map(drop));
+    refused(&folder.join("veille.db"), &|| {
+        Files::open(folder.into()).map(drop)
+    });
 }

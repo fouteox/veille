@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob 968eac6cfd024f1b4dc53427b5980607bec4ac1b -->
+<!-- Translated from docs/personal-data.md, git blob bb52dad2ce66ee79c0c13aa79291583354f9ec15 -->
 
 # Données personnelles
 
@@ -66,7 +66,7 @@ Ce qui reste :
   ou [avec leur jour](#effacer-un-jour).
 - **Les autres problèmes de cette personne**, avec leur message et leur empreinte, jusqu'à 90 jours après leur dernière
   occurrence. Une seule requête peut en avoir plusieurs : une erreur et une requête SQL répétée, par exemple.
-- **Ce que votre application envoie après l'effacement**, comme un job qui échoue à nouveau.
+- **Ce que votre application envoie pendant l'effacement ou après** : la même erreur crée alors un nouveau problème.
 - **Ce qui est déjà sorti de Veille** : les alertes, les issues créées sur GitHub ou GitLab, et vos sauvegardes. Notez
   les problèmes que vous effacez, sans nommer la personne, pour recommencer si vous restaurez une sauvegarde.
 - **Les fichiers [`.damaged`](limits.md#événements-perdus)**, que Veille ne lit plus : supprimez-les vous-même.

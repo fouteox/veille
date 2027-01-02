@@ -80,6 +80,9 @@ export class Source {
     return this.entry.details.find(({times}) => times >= thresholds.repeats)
   }
 
+  /** Whether the visitor erased its issue. */
+  erased = false
+
   /** What is wrong with it. In these applications, it is one thing at most. */
   get trouble(): ListedIssue['type'] | undefined {
     const {failure, missed} = this.entry

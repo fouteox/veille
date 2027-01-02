@@ -27,7 +27,7 @@ pub fn erase_issue(files: &Files, now: u64, id: u32) -> Result<bool> {
     erase_entries(files, &more, recent)?;
     entries.extend(more);
     let mut durable = files.write_durable()?;
-    // For the last ones, the tracking of the issues waits: it would file them under an issue that leaves without them.
+    // For the last ones, the tracking of the issues waits: it would file more of them under an issue that leaves.
     let tx = durable.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let last = occurrences(files, id)?;
     erase_entries(files, &last, recent)?;
@@ -46,7 +46,8 @@ pub fn erase_issue(files: &Files, now: u64, id: u32) -> Result<bool> {
     Ok(true)
 }
 
-/// The entries that report this issue.
+/// The entries that report this issue. Without those that the tracking of the issues has not read yet: their other
+/// issues would never be known. They will make a new issue.
 fn occurrences(files: &Files, issue: u32) -> Result<Entries> {
     let mut found = Entries::new();
     for day in files.days()? {
@@ -57,7 +58,8 @@ fn occurrences(files: &Files, issue: u32) -> Result<Entries> {
             "SELECT entry.trace_id, entry.entry_id
              FROM durable.issue JOIN main.symptom USING (type, entry_kind, entry_key, query_key, class, location)
                  JOIN main.entry ON entry.id = symptom.id
-             WHERE issue.id = {issue} AND symptom.type = (SELECT type FROM durable.issue WHERE id = {issue})"
+             WHERE issue.id = {issue} AND symptom.type = (SELECT type FROM durable.issue WHERE id = {issue})
+                 AND entry.id <= (SELECT entry FROM durable.tracked WHERE day = {day})"
         );
         found.extend(read_rows::<(i64, i64)>(&db, &select)?.map(unsigned));
     }

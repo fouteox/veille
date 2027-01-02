@@ -62,7 +62,7 @@ What stays:
   day](#erase-a-day).
 - **The other issues of this person**, with their message and their fingerprint, until 90 days after the last
   occurrence. A single request can have several: an error and a repeated query, for example.
-- **What your application sends after the erasure**, such as a job that fails again.
+- **What your application sends during the erasure or later**: the same error then makes a new issue.
 - **What already left Veille**: the alerts, the issues created on GitHub or GitLab, and your backups. Write down which
   issues you erase, without naming the person, to do it again if you restore a backup.
 - **The [`.damaged` files](limits.md#lost-events)**, which Veille no longer reads: delete them yourself.

@@ -387,14 +387,32 @@ fn what_arrives_during_an_erasure_goes_with_it() {
         thread::sleep(Duration::from_millis(500));
         let again = error(today, ["Refused", CUSTOMER, "app/A.php:1"]);
         let late = logged(NOW, NOW, level::INFO, CUSTOMER);
-        store.insert(vec![again, late]);
+        store.receive(vec![again, late]);
         held.execute_batch("ROLLBACK").unwrap();
         assert!(erased.join().unwrap());
     });
     store.files.clean().unwrap();
     assert_eq!(store.files_with(CUSTOMER), NOWHERE);
-    store.track();
     assert!(store.todo().is_empty());
+}
+
+#[test]
+fn an_erasure_hides_no_other_issue_of_what_it_did_not_know_yet() {
+    let mut store = Store::new();
+    store.receive(vec![repeated(NOW); 5]);
+    store.insert(vec![Event {
+        trace_id: 5,
+        repeat_max: 5,
+        repeat_key: 9,
+        key: 7,
+        label: "GET /7".into(),
+        ..refusal(NOW)
+    }]);
+    let id = store.issues(State::Todo)[0]["id"].as_u64().unwrap();
+    assert!(erase_issue(&store.files, NOW, id.try_into().unwrap()).unwrap());
+    assert!(store.todo().is_empty());
+    store.track();
+    assert_eq!(store.todo()[0], json!(["exception", "GET /7", 1, false]));
 }
 
 #[test]

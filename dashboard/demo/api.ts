@@ -44,8 +44,6 @@ class Followed {
   readonly #texts: string[]
   /** What the visitor chose for each issue, until the page is closed. */
   readonly #choices = new Map<number, Decision>()
-  /** The sources whose issue the visitor erased. */
-  readonly #erased = new Set<Source>()
 
   constructor(application: Application, now: number) {
     this.name = application.name
@@ -62,7 +60,7 @@ class Followed {
       .toSorted((a, b) => Number(isSlowdown(a)) - Number(isSlowdown(b)) || b.first_seen.localeCompare(a.first_seen))
   }
   #issue = (source: Source, now: number) =>
-    this.#erased.has(source) ? undefined : issueOf(source, now, this.#choices.get(source.id))
+    source.erased ? undefined : issueOf(source, now, this.#choices.get(source.id))
 
   /** Takes note of a choice. False when there is no such issue. */
   choose(id: string | undefined, state: Decision): boolean {
@@ -74,8 +72,8 @@ class Followed {
   /** False when there is no such issue. */
   erase(id: string | undefined): boolean {
     const source = this.#sources[numbered(id)]
-    if (!source || this.#erased.has(source)) return false
-    this.#erased.add(source)
+    if (!source || source.erased) return false
+    source.erased = true
     return true
   }
 
@@ -145,7 +143,7 @@ class Followed {
     const period = periodOf({searchParams: query})
     const span = spanOf(period, now)
     const sources = this.#sources
-    const kept = sources.filter(source => !this.#erased.has(source))
+    const kept = sources.filter(source => !source.erased)
     switch (name) {
       case 'issues': {
         if (id === undefined) {

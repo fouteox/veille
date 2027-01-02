@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"syscall"
 	"testing"
@@ -378,6 +379,44 @@ func TestTheBackgroundGivesUpWhenVeilleIsStuck(t *testing.T) {
 
 	if lost := losses(t, socket); lost == 0 || lost > events {
 		t.Errorf("%d events counted out of %d", lost, events)
+	}
+}
+
+func TestAFullStreamIsKept(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the other kernels cut any frame")
+	}
+	socket := newSocket(t)
+	listener := listen(t, socket)
+	sender := transport.New(socket, nil)
+	// Nobody reads.
+	const events = 700
+	for range 6 {
+		sender.Send(message(slices.Repeat([][]byte{frame(1000)}, 100)...))
+	}
+	for started := time.Now(); losses(t, socket) < 300; time.Sleep(10 * time.Millisecond) {
+		if time.Since(started) > 2500*time.Millisecond {
+			t.Fatal("each message waits for the full stream")
+		}
+	}
+	// More than the time left to Veille.
+	time.Sleep(200 * time.Millisecond)
+	sender.Send(message(slices.Repeat([][]byte{frame(1000)}, 100)...))
+	shutdown(t, sender)
+	conn := accept(t, listener)
+	read, err := io.ReadAll(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if lost := losses(t, socket); lost == 0 || len(read) != (events-lost)*len(frame(1000)) {
+		t.Errorf("%d events counted, and %d bytes read on the first stream", lost, len(read))
+	}
+	if err := listener.(*net.UnixListener).SetDeadline(time.Now().Add(50 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listener.Accept(); err == nil {
+		t.Error("another stream is open")
 	}
 }
 

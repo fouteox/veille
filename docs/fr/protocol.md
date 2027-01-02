@@ -154,7 +154,8 @@ corps plus petit, il est compressé et envoyé avec `Content-Encoding: zstd`.
   trame invalide, 3 pour un relais plein et 4 pour un lot refusé, ou pour les événements d'une application au-delà des 50
   premières. La raison 5, le stockage, n'est utilisée que par le serveur. Le nombre d'événements est entre 1 et 2^63 - 1.
 - **Événements** (`events`) : les tableaux décrits ci-dessus, sans leur préfixe de longueur. Un nom s'applique aux
-  événements suivants du lot. Il compte parmi les 1 024 événements. Un nom que le serveur ne peut pas lire fait refuser le lot entier.
+  événements suivants du lot. Il compte parmi les 1 024 événements. Un nom que le serveur ne peut pas lire fait
+  refuser le lot entier.
 
 | Réponse | Signification | Ce que fait le relais |
 |---|---|---|

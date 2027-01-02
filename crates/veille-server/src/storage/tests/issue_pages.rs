@@ -219,27 +219,69 @@ fn the_lines_before_an_error_show_their_data_when_the_whole_log_is_sent() {
     ];
     assert_eq!(log(&store), alone);
 
-    store.insert(vec![
-        whole(10, "Before those of the error order=7"),
-        whole(9, "Order paid order=1"),
-        cut(whole(8, "Order paid order=2")),
-        whole(7, "Not paid order=3 err=no stock"),
-        // Another trace.
-        logged(NOW - 5, 1, level::INFO, "Lost order=6"),
-        whole(4, "Same time order=4"),
-        whole(4, "Same time order=5"),
+    let lines = [
+        of_one(whole(10, "Before those of the error order=7")),
+        of_one(whole(9, "Order paid order=1")),
+        of_one(cut(whole(8, "Order paid order=2"))),
+        of_one(whole(7, "Not paid order=3 err=no stock")),
+        // Another trace, then another entry.
+        of_one(logged(NOW - 5, 1, level::INFO, "Lost order=6")),
+        whole(5, "Lost order=6"),
+        // Nothing tells which one is which.
+        of_one(whole(4, "Same time order=4")),
+        of_one(whole(4, "Same time order=5")),
+    ];
+    // Each one in its own block, to read none too few.
+    for line in lines {
+        store.insert(vec![line]);
+    }
+    let shown = [
+        json!(["Order paid", "Order paid order=1", false]),
+        json!(["Order paid", "Order paid order=2", true]),
+        json!(["Not paid: no stock", "Not paid order=3 err=no stock", false]),
+        json!("Lost"),
+        json!("Same time"),
+        json!("Same time"),
+    ];
+    assert_eq!(log(&store), shown);
+
+    // The file is damaged, but it still has the error and its lines.
+    let day = store.files.write_day(NOW / DAY).unwrap();
+    day.execute_batch("ALTER TABLE line RENAME COLUMN block TO lost")
+        .unwrap();
+    assert_eq!(log(&store), alone);
+}
+
+#[test]
+fn the_data_of_a_line_written_before_midnight_follow_an_error_after_it() {
+    let midnight = (NOW / DAY + 1) * DAY;
+    let mut store = Store::new();
+    let of_one = |event| Event {
+        entry_id: 1,
+        ..event
+    };
+    for (now, event) in [
+        (
+            midnight - 1,
+            logged(midnight - 1, midnight, level::INFO, "Paid order=1"),
+        ),
+        (
+            midnight + 1,
+            logged(midnight + 1, midnight, level::INFO, "Sent order=1"),
+        ),
+    ] {
+        store.now = now;
+        store.insert(vec![of_one(event)]);
+    }
+    store.receive(vec![
+        of_one(refusal(midnight)),
+        of_one(line(midnight - 1, midnight, level::INFO, "Paid")),
+        of_one(line(midnight + 1, midnight, level::INFO, "Sent")),
     ]);
-    assert_eq!(
-        log(&store),
-        [
-            json!(["Order paid", "Order paid order=1", false]),
-            json!(["Order paid", "Order paid order=2", true]),
-            json!(["Not paid: no stock", "Not paid order=3 err=no stock", false]),
-            json!("Lost"),
-            json!(["Same time", "Same time order=4", false]),
-            json!(["Same time", "Same time order=5", false]),
-        ]
-    );
+    let page = store.page(1, Period::Hour).unwrap();
+    let lines = page["log"].as_array().unwrap().iter();
+    let lines = lines.map(|line| &line["whole"]["message"]);
+    assert!(lines.eq(["Paid order=1", "Sent order=1"]));
 }
 
 #[test]

@@ -1,5 +1,5 @@
 -- The details of the last occurrence of the issue ?1, in the file of the day "day" that holds its trace.
-SELECT trace_id, block FROM day.detail WHERE (trace_id, entry_id) = (
+SELECT trace_id, entry_id, block FROM day.detail WHERE (trace_id, entry_id) = (
     SELECT symptom.trace_id, entry.entry_id FROM main.issue
     JOIN day.symptom USING (type, entry_kind, entry_key, query_key, class, location)
     JOIN day.entry ON entry.id = symptom.id

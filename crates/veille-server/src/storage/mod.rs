@@ -41,7 +41,7 @@ use alert_rules::Subject;
 use anyhow::{Context, Result};
 use files::Files;
 use std::{
-    path::PathBuf,
+    path::{self, PathBuf},
     sync::{
         Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -153,7 +153,11 @@ impl Storage {
     ) -> Result<T> {
         let inner = self.inner.clone();
         // The errors of the system name no file, and each application has its own.
-        let folder = || self.inner.files.folder.display().to_string();
+        let folder = || {
+            let folder = &self.inner.files.folder;
+            let folder = path::absolute(folder).unwrap_or_else(|_| folder.clone());
+            folder.display().to_string()
+        };
         spawn_blocking(move || work(&inner))
             .await?
             .with_context(folder)

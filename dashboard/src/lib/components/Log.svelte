@@ -8,28 +8,24 @@
   const LAST = 5
 
   let {lines}: {lines: LineBefore[]} = $props()
-  let whole = $state(false)
-
-  function textOf(line: LineBefore) {
-    const {message: text, cut} = line.whole ?? line
-    return {text, cut}
-  }
+  let unfolded = $state(false)
 </script>
 
 <div>
   <h2>{m.log_title()}</h2>
   <ol>
-    {#each whole ? lines : lines.slice(-LAST) as line (line)}
+    {#each unfolded ? lines : lines.slice(-LAST) as line (line)}
+      {const said = $derived(line.whole ?? line)}
       <li>
         <span>{m.date_clock({at: line.start_us / 1000})}</span>
         <Level level={line.level} />
-        <div><Sql {...textOf(line)} /></div>
+        <div><Sql text={said.message} cut={said.cut} /></div>
       </li>
     {/each}
   </ol>
   {#if lines.length > LAST}
-    <button class="link" aria-expanded={whole} onclick={() => (whole = !whole)}>
-      {whole ? m.log_less() : m.log_more({count: lines.length})}
+    <button class="link" aria-expanded={unfolded} onclick={() => (unfolded = !unfolded)}>
+      {unfolded ? m.log_less() : m.log_more({count: lines.length})}
     </button>
   {/if}
 </div>

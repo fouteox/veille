@@ -165,8 +165,8 @@ them.
 - The same lines as [before an error](#log-before-an-error) are sent, but all of them and with their data. That of
   `Context` in Laravel for PHP, of `extra` in Symfony, of Laravel's `log.With` in Go, and of the spans and
   `laravel::context` in Rust stays in the application. In Go, that of `slog.With` is sent.
-- The page of an issue also shows this data, in the lines before its last error. The "Copy" button and the [coding
-  assistants](assistants.md) leave it out.
+- The page of an issue shows the lines before its last error with their data. The "Copy" button and the [coding
+  assistants](assistants.md) leave this data out.
 - Numbers up to eight digits, dates and references such as `ORD-290255` stay visible: they lead to an order or a user.
   The rest is [masked](#masking-of-messages) like the message of an error. In the data, any other text becomes `?`, but
   the names of its keys stay. In PHP, so does the value of an enum, and in Laravel, the number of a model. In Rust, a

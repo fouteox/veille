@@ -199,7 +199,7 @@ export const answers = (): Record<string, unknown> => ({
     ],
     log: [
       ...['Cart opened', 'Order received', 'Card read', 'Address checked'].map(text => before(neutral.line(text))),
-      before(neutral.line('Bank called again', 250), neutral.line('Bank called again order=290255', 250)),
+      before(neutral.line('Bank called again', 250), {...neutral.line('Bank called again order=290255', 250), cut: true}),
       before({...neutral.line('Stock is low, one left', 300), cut: true})
     ]
   },

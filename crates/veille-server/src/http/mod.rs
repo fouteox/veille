@@ -43,8 +43,8 @@ const CONTENT_SECURITY_POLICY: &str = "connect-src 'self'; img-src 'self'; style
     form-action 'none'";
 
 /// The dashboard over HTTP, because it does not leave the machine without a tunnel or a proxy that encrypts.
-/// The relays over HTTPS, only when they are given an address. Every setting is read and every port is open before it
-/// gives what serves them: a start that fails must fail there.
+/// The relays over HTTPS, only when they are given an address. It first reads every
+/// setting and opens every port: a wrong one stops the start.
 pub async fn open(
     settings: &Settings,
     applications: Arc<Applications>,

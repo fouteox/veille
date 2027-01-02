@@ -18,6 +18,8 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use std::collections::HashMap;
+use tracing::error;
 
 const SECOND: u64 = 1_000_000;
 /// Beyond, the oldest ones go. No application has so many different errors.
@@ -328,10 +330,10 @@ impl Reader<'_> {
         let mut blocks = blocks.query([id])?;
         let mut label = db.prepare("SELECT text FROM day.label WHERE key = ?1")?;
         let mut log = Vec::<LineBefore>::new();
-        let mut trace_id = 0;
+        let mut entry = (0, 0);
         while let Some(row) = blocks.next()? {
-            trace_id = row.get::<_, i64>(0)?.cast_unsigned();
-            for (mut event, _) in details::read(0, row.get_ref(1)?.as_blob()?) {
+            entry = (row.get(0)?, row.get(1)?);
+            for (mut event, _) in details::read(0, row.get_ref(2)?.as_blob()?) {
                 if event.kind == Kind::Log && log.len() < MAX_LOG_LINES {
                     let text = label.query_row([event.key.cast_signed()], |row| row.get(0));
                     event.label = text.optional()?.unwrap_or_default();
@@ -343,17 +345,49 @@ impl Reader<'_> {
             }
         }
         log.sort_by_key(|before| before.line.start_us);
-        if let (Some(first), Some(last)) = (log.first(), log.last()) {
-            let times = first.line.start_us..=last.line.start_us;
-            log::of_trace(&db, trace_id, times, |event| {
-                // The same line has the same time.
-                let mut waiting = log.iter_mut().filter(|before| before.whole.is_none());
-                if let Some(same) = waiting.find(|before| before.line.start_us == event.start_us) {
-                    same.whole = Some(event.into());
+        // The issue is worth more than these data, which can be many, or damaged.
+        if let Err(error) = self.find_data(&mut log, day, entry) {
+            error!("the data of the lines before an error: {error:#}");
+        }
+        Ok(log)
+    }
+
+    /// Finds these lines of an entry, in the order of time, in the whole log.
+    fn find_data(
+        &self,
+        log: &mut [LineBefore],
+        day: u64,
+        (trace_id, entry_id): (i64, i64),
+    ) -> Result<()> {
+        let (Some(first), Some(last)) = (log.first(), log.last()) else {
+            return Ok(());
+        };
+        let times = first.line.start_us..=last.line.start_us;
+        let starts = log.iter().map(|before| (before.line.start_us, Vec::new()));
+        let mut found = starts.collect::<HashMap<_, Vec<LogLine>>>();
+        // A line is in the file of the day when it arrived: before midnight, when the error came after.
+        let first_day = (times.start() / SECOND / DAY).clamp(day.saturating_sub(1), day);
+        for day in (first_day..=day).filter(|day| self.files.has(*day)) {
+            let mut db = self.files.read_day(day)?;
+            self.limit_time(&mut db)?;
+            log::of_trace(&db, trace_id.cast_unsigned(), times.clone(), |event| {
+                if event.entry_id == entry_id.cast_unsigned()
+                    && let Some(lines) = found.get_mut(&event.start_us)
+                {
+                    lines.push(event.into());
                 }
             })?;
         }
-        Ok(log)
+        // The same line has the same time. Written together by several threads, nothing tells which one is which.
+        for same in log.chunk_by_mut(|one, next| one.line.start_us == next.line.start_us) {
+            if let [before] = same
+                && let Some(lines) = found.get_mut(&before.line.start_us)
+                && lines.len() == 1
+            {
+                before.whole = lines.pop();
+            }
+        }
+        Ok(())
     }
 
     fn describe(&self, db: &Connection, which: &str, stack: bool) -> Result<(Rows, bool)> {

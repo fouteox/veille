@@ -28,7 +28,8 @@ jobs:
           php-version: '8.6'
           extensions: pcntl, posix, pdo_sqlite
           coverage: none
-      # Their development branches, without a version to change here when the next one begins.
+      # The development branch of the major version that composer.json accepts. The next major one waits for the tools of
+      # the tests, such as Testbench, to accept it: this job would fail for weeks before.
       - run: |
           composer config minimum-stability dev
           composer config prefer-stable false

@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob fed078c9bf51ac48948b4c5ff13cc2b2984d9b0e -->
+<!-- Translated from docs/protocol.md, git blob e4ba3477bda3469557cc71cae0d515f93df36f81 -->
 
 # Protocole
 
@@ -7,8 +7,9 @@ lisent ce fichier, avec les [piles](../../protocol/stacks.json) et le [masquage]
 Les entiers et les longueurs de chaînes peuvent prendre n'importe quelle largeur MessagePack.
 
 Jusqu'à la première version stable, le format peut changer à chaque version. Veille lit ce qu'envoient les paquets et les
-relais plus anciens, jusqu'à la version 0.2.0, mais pas l'inverse : mettez à jour Veille d'abord, puis ses relais, puis
-les paquets.
+relais plus anciens, jusqu'à la version 0.2.0. À partir de la version 0.9, elle lit aussi ce qu'envoie un paquet plus
+récent, sans ce qu'elle [ne connaît pas encore](#ce-quajoute-une-version-suivante). Il reste préférable de mettre à jour
+Veille d'abord, puis ses relais, puis les paquets.
 
 ## Du paquet à Veille
 
@@ -69,6 +70,13 @@ Veille refuse une trame qui enfreint une de ces règles, et la compte comme perd
   seule une tâche planifiée a le drapeau 64.
 - `repeat_max` ne dépasse pas `query_count`. Quand il vaut 0, `repeat_key` vaut 0 et `repeat_location` est vide.
 - Un détail a les drapeaux 1 et 2, et aucun autre que 16.
+
+### Ce qu'ajoute une version suivante
+
+Une version suivante peut ajouter des champs à la fin d'une entrée, d'un détail ou d'une planification. Veille et ses
+relais ignorent ceux qu'ils ne connaissent pas, et un relais les transmet. Ils refusent une trame, et ne
+comptent qu'elle comme perdue, quand son type, son genre ou la version à son début est inconnu, ou quand ses tableaux
+sont imbriqués sur plus de huit niveaux.
 
 ### Pile
 
@@ -146,7 +154,8 @@ corps plus petit, il est compressé et envoyé avec `Content-Encoding: zstd`.
   trame invalide, 3 pour un relais plein et 4 pour un lot refusé, ou pour les événements d'une application au-delà des 50
   premières. La raison 5, le stockage, n'est utilisée que par le serveur. Le nombre d'événements est entre 1 et 2^63 - 1.
 - **Événements** (`events`) : les tableaux décrits ci-dessus, sans leur préfixe de longueur. Un nom s'applique aux
-  événements suivants du lot. Il compte parmi les 1 024 événements.
+  événements suivants du lot. Il compte parmi les 1 024 événements. Un nom que le serveur ne peut pas lire fait
+  refuser le lot entier.
 
 | Réponse | Signification | Ce que fait le relais |
 |---|---|---|

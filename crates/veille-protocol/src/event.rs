@@ -4,13 +4,13 @@ use super::{
     MAX_NAME, MAX_STACK, flag,
 };
 use rmp::{
-    decode::read_array_len,
+    decode::{read_array_len, read_int},
     encode::{write_array_len, write_uint},
 };
-use rmp_serde::decode::{Deserializer, Error};
+use rmp_serde::decode::Deserializer;
 use serde::{
     Deserialize, Serialize,
-    de::{Error as _, SeqAccess, Visitor, value::SeqAccessDeserializer},
+    de::{Error as _, IgnoredAny, SeqAccess, Visitor, value::SeqAccessDeserializer},
 };
 use std::{
     fmt::{self, Formatter},
@@ -20,7 +20,10 @@ use std::{
 const VERSION: u8 = 1;
 /// The array, the version and the type of a frame, in their longest form.
 const HEADER: usize = 5;
-/// The type of a frame, and the size of its array.
+/// The first depth that is refused. Our arrays take three. The fields of a later version may have any type, and reading
+/// any depth would overflow the stack.
+const MAX_DEPTH: usize = 9;
+/// The type of a frame, and the size of its array. A later version may add fields at the end.
 const ENTRY: (u8, u8) = (1, 28);
 const DETAIL: (u8, u8) = (2, 12);
 const SCHEDULE: (u8, u8) = (3, 4);
@@ -30,7 +33,7 @@ const APPLICATION: (u8, u8) = (4, 3);
 const LIFETIME: RangeInclusive<u64> = 1..=u32::MAX as u64 * 1_000_000;
 
 /// An entry (request, job, command, task) or one of its details (query, outgoing HTTP request, line of the log).
-/// The fields are in the order of the protocol. A detail only has the first ones, up to its label.
+/// The fields are in the order of the protocol. A detail only has the first ones, up to its label: see [`Detail`].
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Event {
@@ -67,6 +70,28 @@ pub struct Event {
     pub release: String,
     /// Line of the application that repeats this query, empty when unknown.
     pub repeat_location: String,
+}
+
+/// The fields of a detail. Read as an [`Event`], it would give its later fields to those of an entry.
+#[derive(Deserialize)]
+struct Detail(u16, u32, u64, u64, u64, Kind, u64, u8, u8, String);
+
+impl From<Detail> for Event {
+    fn from(detail: Detail) -> Self {
+        Self {
+            status: detail.0,
+            duration_us: detail.1,
+            trace_id: detail.2,
+            entry_id: detail.3,
+            start_us: detail.4,
+            kind: detail.5,
+            key: detail.6,
+            sample_percent: detail.7,
+            flags: detail.8,
+            label: detail.9,
+            ..Self::default()
+        }
+    }
 }
 
 /// A run of the scheduler.
@@ -222,33 +247,36 @@ impl<'de> Visitor<'de> for FrameVisitor {
 
     /// The fields share the array of the version and the type, which announce them.
     fn visit_seq<A: SeqAccess<'de>>(self, mut fields: A) -> Result<Frame, A::Error> {
-        let count = fields.size_hint().and_then(|count| count.try_into().ok());
+        let count = fields.size_hint().unwrap_or_default();
         let version: Option<u8> = fields.next_element()?;
         let frame_type: Option<u8> = fields.next_element()?;
-        let fields = SeqAccessDeserializer::new(fields);
-        let (frame, valid) = match (version, frame_type.zip(count)) {
-            (Some(VERSION), Some(ENTRY)) => {
-                let entry = Event::deserialize(fields)?;
+        let is = |(known, size): (u8, u8)| frame_type == Some(known) && count >= size.into();
+        let known = SeqAccessDeserializer::new(&mut fields);
+        let (frame, valid) = match version {
+            Some(VERSION) if is(ENTRY) => {
+                let entry = Event::deserialize(known)?;
                 let valid = entry.is_valid_entry();
                 (Frame::Event(entry.into()), valid)
             }
-            (Some(VERSION), Some(DETAIL)) => {
-                let detail = Event::deserialize(fields)?;
+            Some(VERSION) if is(DETAIL) => {
+                let detail = Event::from(Detail::deserialize(known)?);
                 let valid = detail.is_valid_detail();
                 (Frame::Event(detail.into()), valid)
             }
-            (Some(VERSION), Some(SCHEDULE)) => {
-                let schedule = Schedule::deserialize(fields)?;
+            Some(VERSION) if is(SCHEDULE) => {
+                let schedule = Schedule::deserialize(known)?;
                 let valid = schedule.is_valid();
                 (Frame::Schedule(schedule), valid)
             }
-            (Some(VERSION), Some(APPLICATION)) => {
-                let (name,) = <(String,)>::deserialize(fields)?;
+            Some(VERSION) if is(APPLICATION) && count == usize::from(APPLICATION.1) => {
+                let (name,) = <(String,)>::deserialize(known)?;
                 let valid = !name.is_empty() && printable(&name, MAX_NAME);
                 (Frame::Application(name), valid)
             }
             _ => return Err(A::Error::custom("unknown frame")),
         };
+        // Those of a later version.
+        while fields.next_element::<IgnoredAny>()?.is_some() {}
         if valid {
             Ok(frame)
         } else {
@@ -257,34 +285,44 @@ impl<'de> Visitor<'de> for FrameVisitor {
     }
 }
 
-/// Reads this number of frames, end to end. `None` as soon as one breaks the protocol, or if something follows
-/// the last one.
-pub fn read_frames(data: &[u8], count: usize, mut each: impl FnMut(Frame)) -> Option<()> {
-    let mut frames = Deserializer::from_read_ref(data);
-    for _ in 0..count {
-        each(Frame::deserialize(&mut frames).ok()?);
+/// Reads the next value of several ones end to end, and moves to what follows it.
+fn read_next<'de, T: Deserialize<'de>>(data: &mut &[u8]) -> Option<T> {
+    let mut reader = Deserializer::new(data);
+    reader.set_max_depth(MAX_DEPTH);
+    T::deserialize(&mut reader).ok()
+}
+
+/// The next frame of several ones end to end. When it breaks the protocol, its bytes: the following ones are still
+/// readable. `None` when nothing tells where it ends.
+pub fn next_frame<'a>(data: &mut &'a [u8]) -> Option<Result<Frame, &'a [u8]>> {
+    let start = *data;
+    if let Some(frame) = read_next(data) {
+        return Some(Ok(frame));
     }
-    // Only once every byte is read is there no next value, not even one of another type.
-    matches!(
-        bool::deserialize(&mut frames),
-        Err(Error::InvalidMarkerRead(_))
-    )
-    .then_some(())
+    *data = start;
+    read_next::<IgnoredAny>(data)?;
+    Some(Err(start.get(..start.len() - data.len())?))
 }
 
 /// A frame of the agent, if it follows the protocol to its last byte.
 #[must_use]
-pub fn parse_frame(data: &[u8]) -> Option<Frame> {
-    let mut found = None;
-    read_frames(data, 1, |frame| found = Some(frame))?;
-    found
+pub fn parse_frame(mut data: &[u8]) -> Option<Frame> {
+    read_next(&mut data).filter(|_| data.is_empty())
+}
+
+/// Whether this frame is of the type that names an application, even if nothing else in it is valid.
+#[must_use]
+pub fn is_application(mut data: &[u8]) -> bool {
+    let data = &mut data;
+    read_array_len(data).is_ok()
+        && read_int::<u8, _>(data).is_ok()
+        && read_int(data).is_ok_and(|frame_type: u8| frame_type == APPLICATION.0)
 }
 
 /// The name of an application, only if this frame gives one. Any other frame is hardly read.
 #[must_use]
 pub fn parse_application(data: &[u8]) -> Option<String> {
-    let size = read_array_len(&mut &*data).ok()?;
-    if size != u32::from(APPLICATION.1) {
+    if !is_application(data) {
         return None;
     }
     match parse_frame(data)? {

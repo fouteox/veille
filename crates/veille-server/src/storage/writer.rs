@@ -192,12 +192,11 @@ fn save_losses(tx: &Transaction, batch: &Envelope, refused: u64, now: u64) -> Re
         tx.prepare_cached("INSERT OR REPLACE INTO loss VALUES (?1, ?2, ?3, ?4, ?5)")?;
     for reason in Loss::ALL {
         let reported = batch.losses.iter().filter(|(loss, _)| *loss == reason);
-        let mut events = reported
-            .map(|(_, events)| events.cast_signed())
-            .sum::<i64>();
-        if reason == Loss::Refused {
-            events = events.saturating_add_unsigned(refused);
-        }
+        let refused = (reason == Loss::Refused).then_some(refused);
+        let events = reported
+            .map(|(_, events)| *events)
+            .chain(refused)
+            .fold(0, i64::saturating_add_unsigned);
         if events > 0 {
             insert.execute(params![
                 batch.sender.cast_signed(),

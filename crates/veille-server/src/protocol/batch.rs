@@ -1,7 +1,7 @@
 //! A batch of frames, from a relay to the server.
 use super::{
     Event, Frame, Kind, Loss, Losses, MAX_EVENTS, MAX_LOSSES, MAX_PLAIN, Schedule,
-    encode_application, parse_frame, read_frames,
+    encode_application, is_application, next_frame, parse_frame,
 };
 use rmp::{
     decode::{read_array_len, read_int},
@@ -277,10 +277,23 @@ fn read_envelope(mut input: &[u8]) -> Option<Envelope> {
         return None;
     }
     let mut application = Arc::default();
-    read_frames(input, count, |frame| match frame {
-        Frame::Application(name) => application = name.into(),
-        frame => envelope.push(&application, frame),
-    })?;
+    let mut unknown = 0;
+    for _ in 0..count {
+        match next_frame(input)? {
+            Ok(Frame::Application(name)) => application = name.into(),
+            Ok(frame) => envelope.push(&application, frame),
+            // The next events would join the previous application.
+            Err(data) if is_application(data) => return None,
+            // A relay can know another version. The other events of the batch are worth keeping.
+            Err(_) => unknown += 1,
+        }
+    }
+    if !input.is_empty() {
+        return None;
+    }
+    if unknown > 0 {
+        envelope.losses.push((Loss::Invalid, unknown));
+    }
     let says_something = envelope.event_count() > 0 || !envelope.losses.is_empty();
     says_something.then_some(envelope)
 }

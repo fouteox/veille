@@ -5,7 +5,8 @@ read this file, along with the expected [stack traces](../protocol/stacks.json) 
 Integers and string lengths may use any MessagePack width.
 
 Until the first stable version, the format may change in any release. Veille reads what older packages and relays send,
-back to version 0.2.0, but not the reverse: update Veille first, then its relays, then the packages.
+back to version 0.2.0. From version 0.9, it also reads what a newer package sends, without what it [does not know
+yet](#what-a-later-version-adds). It is still better to update Veille first, then its relays, then the packages.
 
 ## Package to Veille
 
@@ -65,6 +66,12 @@ Veille refuses a frame that breaks one of these rules, and counts it as lost:
   task has flag 64.
 - `repeat_max` is at most `query_count`. When it is 0, `repeat_key` is 0 and `repeat_location` is empty.
 - A detail has flags 1 and 2, and no other than 16.
+
+### What a later version adds
+
+A later version may add fields at the end of an entry, a detail or a schedule. Veille and its relays ignore those that
+they do not know, and a relay passes them on. They refuse a frame, and count it alone as lost, when its type, its kind
+or the version at its start is unknown, or when its arrays are nested more than eight deep.
 
 ### Stack trace
 
@@ -139,7 +146,7 @@ the body smaller, it is compressed and sent with `Content-Encoding: zstd`.
   full relay and 4 for a refused batch, or for the events of an application beyond the first 50. Reason 5, storage, is
   used by the server only. The number of events is between 1 and 2^63 - 1.
 - **Events**: the arrays described above, without their length prefix. A name applies to the next events of the batch.
-  It counts among the 1,024 events.
+  It counts among the 1,024 events. A name that the server cannot read refuses the whole batch.
 
 | Response | Meaning | What the relay does |
 |---|---|---|

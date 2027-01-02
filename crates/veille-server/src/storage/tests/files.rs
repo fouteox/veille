@@ -54,8 +54,13 @@ fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
     store.now += DAY;
     assert_eq!(last(&store, u64::MAX), 2);
 
-    // An absurd count does not prevent from reading the others.
-    let absurd = |sequence| batch(sequence, vec![(Loss::Relay, u64::MAX >> 1)]);
+    // An absurd count does not prevent from reading the others, nor from adding what the server itself loses.
+    let absurd = |sequence| {
+        batch(
+            sequence,
+            vec![(Loss::Relay, u64::MAX >> 1), (Loss::Relay, 1)],
+        )
+    };
     store.send(vec![absurd(3), absurd(4)]);
     assert_eq!(store.list(List::Losses)[0]["events"], i64::MAX);
 }

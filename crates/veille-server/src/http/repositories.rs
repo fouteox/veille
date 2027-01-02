@@ -208,6 +208,7 @@ mod tests {
                     "apps/api",
                 ),
                 ("github.com/acme/shop/scm/a/b.git", shop, "scm/a/b.git"),
+                ("git.test/scm/shop/api", "git.test/scm/shop", "api"),
                 // These names say nothing of another service.
                 (
                     "github.com/gitlab/-/projects/a/repos/b",

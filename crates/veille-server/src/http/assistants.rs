@@ -521,6 +521,8 @@ mod tests {
             json!({"rows": [query(8, 1, 35), query(7, 2, 30)], "more": false})
         );
         assert_eq!(entries[1]["details"]["rows"], json!([query(7, 1, 5)]));
+        // An empty log would say that the application wrote nothing.
+        assert_eq!(entries[0].get("log"), None);
     }
 
     #[test]

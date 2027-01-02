@@ -435,7 +435,11 @@ async fn no_error_shows_the_secret_of_a_channel() {
     let mailer = mail("smtp://me:secret@127.0.0.1:1", "a@b.test", None).unwrap();
     for channel in [&closed as &dyn Channel, &mailer] {
         let error = channel.send(&message(1, now())).await.unwrap_err();
-        assert!(!format!("{error:#} {error:?}").contains("secret"));
+        let shown = format!("{error:#} {error:?}");
+        assert!(
+            shown.contains("refused") && !shown.contains("secret"),
+            "{shown}"
+        );
     }
     let garbled = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("smtp://{}", garbled.local_addr().unwrap());

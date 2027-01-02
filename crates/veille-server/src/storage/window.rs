@@ -110,15 +110,16 @@ impl Reader<'_> {
     pub fn occurrences(&self, issue: u64, period: Period) -> Result<Window> {
         let start = period.start(self.now);
         let window = self.open(start)?;
-        // An occurrence without an exception has no message.
+        // An occurrence without an exception has no message. The type comes first: without it, SQLite reads the slow
+        // requests and the repeated queries of each day for an error, and the reverse.
         let select = format!(
             "SELECT symptom.*, queue, server, release,
                  coalesce((SELECT message FROM $.failure WHERE failure.id = symptom.failure), '') AS message
              FROM main.issue JOIN $.symptom AS symptom
                  USING (type, entry_kind, entry_key, query_key, class, location)
              JOIN $.source ON source.id = symptom.source
-             WHERE issue.id = {} AND symptom.{}",
-            issue,
+             WHERE issue.id = {issue} AND symptom.type = (SELECT type FROM main.issue WHERE id = {issue})
+                 AND symptom.{}",
             during(start, self.now)
         );
         window.view("occurrence", &select)?;

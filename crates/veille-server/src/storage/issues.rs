@@ -378,6 +378,8 @@ impl Reader<'_> {
             log::of_trace(&db, trace_id.cast_unsigned(), times.clone(), |event| {
                 if event.entry_id == entry_id.cast_unsigned()
                     && let Some(lines) = found.get_mut(&event.start_us)
+                    // A second one is enough to show none.
+                    && lines.len() < 2
                 {
                     lines.push(event.into());
                 }

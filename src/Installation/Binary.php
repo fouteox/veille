@@ -75,7 +75,7 @@ final readonly class Binary
             throw new RuntimeException("Process $pid: ".posix_strerror(posix_get_last_error()));
         }
 
-        return 'Veille is stopping. Its process manager will start it again.';
+        return 'Veille is stopping. If a process manager runs it, it will start again.';
     }
 
     /**

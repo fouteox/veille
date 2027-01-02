@@ -315,6 +315,8 @@ fn an_error_comes_with_the_last_lines_of_the_log() {
         }
         let last = "/srv/app/data/a.json is missing for ada@example.test,\none left";
         entry.log(level::WARNING, last.to_owned());
+        // Only data, which the whole log alone has.
+        entry.log(level::INFO, " ".to_owned());
         sent(entry, status)
     };
     let sends = failing(500);

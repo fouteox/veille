@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 89cab09e1bbec2e8ba93140d20ce5682f4b8dd86 -->
+<!-- Translated from docs/alerts.md, git blob 1cb3d9610b9746e722ab8b7028d75b0e4c3d02b5 -->
 
 # Alertes
 
@@ -45,30 +45,30 @@ fois toutes les 5 minutes. Leur fin est toujours annoncée aussitôt.
 Quand Veille surveille plusieurs applications, chacune a ses propres alertes, et le message commence par `Veille:` et
 son nom, par exemple `Veille: [Shop]`. Seule l'alerte sur le disque vaut pour toutes.
 
-Les routes lentes et les N+1 n'envoient pas d'alerte. Ils deviennent des problèmes quand ils se produisent cinq fois en
-24 heures. Pour une route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
+Le message sur un problème contient son erreur, [masquée](configuration.md#le-masquage-des-messages), sa route, son job
+ou sa commande, et le nombre d'utilisateurs touchés. Le service qui le reçoit en garde sa propre copie.
+
+Un message qui n'a pas pu partir est retenté pendant 24 heures. Si le service ne refuse que celui-là, les suivants
+partent sans l'attendre. Quand vous changez l'adresse d'un canal, les messages encore en attente partent à la nouvelle
+adresse.
+
+## Résoudre un problème
 
 Quand un problème est corrigé, cliquez sur « Résoudre ». S'il se reproduit, il revient dans la liste, avec une alerte si
 c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon.
 
-Si la correction n'est pas encore en ligne, ouvrez le problème et cliquez sur « Résoudre au prochain déploiement ».
-Il ne revient alors que s'il se produit dans une version que Veille n'avait pas vue avant votre clic. Les versions déjà
-vues ne le font plus revenir, qu'un ancien serveur réponde encore pendant un déploiement progressif ou que vous reveniez
-à une version antérieure. Le problème affiche la version que Veille attend de voir remplacée, jusqu'à ce que quelque
-chose s'exécute dans une nouvelle : une requête, un job ou une commande.
+Si la correction n'est pas encore en ligne, ouvrez le problème et cliquez sur « Résoudre au prochain déploiement ». Il
+ne revient alors que s'il se produit dans une version que Veille n'avait pas vue avant votre clic. Ni un ancien serveur
+qui répond encore, ni un retour à une version antérieure ne le font revenir.
 
-Si la nouvelle version a déjà exécuté quelque chose, attendez qu'elle ait remplacé l'ancienne partout, puis cliquez sur
-« Résoudre ». Pour une route lente, les 5 % comptent tous les serveurs : elle peut revenir tant que d'anciens
-serveurs répondent.
-
-Ce bouton apparaît quand Veille connaît la [version de l'application](configuration.md#paquets), `VEILLE_RELEASE`, et
-jamais pour une tâche non lancée. La version doit changer à chaque déploiement. En PHP, c'est par défaut
-le commit vu par le dernier `composer install` : si vous déployez sans cette commande, réglez `VEILLE_RELEASE`
-vous-même, sinon le problème ne reviendra jamais. Une erreur sans version fait toujours revenir le problème.
-
-Un message qui n'a pas pu partir est retenté pendant 24 heures. Si le service ne refuse que celui-là, les suivants
-partent sans l'attendre. Quand vous changez l'adresse d'un canal, les messages encore en attente partent à la
-nouvelle adresse.
+- Ce bouton a besoin de la [version de l'application](configuration.md#paquets), `VEILLE_RELEASE`, qui doit changer à
+  chaque déploiement. En PHP, c'est par défaut le commit vu par le dernier `composer install` : si vous déployez sans
+  cette commande, réglez `VEILLE_RELEASE` vous-même, sinon le problème ne reviendra jamais. Une erreur sans version fait
+  toujours revenir le problème.
+- Une tâche non lancée n'a pas ce bouton.
+- Si la nouvelle version a déjà exécuté quelque chose, attendez qu'elle ait remplacé l'ancienne partout, puis cliquez
+  sur « Résoudre ». Pour une route lente, [les 5 %](#ce-qui-nenvoie-pas-dalerte) comptent tous les serveurs : elle peut
+  revenir tant que d'anciens serveurs répondent.
 
 ## Quand Veille elle-même s'arrête
 
@@ -87,6 +87,11 @@ minutes, ce qui laisse le temps d'une mise à jour.
 
 ## Ce qui n'envoie pas d'alerte
 
+- Les routes lentes et les N+1. Ils deviennent des problèmes quand ils se produisent cinq fois en 24 heures. Pour une
+  route, il faut aussi que plus de 5 % de ses requêtes dépassent une seconde.
+- Une file qui s'allonge. Dans Laravel for PHP, planifiez
+  [`queue:monitor`](https://laravel.com/docs/queues#monitoring-your-queues) et journalisez une erreur quand il émet
+  `QueueBusy` : l'erreur devient un problème, avec son alerte. Résolvez-le pour être alerté la fois suivante.
 - Une tâche que le framework saute à cause d'une condition, d'un chevauchement ou d'un autre serveur. Ce n'est pas une
   tâche non lancée.
 - Le taux d'erreur des jobs et des tâches planifiées qui durent plus de six minutes. À partir de quatre minutes environ,

@@ -1,4 +1,4 @@
-<!-- Translated from docs/installation.md, git blob 4cbaa2d573e0deaa0216bf6bc137cb4e5d52271d -->
+<!-- Translated from docs/installation.md, git blob 481f34ef06344105341f95084e9d2057fccafe0e -->
 
 # Installation
 
@@ -29,6 +29,9 @@ Choisissez ensuite où tourne Veille, sous Linux (x86-64 ou ARM64) ou sur un Mac
 | [Dans Docker](docker.md) | Vous utilisez déjà Docker, Compose, Sail, Coolify ou Dokploy |
 | [Dans Kubernetes](kubernetes.md) | Vous utilisez k3s ou tout autre cluster |
 | [Le programme seul](#le-programme-seul) | Vous utilisez Go ou Rust et ne voulez pas de conteneur |
+
+Ailleurs, par exemple sous Windows ou sur un Mac Intel, lancez l'application et Veille toutes les deux [dans
+Docker](docker.md).
 
 Une installation peut surveiller [plusieurs applications](#plusieurs-applications). Si elles tournent sur plusieurs
 machines, installez Veille sur l'une d'elles, et sur chacune des autres [un
@@ -78,11 +81,11 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 ./veille
 ```
 
-Il affiche l'adresse du tableau de bord. Donnez le même `VEILLE_SOCKET` à l'application, dans son environnement, sous
-forme de chemin complet.
+Il affiche l'adresse du tableau de bord. Dans un autre terminal, `./veille url` l'affiche à nouveau, avec les deux mêmes
+variables. Donnez le même `VEILLE_SOCKET` à l'application, dans son environnement, sous forme de chemin complet.
 
-Vous pouvez [vérifier qui l'a construit](../../SECURITY.md#check-what-you-install). Sur un serveur Linux, placez le
-programme dans `/usr/local/bin` et laissez systemd le démarrer en root :
+Vous pouvez [vérifier qui l'a construit](../../SECURITY.md#check-what-you-install). Sur un serveur Linux, copiez le
+programme avec `sudo install veille /usr/local/bin/` et laissez systemd le démarrer en root :
 
 ```ini
 # /etc/systemd/system/veille.service, puis : systemctl enable --now veille

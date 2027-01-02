@@ -7,10 +7,14 @@ namespace Veille\Symfony\Recorders;
 use DateTimeImmutable;
 use Override;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Event\AbstractWorkerMessageEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Event\WorkerStartedEvent;
+use Symfony\Component\Scheduler\Event\FailureEvent;
+use Symfony\Component\Scheduler\Event\PostRunEvent;
+use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -33,13 +37,24 @@ final class ScheduleRecorder implements EventSubscriberInterface
     /** How Symfony names the transport of a schedule. */
     private const string TRANSPORT = 'scheduler_';
 
+    /** What the application may listen to from a schedule. Before Symfony 8.2, its listeners go to the dispatcher of the application. */
+    private const array EVENTS = [PreRunEvent::class, PostRunEvent::class, FailureEvent::class];
+
     private int $minute = 0;
+
+    /** @var array<array-key, mixed> names of the transports that this worker reads */
+    private array $transports = [];
 
     /** @var ?array<string, Schedule> */
     private ?array $read = null;
 
     /** @param iterable<string, ScheduleProviderInterface> $schedules by name, all those of the application: another worker may run some of them */
-    public function __construct(private readonly SafeTracker $tracker, private readonly iterable $schedules, private readonly ?ClockInterface $clock) {}
+    public function __construct(
+        private readonly SafeTracker $tracker,
+        private readonly iterable $schedules,
+        private readonly ?ClockInterface $clock,
+        private readonly EventDispatcherInterface $dispatcher,
+    ) {}
 
     #[Override]
     public static function getSubscribedEvents(): array
@@ -61,7 +76,8 @@ final class ScheduleRecorder implements EventSubscriberInterface
 
     public function started(WorkerStartedEvent $event): void
     {
-        if (array_any($event->getWorker()->getMetadata()->getTransportNames(), static fn (mixed $name): bool => is_string($name) && str_starts_with($name, self::TRANSPORT))) {
+        $this->transports = $event->getWorker()->getMetadata()->getTransportNames();
+        if (array_any($this->transports, static fn (mixed $name): bool => is_string($name) && str_starts_with($name, self::TRANSPORT))) {
             $this->tracker->record(function (EntryTracker $tracker): void {
                 foreach ($this->schedules() as $schedule) {
                     if ($schedule->getState() !== null) {
@@ -85,25 +101,64 @@ final class ScheduleRecorder implements EventSubscriberInterface
         }
     }
 
-    /**
-     * Once, as Symfony does: before its version 8.2, a provider may add its listeners to the application each time.
-     *
-     * @return array<string, Schedule>
-     */
+    /** @return array<string, Schedule> */
     private function schedules(): array
     {
         if ($this->read === null) {
-            $this->read = [];
+            $read = [];
+            $before = $this->listeners();
             foreach ($this->schedules as $name => $provider) {
                 try {
-                    $this->read[$name] = $provider->getSchedule();
+                    $read[$name] = $provider->getSchedule();
+                    if (in_array(self::TRANSPORT.$name, $this->transports, true) && $this->listeners() !== $before && $provider->getSchedule() === $read[$name]) {
+                        // The application keeps this one: Symfony will run it, and nothing will add its listeners again.
+                        $before = $this->listeners();
+                    }
                 } catch (Throwable) {
                     // It may read a database. The others are still watched.
                 }
+                $this->keepOnly($before);
             }
+            $this->read = $read;
         }
 
         return $this->read;
+    }
+
+    /** @return list<list<array{callable, int}>> those of each event, in their order, with their priorities */
+    private function listeners(): array
+    {
+        return array_map(function (string $event): array {
+            $listeners = [];
+            $priority = PHP_INT_MAX;
+            foreach ($this->dispatcher->getListeners($event) as $listener) {
+                // For one that is there several times, Symfony gives a single priority, which must not change the order.
+                $listeners[] = [$listener, $priority = min($priority, $this->dispatcher->getListenerPriority($event, $listener) ?? 0)];
+            }
+
+            return $listeners;
+        }, self::EVENTS);
+    }
+
+    /**
+     * Symfony reads by itself the schedules that it runs: a listener added by both would run twice.
+     *
+     * @param  list<list<array{callable, int}>>  $before  those of each event
+     */
+    private function keepOnly(array $before): void
+    {
+        foreach ($this->listeners() as $index => $listeners) {
+            if ($listeners === $before[$index]) {
+                continue;
+            }
+            // All of them: removing one also removes those equal to it, which another schedule may have added.
+            foreach ($listeners as [$listener]) {
+                $this->dispatcher->removeListener(self::EVENTS[$index], $listener);
+            }
+            foreach ($before[$index] as [$listener, $priority]) {
+                $this->dispatcher->addListener(self::EVENTS[$index], $listener, $priority);
+            }
+        }
     }
 
     private function now(): DateTimeImmutable

@@ -27,6 +27,9 @@ final class LogRecorder extends Handler
     /** A single request can have more of them than the lines that are kept. */
     private const string DEPRECATIONS = 'deprecation';
 
+    /** How Symfony begins the line of an exception that stops a request. */
+    private const string UNCAUGHT = 'Uncaught PHP Exception ';
+
     public function __construct(private readonly SafeTracker $tracker) {}
 
     #[Override]
@@ -55,7 +58,9 @@ final class LogRecorder extends Handler
             // a message: see CommandRecorder and JobRecorder.
             return;
         }
-        if ($error instanceof HttpExceptionInterface && $record->channel === 'request') {
+        // The application may choose another channel for an exception.
+        $isOfSymfony = $record->channel === 'request' || str_starts_with($record->message, self::UNCAUGHT);
+        if ($error instanceof HttpExceptionInterface && $isOfSymfony) {
             if ($error->getStatusCode() < 500) {
                 // A 404 or a 403. Any robot can cause thousands of them.
                 return;
@@ -64,16 +69,6 @@ final class LogRecorder extends Handler
             $cause = $error->getPrevious();
             $error = $cause?->getMessage() === $error->getMessage() ? $cause : $error;
         }
-        $level = $record->level->toPsrLogLevel();
-        $message = LogMasker::fill($record->message, $record->context);
-        if ($record->level->value >= Level::Error->value) {
-            if ($error instanceof Throwable) {
-                $tracker->report($error);
-            } else {
-                $tracker->logError($level, $message);
-            }
-        }
-        // After its own error, which it does not precede.
-        $tracker->log($level, $message, $record->context);
+        $tracker->log($record->level->toPsrLogLevel(), LogMasker::fill($record->message, $record->context), $record->context, $error);
     }
 }

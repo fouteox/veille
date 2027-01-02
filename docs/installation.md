@@ -28,6 +28,8 @@ Then choose where Veille runs, on Linux (x86-64 or ARM64) or on a Mac with Apple
 | [In Kubernetes](kubernetes.md) | You use k3s or any other cluster |
 | [The program alone](#the-program-alone) | You use Go or Rust and want no container |
 
+Elsewhere, such as on Windows or an Intel Mac, run both the application and Veille [in Docker](docker.md).
+
 One installation can monitor [several applications](#several-applications). If they run on several machines, install
 Veille on one of them, and on each of the others [a relay](network.md#an-application-on-another-machine), which sends it
 their events.
@@ -75,11 +77,11 @@ export VEILLE_DATA="$HOME/.veille/data" VEILLE_SOCKET="$HOME/.veille/events.sock
 ./veille
 ```
 
-It prints the address of the dashboard. Set the same `VEILLE_SOCKET` in the environment of the application, as a full
-path.
+It prints the address of the dashboard. In another terminal, `./veille url` prints it again, with the same two
+variables. Set the same `VEILLE_SOCKET` in the environment of the application, as a full path.
 
-You can [check who built it](../SECURITY.md#check-what-you-install). On a Linux server, move the program to
-`/usr/local/bin` and let systemd start it as root:
+You can [check who built it](../SECURITY.md#check-what-you-install). On a Linux server, copy the program with
+`sudo install veille /usr/local/bin/` and let systemd start it as root:
 
 ```ini
 # /etc/systemd/system/veille.service, then: systemctl enable --now veille

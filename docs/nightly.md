@@ -74,7 +74,7 @@ first. Otherwise, it would run the code of the assistant before you have read it
      create-pull-request:
        # The only files that it can change. For Symfony, Go or Rust, name your own folders.
        allowed-files: ["app/**", "resources/**", "routes/**", "tests/**"]
-       draft: false # Not every plan of GitHub has drafts in a private repository.
+       draft: false # A draft must be marked as ready before you merge it.
        github-token-for-extra-empty-commit: none # Your CI waits for you.
      # A model reads the result again. If it finds a danger or fails, there is no pull request.
      threat-detection:
@@ -121,12 +121,12 @@ of your CI. Then choose "Approve workflows to run" on the pull request, which [s
 tests](https://github.blog/changelog/2026-05-21-bot-created-pull-requests-can-run-workflows-if-approved) if they run on
 `pull_request`.
 
-- **Merge it** if the cause is the right one. Before you deploy it, click ["Resolve at next deployment"](alerts.md) on
-  the issue in Veille.
+- **Merge it** if the cause is the right one. Before you deploy it, click ["Resolve at next
+  deployment"](alerts.md#resolve-an-issue) on the issue in Veille.
 - **Close it** otherwise.
-- **Nothing came?** Open the run in the "Actions" tab: its summary says why. In Veille, ignore the issues that it cannot
-  fix: otherwise, it reads the same three every night. A run that fails opens a GitHub issue whose title starts with
-  `[aw]`.
+- **Nothing came?** Open the run in the "Actions" tab: its summary says why. In Veille, ignore the issues that the
+  assistant cannot fix: otherwise, it reads the same three every night. A run that fails opens a GitHub issue whose
+  title starts with `[aw]`.
 
 The assistant leaves out an issue that already has its pull request, even if the error comes back. To let it try again,
 remove the number from the title of this pull request.
@@ -136,8 +136,9 @@ Too much to read? Make the schedule `weekly`, or stop it with `gh aw disable vei
 ## Keep its limits
 
 An error message can repeat orders that a visitor wrote for your assistant, and nobody watches at night. The recipe
-assumes that it may obey them. It reads Veille without changing anything, holds no token that writes to GitHub, and only
-proposes changes to the folders that you chose. Nothing checks for sure that its code is honest, apart from you.
+assumes that the assistant may obey them. It reads Veille without changing anything, holds no token that writes to
+GitHub, and only proposes changes to the folders that you chose. Nothing checks for sure that its code is honest, apart
+from you.
 
 If you adapt the recipe, add no other address to `network`, no automatic merge, and no file of your dependencies, your
 CI or your deployment. Codex would work too, but the check that follows it can also reach GitHub, where it could send

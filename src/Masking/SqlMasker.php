@@ -144,7 +144,9 @@ final class SqlMasker
      */
     private static function maskSqliteStrings(string $template): string
     {
-        $mask = static fn (string $part): string => preg_replace('~(?<!\.)"[^"]*+"(?!\s*+\.)~', '?', $part) ?? '?';
+        // The names around a dot are skipped whole: a quote that closes one would seem to open a string.
+        $names = '(?:"[^"]*+"\s*+\.\s*+)++(?:"[^"]*+")?|\.\s*+"[^"]*+"';
+        $mask = static fn (string $part): string => preg_replace('~(?:'.$names.')(*SKIP)(*F)|"[^"]*+"~', '?', $part) ?? '?';
         if (preg_match('~^\s*+select\b(?!.*\bfrom\b)~is', $template) === 1) {
             return $mask($template);
         }
@@ -152,8 +154,10 @@ final class SqlMasker
             '(?:[=<>|+*/%-]|\b(?:like|glob|match|regexp|escape|is|not|between|then|else))\s*+"[^"]*+"(?!\s*+\.)',
             '\bin\s*+\(\s*+"[^()]*+\)',
             '\b(?!(?:in|key|unique|index|on|over|exists|as)\b)[a-z_]\w*+\([^(),]*+,[^()]*+\)',
-            '"[^"]*+"(?=\s*+\|\|)',
+            '(?:\.\s*+)?"[^"]*+"(?=\s*+\|\|)',
             '\bvalues\b.*?(?=\breturning\b|\bon\s++conflict\b|\z)',
+            // Any other name is skipped whole: nothing may start inside it.
+            '"[^"]*+"(*SKIP)(*F)',
         ];
 
         return preg_replace_callback('~'.implode('|', $places).'~is', static fn (array $match): string => $mask($match[0]), $template) ?? '?';

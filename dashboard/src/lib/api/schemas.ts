@@ -114,7 +114,7 @@ export type LogLine = v.InferOutput<typeof LogLine>
 
 /** Lines found by a search, the last ones first. */
 export const LogPage = v.object({
-  lines: v.array(v.object({...LogLine.entries, trace_id: traceId})),
+  lines: v.array(v.object({...LogLine.entries, trace_id: v.string()})),
   /** Where to go on. Null once the whole period was read. */
   next: v.nullable(v.string()),
   /** The time of the oldest line looked at. */

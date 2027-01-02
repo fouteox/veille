@@ -43,14 +43,7 @@ impl Line {
 
     /// About what it holds in memory.
     pub fn weight(&self) -> usize {
-        let texts = self.fields.iter().map(|field| match &field.value {
-            Value::Text(text) => text.len(),
-            _ => 0,
-        });
-        size_of::<Self>()
-            + self.message.len()
-            + self.fields.len() * size_of::<Field>()
-            + texts.sum::<usize>()
+        size_of::<Self>() + self.message.len() + weight_of(&self.fields)
     }
 
     fn encode(&self, root: &str, (trace_id, entry_id): Place) -> Option<Vec<u8>> {
@@ -73,6 +66,15 @@ impl Line {
         };
         event.encode()
     }
+}
+
+fn weight_of(fields: &[Field]) -> usize {
+    let values = fields.iter().map(|field| match &field.value {
+        Value::Text(text) => text.len(),
+        Value::Fields(fields) => weight_of(fields),
+        Value::Known(_) => 0,
+    });
+    size_of_val(fields) + values.sum::<usize>()
 }
 
 /// Lines that leave together.
@@ -113,5 +115,40 @@ impl Batch {
 
     pub fn is_full(&self) -> bool {
         self.frames.bytes.len() >= MAX_BYTES
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use veille_protocol::{Frame, parse_frame};
+
+    #[test]
+    fn a_line_always_has_a_text_and_says_when_it_is_cut() {
+        for (message, text, flags) in [
+            ("/srv/app/", MASKED_MESSAGE, 0),
+            (&*"é".repeat(600), &*"é".repeat(512), flag::CUT_TEXT),
+        ] {
+            let line = Line::outside(200, message.to_owned(), Vec::new());
+            let frame = line.encode("/srv/app", (1, 2)).unwrap();
+            let Some(Frame::Event(event)) = parse_frame(&frame) else {
+                panic!("{message}");
+            };
+            assert_eq!(event.label, text);
+            assert_eq!(event.flags, flag::KEPT | flag::DETAIL | flags);
+        }
+    }
+
+    #[test]
+    fn a_line_weighs_all_its_data() {
+        let field = |value| Field {
+            key: "user".into(),
+            value,
+        };
+        let text = field(Value::Text("a".repeat(60)));
+        let nested = field(Value::Fields(vec![text, field(true.into())]));
+        let line = Line::outside(200, "Order".to_owned(), vec![nested]);
+        let data = 3 * size_of::<Field>() + 60;
+        assert_eq!(line.weight(), size_of::<Line>() + 5 + data);
     }
 }

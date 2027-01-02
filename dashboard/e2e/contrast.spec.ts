@@ -115,7 +115,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       '.lamp'
     ]) {
       // The browser only shows the focus after a key.
-      await page.keyboard.press('Shift')
+      await page.keyboard.press('Tab')
       await page.locator(selector).first().focus()
       expect(await computed(page, selector, 'outline-style'), selector).toBe('solid')
       expect(await computed(page, selector, 'outline-width'), selector).toBe('2px')

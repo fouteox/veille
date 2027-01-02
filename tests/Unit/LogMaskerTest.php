@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 use Veille\Entries\EntryKind;
 use Veille\Masking\LogMasker;
@@ -12,6 +13,16 @@ use Veille\Tests\Support\MaskingVectors;
 test('a line keeps the numbers that lead to an order or a user', function (string $raw, string $masked) {
     expect(LogMasker::line($raw, root: MaskingVectors::read()->log['root'])->value)->toBe($masked);
 })->with([...MaskingVectors::read()->log['messages']['common'], ...MaskingVectors::read()->log['messages']['php']]);
+
+test('a private number is recognized however it is written', function (string $raw, string $masked) {
+    expect(LogMasker::line($raw)->value)->toBe($masked);
+})->with([
+    'serialized' => ['a:2:{s:3:"pin";i:4829;s:2:"id";i:12;}', 'a:2:{s:3:?;i:?;s:2:?;i:12;}'],
+    'in a sentence' => ['Your code is 4829, exit code is 1', 'Your code is ?, exit code is 1'],
+    'the end of a card' => ['Visa xxxx 4242 for order 4242', 'Visa xxxx ? for order 4242'],
+    'a name of its own' => ['whatsapp: 91234567, dob: 19850312', 'whatsapp: ?, dob: ?'],
+    'but not a long reference' => ['INVOICE-2026-000123 paid', 'INVOICE-2026-000123 paid'],
+]);
 
 test('a context gives its names, its numbers and nothing of its texts', function (array $context, string $line) {
     expect(LogMasker::context($context))->toBe($line);
@@ -38,6 +49,24 @@ test('an object gives its class, and a record its number', function () {
 
     expect(LogMasker::context($context))->toBe('by=User(7) new=User(null) partial=User(null) kind=2 round=HalfEven at=ArrayObject any=class@anonymous file=?');
 })->after(fn () => User::preventAccessingMissingAttributes(false));
+
+test('a record known by several columns, or by none, stops nothing', function (?array $key, string $expected) {
+    $stock = new class extends Model
+    {
+        public $incrementing = false;
+    };
+    new ReflectionProperty(Model::class, 'primaryKey')->setValue($stock, $key);
+    $stock->forceFill(['shop_id' => 1, 'product_id' => 2, 'access_code' => 482193]);
+
+    set_error_handler(static fn (int $level, string $message) => throw new ErrorException($message));
+    try {
+        $line = LogMasker::context(['stock' => $stock, 'left' => 3]);
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($line)->toBe("stock=Model@anonymous($expected) left=3");
+})->with([[['shop_id', 'product_id'], '1,2'], [['shop_id', 'access_code'], '1,?'], [null, '']]);
 
 test('a date stays, whatever its class', function () {
     $at = new DateTimeImmutable('2026-12-26 03:12:45.123456', new DateTimeZone('Europe/Paris'));
@@ -66,16 +95,18 @@ test('a line is cut with its context', function () {
     expect($line->truncated)->toBeTrue()
         ->and($line->value)->toStartWith('Order paid kkk')->toHaveLength(1024);
     expect(LogMasker::line('', 'id=1')->value)->toBe('id=1');
-    expect(LogMasker::line('{"id":1}'.str_repeat(' ', 9000))->truncated)->toBeTrue();
+    expect(LogMasker::line('{"id":1}'.str_repeat(' ', 9000))->truncated)->toBeTrue()
+        ->and(LogMasker::line((string) json_encode([str_repeat('a', 60) => [str_repeat('b', 60) => range(1, 50)]]))->truncated)->toBeTrue();
 });
 
 test('a message gives the values of its context, as masked as in the context', function (string $message, string $expected) {
-    $context = ['id' => 1204, 'name' => 'Smith', 'status' => 'paid', 'token' => 12, 'user.id' => 7, 'at' => new DateTimeImmutable('2026-01-02T03:04:05Z')];
+    $context = ['id' => 1204, 'name' => 'Smith', 'status' => 'paid', 'token' => 12, 'user.id' => 7, 'verification.code' => 4829, 'at' => new DateTimeImmutable('2026-01-02T03:04:05Z')];
 
     expect(LogMasker::fill($message, $context))->toBe($expected);
 })->with([
     ['Order {id} of {name}: {status}', 'Order 1204 of ?: ?'],
     'a secret, even short' => ['Token {token}', 'Token ?'],
+    'a secret in two words' => ['Code {verification.code}', 'Code ?'],
     'a name with a dot' => ['User {user.id} at {at}', 'User 7 at 2026-01-02T03:04:05+00:00'],
     'nothing to put there' => ['{missing} {} {"id": 1}', '{missing} {} {"id": 1}'],
     // A message that is not in UTF-8 is still written.

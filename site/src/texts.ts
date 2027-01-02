@@ -1,3 +1,5 @@
+import {repository} from './links.ts'
+
 // What the site says around the documentation. Some of these texts hold links.
 const en = {
   title: 'Self-hosted monitoring for Laravel and Symfony',
@@ -62,11 +64,10 @@ const en = {
       symfony: 'Symfony 7.4 and PHP 8.4, or later'
     },
     platforms:
-      'Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a> or, for a PHP application, with a command of <a href="/docs/laravel/">Laravel</a> or <a href="/docs/symfony/">Symfony</a>. It supports Linux, and Macs with Apple silicon.'
+      'Veille runs <a href="/docs/docker/">with Docker</a>, <a href="/docs/kubernetes/">in Kubernetes</a>, <a href="/docs/installation/#the-program-alone">on its own</a> or, for a PHP application, with a command of <a href="/docs/laravel/">Laravel</a> or <a href="/docs/symfony/">Symfony</a>. It supports Linux, and Macs with Apple silicon.'
   },
   footer: {
-    license:
-      'Veille is coded by an AI agent, supervised by a human, and <a href="https://github.com/fouteox/veille">open source</a> under the <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">MIT license</a>.',
+    license: `Veille is coded by an AI agent, supervised by a human, and <a href="${repository}">open source</a> under the <a href="${repository}/blob/HEAD/LICENSE">MIT license</a>.`,
     trademark:
       'It is an independent project, not affiliated with or endorsed by Laravel or Symfony. Laravel is a trademark of Laravel Holdings, Inc. Symfony is a trademark of Symfony SAS.'
   }
@@ -135,11 +136,10 @@ const fr: typeof en = {
       symfony: 'Symfony 7.4 et PHP 8.4, ou plus récents'
     },
     platforms:
-      'Veille tourne <a href="/fr/docs/docker/">avec Docker</a>, <a href="/fr/docs/kubernetes/">dans Kubernetes</a> ou, pour une application PHP, avec une commande de <a href="/fr/docs/laravel/">Laravel</a> ou de <a href="/fr/docs/symfony/">Symfony</a>. Elle prend en charge Linux et les Mac à puce Apple.'
+      'Veille tourne <a href="/fr/docs/docker/">avec Docker</a>, <a href="/fr/docs/kubernetes/">dans Kubernetes</a>, <a href="/fr/docs/installation/#le-programme-seul">seule</a> ou, pour une application PHP, avec une commande de <a href="/fr/docs/laravel/">Laravel</a> ou de <a href="/fr/docs/symfony/">Symfony</a>. Elle prend en charge Linux et les Mac à puce Apple.'
   },
   footer: {
-    license:
-      'Veille est codée par un agent IA, supervisé par un humain, et <a href="https://github.com/fouteox/veille">open source</a> sous <a href="https://github.com/fouteox/veille/blob/HEAD/LICENSE">licence MIT</a>.',
+    license: `Veille est codée par un agent IA, supervisé par un humain, et <a href="${repository}">open source</a> sous <a href="${repository}/blob/HEAD/LICENSE">licence MIT</a>.`,
     trademark:
       'C’est un projet indépendant, ni affilié à Laravel ou à Symfony, ni approuvé par eux. Laravel est une marque de Laravel Holdings, Inc. Symfony est une marque de Symfony SAS.'
   }

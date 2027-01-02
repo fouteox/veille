@@ -1,4 +1,4 @@
-<!-- Translated from docs/nightly.md, git blob bfd12ccb2b0e871cb2cfd2b31efddb8c01766a41 -->
+<!-- Translated from docs/nightly.md, git blob 827e023a901077d0bbd4ebf85d1a2d5f3887629f -->
 
 # Corrections de nuit
 
@@ -11,10 +11,10 @@ transforme un texte que vous écrivez en workflow, et limite ce que l'assistant 
 ## Avant de commencer
 
 - **Un dépôt privé sur GitHub**, dont vous êtes administrateur. Quiconque peut le lire peut aussi lire ce que
-  l'assistant a lu dans Veille : cela reste dans les journaux du workflow, 90 jours par défaut.
+  l'assistant a lu dans Veille : cela reste dans les journaux du workflow, 90 jours par défaut.
 - **Veille [en HTTPS](network.md#avec-un-nom-de-domaine)**, à une adresse que GitHub peut joindre. Derrière un proxy
   d'accès, ajoutez [ses deux en-têtes](assistants.md#donner-accès) à la recette, depuis deux autres secrets.
-- **Une clé d'API pour l'assistant.** La recette l'arrête à environ 3 dollars par nuit, et le contrôle qui le suit à
+- **Une clé d'API pour l'assistant.** La recette l'arrête à environ 3 dollars par nuit, et le contrôle qui le suit à
   environ 4. Les minutes de GitHub Actions s'y ajoutent.
 - **La [CLI de GitHub](https://cli.github.com)**, connectée avec `gh auth login --scopes repo,workflow`.
 
@@ -76,7 +76,7 @@ excluez d'abord celles-ci. Sinon, il exécuterait le code de l'assistant avant q
      create-pull-request:
        # Les seuls fichiers qu'il peut changer. Pour Symfony, Go ou Rust, nommez vos propres dossiers.
        allowed-files: ["app/**", "resources/**", "routes/**", "tests/**"]
-       draft: false # Toutes les offres de GitHub n'ont pas les brouillons dans un dépôt privé.
+       draft: false # Un brouillon doit être marqué comme prêt avant la fusion.
        github-token-for-extra-empty-commit: none # Votre CI vous attend.
      # Un modèle relit le résultat. S'il trouve un danger ou échoue, il n'y a pas de pull request.
      threat-detection:
@@ -104,9 +104,9 @@ excluez d'abord celles-ci. Sinon, il exécuterait le code de l'assistant avant q
    de l'application `shop` », et terminez le lien comme le fait la barre d'adresse du tableau de bord, par exemple
    `/issues/N?app=2`.
 
-5. Compilez-la dans le fichier que GitHub exécute, `veille-nightly.lock.yml`. La commande vous demande de contrôler les
-   secrets du workflow : ce sont ceux que vous venez d'enregistrer. Poussez le tout sur votre branche principale, puis
-   essayez :
+5. Compilez la recette dans le fichier que GitHub exécute, `veille-nightly.lock.yml`. La commande vous demande de
+   contrôler les secrets du workflow : ce sont ceux que vous venez d'enregistrer. Poussez le tout sur votre branche
+   principale, puis essayez :
 
    ```bash
    gh aw compile veille-nightly
@@ -126,11 +126,11 @@ tests](https://github.blog/changelog/2026-05-21-bot-created-pull-requests-can-ru
 sur `pull_request`.
 
 - **Fusionnez-la** si la cause est la bonne. Avant de la déployer, cliquez sur [« Résoudre au prochain
-  déploiement »](alerts.md) dans la page du problème.
+  déploiement »](alerts.md#résoudre-un-problème) dans la page du problème.
 - **Fermez-la** sinon.
 - **Rien n'est venu ?** Ouvrez l'exécution dans l'onglet « Actions » : son résumé dit pourquoi. Dans Veille, ignorez les
-  problèmes qu'il ne peut pas corriger : sinon, il relit les trois mêmes chaque nuit. Une exécution qui échoue ouvre une
-  issue GitHub dont le titre commence par `[aw]`.
+  problèmes que l'assistant ne peut pas corriger : sinon, il relit les trois mêmes chaque nuit. Une exécution qui échoue
+  ouvre une issue GitHub dont le titre commence par `[aw]`.
 
 L'assistant écarte un problème qui a déjà sa pull request, même si l'erreur revient. Pour qu'il essaie à nouveau,
 retirez le numéro du titre de cette pull request.
@@ -140,13 +140,13 @@ Trop de lecture ? Passez la planification à `weekly`, ou arrêtez-la avec `gh 
 ## Garder ses limites
 
 Un message d'erreur peut reprendre des ordres qu'un visiteur a écrits pour votre assistant, et personne ne regarde la
-nuit. La recette suppose qu'il peut leur obéir. Il lit Veille sans rien modifier, n'a aucun jeton qui écrit sur GitHub,
-et ne propose des changements que dans les dossiers que vous avez choisis. Rien ne vérifie à coup sûr que son code est
-honnête, à part vous.
+nuit. La recette suppose que l'assistant peut leur obéir. Il lit Veille sans rien modifier, n'a aucun jeton qui écrit
+sur GitHub, et ne propose des changements que dans les dossiers que vous avez choisis. Rien ne vérifie à coup sûr que
+son code est honnête, à part vous.
 
 Si vous adaptez la recette, n'ajoutez aucune autre adresse à `network`, aucune fusion automatique, et aucun fichier de
-vos dépendances, de votre CI ou de votre déploiement. Codex marcherait aussi, mais le contrôle qui le suit peut joindre
-GitHub, et pourrait y envoyer votre code. Dans votre organisation non plus, aucun secret ne doit s'appeler
+vos dépendances, de votre CI ou de votre déploiement. Codex marcherait aussi, mais le contrôle qui le suit peut aussi
+joindre GitHub, et pourrait y envoyer votre code. Dans votre organisation non plus, aucun secret ne doit s'appeler
 `GH_AW_GITHUB_TOKEN` : votre CI démarrerait sans vous.
 
 Quiconque peut pousser dans le dépôt peut utiliser le jeton de Veille, qui lit toutes les applications. Si c'est trop,

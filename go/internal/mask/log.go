@@ -172,6 +172,7 @@ func logMessage(message, root string) (string, bool) {
 // parse returns the values of a list or an object, in their order, which a map would lose.
 func parse(text string) ([]Field, error) {
 	decoder := json.NewDecoder(strings.NewReader(text))
+	// A number may be too large for a float64, and the rest must still be read.
 	decoder.UseNumber()
 	field, err := parseField(decoder, "")
 	if err != nil {
@@ -197,9 +198,7 @@ func parseField(decoder *json.Decoder, key string) (Field, error) {
 	case string:
 		return Text(key, value), nil
 	case json.Number:
-		if _, err := value.Int64(); err == nil {
-			return Text(key, value.String()), nil
-		}
+		// Exact for the numbers that a line keeps.
 		number, _ := value.Float64()
 
 		return Number(key, number), nil

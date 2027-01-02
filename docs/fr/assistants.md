@@ -1,10 +1,10 @@
-<!-- Translated from docs/assistants.md, git blob 800682063cf43f1dff1948d9e8489c1f7c867a58 -->
+<!-- Translated from docs/assistants.md, git blob 0f2f9ab5d203ea96cb90b1a37f6747ab1ba5408d -->
 
 # Assistants de code
 
-Un assistant de code peut lire ce que sait Veille, pour chercher la cause d'une erreur ou d'une page lente à côté de
-votre code. Il passe par le [Model Context Protocol](https://modelcontextprotocol.io), que la plupart des assistants
-prennent en charge. Il ne peut rien modifier, pas même résoudre un problème.
+Un assistant de code peut lire ce que sait Veille, pour chercher dans votre code la cause d'une erreur ou d'une page
+lente. Il passe par le [Model Context Protocol](https://modelcontextprotocol.io), que la plupart des assistants prennent
+en charge. Il ne peut rien modifier, pas même résoudre un problème.
 
 ## Donner accès
 
@@ -46,7 +46,7 @@ Si vos secrets sont gérés ailleurs, choisissez vous-même le jeton avec
 [`VEILLE_ASSISTANT_KEY`](configuration.md#veille), et écrivez ces réglages avec lui. `veille mcp` n'est alors pas
 nécessaire.
 
-Un proxy d'accès qui demande aux gens de se connecter arrête l'assistant. Laissez-le passer pour `/mcp` seulement, avec un
+Un proxy d'accès qui demande de se connecter bloque l'assistant. Laissez-le passer pour `/mcp` seulement, avec un
 identifiant prévu pour les programmes, comme un [jeton de
 service](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) de
 Cloudflare Access : ajoutez ses deux en-têtes à côté de `Authorization`.

@@ -61,8 +61,10 @@ Veille refuses a frame that breaks one of these rules, and counts it as lost:
 - The class, message and stack trace are empty without flag 4.
 - `sample_percent` is 100 for an entry with a status of 500 or more, or with flag 4. At 100, flag 1 is set. At 0, it is
   not.
-- Only a job has an attempt, a waiting time, a queue or flag 32, and only a scheduled task has flag 64.
+- A job has an attempt of 1 or more. Only a job has an attempt, a waiting time, a queue or flag 32, and only a scheduled
+  task has flag 64.
 - `repeat_max` is at most `query_count`. When it is 0, `repeat_key` is 0 and `repeat_location` is empty.
+- A detail has flags 1 and 2, and no other than 16.
 
 ### Stack trace
 
@@ -87,9 +89,9 @@ Every package that implements this protocol must mask data before it leaves the 
   is masked entirely.
 - An error is sent with its class, its message and its stack trace. Quoted values, emails, IP addresses, tokens, long
   numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments.
-- A line of the log that precedes an error is masked like the message of an error. The data that
-  comes with it is not read, except the error that it holds. The lines of an error that comes again in its entry are
-  those that precede its last time. In PHP, the same exception reported again is not another time.
+- A line of the log that precedes an error is masked like the message of an error. The data that comes with it is not
+  read, except the error that it holds. When an error happens again in the same entry, its lines are those that precede
+  its last occurrence. In PHP, the same exception reported again is not a new occurrence.
 - A line of the whole log keeps its numbers up to eight digits, except after a word that announces a secret, a phone or a
   card. The data that comes with it follows its text as `name=value`, and any text in it becomes `?`.
 - For an outgoing request, only the host is sent, with its port when it is unusual (never in Rust). A part of the host

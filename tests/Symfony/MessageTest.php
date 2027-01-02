@@ -7,6 +7,8 @@ use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Bridge\AmazonSqs\Transport\AmazonSqsTransportFactory;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\SendMessageToTransportsEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
@@ -21,6 +23,12 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\SerializerStamp;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
+use Symfony\Component\Messenger\Worker;
+use Symfony\Component\Scheduler\Event\FailureEvent;
+use Symfony\Component\Scheduler\Event\PostRunEvent;
+use Symfony\Component\Scheduler\Event\PreRunEvent;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Messenger\ScheduledStamp;
 use Symfony\Component\Scheduler\Messenger\ServiceCallMessage;
@@ -34,6 +42,7 @@ use Veille\Entries\EntryKind;
 use Veille\Entries\Flag;
 use Veille\Recorders\EntryTracker;
 use Veille\Symfony\MessageName;
+use Veille\Symfony\Recorders\JobRecorder;
 use Veille\Symfony\Recorders\ScheduleRecorder;
 use Veille\Tests\Support\Frame;
 use Veille\Tests\Support\Invoice;
@@ -100,6 +109,16 @@ it('does not count the delay that the application asked for as a wait', function
     expect($this->frames()->entries()->sole()->int('waited_us'))->toBe(1);
 });
 
+it('leaves to Amazon SQS the messages that it compares', function (bool $comparesContent, string $queue, bool $isLeft) {
+    $transport = new AmazonSqsTransportFactory()->createTransport("sqs://default/$queue", [], new PhpSerializer);
+    $envelope = new Envelope(new Invoice('Ada'));
+    $event = new SendMessageToTransportsEvent($envelope, ['memory' => new InMemoryTransport, 'orders' => $transport]);
+
+    new JobRecorder($this->tracker(), $comparesContent)->sending($event);
+
+    expect($event->getEnvelope() === $envelope)->toBe($isLeft);
+})->with([[true, 'orders.fifo', true], [true, 'orders', false], [false, 'orders.fifo', false]]);
+
 it('leaves in a request a message that it treats itself', function () {
     $this->application()->work = function (SymfonyApplication $app): void {
         $app->work = null;
@@ -134,6 +153,20 @@ it('counts once each message of a handler that treats several together', functio
     expect($jobs)->toBe([[200, '', 1], [200, '', 1], [200, '', 1], [500, 'LogicException', 1], [500, 'LogicException', 2]]);
 });
 
+it('gives its own error and its own end to the message that makes a handler treat several together', function (bool $isPrintable, array $last) {
+    foreach ([true, true, $isPrintable] as $printable) {
+        $this->application()->bus->dispatch(new Receipt($printable));
+    }
+
+    ($this->work)();
+
+    $jobs = $this->frames()->entries()->map(static fn (Frame $job): array => [...$job->get('status', 'exception_class'), $job->has(Flag::REQUEUED)]);
+    expect($jobs->sort()->values()->all())->toBe([[200, '', false], [200, '', false], ...$last]);
+})->with([
+    [true, [[200, '', false]]],
+    'then tried again' => [false, [[500, 'LogicException', false], [500, 'LogicException', true]]],
+]);
+
 it('counts in a message the command that it runs, and names it', function () {
     $this->application()->bus->dispatch(new RunCommandMessage('app:import '.CANARY), [new TransportNamesStamp(['async'])]);
     $this->application()->work = static function (SymfonyApplication $app): void {
@@ -166,7 +199,8 @@ it('sends an error that is logged after a message, apart', function () {
 });
 
 it('does not count as a wait the time in the queue of the messages that failed', function () {
-    $this->application()->bus->dispatch(new Invoice('Ada'), [new SerializerStamp(['groups' => ['mail']])]);
+    $this->application()->bus->dispatch(new Invoice('Ada'), [new DelayStamp(50), new SerializerStamp(['groups' => ['mail']])]);
+    $this->service(MockClock::class, 'clock')->sleep(1);
     usleep(300_000);
     $this->application()->work = static fn () => throw new UnrecoverableMessageHandlingException('Unknown customer');
     ($this->work)();
@@ -176,7 +210,7 @@ it('does not count as a wait the time in the queue of the messages that failed',
     $this->command('messenger:consume failed --stop-when-empty --sleep=0');
 
     [$first, $again] = $this->frames()->entries();
-    expect($first->int('waited_us'))->toBeGreaterThan(300_000)
+    expect($first->int('waited_us'))->toBeGreaterThan(250_000)
         ->and($again->get('queue', 'status'))->toBe(['failed', 200])
         ->and($again->int('waited_us'))->toBe(0);
 });
@@ -324,6 +358,15 @@ describe('scheduler', function () {
         expect($schedules->map(static fn ($frame) => array_keys($frame->tasks()))->all())->toBe(array_fill(0, 2, [Invoice::class, Receipt::class, 'console app:excluded']));
     });
 
+    it('tells nothing of the tasks when a worker only has messages: another one may run them', function () {
+        $this->schedule->add(RecurringMessage::cron('0 3 * * *', new Invoice('Ada')));
+        $this->application()->bus->dispatch(new Receipt);
+
+        ($this->work)();
+
+        expect($this->frames())->toHaveCount(1);
+    });
+
     it('waits for the first task of a schedule that remembers the last one', function () {
         $this->schedule->getSchedule()->stateful(new ArrayAdapter);
         $this->schedule->add(RecurringMessage::cron('0 3 * * *', new Invoice('Ada')));
@@ -348,11 +391,11 @@ describe('scheduler', function () {
     it('reads each schedule once, and those that it can', function () {
         $good = new class implements ScheduleProviderInterface
         {
-            public int $reads = 0;
+            public static int $reads = 0;
 
             public function getSchedule(): Schedule
             {
-                $this->reads++;
+                self::$reads++;
 
                 return new Schedule()->with(RecurringMessage::cron('0 3 * * *', new Receipt));
             }
@@ -364,14 +407,167 @@ describe('scheduler', function () {
                 throw new LogicException('No database');
             }
         };
-        $recorder = new ScheduleRecorder($this->tracker(), ['bad' => $bad, 'good' => $good], null);
+        $recorder = new ScheduleRecorder($this->tracker(), ['bad' => $bad, 'good' => $good], null, new EventDispatcher);
+        $recorder->started(new WorkerStartedEvent(new Worker(['scheduler_good' => new InMemoryTransport], $this->application()->bus)));
 
         foreach (['03:00', '03:01'] as $time) {
             $context = new MessageContext('good', 'id', RecurringMessage::every('1 minute', new Receipt)->getTrigger(), new DateTimeImmutable("2027-03-10 $time"));
             $recorder->received(new WorkerMessageReceivedEvent(new Envelope(new Receipt, [new ScheduledStamp($context)]), 'scheduler_good'));
         }
 
-        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class]])
-            ->and($good->reads)->toBe(1);
+        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Receipt::class], [Receipt::class], [Receipt::class]])
+            ->and($good::$reads)->toBe(1);
     });
+
+    it('follows a schedule that the application changes while its worker runs', function () {
+        $provider = new class implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function getSchedule(): Schedule
+            {
+                return $this->schedule ??= new Schedule()->add(RecurringMessage::cron('0 3 * * *', new Invoice('Ada')));
+            }
+        };
+        $recorder = new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, new EventDispatcher);
+        $recorder->started(new WorkerStartedEvent(new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus)));
+
+        $provider->getSchedule()->clear()->add($task = RecurringMessage::cron('5 3 * * *', new Receipt));
+        $context = new MessageContext('reports', $task->getId(), $task->getTrigger(), new DateTimeImmutable('2027-03-10 03:05'));
+        $recorder->received(new WorkerMessageReceivedEvent(new Envelope(new Receipt, [new ScheduledStamp($context)]), 'scheduler_reports'));
+
+        expect($this->frames()->map(static fn (Frame $frame): array => array_keys($frame->tasks()))->all())->toBe([[Invoice::class], [Receipt::class]]);
+    });
+
+    it('leaves the listeners of a schedule that another service keeps', function () {
+        $dispatcher = new EventDispatcher;
+        $inner = new class($dispatcher) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly EventDispatcher $dispatcher) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null) {
+                    $this->schedule = new Schedule;
+                    $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+                }
+
+                return $this->schedule;
+            }
+        };
+        $provider = new class($inner) implements ScheduleProviderInterface
+        {
+            public function __construct(private readonly ScheduleProviderInterface $inner) {}
+
+            public function getSchedule(): Schedule
+            {
+                return $this->inner->getSchedule();
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+        $provider->getSchedule();
+
+        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount(1);
+    });
+
+    it('leaves the listener that two schedules share', function (Closure $listen, bool $isFirst) {
+        $dispatcher = new EventDispatcher;
+        $shared = new ArrayObject;
+        // Both keep their schedule, but this worker runs only one.
+        $provider = static fn (): ScheduleProviderInterface => new class(static fn () => $listen($dispatcher, $shared)) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly Closure $listen) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null) {
+                    $this->schedule = new Schedule;
+                    ($this->listen)();
+                }
+
+                return $this->schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        $providers = ['reports' => $provider(), 'other' => $provider()];
+
+        new ScheduleRecorder($this->tracker(), $isFirst ? $providers : array_reverse($providers), null, $dispatcher)->started(new WorkerStartedEvent($worker));
+
+        $listeners = $dispatcher->getListeners(PreRunEvent::class);
+        expect($listeners)->toHaveCount(1)
+            ->and($dispatcher->getListenerPriority(PreRunEvent::class, $listeners[0]))->toBe(8);
+    })->with([
+        'as a closure' => [static fn (EventDispatcher $dispatcher, ArrayObject $shared) => $dispatcher->addListener(PreRunEvent::class, $shared->count(...), 8)],
+        'as an array' => [static fn (EventDispatcher $dispatcher, ArrayObject $shared) => $dispatcher->addListener(PreRunEvent::class, [$shared, 'count'], 8)],
+    ])->with([true, false]);
+
+    it('keeps the order of the listeners of the application', function (int ...$priorities) {
+        $dispatcher = new EventDispatcher;
+        $twice = new ArrayObject()->count(...);
+        $guard = static fn () => null;
+        $dispatcher->addListener(PreRunEvent::class, $guard, 10);
+        foreach ($priorities as $priority) {
+            $dispatcher->addListener(PreRunEvent::class, $twice, $priority);
+        }
+        $provider = new class($dispatcher) implements ScheduleProviderInterface
+        {
+            public function __construct(private readonly EventDispatcher $dispatcher) {}
+
+            public function getSchedule(): Schedule
+            {
+                $this->dispatcher->addListener(PreRunEvent::class, static fn () => null);
+
+                return new Schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_reports' => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+
+        expect($dispatcher->getListeners(PreRunEvent::class))->toBe([$twice, $guard, $twice]);
+    })->with([[20, 0], [0, 20]]);
+
+    it('leaves each listener of a schedule as many times as Symfony adds it', function (bool $isKept, bool $isOwn) {
+        $dispatcher = new EventDispatcher;
+        $own = static fn () => null;
+        $dispatcher->addListener(PreRunEvent::class, $own);
+        // As a provider does with Symfony 7.4, whose schedule gives its listeners to the application.
+        $provider = new class($dispatcher, $isKept) implements ScheduleProviderInterface
+        {
+            private ?Schedule $schedule = null;
+
+            public function __construct(private readonly EventDispatcher $dispatcher, private readonly bool $isKept) {}
+
+            public function getSchedule(): Schedule
+            {
+                if ($this->schedule === null || ! $this->isKept) {
+                    $this->schedule = new Schedule;
+                    foreach ([PreRunEvent::class, PostRunEvent::class, FailureEvent::class] as $event) {
+                        $this->dispatcher->addListener($event, static fn () => null);
+                    }
+                }
+
+                return $this->schedule;
+            }
+        };
+        $worker = new Worker(['scheduler_'.($isOwn ? 'reports' : 'other') => new InMemoryTransport], $this->application()->bus);
+
+        new ScheduleRecorder($this->tracker(), ['reports' => $provider], null, $dispatcher)->started(new WorkerStartedEvent($worker));
+        if ($isOwn) {
+            // Then Symfony reads it.
+            $provider->getSchedule();
+        }
+
+        $added = $isOwn ? 1 : 0;
+        expect($dispatcher->getListeners(PreRunEvent::class))->toHaveCount(1 + $added)->toContain($own)
+            ->and($dispatcher->getListeners(PostRunEvent::class))->toHaveCount($added)
+            ->and($dispatcher->getListeners(FailureEvent::class))->toHaveCount($added);
+    })->with([true, false])->with([true, false]);
 });

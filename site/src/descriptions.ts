@@ -19,8 +19,8 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
     fr: 'Laissez votre assistant de code lire par MCP les erreurs, les traces et les requêtes SQL lentes de vos applications, sans rien pouvoir changer.'
   },
   benchmarking: {
-    en: 'Measure what Veille adds to each request of a Laravel application, with PHPBench and two dedicated machines.',
-    fr: 'Mesurez ce que Veille ajoute à chaque requête d’une application Laravel, avec PHPBench et deux machines dédiées.'
+    en: 'Measure what Veille adds to each request of a PHP, Go or Rust application: PHPBench, Callgrind, two dedicated machines.',
+    fr: 'Mesurez ce que Veille ajoute à chaque requête en PHP, Go ou Rust : PHPBench, Callgrind, deux machines dédiées.'
   },
   configuration: {
     en: 'Every setting of Veille and of its packages: retention, sampling, masking, log, password, alerts and links to your code.',
@@ -73,5 +73,9 @@ export const descriptions: Record<string, Record<'en' | 'fr', string>> = {
   protocol: {
     en: 'The format of the events that the packages send to Veille, in MessagePack over a Unix socket.',
     fr: 'Le format des événements que les paquets envoient à Veille, en MessagePack sur une socket Unix.'
+  },
+  'personal-data': {
+    en: 'What Veille can hold about the users of your application, for the GDPR: which data, how long, where it goes, and how to erase it.',
+    fr: 'Ce que Veille peut garder sur les utilisateurs de votre application, pour le RGPD : quelles données, combien de temps, où elles vont et comment les effacer.'
   }
 }

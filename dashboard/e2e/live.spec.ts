@@ -80,7 +80,7 @@ test('a silent server is lost, and a mere sign of life brings it back', async ({
   await page.goto('/live')
   const status = page.locator('main').getByRole('status').first()
   const received = page.locator('.figures dd').first()
-  await expect(status).toHaveText('Connecting...')
+  await expect(status).toHaveText('Connecting…')
   await expect.poll(() => streams).toHaveLength(1)
   send(1005)
   await expect(status).toHaveText('Live')
@@ -103,7 +103,7 @@ test('a silent server is lost, and a mere sign of life brings it back', async ({
   await expect(status).toHaveText('Live')
   expect(streams).toHaveLength(1)
   await page.clock.runFor(2000)
-  await expect(status).toHaveText('Connection lost, trying again...')
+  await expect(status).toHaveText('Connection lost, trying again…')
   // What was known stays in sight.
   await expect(received).toHaveText('1,013')
   await expect.poll(() => streams.length).toBeGreaterThan(1)

@@ -152,6 +152,24 @@ func TestALateLoopOfErrorsIsLimited(t *testing.T) {
 	}
 }
 
+func TestErrorsLoggedAfterARequestThatFailedAreSentToo(t *testing.T) {
+	var answered *web.Request
+	app := monitor(t, logging(t, slog.LevelInfo, func(r *web.Request) *web.Response {
+		answered = r
+
+		return web.Fail(errors.New("no stock"))
+	}), nil)
+	app.Get("/orders")
+	for i := range 20 {
+		slog.ErrorContext(answered, fmt.Sprintf("late %d", i))
+	}
+
+	requests := entries(app.received(), "request")
+	if len(requests) != 11 || requests[1].text("message") != "late 0" {
+		t.Fatalf("got %v, want the request and 10 errors", requests)
+	}
+}
+
 func TestDifferentErrorsAreApartAndTheSameOneKeepsItsCalls(t *testing.T) {
 	refused := &orderRefused{"secret-canary"}
 	app := monitor(t, routes(func(route *routing.Router) {

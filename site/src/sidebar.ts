@@ -9,7 +9,7 @@ export const sidebar: StarlightUserConfig['sidebar'] = [
   {
     label: 'Run Veille',
     translations: {fr: 'Exploiter Veille'},
-    items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/limits']
+    items: ['docs/docker', 'docs/kubernetes', 'docs/network', 'docs/maintenance', 'docs/personal-data', 'docs/limits']
   },
   {
     label: 'Customize',

@@ -71,9 +71,20 @@ func TestALineIsCutWithItsData(t *testing.T) {
 	if !cut || len(got) != mask.MaxMessage || !strings.HasPrefix(got, "Order paid kkk") {
 		t.Errorf("cut %v, got %q", cut, got)
 	}
+	if got, cut := mask.LogLine("'"+strings.Repeat("x ", 4500)+"'", long[:1], ""); !cut || !strings.HasPrefix(got, "? kkk") {
+		t.Errorf("cut %v, got %q", cut, got)
+	}
+	if got, cut := mask.LogLine(`{"`+strings.Repeat("k", 60)+`":[`+strings.Repeat("1,", 40)+`1]}`, nil, ""); !cut || len(got) != mask.MaxMessage {
+		t.Errorf("cut %v, got %q", cut, got)
+	}
 	if _, cut := mask.LogLine(`{"id":1}`+strings.Repeat(" ", 9000), nil, ""); !cut {
 		t.Error("nothing says that the end was not read")
 	}
+}
+
+func TestANumberTooLargeHidesNothingOfTheRestOfItsJSON(t *testing.T) {
+	got, _ := mask.LogLine(`{"amount":1e999,"verification":{"code":482913},"id":7}`, nil, "")
+	check(t, "1e999", got, "{amount=? verification.code=? id=7}")
 }
 
 func TestATextThatIsNotJSONIsReadAsText(t *testing.T) {

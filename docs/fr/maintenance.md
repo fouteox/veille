@@ -1,11 +1,11 @@
-<!-- Translated from docs/maintenance.md, git blob f656523b5b820af3a02877aa74bc3c9dcec976b3 -->
+<!-- Translated from docs/maintenance.md, git blob a4c998671db058a2c114383e9e5e9891ce815d08 -->
 
 # Mettre à jour, sauvegarder, désinstaller
 
 ## Mettre à jour
 
 Le paquet et Veille portent le même numéro de version : mettez les deux à jour. Les données et les clés sont conservées.
-Avant une nouvelle version mineure, comme la 0.4, lisez ses [notes de
+Avant une nouvelle version mineure, comme la 0.8, lisez ses [notes de
 version](https://github.com/fouteox/veille/releases).
 
 - **Avec `php artisan veille`** : `composer require fouteox/veille`, puis `php artisan reload`, ou
@@ -32,6 +32,8 @@ qu'envoie un relais plus récent.
 Pour une nouvelle version mineure, utilisez `composer require` : `composer update` l'ignore. Après le redémarrage, le
 tableau de bord peut signaler des événements perdus : l'application les a envoyés pendant que Veille était arrêtée.
 
+Vous pouvez revenir à une version plus ancienne de Veille, jusqu'à la 0.5, avec les mêmes données.
+
 ### Depuis la 0.4 ou avant
 
 L'historique est conservé. Une fois mises à jour, les données ne s'ouvrent plus avec une Veille plus ancienne :
@@ -45,7 +47,8 @@ Veille surveille déjà.
 
 Tout est dans un seul dossier, clés comprises : `/var/lib/veille` dans le conteneur ou sous systemd,
 `storage/veille/data` avec `php artisan veille`, ou le dossier de `VEILLE_DATA`. Arrêtez Veille, copiez le dossier et
-redémarrez Veille. L'application continue de tourner, mais les événements qu'elle envoie entre-temps sont perdus.
+redémarrez Veille : une copie faite pendant qu'elle tourne peut être abîmée, sans que rien le dise. L'application
+continue de tourner, mais les événements qu'elle envoie entre-temps sont perdus.
 
 ```bash
 docker stop veille
@@ -56,10 +59,11 @@ docker start veille
 Avec Compose, les trois mêmes commandes commencent par `docker compose`. Sans Docker, copiez le dossier avec
 l'utilisateur qui fait tourner Veille, ou en root avec `cp -a`, qui garde le propriétaire des fichiers.
 
-Dans Kubernetes, lancez `kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un instantané du
-volume, puis remettez une réplique. Pendant ce temps, les relais gardent les événements, cinq minutes au plus. Le volume
-par défaut de k3s ne permet pas d'instantané. C'est un dossier du nœud, à copier en root avec `cp -a`. Cette commande
-l'affiche :
+Dans Kubernetes, si Argo CD ou Flux gère Veille, suspendez d'abord sa synchronisation automatique, qui relancerait
+Veille pendant votre copie. Lancez ensuite `kubectl scale --namespace veille deployment/veille --replicas 0`, prenez un
+instantané du volume, puis remettez une réplique. Pendant ce temps, les relais gardent les événements, cinq minutes au
+plus. Le volume par défaut de k3s ne permet pas d'instantané. C'est un dossier du nœud, à copier en root avec `cp -a`.
+Cette commande l'affiche :
 
 ```bash
 kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.local.path}' \
@@ -69,6 +73,9 @@ kubectl get persistentvolume --output jsonpath='{.spec.hostPath.path}{.spec.loca
 Pour restaurer une sauvegarde, créez le conteneur avec un nouveau volume et arrêtez-le. Copiez le dossier avec
 `docker cp veille-2026-12-22-1030/. veille:/var/lib/veille`, puis démarrez-le. Sans Docker, arrêtez Veille, videz son
 dossier de données, copiez-y la sauvegarde de la même façon, puis démarrez Veille.
+
+Ne copiez jamais une sauvegarde par-dessus les fichiers d'une autre Veille : si elle a été tuée, ceux qu'elle laisse
+abîment la sauvegarde.
 
 Dans Kubernetes, faites de même après une nouvelle installation, puis redémarrez les relais, qui ont la clé de cette
 installation : `kubectl rollout restart --namespace veille daemonset/veille-relay`.
@@ -85,8 +92,9 @@ Retirez d'abord le paquet de l'application :
 - **Symfony** : lancez `composer remove fouteox/veille`. Sans Flex, retirez d'abord sa ligne de `config/bundles.php`.
 
 Supprimez les réglages `VEILLE_` s'il y en a. Si Veille surveille d'autres applications, arrêtez-vous là. Les données de
-celle que vous retirez expirent après 90 jours, et elle quitte le tableau de bord au démarrage suivant de Veille. Seule
-la première application que Veille a surveillée reste dans la liste, vide.
+celle que vous retirez expirent après 90 jours, sauf les [fichiers `.damaged`](limits.md#événements-perdus), à supprimer
+vous-même. Elle quitte le tableau de bord au démarrage suivant de Veille. Seule la première application que Veille a
+surveillée reste dans la liste, vide.
 
 Pour la retirer tout de suite, avec son historique, arrêtez Veille, supprimez le dossier `applications/<numéro>` de son
 dossier de données, puis démarrez Veille. Le numéro est la valeur de `app` dans l'adresse du tableau de bord quand il

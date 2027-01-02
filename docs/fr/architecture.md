@@ -45,9 +45,9 @@ dans une entrée longue.
 
 Une erreur est une réponse 5xx, ou une erreur signalée ou journalisée par l'application. Veille regroupe les erreurs par
 classe et par fonction de l'application. Le message peut changer à chaque fois, et la ligne à chaque déploiement. Un
-job, une commande ou une tâche en échec est aussi regroupé par son nom. Quand PHP manque de mémoire ou de temps, il
-ne dit pas quels appels y ont mené : chaque route a son propre problème, sauf si
-`VEILLE_MASK_MESSAGES` cache la raison de l'arrêt.
+job, une commande ou une tâche en échec est aussi regroupé par son nom. Quand PHP manque de mémoire ou de temps, il ne
+dit pas quels appels y ont mené : chaque route a son propre problème, sauf si `VEILLE_MASK_MESSAGES` cache la raison de
+l'arrêt.
 
 ### Symfony
 
@@ -93,10 +93,10 @@ Veille stocke les événements dans SQLite, avec un fichier par jour. Elle regro
 une écriture, ou écrit plus tôt quand il y en a plus de 3 000. Supprimer un ancien jour revient à supprimer son fichier,
 et un fichier abîmé ne touche que son propre jour.
 
-Les lignes de tout le journal sont gardées dans des blocs compressés de 256 Kio de texte. Chaque bloc a un [filtre de
+Les lignes de tout le journal sont gardées dans des blocs compressés de 256 Kio de texte. Chaque bloc a un [filtre de
 Bloom](https://fr.wikipedia.org/wiki/Filtre_de_Bloom), qui connaît ses nombres, et les lettres de ses mots trois par
 trois. Une recherche n'ouvre que les blocs qui peuvent contenir ce qu'elle cherche, les plus récents d'abord. Après
-300 ms, Veille répond avec ce qu'elle a trouvé, et le tableau de bord demande la suite.
+300 ms, Veille répond avec ce qu'elle a trouvé, et le tableau de bord demande la suite.
 
 Chaque application a son propre dossier, avec les mêmes fichiers : aucun écran ni aucun calcul n'a donc à les séparer.
 La première est directement dans le dossier des données. Il contient aussi ce qui n'appartient à aucune application :

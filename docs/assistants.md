@@ -1,8 +1,8 @@
 # Coding assistants
 
-A coding assistant can read what Veille knows, to find the cause of an error or of a slow page next to your code. It
-uses the [Model Context Protocol](https://modelcontextprotocol.io), which most assistants support. It cannot change
-anything, not even resolve an issue.
+A coding assistant can read what Veille knows, to find in your code the cause of an error or of a slow page. It uses the
+[Model Context Protocol](https://modelcontextprotocol.io), which most assistants support. It cannot change anything, not
+even resolve an issue.
 
 ## Give access
 

@@ -12,9 +12,6 @@ use Veille\Recorders\EntryTracker;
 /** The exceptions that the application reports, the errors it logs, and the lines of its log. */
 final readonly class ExceptionRecorder
 {
-    /** Levels of the log that announce an error. */
-    private const array ERRORS = ['error', 'critical', 'alert', 'emergency'];
-
     /** Between Laravel, which logs a deprecation, and this class. */
     private const int CALLS_OF_A_DEPRECATION = 16;
 
@@ -41,16 +38,6 @@ final readonly class ExceptionRecorder
         if ($level === 'warning' && self::isDeprecation()) {
             return;
         }
-        if (in_array($level, self::ERRORS, true)) {
-            // Laravel also logs each exception that is reported. Already known, it counts only once.
-            $error = array_find($event->context, static fn (mixed $value): bool => $value instanceof Throwable);
-            if ($error instanceof Throwable) {
-                $this->tracker->report($error);
-            } else {
-                $this->tracker->logError($level, $event->message);
-            }
-        }
-        // After its own error, which it does not precede.
         $this->tracker->log($level, $event->message, $event->context);
     }
 

@@ -20,6 +20,9 @@ final class EntryTracker
 {
     private const int MAX_DEPTH = 16;
 
+    /** Levels of the log that announce an error. */
+    private const array ERRORS = ['error', 'critical', 'alert', 'emergency'];
+
     /** The last one of this process, for shutdown.php, which knows no container. */
     private static ?self $last = null;
 
@@ -53,6 +56,9 @@ final class EntryTracker
     /** @var ?WeakReference<Throwable> that of a job or task which is over, until another entry begins */
     private ?WeakReference $settled = null;
 
+    /** The last one that ended, for the line that the framework then writes about the error of a job or task. */
+    private ?Entry $finished = null;
+
     private bool $processEnding = false;
 
     /** Created by the first line: most applications send none. */
@@ -74,7 +80,7 @@ final class EntryTracker
 
     public function begin(EntryKind $kind, string $label, ?TraceContext $trace = null, ?float $startedAt = null): Entry
     {
-        $this->settled = null;
+        $this->settled = $this->finished = null;
 
         return $this->current = new Entry($kind, $label, $trace ?? TraceContext::start($this->samplePercent()), $this->origin, $startedAt);
     }
@@ -162,8 +168,12 @@ final class EntryTracker
         } while ($running !== $work);
     }
 
-    /** Sends the current entry. */
-    public function finish(int $status): ?Entry
+    /**
+     * Sends the current entry.
+     *
+     * @param  ?int  $durationUs  until now by default
+     */
+    public function finish(int $status, ?int $durationUs = null): ?Entry
     {
         $this->identifyUser();
         $entry = $this->current;
@@ -172,9 +182,10 @@ final class EntryTracker
         if ($entry === null || $entry->pid !== getmypid()) {
             return null;
         }
+        $this->finished = $entry;
         if (! $entry->onlyFailure || $status >= 500 || $entry->hasFailed()) {
             // The entry first: if the stream is full, it says the most.
-            foreach ([$entry->finish($status), ...$entry->earlierErrors()] as $encoded) {
+            foreach ([$entry->finish($status, $durationUs), ...$entry->earlierErrors()] as $encoded) {
                 $this->transport->send($encoded->bytes, $encoded->events);
             }
         }
@@ -231,32 +242,44 @@ final class EntryTracker
         }
     }
 
-    public function logError(string $level, string $message): void
-    {
-        $this->current?->logError($level, $message, $this->masksMessages());
-    }
-
     /**
-     * Entirely masked, a line would say nothing.
+     * A line of the log, which may also be an error.
      *
      * @param  array<array-key, mixed>  $context
+     * @param  ?Throwable  $error  the one that it announces, by default the one in its context
      */
-    public function log(string $level, string $message, array $context): void
+    public function log(string $level, string $message, array $context, ?Throwable $error = null): void
     {
+        // The error first: its own line is not one of those that precede it.
+        if (in_array($level, self::ERRORS, true)) {
+            $error ??= array_find($context, static fn (mixed $value): bool => $value instanceof Throwable);
+            // The framework also logs each exception that is reported. Already known, it counts only once.
+            $error instanceof Throwable ? $this->report($error) : $this->current?->logError($level, $message, $this->masksMessages());
+        }
         // Read at once: an application can write thousands of lines.
         $settings = ($this->settings)();
+        // Entirely masked, a line would say nothing.
         if ((bool) ($settings['mask_messages'] ?? false)) {
             return;
         }
         $timeUs = $this->current?->log($level, $message);
         if (filter_var($settings['logs'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $entry = $this->current ?? ($this->isSettled($context) ? $this->finished : null);
             $this->journal ??= new Journal($this->transport, $this->origin->root);
-            $this->journal->write($this->current, $level, $message, $context, $timeUs);
+            $this->journal->write($entry, $level, $message, $context, $timeUs);
             if ($this->processEnding) {
                 // Written by a destructor, or by another shutdown function: nothing else may come to send it.
                 $this->journal->flush();
             }
         }
+    }
+
+    /** @param array<array-key, mixed> $context */
+    private function isSettled(array $context): bool
+    {
+        $error = $this->settled?->get();
+
+        return $error !== null && in_array($error, $context, true);
     }
 
     /** Called first when the process ends, see shutdown.php. */

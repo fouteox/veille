@@ -31,6 +31,9 @@ The other pages of this documentation write `php artisan`, the command of Larave
 names in Symfony, after `php bin/console`. Where they write `storage/veille`, read `var/share/prod/veille`, with the
 name of your environment, or `var/veille` if `APP_SHARE_DIR` is not set.
 
+If you move from `php bin/console veille` to Docker, stop it and delete this folder with the data it holds. Otherwise,
+the package keeps sending there.
+
 ## On a server
 
 Run `php bin/console veille` with the process manager that already runs your Messenger workers, such as Supervisor or
@@ -93,24 +96,27 @@ defaults to the commit seen by the last `composer install`: set it empty to show
 
 ## Messages and scheduled tasks
 
-Veille shows the messages of Messenger as jobs, with the name of their class, and the transport as their queue. A
-message belongs to the trace of the request that sent it. The time that it waited is only known for its first attempt.
+Veille shows as jobs the messages that a worker of Messenger handles, with the name of their class, and the transport as
+their queue. A message belongs to the trace of the request that sent it. The time that it waited is only known for its
+first attempt. A message handled at once, without a transport or with `sync://`, is not a job: what it does counts in
+the request.
 
 The messages of Scheduler are scheduled tasks. If a schedule sends one to another transport, the worker of this
-transport then has a job. Veille reports a [task that did not run](alerts.md) when the worker of the scheduler starts
-again, under these conditions:
+transport then has a job. When the worker of the scheduler starts again, Veille reports a [task that did not
+run](alerts.md) if it has a cron expression without a jitter: Veille cannot know when a period or a random delay ends.
 
-- The task has a cron expression, without a jitter: nobody else knows when a period or a random delay ends.
+- If a schedule is `stateful`, as `default` is in new applications, these reports wait for the first task that the
+  worker runs. The missed tasks of this schedule have none: Symfony runs them itself when the worker starts again.
 - A task that keeps the worker for more than five minutes delays the others, and Veille then says that the scheduler has
   stopped. Send long tasks to a transport with its own worker, with `RedispatchMessage`.
 - If several workers share the schedules, Veille only sees that all of them stopped, not that one did. Prefer one worker
   for all the schedules: `messenger:consume scheduler_default scheduler_reports`.
 
-## What is recorded in the log
+## What Veille receives from the log
 
 Veille receives the lines that the application writes with Monolog, whatever the level of its handlers. Those of Symfony
-and Doctrine only count from a warning, and deprecations never do. The rest is the same as
-[everywhere](configuration.md#log-before-an-error).
+and Doctrine only count from a warning. Deprecations never do, nor do the exceptions that Symfony turns into a 4xx
+response. The rest is the same as [everywhere](configuration.md#log-before-an-error).
 
 ## What is not recorded
 
@@ -119,12 +125,15 @@ Besides [what no package records](limits.md#what-no-package-records):
 - A command that never ends, such as `messenger:consume`, unless an error stops it. One that waits for you, and a
   deployment command that succeeds, such as `cache:clear` or `doctrine:migrations:migrate`.
 - A message or a command killed by the system.
+- What a message does when `messenger:consume` has the option `--concurrency`, of Symfony 8.2: another process does the
+  work. Veille then sees neither its queries nor its real duration.
+- The wait and the trace of a message that its transport sends as XML, or, before Symfony 8.2, to an Amazon SQS FIFO
+  queue.
 - The queries of a connection that does not come from DoctrineBundle, and what uses PDO directly.
 - The outgoing requests of a client other than the services of Symfony, such as `HttpClient::create()` or Guzzle.
 - The user when `APP_SECRET` is empty, or when nothing in the request asked who the user is.
 - What happens before the package starts, such as an error in the configuration.
 - The visits that the cache of Symfony (`HttpCache`) answers alone.
-- The mails and the cache.
 
 A command that calls `exit()` counts as failed. On macOS, PHP needs the `sockets` extension, or an event larger than
 8 KiB is lost. Homebrew includes it.

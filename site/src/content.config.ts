@@ -4,7 +4,7 @@ import {glob, type Loader} from 'astro/loaders'
 import {defineCollection} from 'astro:content'
 import {readFile, realpath} from 'node:fs/promises'
 import {basename, relative} from 'node:path'
-import {descriptions} from './descriptions.ts'
+import {descriptions, titles} from './descriptions.ts'
 import {repository} from './links.ts'
 
 // Two links lead to the docs/ folder of the repository: docs/ in English, fr/docs/ to its French pages.
@@ -21,8 +21,17 @@ const documentation: Loader = {
         const title = /^# (.+)$/m.exec(await readFile(file, 'utf8'))?.[1]
         const editUrl = `${repository}/edit/main/${relative('..', file)}`
         const language = entry.id.startsWith('fr/') ? 'fr' : 'en'
-        const description = descriptions[basename(file, '.md')]?.[language]
-        return context.parseData({...entry, data: {...entry.data, title, description, editUrl}})
+        const name = basename(file, '.md')
+        const description = descriptions[name]?.[language]
+        const found = titles[name]?.[language]
+        const head =
+          found === undefined
+            ? []
+            : [
+                {tag: 'title', content: `${found} | Veille`},
+                {tag: 'meta', attrs: {property: 'og:title', content: found}}
+              ]
+        return context.parseData({...entry, data: {...entry.data, title, description, head, editUrl}})
       }
     })
 }

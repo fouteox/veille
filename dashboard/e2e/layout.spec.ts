@@ -1,7 +1,7 @@
 import type {Page, Route} from '@playwright/test'
 import {SEEN, line} from '#lib/testing.ts'
 import protocol from '../../protocol/v1.json' with {type: 'json'}
-import {chart, cost, event, issues, listed, occurrence, run, total, traffic} from './data.ts'
+import {before, chart, cost, event, issues, listed, occurrence, run, total, traffic} from './data.ts'
 import {attributes, expect, firstRow, settled, test} from './fixtures.ts'
 
 const minute = 60_000
@@ -153,7 +153,7 @@ test.describe('on a phone', () => {
         api.answers['issues/3'] = {
           issue: {...issues.exception, ...long},
           occurrences: [occurrence(word, {release: word})],
-          log: [line(word, 300)]
+          log: [before(line(word, 300), line(`${word} ${word}=1`, 300))]
         }
         api.answers['issues/6'] = {issue: {...issues.repeated, ...long}, occurrences: [occurrence(word)], log: []}
         api.answers['runs/job/3'] = [{...run(200, 5, '7'), release: word}]

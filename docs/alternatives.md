@@ -2,12 +2,14 @@
 
 Veille is an open source alternative to [Laravel Nightwatch](https://laravel.com/nightwatch) that you run on your own
 server. It is an independent project, not affiliated with Laravel. This page describes the other tools as they were in
-December 2026: check their own sites before you choose.
+January 2027: check their own sites before you choose.
 
 | Tool | Where it runs and keeps its data | Price and license |
 |---|---|---|
 | Veille | On your server, in SQLite | Free, MIT |
 | Nightwatch | On Laravel's servers, in the region that you choose | A free plan, then paid ones |
+| LaraOwl, self-hosted | On your server, with PostgreSQL, MySQL or MariaDB | Free, Apache 2.0 |
+| NightOwl | The data in your PostgreSQL, the dashboard on NightOwl's servers | Paid plans, and an MIT agent |
 | Pulse | In your application, with MySQL, MariaDB or PostgreSQL | Free, MIT |
 | Telescope | In your application, with its database or another one | Free, MIT |
 | Messenger Monitor | In your Symfony application, with its database | Free, MIT |
@@ -34,7 +36,50 @@ Choose Veille if:
 - what your application does must stay on your server;
 - you want neither a subscription nor a quota of events;
 - you also have applications in [Laravel for Go](laravel-go.md), [Laravel for Rust](laravel-rust.md) or
-  [Symfony](symfony.md): one Veille monitors them all.
+  [Symfony](symfony.md): one Veille monitors them all. Nightwatch only supports Laravel, but a [bundle by a third
+  party](https://packagist.org/packages/ondrejmirtes/nightwatch-bundle) sends it the data of your Symfony applications.
+
+## LaraOwl
+
+[LaraOwl](https://github.com/laraowl/laraowl) is the closest to Veille: it is open source, you host it yourself, and it
+monitors applications in Laravel for PHP, Laravel for Go and Laravel for Rust. It is a Laravel application, which you
+run with its database, a queue worker, a WebSocket server and a scheduler. It also exists as a paid hosted service.
+
+Choose LaraOwl if:
+
+- your team needs one account for each person, with roles;
+- you also want to follow your mail, your notifications and your cache, to check that your site answers, or to hear of
+  vulnerable packages;
+- you want your own thresholds, or to see which users met an error;
+- your application uses a version of Laravel older than 13.17, or of PHP older than 8.4.
+
+Choose Veille if:
+
+- you want a single program to host, without a database server;
+- you also have applications in [Symfony](symfony.md).
+
+## NightOwl
+
+[NightOwl](https://usenightowl.com) monitors your Laravel application with the package of Nightwatch, and keeps the data
+in a PostgreSQL database that you provide. Its dashboard is a hosted service, which connects to this database with the
+credentials that you give it: the database must be reachable from the internet. Its price does not depend on the number
+of events.
+
+Its [agent](https://packagist.org/packages/nightowl/agent) is open source and also works without this service. It then
+fills the database and sends alerts, but has no dashboard.
+
+Choose NightOwl if:
+
+- you want to keep the data without hosting the dashboard;
+- your team needs one account for each person, or wants to assign issues;
+- you also want to follow your mail, your notifications and your cache, or to set your own thresholds;
+- your application uses a version of Laravel older than 13.17, or of PHP older than 8.4.
+
+Choose Veille if:
+
+- the dashboard must also stay on your server, or your database must not be open to the internet;
+- you do not want a subscription;
+- you also have applications in Laravel for Go, Laravel for Rust or Symfony.
 
 ## Pulse
 

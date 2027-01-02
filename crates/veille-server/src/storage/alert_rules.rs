@@ -154,10 +154,10 @@ pub fn forget_issues(tx: &Transaction) -> Result<()> {
     let oldest = format!("SELECT min(created_at) {waiting}");
     if let Some(oldest) = tx.query_row(&oldest, [], |row| row.get::<_, Option<u64>>(0))? {
         tx.execute(&format!("DELETE {waiting}"), [])?;
-        // An issue is told within minutes.
+        // All those that it could tell, even if some of them were told before: no alert may be lost.
         tx.execute(
             "UPDATE issue SET announced = 0 WHERE raised_us > ?1",
-            [oldest.saturating_sub(HOUR) * 1_000_000],
+            [oldest.saturating_sub(DAY) * 1_000_000],
         )?;
     }
     Ok(())

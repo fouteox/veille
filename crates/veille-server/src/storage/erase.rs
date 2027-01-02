@@ -20,15 +20,18 @@ pub fn erase_issue(files: &Files, now: u64, id: u32) -> Result<bool> {
     }
     let mut entries = occurrences(files, id)?;
     erase_entries(files, &entries, 0)?;
-    // What arrived in the meantime goes as well: new occurrences, and late lines of the first ones. It is in the files
-    // received since then, or in the one before when the day has just begun.
+    // What arrived in the meantime goes as well. It is in the files received since then, or in the one before when the
+    // day has just begun.
     let recent = (now / DAY).saturating_sub(1);
-    entries.extend(occurrences(files, id)?);
-    erase_entries(files, &entries, recent)?;
+    let more = occurrences(files, id)?;
+    erase_entries(files, &more, recent)?;
+    entries.extend(more);
     let mut durable = files.write_durable()?;
     // For the last ones, the tracking of the issues waits: it would file them under an issue that leaves without them.
     let tx = durable.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    erase_entries(files, &occurrences(files, id)?, recent)?;
+    let last = occurrences(files, id)?;
+    erase_entries(files, &last, recent)?;
+    entries.extend(last);
     // A slow request or an N+1 also holds the last error of its entry, but not which issue it is. It can do without.
     tx.execute(
         "UPDATE issue SET message = '', stack = '' WHERE type IN (3, 4) AND message || stack <> ''",
@@ -38,6 +41,8 @@ pub fn erase_issue(files: &Files, now: u64, id: u32) -> Result<bool> {
     alert_rules::forget_issues(&tx)?;
     files::to_clean(&tx)?;
     tx.commit()?;
+    // Lines and details can arrive after their entry, and nothing else knows it any more.
+    erase_entries(files, &entries, recent)?;
     Ok(true)
 }
 

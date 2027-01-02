@@ -398,6 +398,28 @@ fn what_arrives_during_an_erasure_goes_with_it() {
 }
 
 #[test]
+fn a_line_that_arrives_at_the_end_of_an_erasure_goes_with_it() {
+    let mut store = Store::new();
+    store.receive(vec![refusal(NOW)]);
+    let id = store.issue_of("Refused");
+    let files = Files::open(store.folder.path().into()).unwrap();
+    // The entry has left, but the issue not yet.
+    let held = store.files.write_durable().unwrap();
+    held.execute_batch("BEGIN IMMEDIATE").unwrap();
+    thread::scope(|scope| {
+        let erased = scope.spawn(|| erase_issue(&files, NOW, id).unwrap());
+        while !store.trace(NOW).is_empty() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        thread::sleep(Duration::from_millis(500));
+        store.insert(vec![logged(NOW, NOW, level::INFO, CUSTOMER)]);
+        held.execute_batch("ROLLBACK").unwrap();
+        assert!(erased.join().unwrap());
+    });
+    assert!(store.log_of("").is_empty());
+}
+
+#[test]
 fn an_error_sent_on_its_own_takes_the_lines_of_its_entry() {
     let mut store = Store::new();
     let error = Event {

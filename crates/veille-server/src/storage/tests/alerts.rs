@@ -648,7 +648,8 @@ fn every_channel_has_its_own_copy() {
 fn an_erased_issue_leaves_the_messages_that_wait() {
     let mut store = Store::new();
     let named = error(NOW, ["Refused", "Invoice of Ana Smith", "app/A.php:1"]);
-    store.receive(vec![named, error(NOW, ["Other", "", ""])]);
+    // A relay can keep an error for hours before it reaches Veille.
+    store.receive(vec![named, error(NOW - 5 * HOUR, ["Other", "", ""])]);
     let about = Subject::default();
     let write = |store: &Store| {
         alert_rules::write_alerts(&store.files, store.now, 0, &["sent", "removed"], &about).unwrap()

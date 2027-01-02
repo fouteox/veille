@@ -135,13 +135,17 @@ pub fn track(files: &Files, now_us: u64, started: u64, closed: u64) -> Result<()
     }
     raise_slow_requests(files, &db, now, closed)?;
     outbox::expire(&db, now)?;
+    let oldest = now.saturating_sub(HOURS_KEPT_DAYS * DAY) * SECOND;
     db.execute(
         "DELETE FROM issue WHERE last_us < ?1
          OR id IN (SELECT id FROM issue ORDER BY last_us DESC LIMIT -1 OFFSET ?2)",
-        params![
-            now.saturating_sub(HOURS_KEPT_DAYS * DAY) * SECOND,
-            MAX_ISSUES
-        ],
+        params![oldest, MAX_ISSUES],
+    )?;
+    // The run alone is not enough: some packages announce nothing before a task is due, which can take a year.
+    db.execute(
+        "DELETE FROM schedule WHERE start_us < ?1
+         AND NOT EXISTS (SELECT 1 FROM json_each(tasks) WHERE value ->> 1 >= ?1 / 1000000)",
+        [oldest],
     )?;
     Ok(())
 }

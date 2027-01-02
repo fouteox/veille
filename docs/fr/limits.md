@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob f6fdd8deb583bdc4b040c9637d61a6c3bd6eaea9 -->
+<!-- Translated from docs/limits.md, git blob b31cd48c040ca77b7f4e41eb7eae9a6c404799c7 -->
 
 # Limites connues
 
@@ -66,6 +66,9 @@ Go](laravel-go.md#ce-qui-nest-pas-enregistré), [Laravel for Rust](laravel-rust.
 - Avec un taux d'échantillonnage inférieur à 100 %, le p95 des requêtes SQL et des appels sortants (95 % sont plus
   rapides) est trop élevé, car les traces lentes sont toujours gardées. Les totaux, les erreurs et les moyennes sont
   corrigés.
+- Un p95 est connu à 1 % près : une route dont le p95 se situe entre 1 et 1,01 seconde peut ne pas devenir un problème.
+- Un paquet mesure 71 minutes au plus. Un job, une commande ou une tâche qui dure plus longtemps affiche « 1 h 11 min
+  ou plus ». Les moyennes, le p95 et les totaux le comptent pour 71 minutes, sans le dire.
 - L'attente d'une file couvre tous les serveurs ensemble.
 - Avec trop de routes, de jobs ou de requêtes SQL différents, une liste prend plus de cinq secondes et affiche une erreur
   jusqu'à leur expiration. Cela arrive quand les noms contiennent une valeur variable.

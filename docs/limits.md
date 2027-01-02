@@ -58,6 +58,9 @@ package does not record.
 - The Log screen searches a number as a whole: `290` does not find `290255`. It ignores the case, but not the accents.
 - With a sampling rate below 100%, the p95 of queries and outgoing requests (95% are faster) is too high, because slow
   traces are always kept. The totals, the errors and the means are corrected.
+- A p95 is accurate to 1%: a route whose p95 is between 1 and 1.01 seconds may not become an issue.
+- A package measures 71 minutes at most. A job, command or task that takes longer shows "1h 11m or more". The means, the
+  p95 and the totals count it for 71 minutes, without saying so.
 - The wait of a queue covers all servers together.
 - With too many different routes, jobs or queries, a list takes over five seconds and shows an error until they expire.
   This happens when names contain a variable value.

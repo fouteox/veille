@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob 49f01a6d945f4a47f9f0144743e008150dc8284e -->
+<!-- Translated from docs/personal-data.md, git blob 3d8ed1aeb002176b1e4c5e30e5c0f0c3495e1008 -->
 
 # Données personnelles
 
@@ -14,7 +14,7 @@ un conseil juridique.
 | Le message d'une erreur, [masqué](configuration.md#le-masquage-des-messages) : un nom sans guillemets y reste visible | Sauf avec `VEILLE_MASK_MESSAGES=true` | Avec l'erreur, la durée de conservation. Avec un problème, 90 jours après sa dernière occurrence |
 | Les 20 dernières lignes du journal avant une erreur, masquées de la même façon | Sauf avec `VEILLE_MASK_MESSAGES=true` | La durée de conservation |
 | [Tout le journal](configuration.md#tout-le-journal), où les nombres jusqu'à huit chiffres, comme le numéro d'un utilisateur, restent aussi visibles | Avec `VEILLE_LOGS=true` | La durée de conservation |
-| Le nom du serveur, et ceux des routes, des files, des commandes et des tâches, que choisit votre code | Toujours | Jusqu'à 90 jours après leur dernier usage |
+| Le nom du serveur, et ceux des routes, des files, des commandes et des tâches, que choisit votre code | Toujours | Jusqu'à 90 jours après leur dernier usage, ou après la dernière date où une tâche était attendue |
 
 La durée de conservation est `VEILLE_RETENTION_DAYS`, 7 jours par défaut, et le jour en cours. Vos
 [sauvegardes](maintenance.md#sauvegarder) gardent leur propre copie.

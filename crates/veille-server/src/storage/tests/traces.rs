@@ -76,6 +76,8 @@ fn a_trace_leads_to_the_issues_of_its_entries() {
         sent(query(NOW - 3, 9)),
         sent(job(error(NOW - 2, ["Refused", "no", "app/A.php:1"]))),
         sent(entry(NOW - 1, 7)),
+        // The same error at another place, in another trace.
+        error(NOW, ["Refused", "no", "app/B.php:1"]),
     ]);
     let issues = |store: &Store| {
         let entries = store.trace(9).into_iter();
@@ -177,7 +179,7 @@ fn long_names_of_queues_and_servers_do_not_make_a_trace_unreadable() {
 }
 
 #[test]
-fn the_lines_of_the_log_follow_the_entries_without_any_sum() {
+fn the_lines_of_the_log_follow_the_entries() {
     let mut store = Store::new();
     store.insert(vec![
         refusal(NOW),
@@ -197,8 +199,4 @@ fn the_lines_of_the_log_follow_the_entries_without_any_sum() {
             json!(["query", 200, "select 9"]),
         ]
     );
-    let day = store.files.read_day(NOW / DAY).unwrap();
-    let sums = "SELECT json_group_array(kind) FROM (SELECT DISTINCT kind FROM minute)";
-    let sums = day.query_row(sums, [], |row| row.get::<_, String>(0));
-    assert_eq!(sums.unwrap(), "[0,1,4]");
 }

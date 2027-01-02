@@ -91,6 +91,48 @@ async fn a_frozen_channel_keeps_its_messages_in_order_and_drops_stale_ones() {
     task.abort();
 }
 
+/// Its disk is full until then: a message that left cannot be removed.
+struct Full {
+    waiting: Waiting,
+    until: Instant,
+}
+
+impl Outbox for Full {
+    fn next_alert(
+        &self,
+        channel: &'static str,
+        after: Place,
+    ) -> BoxFuture<'_, Result<Option<Message>>> {
+        self.waiting.next_alert(channel, after)
+    }
+    fn alert_sent<'a>(&'a self, sent: &'a Message) -> BoxFuture<'a, Result<()>> {
+        if Instant::now() < self.until {
+            return Box::pin(async { bail!("the disk is full") });
+        }
+        self.waiting.alert_sent(sent)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_message_that_a_full_disk_keeps_in_the_queue_leaves_once() {
+    let outbox = Arc::new(Full {
+        waiting: Waiting(Mutex::new(vec![message(1, now()), message(2, now())])),
+        until: Instant::now() + Duration::from_hours(1),
+    });
+    let channel = Arc::new(Frozen {
+        until: Instant::now(),
+        attempts: Mutex::default(),
+        sent: Mutex::default(),
+    });
+    let task = tokio::spawn(drain(channel.clone(), outbox.clone(), Arc::default()));
+    sleep(Duration::from_mins(59)).await;
+    assert_eq!(*channel.sent.lock().unwrap(), [1]);
+    sleep(Duration::from_mins(12)).await;
+    assert_eq!(*channel.sent.lock().unwrap(), [1, 2]);
+    assert!(outbox.waiting.0.lock().unwrap().is_empty());
+    task.abort();
+}
+
 /// Takes one message every eleven seconds, and refuses the others.
 struct Limited {
     ready: Mutex<Instant>,
@@ -393,7 +435,11 @@ async fn no_error_shows_the_secret_of_a_channel() {
     let mailer = mail("smtp://me:secret@127.0.0.1:1", "a@b.test", None).unwrap();
     for channel in [&closed as &dyn Channel, &mailer] {
         let error = channel.send(&message(1, now())).await.unwrap_err();
-        assert!(!format!("{error:#} {error:?}").contains("secret"));
+        let shown = format!("{error:#} {error:?}");
+        assert!(
+            shown.contains("refused") && !shown.contains("secret"),
+            "{shown}"
+        );
     }
     let garbled = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("smtp://{}", garbled.local_addr().unwrap());

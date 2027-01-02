@@ -439,6 +439,22 @@ fn a_wrong_setting_is_named_without_its_secret() {
 }
 
 #[test]
+fn a_start_refused_for_a_port_keeps_the_losses_of_the_agents() {
+    let taken = TcpListener::bind("localhost:0").unwrap();
+    // A name takes a moment to be resolved: the socket would be read meanwhile.
+    let address = format!("localhost:{}", taken.local_addr().unwrap().port());
+    for port in ["VEILLE_LISTEN", "VEILLE_RELAY_LISTEN"] {
+        let veille = Installation::bare().with(port, &address);
+        fs::create_dir(veille.path("run")).unwrap();
+        let losses = veille.path("run/events.sock.lost");
+        fs::write(&losses, 4_u32.to_be_bytes()).unwrap();
+        let error = refusal(&veille);
+        assert!(error.contains(port), "{error}");
+        assert_eq!(fs::read(&losses).unwrap(), 4_u32.to_be_bytes());
+    }
+}
+
+#[test]
 fn an_empty_setting_is_an_absent_one() {
     let veille = Installation::bare()
         .with("VEILLE_LISTEN", "")

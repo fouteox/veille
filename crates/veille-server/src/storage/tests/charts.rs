@@ -32,17 +32,17 @@ fn a_list_and_its_chart_count_the_same_period() {
         assert_eq!(hits(List::NPlusOne, "entries"), expected, "{period:?}");
         let slow = store.list_of(List::SlowRequests, period).len() as u64;
         assert_eq!(slow, expected, "{period:?}");
-        for curve in [
-            Curve::Routes,
-            Curve::SlowRequests,
-            Curve::NPlusOne,
-            Curve::Exceptions,
+        for (curve, key, errors) in [
+            (Curve::Routes, Some(1), expected),
+            // Only the routes and the jobs tell their failures apart.
+            (Curve::SlowRequests, None, 0),
+            (Curve::NPlusOne, None, 0),
+            (Curve::Exceptions, None, 0),
         ] {
-            let total = store.total(curve, None, period);
-            assert_eq!(total, expected, "{curve:?} {period:?}");
+            let points = store.points(curve, key, period).into_iter();
+            let sums = points.fold((0, 0), |sums, p| (sums.0 + p.1, sums.1 + p.2));
+            assert_eq!(sums, (expected, errors), "{curve:?} {period:?}");
         }
-        let errors = store.points(Curve::Routes, Some(1), period);
-        assert_eq!(errors.iter().map(|p| p.2).sum::<u64>(), expected);
     }
     // The routes and the queries have their hours. The events only have the kept days.
     let month = |curve| store.total(curve, None, Period::Month);

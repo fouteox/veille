@@ -7,7 +7,14 @@ use super::{
     *,
 };
 use crate::protocol::Loss;
-use std::{cell::Cell, fs, mem, sync::atomic::Ordering};
+use std::{
+    cell::Cell,
+    fs::{self, Permissions},
+    mem,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::atomic::Ordering,
+};
 
 #[test]
 fn a_replayed_batch_is_written_once_and_known_after_a_restart() {
@@ -332,6 +339,22 @@ fn a_day_that_cannot_be_created_does_not_condemn_the_one_before() {
     assert_eq!(store.files.days().unwrap().len(), 2);
 }
 
+/// A backup copied back by another account. For root, every file can be written.
+#[test]
+fn a_day_is_written_again_once_its_rights_are_repaired() {
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW, 7)]);
+    let day = store.folder.path().join(format!("days/{}.db", NOW / DAY));
+    let allow = |mode| fs::set_permissions(&day, Permissions::from_mode(mode)).unwrap();
+    allow(0o444);
+    store.writer = Writer::open(&store.files, NOW).unwrap();
+    let batches = [queued(9, 1)];
+    let _ = store.write(NOW, &batches);
+    allow(0o600);
+    store.write(NOW, &batches).unwrap();
+    assert_eq!(store.list(List::Routes)[0]["hits"], 2);
+}
+
 #[test]
 fn a_damaged_durable_file_does_not_stop_the_events_of_the_next_day() {
     for damage in DAMAGES {
@@ -467,4 +490,25 @@ fn one_unreadable_page_stops_neither_the_issues_nor_the_hours() {
         assert_eq!(store.files.days().unwrap(), [day + 1, day + 2], "{table}");
         assert_eq!(store.issues(State::Todo)[0]["exception_class"], "Other");
     }
+}
+
+#[test]
+fn a_file_of_a_newer_veille_is_named_and_left_as_it_is() {
+    let mut store = Store::new();
+    store.insert(vec![entry(NOW, 1)]);
+    let refused = |file: &Path, open: &dyn Fn() -> Result<()>| {
+        let db = Connection::open(file).unwrap();
+        db.pragma_update(None, "user_version", 99).unwrap();
+        let error = open().unwrap_err().to_string();
+        let name = file.file_name().unwrap().to_str().unwrap();
+        assert!(error.contains(name) && error.contains("newer"), "{error}");
+        let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0));
+        assert_eq!(version.unwrap(), 99);
+    };
+    let folder = store.folder.path();
+    let day = folder.join(format!("days/{}.db", NOW / DAY));
+    refused(&day, &|| store.files.write_day(NOW / DAY).map(drop));
+    refused(&folder.join("veille.db"), &|| {
+        Files::open(folder.into()).map(drop)
+    });
 }

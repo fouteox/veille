@@ -7,7 +7,7 @@ use crate::clock::DAY;
 use anyhow::{Context, Result, bail};
 use nix::sys::statvfs::statvfs;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
-use rusqlite_migration::{M, Migrations};
+use rusqlite_migration::{Error, M, MigrationDefinitionError, Migrations};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -31,7 +31,7 @@ static DURABLE_FILE: Migrations =
 const DAYS: &str = "days";
 
 pub struct Files {
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// Room that the events leave to the rest of the machine. In bytes.
     pub kept_free: u128,
     /// The last time without this room. In seconds.
@@ -51,7 +51,7 @@ impl Files {
             today_damaged: AtomicBool::default(),
         };
         create(&files.durable(), &DURABLE_FILE)?;
-        DURABLE_FILE.to_latest(&mut files.write_durable()?)?;
+        migrate(&files.durable(), &DURABLE_FILE, &mut files.write_durable()?)?;
         Ok(files)
     }
 
@@ -135,7 +135,7 @@ impl Files {
         // Without its tables, a file is damaged. The migration would make an empty day of it.
         db.prepare("SELECT 1 FROM entry")?;
         // An older Veille may have begun this day. The other days are never changed.
-        DAY_FILE.to_latest(&mut db)?;
+        migrate(&self.day(day), &DAY_FILE, &mut db)?;
         Ok(db)
     }
 
@@ -295,6 +295,16 @@ fn create(path: &Path, migrations: &Migrations) -> Result<()> {
     db.close().map_err(|(_, error)| error)?;
     fs::rename(draft, path)?;
     Ok(())
+}
+
+fn migrate(path: &Path, migrations: &Migrations, db: &mut Connection) -> Result<()> {
+    match migrations.to_latest(db) {
+        Err(Error::MigrationDefinition(MigrationDefinitionError::DatabaseTooFarAhead)) => bail!(
+            "{}: a newer Veille wrote this file. Start that version again, or restore a backup",
+            path.display()
+        ),
+        migrated => Ok(migrated?),
+    }
 }
 
 fn write(path: &Path) -> Result<Connection> {

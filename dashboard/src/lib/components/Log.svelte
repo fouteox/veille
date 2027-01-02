@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type {LogLine} from '#lib/api/schemas.ts'
+  import type {LineBefore} from '#lib/api/schemas.ts'
   import {m} from '#lib/paraglide/messages.js'
   import Level from './Level.svelte'
   import Sql from './Sql.svelte'
@@ -7,24 +7,25 @@
   // The closest to the error say the most.
   const LAST = 5
 
-  let {lines}: {lines: LogLine[]} = $props()
-  let whole = $state(false)
+  let {lines}: {lines: LineBefore[]} = $props()
+  let unfolded = $state(false)
 </script>
 
 <div>
   <h2>{m.log_title()}</h2>
   <ol>
-    {#each whole ? lines : lines.slice(-LAST) as line (line)}
+    {#each unfolded ? lines : lines.slice(-LAST) as line (line)}
+      {const said = $derived(line.whole ?? line)}
       <li>
         <span>{m.date_clock({at: line.start_us / 1000})}</span>
         <Level level={line.level} />
-        <div><Sql text={line.message} cut={line.cut} /></div>
+        <div><Sql text={said.message} cut={said.cut} /></div>
       </li>
     {/each}
   </ol>
   {#if lines.length > LAST}
-    <button class="link" aria-expanded={whole} onclick={() => (whole = !whole)}>
-      {whole ? m.log_less() : m.log_more({count: lines.length})}
+    <button class="link" aria-expanded={unfolded} onclick={() => (unfolded = !unfolded)}>
+      {unfolded ? m.log_less() : m.log_more({count: lines.length})}
     </button>
   {/if}
 </div>

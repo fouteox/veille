@@ -48,6 +48,14 @@ fn an_error_only_comes_back_with_a_version_met_after_the_choice() {
 }
 
 #[test]
+fn an_issue_that_waits_holds_back_no_other_one() {
+    let mut store = Store::waiting(refusal);
+    let elsewhere = error(store.now, ["Refused", "no", "app/B.php:1"]);
+    store.receive(vec![released("v1", elsewhere)]);
+    assert_eq!(store.todo().len(), 1);
+}
+
+#[test]
 fn going_back_to_a_former_version_is_not_a_deployment() {
     let mut store = Store::new();
     store.receive(vec![released("v1", entry(NOW, 7))]);
@@ -94,6 +102,15 @@ fn an_error_of_the_new_version_is_found_among_later_ones_of_the_former() {
 }
 
 #[test]
+fn a_version_is_met_in_a_day_that_started_without_any_entry() {
+    let mut store = Store::waiting(refusal);
+    store.now += DAY;
+    store.receive(vec![logged(store.now, 9, level::INFO, "Import started")]);
+    store.receive(vec![released("v2", entry(store.now, 7))]);
+    assert_eq!(store.standing(), json!(["resolved", false, 5]));
+}
+
+#[test]
 fn an_error_of_an_unknown_version_comes_back_at_once() {
     let mut store = Store::waiting(refusal);
     store.receive(vec![refusal(store.now)]);
@@ -131,12 +148,16 @@ fn a_slow_route_is_judged_from_the_deployment_it_waits_for() {
     let mut store = Store::waiting(slow);
     store.receive(vec![released("v1", slow(store.now)); 50]);
     store.now += HOUR + 30;
-    let at = store.now;
-    // Five slow ones among a hundred requests: fine, despite the fifty of the version before.
-    let quick = vec![released("v2", entry(at, 7)); 100];
-    store.receive([vec![released("v2", slow(at)); 5], quick].concat());
+    // Five slow ones among a hundred requests: fine, despite the fifty of the version before. The next version does not
+    // hide the quick ones.
+    let quick = vec![released("v2", entry(store.now, 7)); 100];
+    store.now += MINUTE;
+    let late = vec![released("v2", slow(store.now)); 5];
+    store.now += MINUTE;
+    let next = released("v3", entry(store.now, 8));
+    store.receive([quick, late, vec![next]].concat());
     assert_eq!(store.standing(), json!(["resolved", false, 60]));
-    store.receive(vec![released("v2", slow(at)); 5]);
+    store.receive(vec![released("v2", slow(store.now)); 5]);
     assert_eq!(store.standing(), json!(["todo", true, 65]));
 }
 
@@ -178,8 +199,12 @@ fn a_version_is_known_among_many_servers_of_the_next_one() {
 #[test]
 fn the_versions_of_the_kept_days_are_known_after_an_update_of_veille() {
     let mut store = Store::new();
+    // Only known by an issue: its file is gone.
+    store.now = NOW - 30 * DAY;
+    store.receive(vec![released("oldest", refusal(store.now))]);
     // Healthy, and replaced days ago.
     store.now = NOW - 3 * DAY;
+    store.refresh();
     store.receive(vec![released("old", entry(store.now, 7))]);
     store.now = NOW;
     // Healthy today, this one is in no issue.
@@ -191,13 +216,13 @@ fn the_versions_of_the_kept_days_are_known_after_an_update_of_veille() {
     store.update();
     store.choose(Choice::NextDeployment);
     assert_eq!(store.issues(State::Resolved)[0]["newest_release"], "v1");
-    store.now += 60;
-    for release in ["old", "v0", "v1", "v2"] {
+    store.now += DAY;
+    for release in ["oldest", "old", "v0", "v1", "v2"] {
         store.receive(vec![released(release, refusal(store.now))]);
     }
-    assert_eq!(store.standing(), json!(["next_deployment", false, 6]));
+    assert_eq!(store.standing(), json!(["next_deployment", false, 8]));
     store.receive(vec![released("v3", refusal(store.now))]);
-    assert_eq!(store.standing(), json!(["todo", true, 7]));
+    assert_eq!(store.standing(), json!(["todo", true, 9]));
 }
 
 #[test]

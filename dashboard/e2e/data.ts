@@ -8,6 +8,8 @@ import type {
   Issues,
   ListedIssue,
   LiveCounts,
+  LineBefore,
+  LogLine,
   LogPage,
   Occurrence,
   Runs,
@@ -181,6 +183,9 @@ export const logged = (
   trace_id: trace
 })
 
+/** A line that came with an error, and the same one in the whole log. */
+export const before = (line: LogLine, whole: LogLine | null = null): LineBefore => ({...line, whole})
+
 /** What each address answers. The state of the issues is part of their address, the rest of a query is not. */
 export const answers = (): Record<string, unknown> => ({
   'issues?state=todo': listed(Object.values(issues)),
@@ -193,9 +198,12 @@ export const answers = (): Record<string, unknown> => ({
       occurrence('another', {kind: 'job', label: 'App\\Jobs\\Send', flags: 4, repeats: 3, trace_id: null})
     ],
     log: [
-      ...['Cart opened', 'Order received', 'Card read', 'Address checked'].map(text => neutral.line(text)),
-      neutral.line('Bank called again', 250),
-      {...neutral.line('Stock is low, one left', 300), cut: true}
+      ...['Cart opened', 'Order received', 'Card read', 'Address checked'].map(text => before(neutral.line(text))),
+      before(neutral.line('Bank called again', 250), {
+        ...neutral.line('Bank called again order=290255', 250),
+        cut: true
+      }),
+      before({...neutral.line('Stock is low, one left', 300), cut: true})
     ]
   },
   'issues/4': {issue: issues.failure, occurrences: [], log: []},

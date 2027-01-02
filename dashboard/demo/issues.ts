@@ -96,7 +96,10 @@ export function detailsOfIssue(source: Source, issue: Issue, span: Span): InferI
       last?.failed === true
         ? detailsOf(last)
             .filter(isLog)
-            .map(line => lineOf(last, masked(line)))
+            .map(line => ({
+              ...lineOf(last, masked(line)),
+              whole: source.application.logs === true ? lineOf(last, line) : null
+            }))
         : []
   }
 }

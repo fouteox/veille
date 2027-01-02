@@ -122,6 +122,8 @@ fn a_long_stop_does_not_make_an_issue_of_every_hourly_task() {
         let mut store = Store::new();
         let back = THIS_HOUR + 5 * HOUR + minutes * MINUTE;
         store.now = back + 60;
+        // The day already has events, but no run.
+        store.receive(vec![entry(THIS_HOUR, 7)]);
         store.receive_schedule(&[(THIS_HOUR, &before)]);
         store.receive_schedule(&[(back, &after)]);
         assert_eq!(

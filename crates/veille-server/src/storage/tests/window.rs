@@ -116,3 +116,23 @@ fn the_log_of_an_issue_is_found_without_reading_its_day() {
     assert!(plan.contains(index), "{plan}");
     assert!(!plan.contains("SCAN"), "{plan}");
 }
+
+#[test]
+fn the_page_of_an_error_does_not_read_the_slow_requests_nor_the_repeated_queries() {
+    let mut store = Store::new();
+    store.receive(vec![refusal(NOW - 60)]);
+    let steps = |store: &Store| {
+        let window = store.reader().occurrences(1, Period::Day).unwrap();
+        let sql = include_str!("../queries/occurrences.sql");
+        let mut occurrences = window.db.prepare(sql).unwrap();
+        let found = occurrences.query_map([], |_| Ok(())).unwrap().count();
+        assert_eq!(found, 1);
+        occurrences.get_status(rusqlite::StatementStatus::VmStep)
+    };
+    let alone = steps(&store);
+    let others = (0..100).flat_map(|_| [slow(NOW - 90), issues::repeated(NOW - 90)]);
+    store.insert(others.collect());
+    // SQLite still goes over the index of the others, in 8 steps each. Reading them takes 32.
+    let more = steps(&store) - alone;
+    assert!(more < 200 * 16, "{more}");
+}

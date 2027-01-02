@@ -1,7 +1,12 @@
 use super::*;
 
 /// Enough lines for several blocks, with the number of each.
-const MANY: u64 = 15_000;
+const MANY: u64 = 2_000;
+
+/// Long, so that few lines make several blocks.
+fn order(n: u64) -> String {
+    format!("Order {} paid with {n:<300x}", 100_000 + n)
+}
 
 fn found(page: &LogPage) -> Vec<&str> {
     let lines = page.lines.iter();
@@ -37,10 +42,7 @@ impl Store {
     fn log_many(&mut self, by: usize) {
         let numbers = (1..=MANY).collect::<Vec<_>>();
         for numbers in numbers.chunks(by) {
-            let line = |n: &u64| {
-                let text = format!("Order {} paid with {n:x}", 100_000 + n);
-                logged(NOW - 3600 + n / 10, *n, level::INFO, &text)
-            };
+            let line = |n: &u64| logged(NOW - 3600 + n / 10, *n, level::INFO, &order(*n));
             self.insert(numbers.iter().map(line).collect());
         }
     }
@@ -94,14 +96,15 @@ fn a_search_finds_the_lines_that_hold_its_words() {
             "Order 290255 paid"
         ]
     );
-    let severe = store.search(&Search {
-        level: level::WARNING,
-        ..Search::default()
-    });
-    assert_eq!(
-        found(&severe),
-        ["ORDER 290255 refused", "Order 1290255 is late"]
-    );
+    let from = |level| {
+        let page = store.search(&Search {
+            level,
+            ..Search::default()
+        });
+        page.lines.len()
+    };
+    let levels = [level::INFO, level::WARNING, level::ERROR, level::CRITICAL];
+    assert_eq!(levels.map(from), [3, 2, 1, 0]);
     assert!(store.look_for("absent").any);
     // Each text would add its own sum to every minute.
     let day = store.files.read_day(NOW / DAY).unwrap();
@@ -141,21 +144,23 @@ fn a_search_stays_in_its_period() {
 
 #[test]
 fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
-    // One line for each write, then many of them.
-    for by in [7, 5_000] {
+    // So few lines in each write that the number of blocks decides, then their size.
+    for by in [2, 700] {
         let mut store = Store::new();
         store.log_many(by);
         let blocks = store.blocks();
         assert_eq!(blocks.iter().map(|(lines, _)| lines).sum::<u64>(), MANY);
-        assert!(blocks.iter().filter(|(_, finished)| *finished).count() >= 2);
-        assert!(blocks.len() < 300, "{}", blocks.len());
+        let finished = blocks.iter().filter(|(_, finished)| *finished).count();
+        let open = blocks.len() - finished;
+        // All of them hold 600 KB, and a finished one 256.
+        assert_eq!(finished, 2);
+        assert!(open <= 256, "{open}");
+        // A small write leaves the previous ones as they are: to gather them each time would cost far more.
+        assert_eq!(open > 1, by == 2, "{open}");
 
         for n in [1, MANY / 2, MANY] {
             let page = store.look_for(&format!("ORDER {}", 100_000 + n));
-            assert_eq!(
-                found(&page),
-                [format!("Order {} paid with {n:x}", 100_000 + n)]
-            );
+            assert_eq!(found(&page), [order(n)]);
             assert_eq!(store.trace(n).len(), 1);
         }
         assert!(store.look_for("paid absent").lines.is_empty());
@@ -165,7 +170,7 @@ fn small_writes_are_gathered_in_finished_blocks_without_losing_a_line() {
 #[test]
 fn a_search_goes_on_from_where_it_stopped() {
     let mut store = Store::new();
-    store.log_many(1000);
+    store.log_many(200);
     store.now += DAY;
     store.insert(vec![logged(store.now - 1, 1, level::INFO, "Order 1 paid")]);
     let search = |q: &str| Search {
@@ -202,14 +207,14 @@ fn a_search_goes_on_while_its_lines_are_gathered() {
         ..Search::default()
     };
     search.before = store.search(&search).next;
-    store.log_many(5_000);
+    store.log_many(700);
     assert_eq!(store.search(&search).lines.len(), 50);
 }
 
 #[test]
 fn a_block_that_lacks_what_is_wanted_is_not_read() {
     let mut store = Store::new();
-    store.log_many(5_000);
+    store.log_many(700);
     let day = store.files.write_day(NOW / DAY).unwrap();
     // To read it would be an error.
     day.execute("UPDATE line SET block = 9 WHERE filter IS NOT NULL", [])
@@ -238,7 +243,7 @@ fn a_damaged_block_only_hides_its_own_lines() {
         .unwrap();
     assert_eq!(found(&store.look_for("")), ["second"]);
     assert_eq!(store.trace(1).len(), 1);
-    store.log_many(5000);
+    store.log_many(700);
     assert_eq!(found(&store.look_for("second")), ["second"]);
 }
 
@@ -289,8 +294,9 @@ fn a_trace_shows_every_line_of_its_log_once() {
         logged(NOW - 2, 9, level::ERROR, "No stock"),
         logged(NOW, 8, level::INFO, "Another trace"),
     ]);
+    let trace = store.trace(9);
     assert_eq!(
-        pick_all(&store.trace(9), ["kind", "flags", "status", "label"]),
+        pick_all(&trace, ["kind", "flags", "status", "label"]),
         [
             json!(["request", FAILED, 500, "GET /1"]),
             json!(["log", DETAIL, 400, "No stock"]),
@@ -298,6 +304,10 @@ fn a_trace_shows_every_line_of_its_log_once() {
             json!(["query", DETAIL, 200, "select 9"]),
         ]
     );
+    // The dashboard puts a line under its entry, and gives the same text to those of the same key.
+    let known = ["entry_id", "key"];
+    let second = key("Order 290255 received").to_string();
+    assert_eq!(pick(&trace[2], known), json!(["7", second]));
     // Without any entry, whatever the day.
     store.now += 3 * DAY;
     assert_eq!(
@@ -319,6 +329,19 @@ fn a_job_that_took_days_keeps_its_first_lines() {
         pick_all(&store.trace(9), ["label"]),
         [json!(["GET /1"]), json!(["Import started"])]
     );
+}
+
+#[test]
+fn a_trace_dated_tomorrow_by_its_machine_keeps_its_lines() {
+    let mut store = Store::new();
+    store.insert(vec![
+        Event {
+            trace_id: 9,
+            ..entry(NOW + DAY, 1)
+        },
+        logged(NOW + DAY, 9, level::INFO, "Ahead"),
+    ]);
+    assert_eq!(store.trace(9).len(), 2);
 }
 
 #[test]

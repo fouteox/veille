@@ -51,12 +51,17 @@ pub async fn run(settings: Settings, socket: AgentSocket, mut stop: Requests) ->
         intake.counters.subscribe(),
         rounds,
     ));
+    // Before the first read of the socket: it empties the file where the agents count their losses.
+    let serving = tokio::select! {
+        opened = http::open(&settings, applications, intake.clone()) => opened?,
+        () = stop.next() => return Ok(()),
+    };
     let agents = LocalAgents::new(&intake)?;
     let leftovers = socket.leftovers()?;
     let (stopping, stopped) = watch::channel(());
     let mut agents = pin!(socket.read(&agents, stopped));
     tokio::select! {
-        result = http::serve(&settings, applications, intake.clone()) => return result,
+        result = serving => return result,
         result = &mut agents => return Ok(result?),
         // Without it, the server would answer 503 for ever and look healthy. Launched again, it recovers.
         _ = &mut writer => bail!("the writer stopped"),

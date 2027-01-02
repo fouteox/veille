@@ -5,19 +5,21 @@
 use super::{
     HOURS_KEPT_DAYS, details,
     files::Files,
-    outbox,
+    log, outbox,
     period::Period,
     window::{Reader, Rows, first_rows, rows, union},
 };
 use crate::{
     clock::{DAY, MINUTE},
-    protocol::{Kind, MAX_LOG_LINES, flag},
+    protocol::{Event, Kind, MAX_LOG_LINES, flag},
 };
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use std::collections::HashMap;
+use tracing::error;
 
 const SECOND: u64 = 1_000_000;
 /// Beyond, the oldest ones go. No application has so many different errors.
@@ -61,7 +63,7 @@ pub struct IssuePage {
     pub issue: Box<RawValue>,
     pub occurrences: Rows,
     /// What the application logged before the last occurrence, in this order.
-    pub log: Vec<LogLine>,
+    pub log: Vec<LineBefore>,
 }
 
 #[derive(Debug, Serialize)]
@@ -72,6 +74,26 @@ pub struct LogLine {
     pub message: String,
     /// The package cut its text.
     pub cut: bool,
+}
+
+impl From<Event> for LogLine {
+    fn from(event: Event) -> Self {
+        Self {
+            start_us: event.start_us,
+            level: event.status,
+            cut: event.has(flag::CUT_TEXT),
+            message: event.label,
+        }
+    }
+}
+
+/// A line that came with an error.
+#[derive(Debug, Serialize)]
+pub struct LineBefore {
+    #[serde(flatten)]
+    pub line: LogLine,
+    /// The same line with its data, when the application sends its whole log.
+    pub whole: Option<LogLine>,
 }
 
 /// The last entry, the last run of the scheduler and the last source examined in a file. No source: an older Veille
@@ -279,13 +301,14 @@ impl Reader<'_> {
 
     /// Nothing when this issue does not exist, or no longer.
     pub fn issue(&self, id: u32, period: Period) -> Result<Option<IssuePage>> {
+        // Before the period opens its files: together, they would hold much more memory.
+        let log = self.last_log(id)?;
         let window = self.occurrences(id.into(), period)?;
         let (mut found, _) = self.describe(&window.db, &format!("id = {id}"), true)?;
         let Some(issue) = found.pop() else {
             return Ok(None);
         };
         let occurrences = rows(&window.db, include_str!("queries/occurrences.sql"), [])?;
-        let log = self.last_log(id)?;
         Ok(Some(IssuePage {
             issue,
             occurrences,
@@ -295,7 +318,7 @@ impl Reader<'_> {
 
     /// The lines that came with the last trace of an error, whatever the period: like its stack, the issue shows them
     /// as long as their day is kept.
-    fn last_log(&self, id: u32) -> Result<Vec<LogLine>> {
+    fn last_log(&self, id: u32) -> Result<Vec<LineBefore>> {
         let mut db = self.files.read_durable()?;
         self.limit_time(&mut db)?;
         let day = "SELECT trace_day FROM issue WHERE id = ?1 AND type <= 2";
@@ -307,22 +330,73 @@ impl Reader<'_> {
         let mut blocks = db.prepare(include_str!("queries/last_details.sql"))?;
         let mut blocks = blocks.query([id])?;
         let mut label = db.prepare("SELECT text FROM day.label WHERE key = ?1")?;
-        let mut log = Vec::new();
-        while let Some(block) = blocks.next()? {
-            for (event, _) in details::read(0, block.get_ref(0)?.as_blob()?) {
+        let mut log = Vec::<LineBefore>::new();
+        let mut entry = (0, 0);
+        while let Some(row) = blocks.next()? {
+            entry = (row.get(0)?, row.get(1)?);
+            for (mut event, _) in details::read(0, row.get_ref(2)?.as_blob()?) {
                 if event.kind == Kind::Log && log.len() < MAX_LOG_LINES {
                     let text = label.query_row([event.key.cast_signed()], |row| row.get(0));
-                    log.push(LogLine {
-                        start_us: event.start_us,
-                        level: event.status,
-                        message: text.optional()?.unwrap_or_default(),
-                        cut: event.has(flag::CUT_TEXT),
+                    event.label = text.optional()?.unwrap_or_default();
+                    log.push(LineBefore {
+                        line: event.into(),
+                        whole: None,
                     });
                 }
             }
         }
-        log.sort_by_key(|line| line.start_us);
+        log.sort_by_key(|before| before.line.start_us);
+        // The issue is worth more than these data, which can be many, or damaged.
+        if let Err(error) = self.find_data(&mut log, day, entry) {
+            error!("the data of the lines before an error: {error:#}");
+        }
         Ok(log)
+    }
+
+    /// Finds these lines of an entry, in the order of time, in the whole log.
+    fn find_data(
+        &self,
+        log: &mut [LineBefore],
+        day: u64,
+        (trace_id, entry_id): (i64, i64),
+    ) -> Result<()> {
+        let (Some(first), Some(last)) = (log.first(), log.last()) else {
+            return Ok(());
+        };
+        let times = first.line.start_us..=last.line.start_us;
+        let starts = log.iter().map(|before| (before.line.start_us, Vec::new()));
+        let mut found = starts.collect::<HashMap<_, Vec<LogLine>>>();
+        // A line is in the file of the day when it arrived. A job can fail days later, and the lines leave after the
+        // error: midnight can come in between.
+        let days = (times.start() / SECOND / DAY).min(day)..=day + 1;
+        for day in self
+            .files
+            .days()?
+            .into_iter()
+            .filter(|day| days.contains(day))
+        {
+            let mut db = self.files.read_day(day)?;
+            self.limit_time(&mut db)?;
+            log::of_trace(&db, trace_id.cast_unsigned(), times.clone(), |event| {
+                if event.entry_id == entry_id.cast_unsigned()
+                    && let Some(lines) = found.get_mut(&event.start_us)
+                    // A second one is enough to show none.
+                    && lines.len() < 2
+                {
+                    lines.push(event.into());
+                }
+            })?;
+        }
+        // The same line has the same time. Written together by several threads, nothing tells which one is which.
+        for same in log.chunk_by_mut(|one, next| one.line.start_us == next.line.start_us) {
+            if let [before] = same
+                && let Some(lines) = found.get_mut(&before.line.start_us)
+                && lines.len() == 1
+            {
+                before.whole = lines.pop();
+            }
+        }
+        Ok(())
     }
 
     fn describe(&self, db: &Connection, which: &str, stack: bool) -> Result<(Rows, bool)> {

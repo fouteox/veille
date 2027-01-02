@@ -120,7 +120,7 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
         ["App\\Exhausted", memory, "app/D.php:1"],
     ];
     let mut store = Store::new();
-    let seen = [(NOW - 60, "GET /orders"), (NOW - 50, "GET /users")];
+    let seen = [(NOW - 60, "GET /orders"), (NOW - 50, "POST /users")];
     let seen = seen.into_iter().flat_map(|(start, route)| {
         (start..).zip(errors).map(move |(at, said)| Event {
             key: key(route),
@@ -133,12 +133,12 @@ fn an_exhausted_memory_is_one_issue_for_each_route() {
     assert_eq!(
         pick_all(&issues, ["message", "label", "hits"]),
         [
-            json!([memory, "GET /users", 2]),
-            json!([mistake, "GET /users", 2]),
-            json!([time, "GET /users", 2]),
+            json!([memory, "POST /users", 2]),
+            json!([mistake, "POST /users", 2]),
+            json!([time, "POST /users", 2]),
             // Two in vendor/b.php, then one in vendor/a.php.
-            json!([time, "GET /users", 2]),
-            json!([memory, "GET /users", 1]),
+            json!([time, "POST /users", 2]),
+            json!([memory, "POST /users", 1]),
             json!([time, "GET /orders", 2]),
             json!([memory, "GET /orders", 1]),
         ]

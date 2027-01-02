@@ -9,7 +9,7 @@ use axum::{
     http::Request,
 };
 use futures_util::{FutureExt, stream};
-use std::{convert::Infallible, io, slice, time::Duration};
+use std::{convert::Infallible, io, pin::pin, slice, time::Duration};
 use tokio::time::{Instant, timeout};
 use tower::ServiceExt;
 
@@ -72,7 +72,7 @@ async fn the_format_of_a_batch_is_given_once() {
 async fn an_announced_size_is_checked_before_a_slot_is_taken() {
     let (_, router) = single_slot().await;
     let pending = || Body::from_stream(stream::pending::<Result<Bytes, Infallible>>());
-    let mut slow = Box::pin(send(&router, request(pending(), None)));
+    let mut slow = pin!(send(&router, request(pending(), None)));
     assert!(slow.as_mut().now_or_never().is_none());
     for encoding in [None, Some("zstd")] {
         let status = async |size: usize| {

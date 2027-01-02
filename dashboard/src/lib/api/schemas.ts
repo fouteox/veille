@@ -112,6 +112,10 @@ const LogLine = v.object({
 })
 export type LogLine = v.InferOutput<typeof LogLine>
 
+/** A line that came with an error. `whole`: the same with its data, when the application sends its whole log. */
+const LineBefore = v.object({...LogLine.entries, whole: v.nullable(LogLine)})
+export type LineBefore = v.InferOutput<typeof LineBefore>
+
 /** Lines found by a search, the last ones first. */
 export const LogPage = v.object({
   lines: v.array(v.object({...LogLine.entries, trace_id: v.string()})),
@@ -128,7 +132,7 @@ export const IssueDetails = v.object({
   issue: Issue,
   occurrences: v.array(Occurrence),
   /** The last lines before its last error, the oldest first. */
-  log: v.array(LogLine)
+  log: v.array(LineBefore)
 })
 
 export const Exceptions = v.array(

@@ -174,6 +174,107 @@ fn the_page_of_an_error_shows_what_was_logged_before_its_last_occurrence() {
 }
 
 #[test]
+fn the_lines_before_an_error_show_their_data_when_the_whole_log_is_sent() {
+    let mut store = Store::new();
+    let cut = |event| Event {
+        flags: DETAIL | flag::CUT_TEXT,
+        ..event
+    };
+    let before = |ago, text| line(NOW - ago, NOW, level::INFO, text);
+    let whole = |ago, text| logged(NOW - ago, NOW, level::INFO, text);
+    let sent = [
+        refusal(NOW),
+        before(9, "Order paid"),
+        before(8, "Order paid"),
+        // In Go and Rust, the error that a line holds ends its text.
+        before(7, "Not paid: no stock"),
+        before(5, "Lost"),
+        before(4, "Same time"),
+        before(4, "Same time"),
+    ];
+    let of_one = |event| Event {
+        entry_id: 1,
+        ..event
+    };
+    store.receive(sent.map(of_one).into());
+    let log = |store: &Store| {
+        let page = store.page(1, Period::Hour).unwrap();
+        let lines = page["log"].as_array().unwrap().iter();
+        let lines = lines.map(|line| match &line["whole"] {
+            Value::Null => line["message"].clone(),
+            whole => {
+                assert_eq!(whole["start_us"], line["start_us"]);
+                json!([line["message"], whole["message"], whole["cut"]])
+            }
+        });
+        lines.collect::<Vec<_>>()
+    };
+    let alone = [
+        "Order paid",
+        "Order paid",
+        "Not paid: no stock",
+        "Lost",
+        "Same time",
+        "Same time",
+    ];
+    assert_eq!(log(&store), alone);
+
+    let lines = [
+        of_one(whole(10, "Before those of the error order=7")),
+        of_one(whole(9, "Order paid order=1")),
+        of_one(cut(whole(8, "Order paid order=2"))),
+        of_one(whole(7, "Not paid order=3 err=no stock")),
+        // Another trace, then another entry.
+        of_one(logged(NOW - 5, 1, level::INFO, "Lost order=6")),
+        whole(5, "Lost order=6"),
+        // Nothing tells which one is which.
+        of_one(whole(4, "Same time order=4")),
+        of_one(whole(4, "Same time order=5")),
+    ];
+    // Each one in its own block, to read none too few.
+    for line in lines {
+        store.insert(vec![line]);
+    }
+    let shown = [
+        json!(["Order paid", "Order paid order=1", false]),
+        json!(["Order paid", "Order paid order=2", true]),
+        json!(["Not paid: no stock", "Not paid order=3 err=no stock", false]),
+        json!("Lost"),
+        json!("Same time"),
+        json!("Same time"),
+    ];
+    assert_eq!(log(&store), shown);
+
+    // The file is damaged, but it still has the error and its lines.
+    let day = store.files.write_day(NOW / DAY).unwrap();
+    day.execute_batch("ALTER TABLE line RENAME COLUMN block TO lost")
+        .unwrap();
+    assert_eq!(log(&store), alone);
+}
+
+#[test]
+fn the_lines_that_arrive_another_day_than_their_error_show_their_data() {
+    let mut store = Store::new();
+    // A job that fails days later, and a last line that arrives after midnight.
+    let times = [NOW - 3 * DAY, NOW - DAY, NOW - 1];
+    let arrivals = [NOW - 3 * DAY, NOW - DAY, NOW + DAY];
+    let of_one = |event| Event {
+        entry_id: 1,
+        ..event
+    };
+    let lines = times.map(|at| of_one(line(at, NOW, level::INFO, "Paid")));
+    store.receive([vec![of_one(refusal(NOW))], lines.into()].concat());
+    for (at, arrival) in times.into_iter().zip(arrivals) {
+        store.now = arrival;
+        store.insert(vec![of_one(logged(at, NOW, level::INFO, "Paid order=1"))]);
+    }
+    let page = store.page(1, Period::Hour).unwrap();
+    let lines = page["log"].as_array().unwrap().iter();
+    let lines = lines.map(|line| &line["whole"]["message"]);
+    assert!(lines.eq(["Paid order=1"; 3]));
+}
+
+#[test]
 fn the_page_of_an_error_reads_a_limited_log() {
     let mut store = Store::new();
     let of = |entry_id, event| Event { entry_id, ..event };

@@ -19,10 +19,9 @@ fn is_number(text: &str) -> bool {
 
 /// A line that the agent writes in place of the calls it removed from a long stack.
 fn is_omission(line: &str) -> bool {
-    let count = line.strip_prefix('[').and_then(|rest| {
-        rest.strip_suffix(" frame omitted]")
-            .or_else(|| rest.strip_suffix(" frames omitted]"))
-    });
+    let count = line
+        .strip_circumfix("[", " frame omitted]")
+        .or_else(|| line.strip_circumfix("[", " frames omitted]"));
     count.is_some_and(is_number)
 }
 
@@ -49,7 +48,9 @@ pub fn location(stack: &str) -> String {
     // Each line names the function it calls: the one that contains it is on the next line.
     let mut after = stack.split('\n').skip_while(|other| *other != line).skip(1);
     let caller = after.find(|line| !line.starts_with(CAUSE));
-    let function = caller.filter(|line| !is_omission(line)).map_or("", called);
+    let function = caller
+        .filter(|line| !is_omission(line))
+        .map_or_default(called);
     let file = match split_line_number(line) {
         Some((_, numbered)) if function.ends_with("{closure}") => numbered,
         Some((file, _)) => file,
@@ -60,10 +61,10 @@ pub fn location(stack: &str) -> String {
 
 /// The function that a line names, after its place. Its name can have spaces: `<app::Order as app::Payment>::send`.
 fn called(line: &str) -> &str {
-    let place = split_line_number(line).map_or("", |(_, numbered)| numbered);
+    let place = split_line_number(line).map_or_default(|(_, numbered)| numbered);
     line.get(place.len()..)
         .and_then(|rest| rest.split_once(' '))
-        .map_or("", |(_, name)| name)
+        .map_or_default(|(_, name)| name)
 }
 
 /// `app/Order.php:12 save` gives `app/Order.php` and `app/Order.php:12`.

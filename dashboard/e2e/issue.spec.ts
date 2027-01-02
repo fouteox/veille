@@ -1,5 +1,5 @@
 import type {Page} from '@playwright/test'
-import {issues, listed, logged, occurrence} from './data.ts'
+import {before, issues, listed, logged, occurrence} from './data.ts'
 import {expect, settled, test, texts} from './fixtures.ts'
 
 const panel = (page: Page) => page.locator('.issue')
@@ -58,7 +58,7 @@ test('an error comes with what the log said just before', async ({page, api}) =>
     '00:12:09.000 info Order received',
     '00:12:09.000 info Card read',
     '00:12:09.000 info Address checked',
-    '00:12:09.000 notice Bank called again',
+    '00:12:09.000 notice Bank called again order=290255…',
     '00:12:09.000 warning Stock is low, one left…'
   ])
   await expect(lines.locator('.warned')).toHaveText('warning')
@@ -68,7 +68,7 @@ test('an error comes with what the log said just before', async ({page, api}) =>
   await panel(page).getByRole('button', {name: 'Show the last lines only', expanded: true}).press('Enter')
   await expect(lines).toHaveCount(5)
 
-  api.answers['issues/6'] = {issue: issues.repeated, occurrences: [], log: [logged('Alone', 'info', 1)]}
+  api.answers['issues/6'] = {issue: issues.repeated, occurrences: [], log: [before(logged('Alone', 'info', 1))]}
   await page.goto('/issues/6')
   await expect(lines).toHaveText(/Alone/)
   await expect(panel(page).getByRole('button', {name: /lines/})).toHaveCount(0)
@@ -92,6 +92,8 @@ test('the copied report can be read on its own', async ({page, baseURL}) => {
   expect(report).toContain('vendor/a.php:2')
   expect(report).toContain('App\\Jobs\\Send · Failed for good')
   expect(report).toContain('Recent occurrences per 2 hours')
+  // Without the data, which only the page shows.
+  expect(report).toMatch(/ Bank called again$/m)
   expect(report.endsWith(`\n\n${baseURL}/issues/3?period=7d`)).toBe(true)
   // What was just decided is in the next copy.
   await panel(page).getByRole('button', {name: 'Resolve', exact: true}).click()

@@ -168,7 +168,8 @@ async fn a_write_that_failed_for_one_application_is_finished_without_doubling_th
         "CREATE TRIGGER refuse BEFORE INSERT ON sender BEGIN SELECT RAISE(ABORT, 'no'); END";
     admin.execute_batch(refuse).unwrap();
     let write = async || applications.insert(vec![batch(2, visits())]).await;
-    assert!(write().await.is_err());
+    let error = format!("{:#}", write().await.unwrap_err());
+    assert!(error.contains("applications/3: no"), "{error}");
     // A relay keeps this batch until every application has its share.
     assert_eq!(applications.last_batch(3).await.unwrap(), 1);
     admin.execute_batch("DROP TRIGGER refuse").unwrap();

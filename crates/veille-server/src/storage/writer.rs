@@ -12,7 +12,7 @@ use crate::{
     protocol::{Envelope, Event, Kind, Loss, Schedule, Share},
 };
 use anyhow::Result;
-use rusqlite::{CachedStatement, Connection, OptionalExtension, Transaction, params};
+use rusqlite::{CachedStatement, Connection, MAIN_DB, OptionalExtension, Transaction, params};
 use std::{
     collections::{HashMap, hash_map::Entry},
     hash::{DefaultHasher, Hash, Hasher},
@@ -70,7 +70,11 @@ impl Writer {
         files.ensure_room(now)?;
         // Removed or set aside, an open file would still accept writes that nobody could read.
         let open = self.today.take();
-        let today = match open.filter(|(known, ..)| *known == day && files.has(day)) {
+        // A file whose rights were wrong stays read-only for this connection, even once they are repaired.
+        let usable = |(known, db, _): &(u64, Connection, Senders)| {
+            *known == day && files.has(day) && db.is_readonly(MAIN_DB) == Ok(false)
+        };
+        let today = match open.filter(usable) {
             Some(today) => today,
             None => open_day(files, &self.durable, day)?,
         };

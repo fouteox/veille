@@ -20,7 +20,7 @@ const FIRST_FRAME: Duration = Duration::from_secs(5);
 const NEXT_FRAME: Duration = Duration::from_secs(60);
 /// From the first byte of a frame to its last one.
 const WHOLE_FRAME: Duration = Duration::from_secs(1);
-/// Where the system cannot refuse new writes, the time left to read what was delivered.
+/// Time left to read what was delivered, after a limit or where the system cannot refuse new writes.
 const LAST_FRAMES: Duration = Duration::from_millis(100);
 
 /// Whether a socket closed for reading keeps what it already received. macOS throws it away.
@@ -103,13 +103,22 @@ async fn serve_client(
     }
 }
 
+/// After a pause of the whole program, every limit is over before anything says what arrived meanwhile.
+async fn within<T>(limit: Duration, work: impl Future<Output = T>) -> Option<T> {
+    let mut work = pin!(work);
+    if let Ok(done) = timeout(limit, &mut work).await {
+        return Some(done);
+    }
+    timeout(LAST_FRAMES, work).await.ok()
+}
+
 async fn read_client(client: impl AsyncRead + Unpin, frames: mpsc::Sender<RawFrame>) {
     let mut client = BufReader::with_capacity(READ_BUFFER, client);
     let mut application = Arc::<str>::default();
     let mut rest = FIRST_FRAME;
     // The rest between two frames has its own limit, so wait for a first byte before the frame.
-    while matches!(timeout(rest, client.fill_buf()).await, Ok(Ok(_))) {
-        let Ok(Ok(data)) = timeout(WHOLE_FRAME, read_frame(&mut client)).await else {
+    while matches!(within(rest, client.fill_buf()).await, Some(Ok(_))) {
+        let Some(Ok(data)) = within(WHOLE_FRAME, read_frame(&mut client)).await else {
             return;
         };
         rest = NEXT_FRAME;
@@ -143,7 +152,10 @@ mod tests {
     use super::*;
     use crate::protocol::encode_application;
     use std::{io::Write, os::unix::net};
-    use tokio::{io::AsyncWriteExt, time::Instant};
+    use tokio::{
+        io::AsyncWriteExt,
+        time::{Instant, sleep},
+    };
 
     fn framed(data: &[u8]) -> Vec<u8> {
         let length = u16::try_from(data.len()).unwrap();
@@ -324,12 +336,32 @@ mod tests {
             client.write_all(data).await.unwrap();
             read_client(server, sender).await;
             let elapsed = start.elapsed().as_millis();
-            let expected = seconds * 1000..=seconds * 1000 + 1;
+            let limit = seconds * 1000 + LAST_FRAMES.as_millis();
+            let expected = limit..=limit + 1;
             assert!(expected.contains(&elapsed), "{elapsed}");
             if data.starts_with(&[0, 1, 7]) {
                 assert_eq!(frames.recv().await.unwrap().data, [7]);
             }
             assert!(frames.recv().await.is_none());
         }
+    }
+
+    /// As after a pause of the whole program: the limit is over, and the frames were there before it.
+    #[tokio::test(start_paused = true)]
+    async fn frames_delivered_during_a_pause_are_read() {
+        let (mut client, server) = UnixStream::pair().unwrap();
+        let (sender, mut frames) = mpsc::channel(8);
+        tokio::spawn(read_client(server, sender));
+        let late = LAST_FRAMES / 2;
+        for (pause, part) in [
+            (FIRST_FRAME + late, &framed(&[1])[..]),
+            (NEXT_FRAME + late, &[0, 2, 7]),
+            (WHOLE_FRAME + late, &[8]),
+        ] {
+            sleep(pause).await;
+            client.write_all(part).await.unwrap();
+        }
+        assert_eq!(frames.recv().await.unwrap().data, [1]);
+        assert_eq!(frames.recv().await.unwrap().data, [7, 8]);
     }
 }

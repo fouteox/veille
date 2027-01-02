@@ -14,7 +14,7 @@ import {thresholds} from '../../protocol/v1.json' with {type: 'json'}
 import {ORDER, type Detail} from './applications.ts'
 import type {Source, Span} from './model.ts'
 import {date, micro} from './time.ts'
-import {countOf, detailsOf, lineOf, origin, result, traceId} from './trace.ts'
+import {countOf, isKept, detailsOf, lineOf, origin, result, traceId} from './trace.ts'
 
 /** The occurrences shown on the page of an issue. */
 const OCCURRENCES = 20
@@ -164,7 +164,7 @@ export const slowRequests = (sources: Source[], span: Span): InferInput<typeof S
 export function runs(source: Source, kind: RunKind, order: string | null, span: Span): InferInput<typeof Runs> {
   const list =
     order === 'longest' ? source.longest(span, LIST_LIMIT) : source.runs(span, LIST_LIMIT, order === 'errors')
-  return list.map(run => {
+  return list.filter(isKept).map(run => {
     const {count, us} = countOf(run, 'query')
     return {
       ...origin(run),

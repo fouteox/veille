@@ -39,34 +39,53 @@ Go, if you set a propagator of OpenTelemetry, it leaves in the `tracestate` head
 ## Answer a request
 
 To find what concerns a person, search their number in the Log screen if `VEILLE_LOGS=true`, then look for their name in
-the messages of the issues, including those that are resolved or ignored.
+the messages of the issues, including those that are resolved or ignored. An issue shows the message of its last
+occurrence, and its page the last 20: the name can also be in an older one.
 
-"Resolve" and "Ignore" erase nothing, and what Veille receives is erased by whole days. First stop Veille, then go to
-its [data folder](maintenance.md#back-up) as the user who runs it. With Docker, open this folder in another image,
-because that of Veille has no shell:
+Open each of these issues, then choose "Erase". Veille erases it with all its occurrences, whoever they are about:
+their messages, stack traces, details, fingerprints and lines of the log. This cannot be undone. If the same error
+happens again, it is a new issue. "Resolve" and "Ignore" erase nothing.
+
+An alert about issues that was still waiting to be sent goes as well, and Veille tells the other issues again without
+this one.
+
+The text also leaves the files, which Veille writes again one by one. Beyond [what it always leaves
+free](limits.md#lost-events), this takes twice the size of the largest one on the disk. Without this room, or if a
+long read uses a file, the issue leaves the screens, but Veille writes `an erasure is not over` in its log and tries
+again until it succeeds.
+
+What stays:
+
+- **The numbers** of requests, jobs and errors, which are about nobody.
+- **What the other requests and jobs of this person left**, including the jobs that an erased request sent: their
+  fingerprint and, with `VEILLE_LOGS=true`, their lines of the log. They go at the end of the retention, or [with their
+  day](#erase-a-day).
+- **The other issues of this person**, with their message and their fingerprint, until 90 days after the last
+  occurrence. A single request can have several: an error and a repeated query, for example.
+- **What your application sends during the erasure or later**: the same error then makes a new issue.
+- **What already left Veille**: the alerts, the issues created on GitHub or GitLab, and your backups. Write down which
+  issues you erase, without naming the person, to do it again if you restore a backup.
+- **The [`.damaged` files](limits.md#lost-events)**, which Veille no longer reads: delete them yourself.
+
+### Erase a day
+
+First stop Veille, then go to its [data folder](maintenance.md#back-up) as the user who runs it. With Docker, open this
+folder in another image, because that of Veille has no shell:
 
 ```bash
 docker stop veille
 docker run --rm --interactive --tty --volumes-from veille --workdir /var/lib/veille alpine
-apk add sqlite
 ```
 
-- **A day**: its file is named after the number of days since 1970, in UTC. The issues and the hourly totals stay.
+The file of a day is named after the number of days since 1970, in UTC:
 
-  ```bash
-  rm days/$(( $(date -u -d 2026-12-29 +%s) / 86400 )).db*
-  ```
+```bash
+rm days/$(( $(date -u -d 2026-12-29 +%s) / 86400 )).db*
+```
 
-- **An issue**, with its message and its fingerprints. Here for the address `/issues/12`. Its errors stay in the file of
-  their day.
-
-  ```bash
-  sqlite3 veille.db "PRAGMA secure_delete = ON; DELETE FROM issue WHERE id = 12; VACUUM;"
-  ```
-
-These files are those of the first application. Those of another one are in `applications/<number>`, as its
-[removal](maintenance.md#uninstall) explains. Then start Veille again, and also delete the backups and the alerts
-already sent.
+The issues, the alerts not sent yet and the hourly totals stay. These files are those of the first application. Those of
+another one are in `applications/<number>`, as its [removal](maintenance.md#uninstall) explains. Then start Veille
+again.
 
 ## Keep less
 

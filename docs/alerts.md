@@ -51,7 +51,8 @@ without waiting for it. When you change the address of a channel, the messages s
 ## Resolve an issue
 
 When an issue is fixed, click "Resolve". If it happens again, it comes back to the list, with an alert if it is an error
-or a missed task. "Ignore" stops its alerts for good.
+or a missed task. "Ignore" stops its alerts for good. "Erase", on its page, removes it with [everything it
+left](personal-data.md#answer-a-request).
 
 If the fix is not online yet, open the issue and click "Resolve at next deployment". It then comes back only if it
 happens in a version that Veille had not seen before your click. An old server that still answers, or a return to an

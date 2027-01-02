@@ -3,6 +3,7 @@ mod alerts;
 mod applications;
 mod charts;
 mod deployments;
+mod erase;
 mod files;
 mod issue_pages;
 mod issues;

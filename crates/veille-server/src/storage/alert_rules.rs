@@ -147,6 +147,22 @@ pub fn write_alerts(
     Ok(!texts.is_empty())
 }
 
+/// Drops the messages about issues that wait for their delivery: one of these issues is erased, and nothing tells which
+/// messages name it. The other issues are told again, without it.
+pub fn forget_issues(tx: &Transaction) -> Result<()> {
+    let waiting = "FROM alert_message WHERE subject LIKE '%your attention'";
+    let oldest = format!("SELECT min(created_at) {waiting}");
+    if let Some(oldest) = tx.query_row(&oldest, [], |row| row.get::<_, Option<u64>>(0))? {
+        tx.execute(&format!("DELETE {waiting}"), [])?;
+        // All those that it could tell, even if some of them were told before: no alert may be lost.
+        tx.execute(
+            "UPDATE issue SET announced = 0 WHERE raised_us > ?1",
+            [oldest.saturating_sub(DAY) * 1_000_000],
+        )?;
+    }
+    Ok(())
+}
+
 /// An old issue, from before the first channel, will wait for its next occurrence.
 const NEWS: &str = "type IN (1, 2, 5) AND state = 0 AND announced = 0 AND raised_us > ?1";
 

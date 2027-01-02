@@ -4,7 +4,7 @@
 //! number of the batch. An interruption leaves everything or nothing.
 use super::functions;
 use crate::clock::DAY;
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use nix::sys::statvfs::statvfs;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use rusqlite_migration::{Error, M, MigrationDefinitionError, Migrations};
@@ -12,7 +12,8 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 use tracing::error;
 
@@ -29,6 +30,8 @@ static DURABLE_FILE: Migrations =
     Migrations::from_slice(const { &[EVENTS, ISSUES, APPLICATION, DEPLOYMENTS] });
 
 const DAYS: &str = "days";
+/// How long a file in use is waited for.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct Files {
     pub folder: PathBuf,
@@ -134,7 +137,7 @@ impl Files {
         let mut db = write(&self.day(day))?;
         // Without its tables, a file is damaged. The migration would make an empty day of it.
         db.prepare("SELECT 1 FROM entry")?;
-        // An older Veille may have begun this day. The other days are never changed.
+        // An older Veille may have begun this day. The other days stay as they are.
         migrate(&self.day(day), &DAY_FILE, &mut db)?;
         Ok(db)
     }
@@ -144,6 +147,53 @@ impl Files {
         // Unlike that of a day, this file is never removed: what is deleted from it is overwritten.
         db.pragma_update(None, "secure_delete", true)?;
         Ok(db)
+    }
+
+    /// The file of an existing day, as the Veille that began it left it.
+    pub fn change_day(&self, day: u64) -> Result<Connection> {
+        write(&self.day(day))
+    }
+
+    /// Writes again, without what was erased from them, the files that wait for it. One that fails waits for the next
+    /// call, and leaves the others their turn. Never twice at the same time: see `to_clean`.
+    pub fn clean(&self) -> Result<()> {
+        let days = self.days()?.into_iter().map(|day| self.day(day));
+        let mut cleaned = Ok(());
+        for path in days.chain([self.durable()]) {
+            cleaned = cleaned.and(self.clean_file(&path));
+        }
+        cleaned
+    }
+
+    fn clean_file(&self, path: &Path) -> Result<()> {
+        let waits = "SELECT application_id <> 0 FROM pragma_application_id";
+        if !read_only(path)?.query_row(waits, [], |row| row.get(0))? {
+            return Ok(());
+        }
+        // A temporary copy, then the journal. SQLite alone would take the room that the rest of the machine needs.
+        let needed = self.kept_free + 2 * u128::from(fs::metadata(path)?.len());
+        let (_, free) = volume(&self.folder)?;
+        ensure!(
+            free >= needed,
+            "{}: what was erased leaves this file once the volume has {} MiB free",
+            path.display(),
+            needed.div_ceil(1 << 20)
+        );
+        let db = write(path)?;
+        db.execute_batch("VACUUM")?;
+        // The journal keeps what was written before, until something takes its place.
+        let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
+        let until = Instant::now() + PATIENCE;
+        // SQLite waits for a read, but not for the checkpoint of a write.
+        while db.query_row(checkpoint, [], |row| row.get(0))? {
+            ensure!(
+                Instant::now() < until,
+                "{}: its journal is in use",
+                path.display()
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+        Ok(db.pragma_update(None, "application_id", 0)?)
     }
 
     pub fn read_day(&self, day: u64) -> Result<Connection> {
@@ -249,6 +299,12 @@ impl Files {
     }
 }
 
+/// Tells `Files::clean`, in the file itself, that something was erased from it. SQLite leaves pieces of a deleted text in
+/// the free room of a file, and it makes other ones whenever it moves rows.
+pub fn to_clean(db: &Connection) -> Result<()> {
+    Ok(db.pragma_update(None, "application_id", 1)?)
+}
+
 /// Its size, and the room left to a program that is not root. In bytes.
 pub fn volume(folder: &Path) -> Result<(u128, u128)> {
     let volume = statvfs(folder)?;
@@ -310,6 +366,13 @@ fn migrate(path: &Path, migrations: &Migrations, db: &mut Connection) -> Result<
     }
 }
 
+/// The temporary files of SQLite stay in the current folder, that of the data, whose room is watched. For the whole
+/// program, before its first thread.
+pub fn keep_temporary_files_here() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    Ok(db.pragma_update(None, "temp_store_directory", ".")?)
+}
+
 fn write(path: &Path) -> Result<Connection> {
     let db = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     // A batch confirmed to a relay must survive a power cut.
@@ -330,7 +393,7 @@ fn read_only(path: &Path) -> Result<Connection> {
 fn open(path: &Path, flags: OpenFlags) -> Result<Connection> {
     let db =
         Connection::open_with_flags(path, flags).with_context(|| path.display().to_string())?;
-    db.busy_timeout(Duration::from_secs(5))?;
+    db.busy_timeout(PATIENCE)?;
     functions::register(&db)?;
     Ok(db)
 }

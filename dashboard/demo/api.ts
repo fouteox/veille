@@ -59,13 +59,22 @@ class Followed {
       .filter(({state}) => (state === 'next_deployment' ? 'resolved' : state) === wanted)
       .toSorted((a, b) => Number(isSlowdown(a)) - Number(isSlowdown(b)) || b.first_seen.localeCompare(a.first_seen))
   }
-  #issue = (source: Source, now: number) => issueOf(source, now, this.#choices.get(source.id))
+  #issue = (source: Source, now: number) =>
+    source.erased ? undefined : issueOf(source, now, this.#choices.get(source.id))
 
   /** Takes note of a choice. False when there is no such issue. */
   choose(id: string | undefined, state: Decision): boolean {
     const source = this.#sources[numbered(id)]
     if (source) this.#choices.set(source.id, state)
     return source !== undefined
+  }
+
+  /** False when there is no such issue. */
+  erase(id: string | undefined): boolean {
+    const source = this.#sources[numbered(id)]
+    if (!source || source.erased) return false
+    source.erased = true
+    return true
   }
 
   #of = (...kinds: string[]) => this.#sources.filter(({entry}) => kinds.includes(entry.kind))
@@ -134,6 +143,7 @@ class Followed {
     const period = periodOf({searchParams: query})
     const span = spanOf(period, now)
     const sources = this.#sources
+    const kept = sources.filter(source => !source.erased)
     switch (name) {
       case 'issues': {
         if (id === undefined) {
@@ -171,11 +181,11 @@ class Followed {
       case 'outgoing-requests':
         return costs(sources, 'http', span, this.#texts)
       case 'slow-requests':
-        return slowRequests(sources, span)
+        return slowRequests(kept, span)
       case 'n-plus-one':
-        return repeatedQueries(sources, span)
+        return repeatedQueries(kept, span)
       case 'exceptions':
-        return exceptions(sources, span)
+        return exceptions(kept, span)
       // Nothing is lost here.
       case 'losses':
         return []
@@ -205,6 +215,7 @@ export class Api {
       const {state} = parse(Choice, await request.json())
       return new Response(null, {status: followed?.choose(path[1], state) === true ? 204 : 404})
     }
+    if (request.method === 'DELETE') return new Response(null, {status: followed?.erase(path[1]) === true ? 204 : 404})
     const answer = followed?.answer(path, searchParams, now)
     return answer === undefined ? new Response(null, {status: 404}) : Response.json(answer)
   }

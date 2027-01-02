@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob 49f01a6d945f4a47f9f0144743e008150dc8284e -->
+<!-- Translated from docs/personal-data.md, git blob bb52dad2ce66ee79c0c13aa79291583354f9ec15 -->
 
 # Données personnelles
 
@@ -43,35 +43,53 @@ si vous réglez un propagateur d'OpenTelemetry, elle part dans l'en-tête `trace
 ## Répondre à une demande
 
 Pour trouver ce qui concerne une personne, cherchez son numéro dans l'écran Journal si `VEILLE_LOGS=true`, puis son nom
-dans les messages des problèmes, y compris ceux qui sont résolus ou ignorés.
+dans les messages des problèmes, y compris ceux qui sont résolus ou ignorés. Un problème montre le message de sa
+dernière occurrence, et sa page les 20 dernières : le nom peut aussi être dans une plus ancienne.
 
-« Résoudre » et « Ignorer » n'effacent rien, et ce que Veille reçoit s'efface par jour entier. Arrêtez d'abord Veille,
-puis allez dans son [dossier de données](maintenance.md#sauvegarder) avec l'utilisateur qui la fait tourner. Avec
-Docker, ouvrez ce dossier dans une autre image, car celle de Veille n'a pas de shell :
+Ouvrez chacun de ces problèmes, puis choisissez « Effacer ». Veille l'efface avec toutes ses occurrences, même celles
+d'autres personnes : messages, piles, détails, empreintes et lignes du journal. C'est définitif. Si la même erreur se
+reproduit, c'est un nouveau problème. « Résoudre » et « Ignorer » n'effacent rien.
+
+Une alerte sur des problèmes qui attendait encore son envoi part aussi, et Veille annonce à nouveau les autres
+problèmes, sans celui-ci.
+
+Le texte quitte aussi les fichiers, que Veille réécrit un par un. En plus de [ce qu'elle laisse toujours
+libre](limits.md#événements-perdus), il faut sur le disque deux fois la taille du plus gros. Sans cette place, ou si une
+longue lecture utilise un fichier, le problème quitte les écrans, mais Veille écrit `an erasure is not over` dans son
+journal et réessaie jusqu'à y arriver.
+
+Ce qui reste :
+
+- **Les nombres** de requêtes, de jobs et d'erreurs, qui ne parlent de personne.
+- **Ce qu'ont laissé les autres requêtes et jobs de cette personne**, dont les jobs lancés par une requête effacée :
+  leur empreinte et, avec `VEILLE_LOGS=true`, leurs lignes du journal. Ils partent à la fin de la durée de conservation,
+  ou [avec leur jour](#effacer-un-jour).
+- **Les autres problèmes de cette personne**, avec leur message et leur empreinte, jusqu'à 90 jours après leur dernière
+  occurrence. Une seule requête peut en avoir plusieurs : une erreur et une requête SQL répétée, par exemple.
+- **Ce que votre application envoie pendant l'effacement ou après** : la même erreur crée alors un nouveau problème.
+- **Ce qui est déjà sorti de Veille** : les alertes, les issues créées sur GitHub ou GitLab, et vos sauvegardes. Notez
+  les problèmes que vous effacez, sans nommer la personne, pour recommencer si vous restaurez une sauvegarde.
+- **Les fichiers [`.damaged`](limits.md#événements-perdus)**, que Veille ne lit plus : supprimez-les vous-même.
+
+### Effacer un jour
+
+Arrêtez d'abord Veille, puis allez dans son [dossier de données](maintenance.md#sauvegarder) avec l'utilisateur qui la
+fait tourner. Avec Docker, ouvrez ce dossier dans une autre image, car celle de Veille n'a pas de shell :
 
 ```bash
 docker stop veille
 docker run --rm --interactive --tty --volumes-from veille --workdir /var/lib/veille alpine
-apk add sqlite
 ```
 
-- **Un jour** : son fichier porte le nombre de jours écoulés depuis 1970, en UTC. Les problèmes et les totaux par heure
-  restent.
+Le fichier d'un jour porte le nombre de jours écoulés depuis 1970, en UTC :
 
-  ```bash
-  rm days/$(( $(date -u -d 2026-12-29 +%s) / 86400 )).db*
-  ```
+```bash
+rm days/$(( $(date -u -d 2026-12-29 +%s) / 86400 )).db*
+```
 
-- **Un problème**, avec son message et ses empreintes. Ici pour l'adresse `/issues/12`. Ses erreurs restent dans le
-  fichier de leur jour.
-
-  ```bash
-  sqlite3 veille.db "PRAGMA secure_delete = ON; DELETE FROM issue WHERE id = 12; VACUUM;"
-  ```
-
-Ces fichiers sont ceux de la première application. Ceux d'une autre sont dans `applications/<numéro>`, comme l'explique
-[son retrait](maintenance.md#désinstaller). Redémarrez ensuite Veille, et supprimez aussi les sauvegardes et les alertes
-déjà envoyées.
+Les problèmes, les alertes pas encore envoyées et les totaux par heure restent. Ces fichiers sont ceux de la première
+application. Ceux d'une autre sont dans `applications/<numéro>`, comme l'explique [son
+retrait](maintenance.md#désinstaller). Redémarrez ensuite Veille.
 
 ## En garder moins
 

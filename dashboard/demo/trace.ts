@@ -70,8 +70,10 @@ export const countOf = (run: Run, kind: Detail['kind']): {count: number; us: num
 }
 
 /** The issue that a run belongs to. The runs of a task that was missed once went well. */
-const issuesOf = ({source: {id, trouble, entry}, failed}: Run): TraceEvent['issues'] =>
+const issuesOf = ({source: {id, trouble, entry}, failed}: Outcome): TraceEvent['issues'] =>
   trouble && trouble !== 'missed_task' && (failed || !entry.failure) ? [{id, type: trouble}] : []
+/** Whether a run is still there: it leaves with its issue. */
+export const isKept = (run: Outcome): boolean => !run.source.erased || issuesOf(run).length === 0
 
 /** A run, then each of its queries, outgoing requests and lines of log. */
 function eventsOf(run: Run): TraceEvent[] {
@@ -124,8 +126,8 @@ function eventsOf(run: Run): TraceEvent[] {
 
 export function trace(sources: Source[], id: string, now: number): InferInput<typeof Trace> {
   const run = firstRun(sources, id, now)
-  if (!run) return []
+  if (!run || !isKept(run)) return []
   const jobs = run.failed ? [] : sources.filter(({parent}) => parent === run.source).map(job => job.run(run.index))
   // A job may still wait in its queue.
-  return [run, ...jobs].filter(({start}) => start <= now).flatMap(eventsOf)
+  return [run, ...jobs].filter(one => one.start <= now && isKept(one)).flatMap(eventsOf)
 }

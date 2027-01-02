@@ -5,7 +5,7 @@ use super::{
 };
 
 impl Store {
-    fn page(&self, id: u64, period: Period) -> Option<Value> {
+    pub fn page(&self, id: u64, period: Period) -> Option<Value> {
         let page = self.reader().issue(id.try_into().unwrap(), period).unwrap();
         page.map(|page| serde_json::from_slice(&serde_json::to_vec(&page).unwrap()).unwrap())
     }

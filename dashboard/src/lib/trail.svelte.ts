@@ -8,8 +8,11 @@ class Trail {
   /** An issue has its own period: the menu keeps the one chosen before it. */
   period = $state<Period>(DEFAULT_PERIOD)
 
+  readonly #issues = $derived(link({searchParams: new URLSearchParams({app: this.app})}, '/issues'))
   /** Where an issue or a trace goes back. */
-  back = $derived(this.steps.at(-2) ?? link({searchParams: new URLSearchParams({app: this.app})}, '/issues'))
+  back = $derived(this.steps.at(-2) ?? this.#issues)
+  /** The list of the issues, as it was left. */
+  issues = $derived(this.steps.find(step => step.split('?', 1)[0] === `${ROOT}issues`) ?? this.#issues)
   /** A trace belongs to the screen it was opened from. */
   screen = $derived(this.steps.findLast(step => !step.startsWith(`${ROOT}traces/`)) ?? `${ROOT}issues`)
 

@@ -513,6 +513,23 @@ fn a_file_of_a_newer_veille_is_named_and_left_as_it_is() {
     });
 }
 
+impl Store {
+    /// Whether the durable file, once its journal is back in it, still holds this text somewhere.
+    fn holds(&self, text: &str) -> bool {
+        let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
+        let db = self.files.write_durable().unwrap();
+        db.query_row(checkpoint, [], |_| Ok(())).unwrap();
+        holds(&self.folder.path().join("veille.db"), text)
+    }
+}
+
+/// Whether the bytes of this file hold a text, even where SQLite no longer reads it.
+pub fn holds(path: &Path, text: &str) -> bool {
+    let file = fs::read(path).unwrap();
+    file.windows(text.len())
+        .any(|bytes| bytes == text.as_bytes())
+}
+
 #[test]
 fn a_replaced_or_expired_message_leaves_the_durable_file() {
     let mut store = Store::new();
@@ -529,17 +546,9 @@ fn a_replaced_or_expired_message_leaves_the_durable_file() {
     store.now += 89 * DAY;
     store.receive(vec![say(store.now, "No customer Jones")]);
     store.refresh();
-    let held = |store: &Store, name: &str| {
-        let checkpoint = "PRAGMA wal_checkpoint(TRUNCATE)";
-        let db = store.files.write_durable().unwrap();
-        db.query_row(checkpoint, [], |_| Ok(())).unwrap();
-        let file = fs::read(store.folder.path().join("veille.db")).unwrap();
-        file.windows(name.len())
-            .any(|bytes| bytes == name.as_bytes())
-    };
-    assert!(held(&store, "Jones"));
-    assert!(!held(&store, "Smith"), "the replaced message stays");
+    assert!(store.holds("Jones"));
+    assert!(!store.holds("Smith"), "the replaced message stays");
     store.now += 91 * DAY;
     store.track();
-    assert!(!held(&store, "Jones"), "the expired message stays");
+    assert!(!store.holds("Jones"), "the expired message stays");
 }

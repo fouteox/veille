@@ -5,6 +5,8 @@ import {Chart, type Decision} from './schemas.ts'
 
 /** In milliseconds. Without it, a connection cut without notice would leave the screen waiting forever. */
 const TIMEOUT = 30_000
+/** Veille goes through every day that it keeps, and writes some of them again. */
+const ERASURE_TIMEOUT = 600_000
 
 /**
  * Nobody sees these characters on the screen, and an assistant that reads what was copied there does. The four others
@@ -83,4 +85,8 @@ export async function readList<const Schema extends v.GenericSchema>(
 export async function decide(url: Asker['url'], id: number, state: Decision): Promise<void> {
   const init = {method: 'PATCH', headers: {'content-type': 'application/json'}, body: JSON.stringify({state})}
   await request({fetch, url}, `issues/${id}`, {}, init)
+}
+
+export async function erase(url: Asker['url'], id: number): Promise<void> {
+  await request({fetch, url}, `issues/${id}`, {}, {method: 'DELETE', signal: AbortSignal.timeout(ERASURE_TIMEOUT)})
 }

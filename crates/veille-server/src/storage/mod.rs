@@ -3,6 +3,7 @@ mod alert_rules;
 mod applications;
 mod chart;
 mod details;
+mod erase;
 mod files;
 mod functions;
 mod hours;
@@ -24,6 +25,7 @@ mod writer;
 
 pub use applications::{Application, Applications, FIRST};
 pub use chart::{Chart, Curve};
+pub use files::keep_temporary_files_here;
 pub use issues::{Choice, IssueList, IssuePage, LogLine, State};
 pub use lists::{List, Order, RunKind};
 pub use log::{LogPage, Search};
@@ -49,7 +51,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{sync::Semaphore, task::spawn_blocking};
-use tracing::error;
+use tracing::{error, info};
 use window::Reader;
 use writer::{Part, Writer};
 
@@ -62,6 +64,8 @@ struct Inner {
     /// The name of the application, once it has given one. It never changes.
     name: OnceLock<Arc<str>>,
     writer: Mutex<Writer>,
+    /// Held by what erases, or ends an erasure.
+    erasure: Mutex<()>,
     /// End of the last computed hour.
     closed: AtomicU64,
     retention_days: u64,
@@ -74,6 +78,13 @@ impl Inner {
         let now = now();
         let started = now.saturating_sub(self.launched.elapsed().as_secs());
         self.files.attentive_since(now, started)
+    }
+
+    /// An erased issue has left the screens: what fails here is no failure for the reader, and is tried again.
+    fn end_erasures(&self) {
+        if let Err(error) = self.files.without_damage(now(), || self.files.clean()) {
+            error!("an erasure is not over: {error:#}");
+        }
     }
 }
 
@@ -119,6 +130,7 @@ impl Storage {
                 files,
                 name: name.unwrap_or_default(),
                 writer,
+                erasure: Mutex::default(),
                 closed: AtomicU64::new(closed),
                 retention_days,
                 launched: Instant::now(),
@@ -183,11 +195,15 @@ impl Storage {
         .await
     }
 
-    /// Computes the finished hours and removes what is too old.
+    /// Computes the finished hours, removes what is too old and ends the erasures.
     pub async fn refresh(&self) -> Result<()> {
         self.run(|inner| {
             let closed = hours::refresh(&inner.files, now(), inner.retention_days)?;
             inner.closed.store(closed, Ordering::Relaxed);
+            // After an interruption, or once a full disk has room again.
+            if let Ok(_alone) = inner.erasure.try_lock() {
+                inner.end_erasures();
+            }
             Ok(())
         })
         .await
@@ -240,6 +256,24 @@ impl Storage {
     pub async fn choose(&self, id: u32, choice: Choice) -> Result<bool> {
         self.run(move |inner| issues::choose(&inner.files, now_us(), id, choice))
             .await
+    }
+
+    /// Erases an issue and its occurrences. False when it does not exist.
+    pub async fn erase(&self, id: u32) -> Result<bool> {
+        // An occurrence can report other issues, which must know it before it goes.
+        self.track_issues().await?;
+        let application = self.id;
+        self.run(move |inner| {
+            let _alone = inner.erasure.lock().unwrap_or_else(PoisonError::into_inner);
+            let erase = || erase::erase_issue(&inner.files, now(), id);
+            let erased = inner.files.without_damage(now(), erase);
+            if let Ok(true) = erased {
+                info!(application, issue = id, "erased");
+            }
+            inner.end_erasures();
+            erased
+        })
+        .await
     }
 
     pub async fn issues(&self, state: State) -> Result<IssueList> {

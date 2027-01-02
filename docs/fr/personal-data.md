@@ -1,4 +1,4 @@
-<!-- Translated from docs/personal-data.md, git blob bb52dad2ce66ee79c0c13aa79291583354f9ec15 -->
+<!-- Translated from docs/personal-data.md, git blob 019fe5411bce0e63356fd7f42b7c2ba11f1699be -->
 
 # Données personnelles
 

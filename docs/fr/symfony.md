@@ -1,4 +1,4 @@
-<!-- Translated from docs/symfony.md, git blob 0f9032e0e7046e944b2918fe87153e2fcbfccc35 -->
+<!-- Translated from docs/symfony.md, git blob cbcbb56d3b0c425ae185ac6dfed012994f58a35e -->
 
 # Symfony
 
@@ -110,6 +110,10 @@ Les messages de Scheduler sont des tâches planifiées. Si un planning en envoie
 transport a ensuite un job. Quand le worker du planificateur redémarre, Veille signale une [tâche non lancée](alerts.md)
 si elle a une expression cron sans délai aléatoire (*jitter*) : Veille ne peut pas savoir quand finit une période ou un
 tel délai.
+
+Si plusieurs tâches ont le même nom mais pas le même horaire, chacune prend aussi le sien, par exemple
+`App\Message\SendReport (0 2 * * *)`. Deux messages de la même classe qui ont la même expression cron, même dans deux
+fuseaux horaires, comptent comme une seule tâche : donnez à chacun sa classe.
 
 - Si un planning est `stateful`, comme l'est `default` dans les nouvelles applications, ces signalements attendent la
   première tâche que le worker exécute. Les tâches manquées de ce planning n'en ont pas : Symfony les exécute lui-même

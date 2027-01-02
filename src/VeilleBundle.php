@@ -89,7 +89,7 @@ final class VeilleBundle extends AbstractBundle
             ->args([service('veille.tracker'), service('request_stack'), service('veille.route_paths')])
             ->tag('kernel.event_subscriber');
         // The application may have neither messages nor scheduled tasks: nothing calls these two.
-        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker'), self::sqsComparesContent()])->tag('kernel.event_subscriber');
+        $services->set('veille.recorder.job', JobRecorder::class)->args([service('veille.tracker'), service('veille.recorder.schedule'), self::sqsComparesContent()])->tag('kernel.event_subscriber');
         $services->set('veille.recorder.schedule', ScheduleRecorder::class)
             ->args([service('veille.tracker'), tagged_iterator('scheduler.schedule_provider', 'name'), service('clock')->nullOnInvalid(), service('event_dispatcher')])
             ->tag('kernel.event_subscriber');

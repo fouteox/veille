@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob a00ec3024af490aaeb3db76767d39f524ba74d35 -->
+<!-- Translated from docs/laravel.md, git blob 8e752933e39e5cb223d62409cf04e43b70cd71c6 -->
 
 # Laravel for PHP
 
@@ -134,8 +134,9 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - La page de Laravel Folio visitée : toutes partagent une seule route.
 - Une ligne écrite avec `Log::getLogger()`, qui ne passe pas par les événements de Laravel.
 
-Une tâche planifiée porte le nom de sa commande, sans les options. Si plusieurs tâches lancent la même commande, ou une
-fonction anonyme, nommez chacune avec `->description()`.
+Une tâche planifiée porte le nom de sa commande, sans les options. Si plusieurs tâches ont le même nom mais pas
+le même horaire, chacune prend aussi le sien, par exemple `artisan reports:send (0 2 * * *)`. Nommez avec
+`->description()` celles qui partagent aussi leur horaire, ou qui lancent une fonction anonyme.
 
 Les fonctions passées à `Concurrency::run()` apparaissent comme des commandes dans la trace, mais pas dans la liste des
 commandes, et leurs erreurs apparaissent deux fois. Une commande qui appelle `exit()` compte comme un échec. Sous macOS,

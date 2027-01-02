@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel-rust.md, git blob ea41599af8c94f6664867b643dd5bb8efeecb8c6 -->
+<!-- Translated from docs/laravel-rust.md, git blob af82a28fd416744e75a9c15603398cd7add14a4c -->
 
 # Laravel for Rust
 
@@ -111,3 +111,6 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 Sous Linux, une commande planifiée fait partie de la trace de sa tâche, et son échec ne fait qu'un problème. Il faut la
 déclarer avec `schedule.command()` : lancée par `shell()` ou `exec()`, elle a sa propre trace et compte à part de sa
 tâche. Il en va de même de toute commande planifiée sous macOS.
+
+Si plusieurs tâches planifiées ont le même nom mais pas le même horaire, chacune prend aussi le sien, par exemple
+`reports:send (0 2 * * *)`. Nommez avec `.name()` celles qui partagent aussi leur horaire.

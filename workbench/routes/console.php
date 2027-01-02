@@ -27,6 +27,10 @@ Schedule::call(fn () => throw new LogicException('Refused'))->name('export');
 Schedule::call(fn () => null)->name('rare')->yearly();
 // A date that does not exist: Laravel never runs it, and the others are still announced.
 Schedule::call(fn () => null)->name('February 31')->cron('0 0 31 2 *');
+// The same names as tasks above, which take their schedule, and that of the tasks of another machine, which change nothing.
+Schedule::command('missing:command --yearly')->yearly();
+Schedule::command('missing:background --yearly')->yearly();
+Schedule::command('report --hourly')->hourly()->environments('elsewhere');
 // Reserved for another machine.
 Schedule::call(fn () => null)->name('elsewhere')->environments('elsewhere');
 // It runs, but what follows its end fails, in the other process.

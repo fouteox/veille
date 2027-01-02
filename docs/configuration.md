@@ -52,10 +52,10 @@ the same request, job, command or scheduled task. [Alerts](alerts.md#what-sends-
 
 ## Links to your code
 
-Tell Veille where the code of the application is, on GitHub, GitLab or Bitbucket. The page of an issue then links each
-line of your code to its file there. On GitHub and GitLab, its "Create a GitHub issue" or "Create a GitLab issue" button
-also opens a form that is already filled in. Bitbucket [no longer has
-issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis):
+Tell Veille where the code of the application is, on GitHub, GitLab or Bitbucket. The page of an issue, and the stack of
+an error in a trace, then link each line of your code to its file there. On GitHub and GitLab, the "Create a GitHub
+issue" or "Create a GitLab issue" button of an issue also opens a form that is already filled in. Bitbucket [no longer
+has issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis):
 copy the text of the issue with its "Copy" button instead. Veille needs no access to these services, and no token.
 
 ```bash
@@ -77,10 +77,10 @@ the address depends on the service:
 | Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, as the browser shows it. Keep `src/main`, or another branch: Veille leaves it out, and `src/api` alone would be a branch named `api` |
 | Bitbucket Data Center | `https://git.example.com/projects/ACME/repos/shop/browse/apps/api` |
 
-- The links open the version of the last occurrence, so `VEILLE_RELEASE` must be a commit, a tag or a branch that the
-  service knows. Without a version, they open the default branch, where the line may have moved. In Rust, set
-  `VEILLE_RELEASE` when you deploy. Bitbucket Cloud cannot open a tag or a branch with a `/` in its name: give the
-  commit, or Veille shows no link.
+- The links open the version of the last occurrence, or that of the trace, so `VEILLE_RELEASE` must be a commit, a tag
+  or a branch that the service knows. Without a version, they open the default branch, where the line may have moved. In
+  Rust, set `VEILLE_RELEASE` when you deploy. Bitbucket Cloud cannot open a tag or a branch with a `/` in its name: give
+  the commit, or Veille shows no link.
 - The form holds the error, its route or job, its stack or its SQL query, masked like everything in Veille, how many
   times it happened, how many users it affects, its first and last dates with their versions, and the address of the
   issue. It leaves out the log, the servers and the latest occurrences, which the text of the "Copy" button holds. The

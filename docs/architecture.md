@@ -105,7 +105,8 @@ dashboard shows how many.
 
 A relay sends its events in numbered batches. Veille writes the number in the same transaction as the events, so a batch
 sent twice is stored once. When a batch comes from several applications, the first one is written last: only then does
-the relay forget the batch.
+the relay forget the batch. After a few minutes, the applications no longer wait for the one whose files cannot be
+written: it alone loses its events, and the dashboard counts them.
 
 If Veille starts as root, it opens the socket and the folders, then switches to an unprivileged user. The dashboard uses
 plain HTTP and listens on the local machine by default. Relays connect to a separate port over TLS, with a key that

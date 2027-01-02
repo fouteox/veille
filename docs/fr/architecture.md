@@ -1,4 +1,4 @@
-<!-- Translated from docs/architecture.md, git blob 32b7d204b9e7b0a6a1f1cdf122173a998fe0710e -->
+<!-- Translated from docs/architecture.md, git blob 6beb8c77420396d7027411e6d9e34fd873a438e8 -->
 
 # Architecture
 
@@ -113,7 +113,9 @@ perdus, et le tableau de bord en montre le nombre.
 
 Un relais envoie ses événements par lots numérotés. Veille écrit le numéro dans la même transaction que les événements :
 un lot envoyé deux fois n'est donc stocké qu'une fois. Quand un lot vient de plusieurs applications, la première est
-écrite en dernier : c'est seulement alors que le relais oublie le lot.
+écrite en dernier : c'est seulement alors que le relais oublie le lot. Au bout de quelques minutes, les
+applications n'attendent plus celle dont les fichiers ne peuvent pas être écrits : elle seule perd ses événements, et le
+tableau de bord en montre le nombre.
 
 Si Veille démarre en root, elle ouvre la socket et les dossiers, puis passe sous un utilisateur sans privilèges. Le
 tableau de bord parle HTTP sans chiffrement et n'écoute par défaut que sur la machine locale. Les relais se connectent à

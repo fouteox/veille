@@ -1,5 +1,5 @@
 //! A storage that fails on demand, and batches to send to it.
-use super::{BatchStore, Group, Intake, queue::Queue};
+use super::{BatchStore, Group, Intake, LeftOut, queue::Queue};
 use crate::protocol::{Envelope, Event, Losses, SLOW_WRITE, testing::sample_event};
 use anyhow::{Result, bail};
 use futures_util::{FutureExt, TryFutureExt, future::BoxFuture};
@@ -92,8 +92,8 @@ impl FragileStore {
 }
 
 impl BatchStore for FragileStore {
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>> {
-        self.write(batches).map_ok(|()| 0).boxed()
+    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<LeftOut>> {
+        self.write(batches).map_ok(|()| LeftOut::default()).boxed()
     }
     fn last_batch(&self, _: u64) -> BoxFuture<'_, Result<u64>> {
         async { Ok(40) }.boxed()

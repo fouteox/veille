@@ -6,17 +6,18 @@ mod block;
 mod filter;
 mod search;
 
-use super::{issues::LogLine, period::Period, window::Reader};
+use super::{files, issues::LogLine, period::Period, window::Reader};
 use crate::{
     clock::DAY,
     protocol::{Event, Kind, flag, key},
 };
 use anyhow::Result;
 use block::{Block, FULL, Line};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use search::Words;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     ops::RangeInclusive,
     time::{Duration, Instant},
 };
@@ -87,7 +88,8 @@ pub fn save(tx: &Transaction, lines: &[Line]) -> Result<()> {
     insert(tx, id, &block, false)
 }
 
-fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<()> {
+/// Takes the place of a block with the same number.
+fn insert(db: &Connection, id: i64, lines: &[Line], finished: bool) -> Result<()> {
     let filter = finished.then(|| {
         let mut tokens = Vec::new();
         for line in lines {
@@ -97,7 +99,7 @@ fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<(
         filter::write(tokens)
     });
     let starts = || lines.iter().map(|line| line.start_us);
-    tx.prepare_cached("INSERT INTO line VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")?
+    db.prepare_cached("INSERT OR REPLACE INTO line VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")?
         .execute(params![
             id,
             lines.len(),
@@ -111,7 +113,7 @@ fn insert(tx: &Transaction, id: i64, lines: &[Line], finished: bool) -> Result<(
     Ok(())
 }
 
-/// The file of a day written by an older Veille has no line, and it is never changed.
+/// The file of a day written by an older Veille has no table for them, and never gets it.
 fn has_lines(db: &Connection) -> Result<bool> {
     Ok(db.table_exists(None, "line")?
         && db.query_row("SELECT EXISTS (SELECT 1 FROM line)", [], |row| row.get(0))?)
@@ -160,6 +162,63 @@ pub fn of_trace(
         }
     }
     Ok(())
+}
+
+/// Erases the lines of these entries, by trace, in the file of a day.
+pub fn erase(db: &mut Connection, entries: &HashSet<(u64, u64)>) -> Result<()> {
+    if !has_lines(db)? {
+        return Ok(());
+    }
+    let traces = entries.iter().map(|(trace, _)| *trace);
+    let traces = traces.collect::<HashSet<_>>().into_iter();
+    let traces = traces
+        .map(|trace| [filter::trace_token(trace)])
+        .collect::<Vec<_>>();
+    // The long part, without stopping the reception, which never changes a finished block.
+    let last = erase_after(db, 0, "filter IS NOT NULL", entries, &traces)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    erase_after(&tx, last, "true", entries, &traces)?;
+    Ok(tx.commit()?)
+}
+
+/// Does it in these blocks, from the one after `last`. Gives the last one.
+fn erase_after(
+    db: &Connection,
+    mut last: i64,
+    which: &str,
+    entries: &HashSet<(u64, u64)>,
+    traces: &[[u64; 1]],
+) -> Result<i64> {
+    let mut wanted = Vec::new();
+    let sql = format!("SELECT id, filter FROM line WHERE id > ?1 AND {which} ORDER BY id");
+    let mut blocks = db.prepare(&sql)?;
+    let mut blocks = blocks.query([last])?;
+    while let Some(row) = blocks.next()? {
+        last = row.get(0)?;
+        let filter = row.get_ref(1)?.as_blob_or_null()?;
+        let may_hold = |filter| traces.iter().any(|trace| filter::may_hold(filter, trace));
+        if filter.is_none_or(may_hold) {
+            wanted.push((last, filter.is_some()));
+        }
+    }
+    for (id, finished) in wanted {
+        let Some(block) = read_block(db, id)? else {
+            continue;
+        };
+        let (erased, kept): (Vec<_>, Vec<_>) = block
+            .lines()
+            .partition(|line| entries.contains(&(line.trace_id, line.entry_id)));
+        if erased.is_empty() {
+            continue;
+        }
+        files::to_clean(db)?;
+        if kept.is_empty() {
+            db.execute("DELETE FROM line WHERE id = ?1", [id])?;
+        } else {
+            insert(db, id, &kept, finished)?;
+        }
+    }
+    Ok(last)
 }
 
 /// Where a search goes on: in this day of reception, before this line.

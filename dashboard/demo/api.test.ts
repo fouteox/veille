@@ -149,6 +149,26 @@ test('a choice moves an issue, in its application only', async () => {
   expect(await todo()).toEqual(before)
 })
 
+test('an erased issue leaves every list, in its application only', async () => {
+  const fresh = new Api(NOW)
+  const answer = (path: string, init?: RequestInit) =>
+    fresh.answer(new Request(`https://veille.test/api/${path}`, init), NOW)
+  const listed = async (app: string) => v.parse(Issues, await (await answer(`issues?app=${app}`)).json()).issues
+  const [erased, ...others] = await listed('1')
+  const elsewhere = await listed('2')
+  const trace = `traces/${erased?.trace_id}?app=1`
+  expect(await (await answer(trace)).json()).not.toEqual([])
+  const erase = () => answer(`issues/${erased?.id}`, {method: 'DELETE'})
+  expect((await erase()).status).toBe(204)
+  expect(await listed('1')).toEqual(others)
+  expect(await listed('2')).toEqual(elsewhere)
+  expect((await answer(`issues/${erased?.id}`)).status).toBe(404)
+  const exceptions = v.parse(Exceptions, await (await answer('exceptions')).json())
+  expect(exceptions.map(({issue}) => issue)).not.toContain(erased?.id)
+  expect((await erase()).status).toBe(404)
+  expect(await (await answer(trace)).json()).toEqual([])
+})
+
 test('an error and a repeated query lead to their issue', async () => {
   for (const app of APPS) {
     const lists = [

@@ -8,7 +8,7 @@ use super::{
     *,
 };
 use crate::alerts::{LONGEST_ADDRESS, Message, Place};
-use std::{iter, mem};
+use std::{iter, mem, path::PathBuf};
 
 const WEEK: u64 = 7 * DAY;
 
@@ -658,6 +658,42 @@ fn every_channel_has_its_own_copy() {
     assert_eq!(next("one"), None);
     let second = next("two").unwrap();
     assert_eq!((second.subject, second.created_at), (first.subject, NOW));
+}
+
+#[test]
+fn an_erased_issue_leaves_the_messages_that_wait() {
+    let mut store = Store::new();
+    let named = error(NOW, ["Refused", "Invoice of Ana Smith", "app/A.php:1"]);
+    // A relay can keep an error for hours before it reaches Veille.
+    store.receive(vec![named, error(NOW - 5 * HOUR, ["Other", "", ""])]);
+    let about = Subject::default();
+    let write = |store: &Store| {
+        alert_rules::write_alerts(&store.files, store.now, 0, &["sent", "removed"], &about).unwrap()
+    };
+    assert!(write(&store));
+    store.erase("Refused");
+    assert_eq!(store.files_with("Ana Smith"), [""; 0].map(PathBuf::from));
+    // Not before the pause between two messages.
+    assert!(!write(&store));
+    store.now += 300;
+    let messages = store.messages(0);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].subject, "an issue needs your attention");
+    assert!(
+        messages[0].body.starts_with("Other"),
+        "{}",
+        messages[0].body
+    );
+}
+
+#[test]
+fn an_erasure_tells_nothing_again_when_no_message_waits() {
+    let mut store = Store::new();
+    store.receive(vec![refusal(NOW), error(NOW, ["Other", "", ""])]);
+    assert_eq!(store.alerts().len(), 1);
+    store.erase("Refused");
+    store.now += 300;
+    assert!(store.alerts().is_empty());
 }
 
 #[test]

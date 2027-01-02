@@ -90,6 +90,7 @@ async fn serve(settings: Settings) -> Result<()> {
         relay::run(settings, socket, stop).await
     } else {
         privileges::reach_data_folder()?;
+        storage::keep_temporary_files_here()?;
         server::run(settings, socket, stop).await
     }
 }

@@ -21,6 +21,16 @@ test('an issue and a trace go back to what opened them, never in circles, and th
   expect(trail.back).toBe('/issues?period=1h&state=ignored')
 })
 
+test('an erased issue leaves for the list of the issues, whatever opened it', () => {
+  visit('/issues', '/issues?period=1h&state=ignored')
+  visit('/traces/[id=id]', '/traces/7')
+  visit('/issues/[id=id]', '/issues/3')
+  expect(trail.issues).toBe('/issues?period=1h&state=ignored')
+  visit('/exceptions', '/exceptions?app=2')
+  visit('/issues/[id=id]', '/issues/3?app=2')
+  expect(trail.issues).toBe('/issues?app=2')
+})
+
 test('nothing goes back to another application', () => {
   visit('/issues', '/issues?period=1h&state=ignored')
   visit('/traces/[id=id]', '/traces/7?app=2')

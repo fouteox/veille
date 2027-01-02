@@ -8,7 +8,7 @@ fn order(n: u64) -> String {
     format!("Order {} paid with {n:<300x}", 100_000 + n)
 }
 
-fn found(page: &LogPage) -> Vec<&str> {
+pub fn found(page: &LogPage) -> Vec<&str> {
     let lines = page.lines.iter();
     lines.map(|found| found.line.message.as_str()).collect()
 }
@@ -18,7 +18,7 @@ impl Store {
         self.reader().log(search, Duration::from_mins(1)).unwrap()
     }
 
-    fn look_for(&self, words: &str) -> LogPage {
+    pub fn look_for(&self, words: &str) -> LogPage {
         self.search(&Search {
             q: words.into(),
             ..Search::default()
@@ -26,7 +26,7 @@ impl Store {
     }
 
     /// Every page of a search, each one from where the previous one stopped, with this time for each.
-    fn pages(&self, mut search: Search, time: Duration) -> Vec<LogPage> {
+    pub fn pages(&self, mut search: Search, time: Duration) -> Vec<LogPage> {
         let mut pages = Vec::new();
         loop {
             let page = self.reader().log(&search, time).unwrap();

@@ -3,7 +3,7 @@ import type {InferInput} from 'valibot'
 import type {LogPage} from '#lib/api/schemas.ts'
 import type {Detail} from './applications.ts'
 import type {Source, Span} from './model.ts'
-import {lineOf, linesOf, textOf, traceId} from './trace.ts'
+import {isKept, lineOf, linesOf, textOf, traceId} from './trace.ts'
 
 type Line = InferInput<typeof LogPage>['lines'][number]
 
@@ -48,7 +48,9 @@ export function log(sources: Source[], {from, to}: Span, query: URLSearchParams)
   // Only a number tells the runs of a line apart: without one, a single run says whether to read the others.
   const mayHold = (line: Detail) => /\d/.test(words) || isFound(textOf(line, 0))
   const series = sources
-    .flatMap(source => [false, true].flatMap(failed => linesOf({source, failed}).map(line => ({source, failed, line}))))
+    .flatMap(source => [false, true].map(failed => ({source, failed})))
+    .filter(isKept)
+    .flatMap(run => linesOf(run).map(line => ({...run, line})))
     .filter(({line}) => line.status >= Number(query.get('level')) && mayHold(line))
     .map(({line, source, failed}) => repeated(line, source, failed, span, isFound))
   const lines: Line[] = []

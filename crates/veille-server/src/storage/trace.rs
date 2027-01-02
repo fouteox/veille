@@ -8,7 +8,7 @@ use crate::{
     protocol::{Event, Kind, level},
 };
 use anyhow::{Result, anyhow};
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use serde_json::value::RawValue;
 use std::{
@@ -310,7 +310,10 @@ fn read_texts(found: &mut Found) -> Result<()> {
     if found.named {
         event.label = db
             .prepare_cached("SELECT text FROM label WHERE key = ?1")?
-            .query_row([event.key.cast_signed()], |row| row.get(0))?;
+            .query_row([event.key.cast_signed()], |row| row.get(0))
+            // Erased with an issue that had the same line.
+            .optional()?
+            .unwrap_or_default();
     }
     if let Some(id) = found.failure {
         (event.exception_class, event.message, event.stack) = db

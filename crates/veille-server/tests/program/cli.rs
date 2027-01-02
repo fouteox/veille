@@ -564,6 +564,13 @@ fn an_error_becomes_an_issue_and_an_alert() {
         veille.json("/api/issues?state=todo"),
         json!({"issues": [], "more": false})
     );
+    let erase = || veille.request(Method::DELETE, &path).send().unwrap();
+    assert_eq!(erase().status(), StatusCode::NO_CONTENT);
+    assert_eq!(erase().status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        veille.json(&format!("/api/runs/job/{}", key.as_str().unwrap())),
+        json!([])
+    );
 }
 
 #[test]

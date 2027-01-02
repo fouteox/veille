@@ -11,6 +11,7 @@ class Api {
   /** What the page has to write in the console, and nothing else. */
   readonly logged: unknown[] = []
   readonly changes: {id: string; state: unknown}[] = []
+  readonly erased: string[] = []
   readonly live = {opened: 0, refusals: 0, counts: {...counts}}
 
   async answer(route: Route): Promise<void> {
@@ -25,6 +26,10 @@ class Api {
         id: [path.replace('issues/', ''), searchParams.toString()].filter(Boolean).join('?'),
         state: body
       })
+      return route.fulfill({status: status ?? 204})
+    }
+    if (request.method() === 'DELETE') {
+      this.erased.push([path, searchParams.toString()].filter(Boolean).join('?'))
       return route.fulfill({status: status ?? 204})
     }
     this.asked.push([path, searchParams.toString()].filter(Boolean).join('?'))

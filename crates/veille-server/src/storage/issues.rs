@@ -365,9 +365,14 @@ impl Reader<'_> {
         let times = first.line.start_us..=last.line.start_us;
         let starts = log.iter().map(|before| (before.line.start_us, Vec::new()));
         let mut found = starts.collect::<HashMap<_, Vec<LogLine>>>();
-        // A line is in the file of the day when it arrived: before midnight, when the error came after.
-        let first_day = (times.start() / SECOND / DAY).clamp(day.saturating_sub(1), day);
-        for day in (first_day..=day).filter(|day| self.files.has(*day)) {
+        // A line is in the file of the day when it arrived, and a job can fail days later.
+        let days = (times.start() / SECOND / DAY).min(day)..=day;
+        for day in self
+            .files
+            .days()?
+            .into_iter()
+            .filter(|day| days.contains(day))
+        {
             let mut db = self.files.read_day(day)?;
             self.limit_time(&mut db)?;
             log::of_trace(&db, trace_id.cast_unsigned(), times.clone(), |event| {

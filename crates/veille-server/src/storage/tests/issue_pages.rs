@@ -253,35 +253,24 @@ fn the_lines_before_an_error_show_their_data_when_the_whole_log_is_sent() {
 }
 
 #[test]
-fn the_data_of_a_line_written_before_midnight_follow_an_error_after_it() {
-    let midnight = (NOW / DAY + 1) * DAY;
+fn the_lines_of_a_job_that_fails_days_later_show_their_data() {
     let mut store = Store::new();
+    let times = [NOW - 3 * DAY, NOW - DAY, NOW - 1];
     let of_one = |event| Event {
         entry_id: 1,
         ..event
     };
-    for (now, event) in [
-        (
-            midnight - 1,
-            logged(midnight - 1, midnight, level::INFO, "Paid order=1"),
-        ),
-        (
-            midnight + 1,
-            logged(midnight + 1, midnight, level::INFO, "Sent order=1"),
-        ),
-    ] {
-        store.now = now;
-        store.insert(vec![of_one(event)]);
+    for at in times {
+        store.now = at;
+        store.insert(vec![of_one(logged(at, NOW, level::INFO, "Paid order=1"))]);
     }
-    store.receive(vec![
-        of_one(refusal(midnight)),
-        of_one(line(midnight - 1, midnight, level::INFO, "Paid")),
-        of_one(line(midnight + 1, midnight, level::INFO, "Sent")),
-    ]);
+    store.now = NOW;
+    let lines = times.map(|at| of_one(line(at, NOW, level::INFO, "Paid")));
+    store.receive([vec![of_one(refusal(NOW))], lines.into()].concat());
     let page = store.page(1, Period::Hour).unwrap();
     let lines = page["log"].as_array().unwrap().iter();
     let lines = lines.map(|line| &line["whole"]["message"]);
-    assert!(lines.eq(["Paid order=1", "Sent order=1"]));
+    assert!(lines.eq(["Paid order=1"; 3]));
 }
 
 #[test]

@@ -47,6 +47,45 @@ static DATABASE_QUOTES: LazyLock<Regex> = LazyLock::new(|| {
 /// For a message whose end is not read: it may be that of a database.
 static CUT_QUOTES: LazyLock<Regex> = LazyLock::new(|| pattern(r#"(?s)(?<=:\s)["«»“„].*"#));
 
+/// The database of a table, before its name: some applications create one for each customer.
+static TABLE_DATABASE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r#"\b(Table '|relation ")[\w-]++(?=\.[\w-]++(?:' doesn't|" does not) exist)"#)
+});
+
+/// What Rust and the databases quote in a fixed sentence, and which is the whole error: a type, a field, a table or a
+/// column. It is only kept when it has the shape of a name. A value that a query forgot to quote, and that the database
+/// took for a column, has it too.
+static NAMES: LazyLock<Regex> = LazyLock::new(|| {
+    // Where a query names a column, in the words of MySQL and of MariaDB.
+    const CLAUSE: &str = "(?:[a-z]++ (?:list|clause|statement|function)|SELECT|FROM|ON|WHERE|(?:GROUP|ORDER|PARTITION) BY|HAVING|INSERT INTO|VALUES|UPDATE|SET|RETURNING)";
+    pattern(&[
+        r#"\b(?:(?:column|table|relation) "(?:\?\.)?\w++" (?:of relation "\w++" )?(?:does not exist|violates not-null constraint)|column reference "\w++" is ambiguous"#,
+        &format!(r"|Unknown column '(?:\w++\.)?\w++' in '{CLAUSE}'(?![\pL\pN]|\s*+=)|Column '(?:\w++\.)?\w++' (?:cannot be null|in {CLAUSE} is ambiguous)"),
+        r"|Table '(?:\?\.)?[\w-]++' doesn't exist|(?:Data too long|Data truncated|Out of range value) for column '\w++' at row |Field '\w++' doesn't have a default value",
+        r"|called `(?:Option|Result)::\w++\(\)` on an? `(?:None|Ok|Err)` value|(?:missing|duplicate) field `\w++`(?![\pL\pN]|\]?\s*+[=:;]))",
+    ].concat())
+});
+
+/// Stand for the quotes of these names while the others are masked. Unicode promises that they are never characters.
+const KEPT_QUOTES: [(&str, &str); 3] = [("\"", "\u{FDD1}"), ("'", "\u{FDD2}"), ("`", "\u{FDD3}")];
+
+/// Protects the names of the code from the masking of what is between quotes. `None` when a text is too long to search.
+fn with_kept_names(text: &str) -> Option<String> {
+    let words = ["olumn ", "able ", "relation ", "ield ", "called `"];
+    if !has_quote(text) || !words.iter().any(|word| text.contains(word)) {
+        return Some(text.to_owned());
+    }
+    let text = TABLE_DATABASE.try_replacen(text, 0, "$1?").ok()?;
+    let hide = |sentence: &Captures<str>| {
+        KEPT_QUOTES
+            .iter()
+            .fold(sentence[0].to_owned(), |text, (quote, hidden)| {
+                text.replace(quote, hidden)
+            })
+    };
+    NAMES.try_replacen(&text, 0, hide).ok().map(Into::into)
+}
+
 /// Key words that announce a secret, in English and in French.
 pub(super) const SECRETS: &str = "pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential";
 
@@ -266,8 +305,8 @@ fn without_cut_word(text: &str) -> &str {
         .map_or(MASKED_MESSAGE, |space| text.split_at(space).0)
 }
 
-/// Without what Laravel copies, the query that failed, nor the values that the message of the database quotes. `None`
-/// when a text is too long to search.
+/// Without what Laravel copies, the query that failed, nor the values that the message of the database quotes, but with
+/// the names of the code. `None` when a text is too long to search.
 fn without_copies(read: &str, is_cut: bool) -> Option<String> {
     // First, as the copy of another message may hold a query too.
     let text = COPIES.replace(read)?;
@@ -276,10 +315,11 @@ fn without_copies(read: &str, is_cut: bool) -> Option<String> {
     } else {
         None
     };
+    let kept = with_kept_names(query.map_or(Some(&*text), |query| text.get(..query.start()))?)?;
     let masked = match query {
-        Some(query) => DATABASE_QUOTES.try_replacen(text.get(..query.start())?, 0, "?"),
-        None if is_cut && text == read => CUT_QUOTES.try_replacen(&text, 0, "?"),
-        None => return Some(text),
+        Some(_) => DATABASE_QUOTES.try_replacen(&kept, 0, "?"),
+        None if is_cut && text == read => CUT_QUOTES.try_replacen(&kept, 0, "?"),
+        None => return Some(kept),
     };
     masked.ok().map(Into::into)
 }
@@ -304,7 +344,12 @@ pub(super) fn masked(raw: &str, root: &str, data: &Patterns) -> Text {
         root => text.replace(&format!("{root}/"), ""),
     });
     let text = text.and_then(|text| data.replace(&text));
-    let line = Text::line(text.as_deref().unwrap_or(MASKED_MESSAGE), MAX_MESSAGE);
+    let text = text.map_or(MASKED_MESSAGE.into(), |text| {
+        KEPT_QUOTES
+            .iter()
+            .fold(text, |text, (quote, hidden)| text.replace(hidden, quote))
+    });
+    let line = Text::line(&text, MAX_MESSAGE);
     Text {
         value: line.value.trim().to_owned(),
         is_cut: line.is_cut || is_unread,

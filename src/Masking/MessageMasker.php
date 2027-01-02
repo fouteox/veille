@@ -31,7 +31,7 @@ final class MessageMasker
     private const string NAMES = '~\b(?:(?:Class|Interface|Trait) "[\w\\\\]++" (?:not found|does not exist)|Undefined constant "[\w\\\\]++"(?![\pL\pN]|\s*+[=:])'
         .'|Attempt to (?:read|modify|assign|increment/decrement) property "\w++" on '
         .'|(?:column|table|relation) "(?:\?\.)?\w++" (?:of relation "\w++" )?(?:does not exist|violates not-null constraint)|column reference "\w++" is ambiguous'
-        .'|Unknown column \'(?:\w++\.)?\w++\' in \''.self::PLACE.'\'(?![\pL\pN])|Column \'(?:\w++\.)?\w++\' (?:cannot be null|in '.self::PLACE.' is ambiguous)'
+        .'|Unknown column \'(?:\w++\.)?\w++\' in \''.self::PLACE.'\'(?![\pL\pN]|\s*+=)|Column \'(?:\w++\.)?\w++\' (?:cannot be null|in '.self::PLACE.' is ambiguous)'
         .'|Table \'(?:\?\.)?[\w-]++\' doesn\'t exist|(?:Data too long|Data truncated|Out of range value) for column \'\w++\' at row |Field \'\w++\' doesn\'t have a default value)~u';
 
     /** Stand for the quotes of these sentences while the others are masked. Unicode promises that they are never characters. */

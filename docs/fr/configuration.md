@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 4d556f1d8aca80277ecd02edc74f2b3a9a861609 -->
+<!-- Translated from docs/configuration.md, git blob 511e4c7bf8e145059d7d1886e9b16bbd8087d427 -->
 
 # Configuration
 
@@ -137,10 +137,10 @@ Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet
 Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`.
 
 Les noms de votre code le restent aussi, même entre guillemets, dans les erreurs courantes seulement : une classe, une
-interface ou un trait introuvable, une constante non définie, une propriété lue sur null, et la table ou la colonne dans
-les erreurs de MySQL, de MariaDB et de PostgreSQL, comme `Unknown column 'colour' in 'field list'`. La base ou le schéma
-placé devant une table reste masqué. Dans du SQL écrit à la main, une valeur sans guillemets que la base prend pour une
-colonne peut donc apparaître.
+interface ou un trait introuvable, une constante non définie, une propriété lue sur null, un champ que serde ne trouve
+pas en Rust, et la table ou la colonne dans les erreurs de MySQL, de MariaDB et de PostgreSQL, comme
+`Unknown column 'colour' in 'field list'`. La base ou le schéma placé devant une table reste masqué. Dans du SQL écrit à
+la main, une valeur sans guillemets que la base prend pour une colonne peut donc apparaître.
 
 Avec `VEILLE_MASK_MESSAGES=true`, rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`,
 pas `on` ni `off`.

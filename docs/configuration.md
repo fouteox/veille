@@ -129,9 +129,9 @@ SQL values are always masked. In the message of an error, the package masks by d
 The rest stays visible, such as a name without quotes, or the end of `password: two words`.
 
 So do the quoted names of your code, in the usual errors only: a class, an interface or a trait that is not found, an
-undefined constant, a property read on null, and the table or the column in the errors of MySQL, MariaDB and PostgreSQL,
-such as `Unknown column 'colour' in 'field list'`. The database or the schema before a table stays masked. In SQL
-written by hand, a value without quotes that the database takes for a column can thus appear.
+undefined constant, a property read on null, a field that serde misses in Rust, and the table or the column in the errors
+of MySQL, MariaDB and PostgreSQL, such as `Unknown column 'colour' in 'field list'`. The database or the schema before a
+table stays masked. In SQL written by hand, a value without quotes that the database takes for a column can thus appear.
 
 With `VEILLE_MASK_MESSAGES=true`, nothing of the message is sent, nor any line of the log. Write `true` or `false`, not
 `on` or `off`.

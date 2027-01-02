@@ -8,7 +8,7 @@ use super::{Storage, issues, writer::Part};
 use crate::{
     alerts::{Message, Outbox, Place},
     ingest::{BatchStore, Group, LeftOut},
-    protocol::{SLOW_WRITE, STORAGE_RETRY, Share},
+    protocol::{SLOW_WRITE, STORAGE_RETRY},
 };
 use anyhow::{Context, Error, Result};
 use futures_util::{

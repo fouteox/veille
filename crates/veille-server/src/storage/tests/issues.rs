@@ -26,6 +26,11 @@ impl Store {
         pick_all(&self.issues(State::Todo), SHOWN)
     }
 
+    /// Those of the issues to handle.
+    fn numbers(&self) -> Vec<u64> {
+        issues::todo(&self.files.read_durable().unwrap()).unwrap()
+    }
+
     /// The choice made now for the last issue of the screen.
     pub fn choose(&self, choice: Choice) {
         self.choose_at(self.now * SECOND, choice);
@@ -531,6 +536,64 @@ fn issues_outlive_their_traces_and_expire_after_ninety_days() {
     store.now += 83 * DAY;
     store.track();
     assert!(store.todo().is_empty());
+}
+
+#[test]
+fn the_number_of_an_issue_that_is_gone_is_never_given_again() {
+    let mut store = Store::new();
+    let failure = |class| error(NOW, [class, "no", "app/A.php:1"]);
+    store.receive(["A", "B", "C"].map(failure).to_vec());
+    assert_eq!(store.numbers(), [1, 2, 3]);
+    // The last two are erased by hand, as docs/personal-data.md says.
+    let erase = "DELETE FROM issue WHERE id > 1; VACUUM";
+    store
+        .files
+        .write_durable()
+        .unwrap()
+        .execute_batch(erase)
+        .unwrap();
+    store.receive(["A", "D", "B"].map(failure).to_vec());
+    // A number can be skipped.
+    assert_eq!(store.numbers(), [1, 5, 6]);
+    // Every issue expires.
+    store.now += 91 * DAY;
+    store.track();
+    store.track();
+    assert!(store.numbers().is_empty());
+    let due = [("backup", store.now + 60), ("report", store.now + 60)];
+    let later = [("backup", store.now + DAY), ("report", store.now + DAY)];
+    store.schedule(&[(store.now, &due), (store.now + 120, &later)]);
+    store.now += 120;
+    store.track();
+    assert_eq!(store.numbers(), [7, 8]);
+}
+
+#[test]
+fn the_number_of_an_issue_that_expires_during_an_update_is_kept() {
+    let mut store = Store::new();
+    store.receive(vec![refusal(NOW)]);
+    // Veille 0.8 did not keep it.
+    let forget = "DELETE FROM sqlite_sequence";
+    let changed = store.files.write_durable().unwrap().execute(forget, []);
+    assert_eq!(changed, Ok(1));
+    store.now += 91 * DAY;
+    store.track();
+    store.receive(vec![refusal(store.now)]);
+    assert_eq!(store.numbers(), [2]);
+}
+
+#[test]
+fn issues_keep_their_numbers_after_an_older_veille_gave_more_of_them() {
+    let mut store = Store::new();
+    let failure = |class| error(NOW, [class, "no", "app/A.php:1"]);
+    store.receive(["A", "B", "C"].map(failure).to_vec());
+    let forget = "UPDATE sqlite_sequence SET seq = 1 WHERE name = 'issue'";
+    let changed = store.files.write_durable().unwrap().execute(forget, []);
+    assert_eq!(changed, Ok(1));
+    store.receive(["D", "B"].map(failure).to_vec());
+    assert_eq!(store.numbers(), [1, 2, 3, 4]);
+    let hits = pick_all(&store.issues(State::Todo), ["exception_class", "hits"]);
+    assert!(hits.contains(&json!(["B", 2])), "{hits:?}");
 }
 
 #[test]

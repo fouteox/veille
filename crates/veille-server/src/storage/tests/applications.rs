@@ -427,6 +427,30 @@ async fn an_application_without_any_data_left_disappears() {
 }
 
 #[tokio::test]
+async fn the_number_of_an_application_that_is_gone_is_never_given_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let other = |id: u32| folder.path().join(format!("applications/{id}"));
+    let applications = open(folder.path());
+    let shares = ["Shop", "Blog", "Forum"].map(failing).to_vec();
+    send(&applications, 1, shares).await;
+    drop(applications);
+    // Removed by hand, as docs/maintenance.md says.
+    fs::remove_dir_all(other(3)).unwrap();
+    let applications = open(folder.path());
+    send(&applications, 2, vec![failing("Wiki")]).await;
+    drop(applications);
+    assert!(!other(3).exists() && other(4).exists());
+    // Veille 0.8 did not keep the last number, and nothing is left of this application at the next start.
+    fs::remove_file(folder.path().join("applications/last")).unwrap();
+    fs::remove_dir_all(other(4)).unwrap();
+    fs::create_dir(other(4)).unwrap();
+    let applications = open(folder.path());
+    assert!(!other(4).exists());
+    send(&applications, 3, vec![failing("News")]).await;
+    assert!(applications.get(4).is_none() && applications.get(5).is_some());
+}
+
+#[tokio::test]
 async fn an_alert_names_its_application_when_there_are_several() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());

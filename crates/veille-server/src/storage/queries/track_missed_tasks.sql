@@ -4,6 +4,7 @@
 -- A task missing from the new run was removed. A task that runs again within the hour is not worth an issue.
 -- The others make one, named after them. It is raised when the scheduler comes back: after a long stop, the
 -- missed time would be too old for an alert.
+-- "$": as in track_issues.sql.
 WITH coming AS (
     SELECT value ->> 0 AS task, min(value ->> 1) AS due, min(min(start_us, ?3)) / 60000000 * 60 AS now
     FROM day.schedule AS run, json_each(tasks) WHERE run.id = ?1 GROUP BY 1
@@ -12,10 +13,10 @@ WITH coming AS (
     FROM main.schedule, json_each(tasks) JOIN coming ON coming.task = value ->> 0
     WHERE value ->> 1 < now AND value ->> 1 > ?2 AND due - now > 3600 GROUP BY 1
 )
-INSERT INTO issue (type, entry_kind, entry_key, query_key, class, location, first_us, last_us, raised_us, hits,
+INSERT INTO issue (id, type, entry_kind, entry_key, query_key, class, location, first_us, last_us, raised_us, hits,
     latest, trace_id, trace_us, trace_day, users, first_release, last_release, label, query, message, stack,
     scheduled_at, next_run_at)
-SELECT 5, 6, 0, 0, '', task, first * 1000000, last * 1000000, now * 1000000, hits,
+SELECT row_number() OVER () + $, 5, 6, 0, 0, '', task, first * 1000000, last * 1000000, now * 1000000, hits,
     '[]', 0, 0, 0, '[]', '', '', task, '', '', '', last, due
 FROM missed JOIN coming USING (task)
 WHERE true

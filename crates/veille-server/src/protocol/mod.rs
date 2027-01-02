@@ -9,8 +9,8 @@ mod tests;
 pub use batch::{Batch, Envelope, Push, Share, Wire, decode_wire};
 pub use veille_protocol::{
     DEFAULT_SOCKET, Event, FAILED, Frame, Kind, LOSSES_EXTENSION, MASKED_MESSAGE, MAX_EVENT,
-    MAX_LOG_LINES, NO_ANSWER, Schedule, encode_application, flag, key, level, parse_application,
-    parse_frame, read_frames, stack,
+    MAX_LOG_LINES, NO_ANSWER, Schedule, encode_application, flag, is_application, key, level,
+    next_frame, parse_application, parse_frame, stack,
 };
 #[cfg(test)]
 pub use veille_protocol::{ERROR_ONLY, MAX_NAME, testing};

@@ -6,8 +6,7 @@ Integers and string lengths may use any MessagePack width.
 
 Until the first stable version, the format may change in any release. Veille reads what older packages and relays send,
 back to version 0.2.0. From version 0.9, it also reads what a newer package sends, without what it [does not know
-yet](#what-a-later-version-adds). A relay must not be newer than Veille, which would refuse its whole batches: update
-Veille first, then its relays, then the packages.
+yet](#what-a-later-version-adds). It is still better to update Veille first, then its relays, then the packages.
 
 ## Package to Veille
 
@@ -71,8 +70,8 @@ Veille refuses a frame that breaks one of these rules, and counts it as lost:
 ### What a later version adds
 
 A later version may add fields at the end of an entry, a detail or a schedule. Veille and its relays ignore those that
-they do not know, and a relay passes them on. They refuse a frame, and count it as lost, when its type, its kind or the
-version at its start is unknown, or when its arrays are nested more than eight deep.
+they do not know, and a relay passes them on. They refuse a frame, and count it alone as lost, when its type, its kind
+or the version at its start is unknown, or when its arrays are nested more than eight deep.
 
 ### Stack trace
 

@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob f59a723579de8e5470dc44af279d42faafd06a06 -->
+<!-- Translated from docs/protocol.md, git blob ce632f00b8140b1457e4d2ad2bd1d6cef12108f0 -->
 
 # Protocole
 
@@ -7,8 +7,9 @@ lisent ce fichier, avec les [piles](../../protocol/stacks.json) et le [masquage]
 Les entiers et les longueurs de chaînes peuvent prendre n'importe quelle largeur MessagePack.
 
 Jusqu'à la première version stable, le format peut changer à chaque version. Veille lit ce qu'envoient les paquets et les
-relais plus anciens, jusqu'à la version 0.2.0, mais pas l'inverse : mettez à jour Veille d'abord, puis ses relais, puis
-les paquets.
+relais plus anciens, jusqu'à la version 0.2.0. À partir de la version 0.9, elle lit aussi ce qu'envoie un paquet plus
+récent, sans ce qu'elle [ne connaît pas encore](#ce-quajoute-une-version-suivante). Il reste préférable de mettre à jour
+Veille d'abord, puis ses relais, puis les paquets.
 
 ## Du paquet à Veille
 
@@ -73,9 +74,9 @@ Veille refuse une trame qui enfreint une de ces règles, et la compte comme perd
 ### Ce qu'ajoute une version suivante
 
 Une version suivante peut ajouter des champs à la fin d'une entrée, d'un détail ou d'une planification. Veille et ses
-relais ignorent ceux qu'ils ne connaissent pas, et un relais les transmet. Ils refusent une trame, et la comptent comme
-perdue, quand son type, son genre ou la version à son début est inconnu, ou quand ses tableaux sont imbriqués sur plus
-de huit niveaux.
+relais ignorent ceux qu'ils ne connaissent pas, et un relais les transmet. Ils refusent une trame, et ne
+comptent qu'elle comme perdue, quand son type, son genre ou la version à son début est inconnu, ou quand ses tableaux
+sont imbriqués sur plus de huit niveaux.
 
 ### Pile
 

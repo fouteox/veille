@@ -7,7 +7,7 @@ use rmp::{
     decode::read_array_len,
     encode::{write_array_len, write_uint},
 };
-use rmp_serde::decode::{Deserializer, Error};
+use rmp_serde::decode::Deserializer;
 use serde::{
     Deserialize, Serialize,
     de::{Error as _, IgnoredAny, SeqAccess, Visitor, value::SeqAccessDeserializer},
@@ -20,9 +20,9 @@ use std::{
 const VERSION: u8 = 1;
 /// The array, the version and the type of a frame, in their longest form.
 const HEADER: usize = 5;
-/// Arrays inside each other. Ours take three. The fields of a later version may have any type, and reading deeper ones
-/// would overflow the stack.
-const MAX_DEPTH: usize = 8;
+/// The first depth that is refused. Our arrays take three. The fields of a later version may have any type, and reading
+/// any depth would overflow the stack.
+const MAX_DEPTH: usize = 9;
 /// The type of a frame, and the size of its array. A later version may add fields at the end.
 const ENTRY: (u8, u8) = (1, 28);
 const DETAIL: (u8, u8) = (2, 12);
@@ -285,35 +285,41 @@ impl<'de> Visitor<'de> for FrameVisitor {
     }
 }
 
-/// Reads this number of frames, end to end. `None` as soon as one breaks the protocol, or if something follows
-/// the last one.
-pub fn read_frames(data: &[u8], count: usize, mut each: impl FnMut(Frame)) -> Option<()> {
-    let mut frames = Deserializer::from_read_ref(data);
-    frames.set_max_depth(MAX_DEPTH);
-    for _ in 0..count {
-        each(Frame::deserialize(&mut frames).ok()?);
+/// Reads the next value of several ones end to end, and moves to what follows it.
+fn read_next<'de, T: Deserialize<'de>>(data: &mut &[u8]) -> Option<T> {
+    let mut reader = Deserializer::new(data);
+    reader.set_max_depth(MAX_DEPTH);
+    T::deserialize(&mut reader).ok()
+}
+
+/// The next frame of several ones end to end. When it breaks the protocol, its bytes: the following ones are still
+/// readable. `None` when nothing tells where it ends.
+pub fn next_frame<'a>(data: &mut &'a [u8]) -> Option<Result<Frame, &'a [u8]>> {
+    let start = *data;
+    if let Some(frame) = read_next(data) {
+        return Some(Ok(frame));
     }
-    // Only once every byte is read is there no next value, not even one of another type.
-    matches!(
-        bool::deserialize(&mut frames),
-        Err(Error::InvalidMarkerRead(_))
-    )
-    .then_some(())
+    *data = start;
+    read_next::<IgnoredAny>(data)?;
+    Some(Err(start.get(..start.len() - data.len())?))
 }
 
 /// A frame of the agent, if it follows the protocol to its last byte.
 #[must_use]
-pub fn parse_frame(data: &[u8]) -> Option<Frame> {
-    let mut found = None;
-    read_frames(data, 1, |frame| found = Some(frame))?;
-    found
+pub fn parse_frame(mut data: &[u8]) -> Option<Frame> {
+    read_next(&mut data).filter(|_| data.is_empty())
+}
+
+/// Whether this frame has the size of the name of an application, and of no other frame.
+#[must_use]
+pub fn is_application(data: &[u8]) -> bool {
+    read_array_len(&mut &*data).is_ok_and(|size| size == u32::from(APPLICATION.1))
 }
 
 /// The name of an application, only if this frame gives one. Any other frame is hardly read.
 #[must_use]
 pub fn parse_application(data: &[u8]) -> Option<String> {
-    let size = read_array_len(&mut &*data).ok()?;
-    if size != u32::from(APPLICATION.1) {
+    if !is_application(data) {
         return None;
     }
     match parse_frame(data)? {

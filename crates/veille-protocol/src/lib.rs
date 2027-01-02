@@ -9,7 +9,8 @@ pub mod testing;
 mod tests;
 
 pub use event::{
-    Event, Frame, Schedule, encode_application, parse_application, parse_frame, read_frames,
+    Event, Frame, Schedule, encode_application, is_application, next_frame, parse_application,
+    parse_frame,
 };
 
 use serde::{Deserialize, Serialize};

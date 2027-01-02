@@ -92,6 +92,35 @@ fn one_error_refuses_the_whole_batch() {
     assert!(decode_wire(b"bad zstd", true).is_none());
 }
 
+/// A relay can be newer than the server, or pass on a field whose value only the server refuses.
+#[test]
+fn an_unknown_frame_of_a_batch_is_lost_alone() {
+    let batch = |frames: &[&[u8]]| {
+        let count = 0x90 + u8::try_from(frames.len()).unwrap();
+        let wire = [
+            &[0x95, 1, 5, 6, 0x91, 0x92, 2, 3, count][..],
+            &frames.concat(),
+        ]
+        .concat();
+        decode_wire(&wire, false)
+    };
+    let name = encode_application("Shop").unwrap();
+    let events = [1, 2].map(|duration| sample_event(200, duration).encode().unwrap());
+    let [first, last] = &events;
+    // Another type, then a text in place of a number.
+    for unknown in [&[0x94, 1, 9, 1, 1][..], &[0x94, 1, 3, 0xa1, b'x', 0x90]] {
+        let envelope = batch(&[&name, first, unknown, unknown, last]).unwrap();
+        let [share] = &envelope.shares[..] else {
+            panic!("one application")
+        };
+        assert_eq!((&*share.application, share.events.len()), ("Shop", 2));
+        // Next to those that the relay counted.
+        assert_eq!(envelope.losses, [(Loss::Invalid, 3), (Loss::Invalid, 2)]);
+    }
+    // Without its name, what follows would join another application.
+    assert!(batch(&[&name, first, &[0x93, 1, 4, 0xa0], last]).is_none());
+}
+
 /// The applications of a batch once received, with the durations that identify their events.
 fn received(batch: Batch) -> Vec<(String, Vec<u32>)> {
     let wire = batch.into_wire(8, 1, &[]).unwrap();

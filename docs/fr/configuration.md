@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 511e4c7bf8e145059d7d1886e9b16bbd8087d427 -->
+<!-- Translated from docs/configuration.md, git blob 3f28939b5f77c25aa2a935bb97cfabd5fc561460 -->
 
 # Configuration
 
@@ -57,9 +57,10 @@ réglage de plus, `VEILLE_RELAY_SECRET`, le secret Kubernetes où les relais tro
 
 ## Des liens vers votre code
 
-Indiquez à Veille où se trouve le code de l'application, sur GitHub, GitLab ou Bitbucket. Sur la page d'un problème,
-chaque ligne de votre code mène alors à son fichier sur ce service. Avec GitHub et GitLab, le bouton « Créer une issue
-GitHub » ou « Créer une issue GitLab » ouvre aussi un formulaire déjà rempli. Bitbucket [n'a plus
+Indiquez à Veille où se trouve le code de l'application, sur GitHub, GitLab ou Bitbucket. Sur la page d'un problème, et
+dans la pile d'une erreur d'une trace, chaque ligne de votre code mène alors à son fichier sur ce service. Avec GitHub
+et GitLab, le bouton « Créer une issue GitHub » ou « Créer une issue GitLab » d'un problème ouvre aussi un formulaire
+déjà rempli. Bitbucket [n'a plus
 d'issues](https://community.atlassian.com/forums/discussion/3193882/announcing-sunset-of-bitbucket-issues-and-wikis) :
 copiez plutôt le texte du problème avec le bouton « Copier ». Veille n'a besoin ni d'un accès à ces services, ni d'un
 jeton.
@@ -84,10 +85,10 @@ forme de l'adresse dépend du service :
 | Bitbucket Cloud | `https://bitbucket.org/acme/shop/src/main/apps/api`, comme le navigateur l'affiche. Gardez `src/main`, ou une autre branche : Veille la laisse de côté, et `src/api` seul désignerait une branche nommée `api` |
 | Bitbucket Data Center | `https://git.example.com/projects/ACME/repos/shop/browse/apps/api` |
 
-- Les liens ouvrent la version de la dernière occurrence : `VEILLE_RELEASE` doit donc être un commit, un tag ou une
-  branche que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a pu bouger. En Rust,
-  réglez `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche dont le nom contient
-  un `/` : donnez le commit, sinon Veille n'affiche pas de lien.
+- Les liens ouvrent la version de la dernière occurrence, ou celle de la trace : `VEILLE_RELEASE` doit donc être un
+  commit, un tag ou une branche que le service connaît. Sans version, ils ouvrent la branche par défaut, où la ligne a
+  pu bouger. En Rust, réglez `VEILLE_RELEASE` au déploiement. Bitbucket Cloud ne sait pas ouvrir un tag ou une branche
+  dont le nom contient un `/` : donnez le commit, sinon Veille n'affiche pas de lien.
 - Le formulaire contient l'erreur, sa route ou son job, sa pile ou sa requête SQL, masqués comme tout dans Veille, le
   nombre d'occurrences et d'utilisateurs touchés, sa première et sa dernière date avec leur version, et l'adresse du
   problème. Il laisse de côté le journal, les serveurs et les dernières occurrences, que le texte du bouton « Copier »

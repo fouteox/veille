@@ -97,11 +97,11 @@ func TestTheEndOfALongMessageShowsNoValue(t *testing.T) {
 
 func TestMessagesOfLaravelForGo(t *testing.T) {
 	for raw, want := range map[string]string{
-		`ERROR: relation "orders" does not exist (SQLSTATE 42P01) (SQL: select * from orders where a = Smith)`: "ERROR: relation ? does not exist (SQLSTATE 42P01)",
+		`ERROR: relation "orders" does not exist (SQLSTATE 42P01) (SQL: select * from orders where a = Smith)`: `ERROR: relation "orders" does not exist (SQLSTATE 42P01)`,
 		"Error 1062 (23000): Duplicate entry 'James' Smith' for key 'users.name' (SQL: insert)":                "Error 1062 (23000): Duplicate entry ?",
 		`ERROR: invalid input syntax for type integer: "James" Smith" (SQLSTATE 22P02) (SQL: insert)`:          `ERROR: invalid input syntax for type integer: ? (SQLSTATE 22P02)`,
 		`ERROR: insert on table "orders" violates foreign key constraint "fk" (SQLSTATE 23503) (SQL: insert)`:  `ERROR: insert on table ? violates foreign key constraint ? (SQLSTATE 23503)`,
-		"Error 1364 (HY000): Field 'name' doesn't have a default value (SQL: insert)":                          "Error 1364 (HY000): Field ? doesn't have a default value",
+		"Error 1364 (HY000): Field 'name' doesn't have a default value (SQL: insert)":                          "Error 1364 (HY000): Field 'name' doesn't have a default value",
 		`ERROR: invalid input syntax for type json: "Smith (SQL: insert)`:                                      "ERROR: invalid input syntax for type json: ?",
 		"Error 1064 (42000): can't read near 'Smith' \"James (SQL: insert)":                                    "Error 1064 (42000): can't read near ? ?",
 		`FEHLER: ungültige Eingabesyntax für Typ integer: »James« Smith« (SQLSTATE 22P02) (SQL: insert)`:       "FEHLER: ungültige Eingabesyntax für Typ integer: ? (SQLSTATE 22P02)",

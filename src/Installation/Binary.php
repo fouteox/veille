@@ -130,9 +130,10 @@ final readonly class Binary
     private static function write(string $path, string $binary): void
     {
         $temporary = $path.bin2hex(random_bytes(8));
-        // Closed to the others until it is complete: its checksum is already verified.
+        // Closed to the others until it is complete: its checksum is already verified. On the disk before it gets its name:
+        // after a power cut, an empty file would pass for the binary.
         $file = @fopen($temporary, 'x');
-        $written = $file !== false && @chmod($temporary, 0700) && @fwrite($file, $binary) === strlen($binary) && fclose($file);
+        $written = $file !== false && @chmod($temporary, 0700) && @fwrite($file, $binary) === strlen($binary) && @fsync($file) && fclose($file);
         if (! $written || ! @chmod($temporary, 0755) || ! @rename($temporary, $path)) {
             $reason = error_get_last()['message'] ?? 'unknown error';
             @unlink($temporary);

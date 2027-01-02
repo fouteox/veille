@@ -118,6 +118,43 @@ var (
 	cutQuotes = newRule(`(?s)(?<=:\s)["«»“„].*`, "?", has(`"«»“„`))
 )
 
+const (
+	// clause is where a query names a column, in the words of MySQL and of MariaDB.
+	clause = `(?:[a-z]+ (?:list|clause|statement|function)|SELECT|FROM|ON|WHERE|(?:GROUP|ORDER|PARTITION) BY|HAVING|INSERT INTO|VALUES|UPDATE|SET|RETURNING)`
+	// names are what the databases quote in a fixed sentence, and which is the whole error: a table or a column. It is
+	// only kept when it has the shape of a name. A value that a query forgot to quote, and that the database took for a
+	// column, has it too.
+	names = `\b(?:(?:column|table|relation) "(?:\?\.)?\w+" (?:of relation "\w+" )?(?:does not exist|violates not-null constraint)|column reference "\w+" is ambiguous` +
+		`|Unknown column '(?:\w+\.)?\w+' in '` + clause + `'(?![\p{L}\p{N}]|\s*=)|Column '(?:\w+\.)?\w+' (?:cannot be null|in ` + clause + ` is ambiguous)` +
+		`|Table '(?:\?\.)?[\w-]+' doesn't exist|(?:Data too long|Data truncated|Out of range value) for column '\w+' at row |Field '\w+' doesn't have a default value)`
+)
+
+var (
+	hasName = hasPart("column", "table", "relation", "field")
+	// tableDatabase is the database of a table, before its name: some applications create one for each customer.
+	tableDatabase = newRule(`\b((?:Table '|relation "))[\w-]+(?=\.[\w-]+(?:' doesn't|" does not) exist)`, "$1?", hasName)
+	keptNames     = newPattern(names)
+	// hideQuotes replaces the quotes of these names while the others are masked. Unicode promises that what stands for
+	// them is never a character.
+	hideQuotes = strings.NewReplacer(`"`, "\ufdd1", "'", "\ufdd2")
+	showQuotes = strings.NewReplacer("\ufdd1", `"`, "\ufdd2", "'")
+)
+
+// keepNames protects the names of the code from the masking of what is between quotes.
+func keepNames(text string) string {
+	if !strings.ContainsAny(text, `"'`) || !hasName(fold(text)) {
+		return text
+	}
+	kept, err := keptNames.ReplaceFunc(apply([]rule{tableDatabase}, text), func(match regexp2.Match) string {
+		return hideQuotes.Replace(match.String())
+	}, -1, -1)
+	if err != nil {
+		return Masked
+	}
+
+	return kept
+}
+
 // frameworkRules remove what Laravel or a database driver copies in its messages without any quote around it.
 var frameworkRules = []rule{
 	// The response of another service.
@@ -222,19 +259,23 @@ func masked(raw, root string, rules []rule) (string, bool) {
 	read := strings.ToValidUTF8(raw, "?")
 	// First, as the copy of another message may hold a query too.
 	text := apply(frameworkRules, read)
+	isUnread := isCut && text == read
 	var query []int
 	if strings.Contains(text, "(Connection: ") || strings.Contains(text, "(SQL: ") {
 		query = failedQuery.FindStringIndex(text)
 	}
-	if query != nil {
-		text = apply([]rule{databaseQuotes}, text[:query[0]])
-	} else if isCut && text == read {
-		text = apply([]rule{cutQuotes}, text)
+	switch {
+	case query != nil:
+		text = apply([]rule{databaseQuotes}, keepNames(text[:query[0]]))
+	case isUnread:
+		text = apply([]rule{cutQuotes}, keepNames(text))
+	default:
+		text = keepNames(text)
 	}
 	if root = strings.TrimRight(root, "/"); root != "" {
 		text = strings.ReplaceAll(text, root+"/", "")
 	}
-	line, cut := Line(apply(rules, text), MaxMessage)
+	line, cut := Line(showQuotes.Replace(apply(rules, text)), MaxMessage)
 
 	return strings.TrimSpace(line), cut || isCut
 }

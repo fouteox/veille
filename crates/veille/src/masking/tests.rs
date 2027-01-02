@@ -246,6 +246,26 @@ fn what_laravel_copies_in_a_message_is_masked() {
             "the response of https://api.test (200) can't be decoded (its body starts:",
         ),
         (
+            "called `Option::unwrap()` on a `None` value, for `Smith`",
+            "called `Option::unwrap()` on a `None` value, for ?",
+        ),
+        (
+            "called `Result::unwrap()` on an `Err` value: \"Smith\"",
+            "called `Result::unwrap()` on an `Err` value: ?",
+        ),
+        (
+            "missing field `price` of `Smith`, unknown field `James`",
+            "missing field `price` of ?, unknown field ?",
+        ),
+        (
+            "called `Result::unwrap_err()` on an `Ok` value: Smith, called `Ada` on a `None` value",
+            "called `Result::unwrap_err()` on an `Ok` value: Smith, called ? on a ? value",
+        ),
+        (
+            "duplicate field `price`, missing field `Ada Smith`",
+            "duplicate field `price`, missing field ?",
+        ),
+        (
             "the command `bash import.sh bob` failed with exit code 2\n\nOutput:\nJohn\n\nError output:\nSmith",
             "the command ? failed with exit code 2",
         ),
@@ -255,7 +275,7 @@ fn what_laravel_copies_in_a_message_is_masked() {
         ),
         (
             "relation \"users\" does not exist (Connection: pgsql, Driver: PostgreSQL, SQL: select Smith)",
-            "relation ? does not exist",
+            "relation \"users\" does not exist",
         ),
         // The other service may have copied an error of its own database.
         (
@@ -397,6 +417,17 @@ fn a_line_is_cut_with_its_data() {
     assert!(masked.value.starts_with("Order paid kkk"));
     assert_eq!((masked.value.len(), masked.is_cut), (1024, true));
     assert!(line(&format!("{{\"id\":1}}{}", " ".repeat(9000)), &[], "").is_cut);
+}
+
+#[test]
+fn a_field_that_a_value_follows_is_masked_with_it() {
+    for raw in ["missing field `pin`: 482913", "missing field `pin` = Smith"] {
+        let line = log::line(raw, &[], "").value;
+        assert!(
+            line.starts_with("missing field ?") && line.ends_with('?'),
+            "{line}"
+        );
+    }
 }
 
 #[test]

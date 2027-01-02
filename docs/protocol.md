@@ -88,7 +88,9 @@ Every package that implements this protocol must mask data before it leaves the 
 - The SQL of a query is sent without its values. Bound parameters are not read at all. If a query cannot be parsed, it
   is masked entirely.
 - An error is sent with its class, its message and its stack trace. Quoted values, emails, IP addresses, tokens, long
-  numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments.
+  numbers and everything after the host in a URL are masked in the message, and the stack trace has no arguments. The
+  name of a class, a constant, a property, a table or a column may stay, where a known message of the language or of the
+  database puts one.
 - A line of the log that precedes an error is masked like the message of an error. The data that comes with it is not
   read, except the error that it holds. When an error happens again in the same entry, its lines are those that precede
   its last occurrence. In PHP, the same exception reported again is not a new occurrence.

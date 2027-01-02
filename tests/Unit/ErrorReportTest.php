@@ -41,7 +41,7 @@ test('a value that holds a quote is masked up to its end, and the rest stays', f
     ["SQLSTATE[23000]: 1062 Duplicate entry 'a 'b' ".CANARY."\n' for key 'users.name'", 'SQLSTATE[23000]: 1062 Duplicate entry ?'],
     ['SQLSTATE[22P02]: 7 FEHLER:  ungültige Eingabesyntax für Typ integer: »'.CANARY.'«', 'SQLSTATE[22P02]: 7 FEHLER:  ungültige Eingabesyntax für Typ integer: ?'],
     ['SQLSTATE[23503]: 7 ERROR:  insert or update on table "orders" violates foreign key constraint "orders_user"', 'SQLSTATE[23503]: 7 ERROR:  insert or update on table ? violates foreign key constraint ?'],
-    ["Import of 'a.csv' failed: SQLSTATE[23000]: 1048 Column 'email' cannot be null", 'Import of ? failed: SQLSTATE[23000]: 1048 Column ? cannot be null'],
+    ["Import of 'a.csv' failed: SQLSTATE[23000]: 1048 Column 'email' cannot be null", "Import of ? failed: SQLSTATE[23000]: 1048 Column 'email' cannot be null"],
     ['SQLSTATE[08006] [7] connection to server at "10.0.0.1", port 5432 failed: FATAL:  database "shop" does not exist', 'SQLSTATE[08006] [7] connection to server at ?, port 5432 failed: FATAL:  database ? does not exist'],
     ["SQLSTATE[42P01]: 7 ERREUR:  la relation « missing » n'existe pas\nLINE 1: select '".CANARY."'", "SQLSTATE[42P01]: 7 ERREUR:  la relation ? n'existe pas"],
 ]);

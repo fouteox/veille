@@ -39,8 +39,9 @@ its queries, its outgoing requests and the jobs that it started.
 - Veille [alerts you](https://veille.fadogen.app/docs/alerts/) by webhook or email when a new error appears, the
   scheduler stops or requests stop arriving.
 - SQL values are masked in your application, before anything is sent. So are quoted values, emails, most tokens, IP
-  addresses and long numbers in error messages and in the log. An unquoted name stays visible, unless you [mask the whole
-  message](https://veille.fadogen.app/docs/configuration/#packages).
+  addresses and long numbers in error messages and in the log, but not the class, table or column that a known error
+  names. An unquoted name stays visible, unless you
+  [mask the whole message](https://veille.fadogen.app/docs/configuration/#packages).
 - The package does not wait for Veille. When Veille is down, your application keeps working, and the lost events are
   counted.
 - Your coding assistant can [read the issues, traces and slow queries](https://veille.fadogen.app/docs/assistants/), if

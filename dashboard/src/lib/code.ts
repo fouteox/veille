@@ -1,4 +1,4 @@
-import type {Repository} from './api/schemas.ts'
+import type {Application, Repository} from './api/schemas.ts'
 import {placeOf} from './stack.ts'
 
 /** The links of an application to its code. An empty one leads nowhere. */
@@ -83,4 +83,10 @@ export function codeLinks({service, address, folder}: Repository, release: strin
     },
     issues: issues && {...issues, form: (title, body) => address + issues.form(title, body)}
   }
+}
+
+/** The links of the application on the screen, when its package says where its code is. */
+export function codeOf(applications: Application[], app: string, release: string): CodeLinks | undefined {
+  const repository = applications.find(({id}) => String(id) === app)?.repository
+  return repository ? codeLinks(repository, release) : undefined
 }

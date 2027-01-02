@@ -59,7 +59,7 @@
       {:else if has(summary.flags, 'missing_details')}
         <p class="warning">{m.trace_truncated()}</p>
       {/if}
-      <TraceEntry {entry} {began} />
+      <TraceEntry {entry} {began} applications={data.applications} />
     {/each}
     <More left={list.length - shown} more={() => (shown += PAGE_SIZE)} />
     <Note text={m.trace_note()} />

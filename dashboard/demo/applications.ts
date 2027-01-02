@@ -3,7 +3,7 @@ import type {EventKind, IssueState} from '#lib/api/schemas.ts'
 import {schedule, visits, type Rhythm} from './rhythm.ts'
 import {DAY, HOUR, MINUTE} from './time.ts'
 
-// Three imaginary applications. The lists, the charts, the issues and the traces are all computed from what is here.
+// Four imaginary applications. The lists, the charts, the issues and the traces are all computed from what is here.
 // The names under .example belong to nobody.
 
 /** What an entry does: a query, an outgoing request or a line of log. */
@@ -102,6 +102,22 @@ const order = query(3, 1.1, 'select * from "orders" where "orders"."id" = ? limi
 const orderLines = query(7, 1.6, 'select * from "order_lines" where "order_lines"."order_id" = ?')
 const newPayment = query(0.5, 1.4, 'insert into payments (order_id, amount, state) values (?)')
 const lockedPayment = query(0.6, 0.9, 'select * from payments where id = ? for update')
+const ticket = query(
+  2,
+  0.9,
+  'SELECT t0.id AS id_1, t0.subject AS subject_2, t0.state AS state_3, t0.agent_id AS agent_id_4 FROM ticket t0 WHERE t0.id = ?'
+)
+const agent = query(
+  1.2,
+  0.5,
+  'SELECT t0.id AS id_1, t0.email AS email_2, t0.name AS name_3 FROM agent t0 WHERE t0.id = ?'
+)
+const replies = query(
+  5,
+  2.4,
+  'SELECT t0.id AS id_1, t0.body AS body_2, t0.sent_at AS sent_at_3 FROM reply t0 WHERE t0.ticket_id = ? ORDER BY t0.sent_at ASC'
+)
+const fileReceived = log(6, 'info', 'File received')
 const shipment = query(0.7, 1.3, 'select * from shipments where id = ?')
 const reservation = query(1, 1.2, 'select * from reservations where id = ?')
 
@@ -553,4 +569,146 @@ const payments: Application = {
   ]
 }
 
-export const applications: Application[] = [bookshop, warehouse, payments]
+const KERNEL = 'vendor/symfony/http-kernel'
+
+const support: Application = {
+  name: 'Support',
+  servers: ['help-1'],
+  releases: ['2.14.0', '2.13.3'],
+  entries: [
+    {
+      kind: 'request',
+      label: 'GET /tickets',
+      signedIn: true,
+      when: visits(5_200, 18),
+      ms: 48,
+      details: [
+        agent,
+        query(
+          4,
+          7,
+          'SELECT t0_.id AS id_0, t0_.subject AS subject_1, t0_.state AS state_2 FROM ticket t0_ WHERE t0_.state = ? ORDER BY t0_.updated_at DESC LIMIT ?'
+        )
+      ]
+    },
+    {
+      kind: 'request',
+      label: 'GET /tickets/{id}',
+      signedIn: true,
+      when: visits(8_700, 19),
+      ms: 37,
+      details: [agent, ticket, replies],
+      refused: {404: 240}
+    },
+    {
+      kind: 'request',
+      label: 'POST /tickets',
+      when: visits(1_300, 20),
+      ms: 66,
+      details: [
+        query(3, 1.8, 'INSERT INTO ticket (subject, body, state, customer_id, created_at) VALUES (?)'),
+        query(8, 1.3, 'INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at) VALUES(?)')
+      ],
+      refused: {422: 18}
+    },
+    {
+      kind: 'request',
+      label: 'POST /tickets/{id}/replies',
+      signedIn: true,
+      when: visits(3_900, 21),
+      ms: 92,
+      details: [
+        agent,
+        ticket,
+        query(9, 1.6, 'INSERT INTO reply (ticket_id, agent_id, body, sent_at) VALUES (?)'),
+        call(14, 61, 'mail.example', 202)
+      ],
+      failure: {
+        oneIn: 260,
+        since: 1.8,
+        error: {
+          name: 'App\\Exception\\TicketClosed',
+          message: 'This ticket was closed while the reply was written',
+          stack: stack(
+            'src/Entity/Ticket.php:118',
+            'src/Controller/ReplyController.php:41 App\\Entity\\Ticket->reply',
+            `${KERNEL}/HttpKernel.php:195 App\\Controller\\ReplyController->create`,
+            `${KERNEL}/HttpKernel.php:77 Symfony\\Component\\HttpKernel\\HttpKernel->handleRaw`,
+            `${KERNEL}/Kernel.php:216 Symfony\\Component\\HttpKernel\\HttpKernel->handle`,
+            'vendor/symfony/runtime/Runner/Symfony/HttpKernelRunner.php:34 Symfony\\Component\\HttpKernel\\Kernel->handle'
+          )
+        },
+        details: [agent, ticket]
+      }
+    },
+    {
+      kind: 'request',
+      label: 'POST /tickets/{id}/files',
+      signedIn: true,
+      when: visits(640, 22),
+      ms: 310,
+      details: [
+        agent,
+        ticket,
+        fileReceived,
+        call(8, 240, 'antivirus.example'),
+        query(262, 1.5, 'INSERT INTO file (ticket_id, name, size) VALUES (?)')
+      ],
+      failure: {
+        oneIn: 45,
+        since: 0.6,
+        status: 503,
+        // Written to the log, without an exception.
+        error: {
+          name: 'Log::critical',
+          message: 'No file can be checked: the antivirus does not answer',
+          stack: stack(
+            'src/Service/Antivirus.php:37',
+            'src/Controller/FileController.php:29 App\\Service\\Antivirus->check',
+            `${KERNEL}/HttpKernel.php:195 App\\Controller\\FileController->upload`
+          )
+        },
+        details: [agent, ticket, fileReceived, call(8, 290, 'antivirus.example', 599)]
+      }
+    },
+    {
+      kind: 'request',
+      label: 'GET /agents',
+      signedIn: true,
+      when: visits(410, 23),
+      ms: 71,
+      details: [
+        agent,
+        query(3, 1.1, 'SELECT a0_.id AS id_0, a0_.name AS name_1 FROM agent a0_ ORDER BY a0_.name ASC'),
+        query(6, 2.2, 'SELECT COUNT(t0_.id) AS sclr_0 FROM ticket t0_ WHERE t0_.agent_id = ? AND t0_.state = ?', {
+          times: 17,
+          line: 'src/Controller/AgentController.php:26'
+        })
+      ]
+    },
+    {
+      kind: 'job',
+      label: 'App\\Message\\AssignTicket',
+      when: {after: 'POST /tickets', wait: 90},
+      queue: 'async',
+      ms: 130,
+      details: [ticket, query(4, 1.2, 'UPDATE ticket SET agent_id = ? WHERE id = ?'), call(9, 110, 'mail.example', 202)]
+    },
+    {
+      kind: 'task',
+      label: 'App\\Message\\ReadMailbox',
+      when: schedule(5 * MINUTE),
+      ms: 740,
+      details: [call(5, 690, 'mail.example')]
+    },
+    {
+      kind: 'task',
+      label: 'App\\Message\\CloseOldTickets',
+      when: schedule(DAY, 2 * HOUR),
+      ms: 1_100,
+      details: [query(3, 1_060, 'UPDATE ticket SET state = ? WHERE state = ? AND updated_at < ?')]
+    }
+  ]
+}
+
+export const applications: Application[] = [bookshop, warehouse, payments, support]

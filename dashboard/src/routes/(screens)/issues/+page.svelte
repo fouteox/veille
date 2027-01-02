@@ -95,7 +95,7 @@
     rows={data.issues}
     key={({id}) => id}
     limit={data.more ? data.issues.length : Infinity}
-    columns={[m.issue(), m.issue_type(), m.issue_hits(), m.issue_first(), m.issue_last(), m.issues_state()]}
+    columns={[m.issue(), m.issue_type(), m.issue_occurrences(), m.issue_first(), m.issue_last(), m.issues_state()]}
     empty={unheard ? m.issues_none_received() : states[data.state].empty()}
     texts={issue => [issue.label, issue.query, issue.query_location, issue.exception_class, issue.message]}
     {controls}

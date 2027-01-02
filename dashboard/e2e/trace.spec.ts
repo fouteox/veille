@@ -161,6 +161,19 @@ test('what is missing from a trace is said', async ({page, api}) => {
   await expect(page.getByText('at least', {exact: true})).toHaveCount(2)
 })
 
+test('the stack of an error leads to the code, as it was then', async ({page, api}) => {
+  const repository = {service: 'github', address: 'https://github.com/acme/shop', folder: ''}
+  api.answers['applications'] = [{id: 1, name: 'Shop', todo: 0, received: true, repository}]
+  const error = {exception_class: 'Log::critical', message: 'The bank is silent', stack: 'app/A.php:1\nvendor/a.php:2'}
+  api.answers['traces/9'] = [event('request', {...error, flags: 1 | 4, release: 'v2'})]
+  await page.goto('/traces/9')
+  const panel = page.locator('.table .panel')
+  await expect(panel).toHaveText(/^\s*The bank is silent\s+critical\s+app\/A\.php:1/)
+  await panel.getByRole('button', {name: 'stack'}).click()
+  await expect(panel.getByRole('link')).toHaveText('app/A.php:1')
+  await expect(panel.getByRole('link')).toHaveAttribute('href', `${repository.address}/blob/v2/app/A.php#L1`)
+})
+
 test('an endless trace is cut, and says so', async ({page, api}) => {
   api.answers['traces/9'] = Array.from({length: 2001}, (_, index) =>
     event('job', {entry_id: String(index + 1), label: `Job ${index}`})

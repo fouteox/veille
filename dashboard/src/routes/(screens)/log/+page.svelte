@@ -101,7 +101,7 @@
     <div class="table">
       <table>
         <thead>
-          <tr><th>{m.column_trace()}</th><th>{m.logs_level()}</th><th>{m.logs_title()}</th></tr>
+          <tr><th>{m.logs_time()}</th><th>{m.logs_level()}</th><th>{m.logs_message()}</th></tr>
         </thead>
         <tbody bind:this={list}>
           {#each lines as line (line)}

@@ -395,6 +395,13 @@ td.text div {
     /* Below 16 pixels, an iPhone zooms in on the page when the field is touched. */
     font-size: 16px;
   }
+  /* Under a finger, all the buttons of an issue look like buttons. */
+  :is(.issue, .actions) .plain {
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+    border-color: var(--field);
+  }
   .table {
     margin-inline: 0;
     overflow: visible;

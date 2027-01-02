@@ -18,7 +18,7 @@
   {const [name, rest] = $derived(nameAndRest(exception))}
   <td class="text">
     <IssueLink id={exception.issue}><strong>{name}</strong></IssueLink>
-    <p>{rest}</p>
+    {#if rest}<p>{rest}</p>{/if}
     {#if exception.distinct_messages > 1}
       <div>{m.exceptions_messages({count: exception.distinct_messages})}</div>
     {/if}
@@ -36,7 +36,7 @@
     heading={m.exceptions_heading()}
     rows={data.rows}
     key={({exception_class, stack}) => `${exception_class}\n${stack}`}
-    columns={[m.exceptions_exception(), m.exceptions_hits(), m.column_last_seen(), m.column_trace()]}
+    columns={[m.exceptions_exception(), m.issue_occurrences(), m.column_last_seen(), m.column_latest_trace()]}
     empty={m.list_no_errors()}
     texts={({exception_class, message}) => [exception_class, message]}
     {cells}

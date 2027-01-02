@@ -73,8 +73,11 @@
     display: inline-flex;
     font-size: 13px;
   }
-  button:last-of-type {
-    margin-right: -8px;
+  /* Its text, which has no edge, ends where the row does. */
+  @media (min-width: 641px) {
+    button:last-of-type {
+      margin-right: -8px;
+    }
   }
   /* A failure takes several lines, rather than pushing the buttons off the screen. */
   [role='status'] {
@@ -87,14 +90,14 @@
     margin-top: 0;
   }
   @media (max-width: 640px) {
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
     [role='status'] {
       margin-left: 0;
-    }
-    button {
-      height: 44px;
-      margin: 4px 8px 0 0;
-      padding: 0 18px;
-      border-color: var(--field);
     }
   }
 </style>

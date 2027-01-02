@@ -31,7 +31,7 @@ test('an issue shows what it is, its chart over seven days and its occurrences',
   // Even without an occurrence in the period, it says where to look.
   await expect(panel(page)).toContainText('Last seen in GET /a')
   expect(await texts(panel(page).locator('.figures > div'))).toEqual([
-    'Times 1,234 more than 100 users',
+    'Occurrences 1,234 more than 100 users',
     'First 2d ago version v1',
     'Last 12h ago version v2'
   ])

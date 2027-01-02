@@ -10,4 +10,7 @@ test('an error has the name of its type, or its message when this type says noth
     for (const hidden of ['', '[masked]'])
       expect(nameAndRest({exception_class, message: hidden})).toEqual([exception_class, hidden])
   }
+  // Nor does that of a line of the log, but its level when it is worse.
+  expect(nameAndRest({exception_class: 'Log::error', message})).toEqual([message, ''])
+  expect(nameAndRest({exception_class: 'Log::critical', message})).toEqual([message, 'critical'])
 })

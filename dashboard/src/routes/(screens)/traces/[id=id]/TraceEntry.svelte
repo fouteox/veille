@@ -1,16 +1,26 @@
 <script lang="ts">
   import {SvelteSet} from 'svelte/reactivity'
+  import {page} from '$app/state'
+  import type {Application} from '#lib/api/schemas.ts'
+  import {codeOf} from '#lib/code.ts'
   import ErrorIcon from '#lib/components/ErrorIcon.svelte'
   import More from '#lib/components/More.svelte'
   import Stack from '#lib/components/Stack.svelte'
   import {nameAndRest} from '#lib/errors.ts'
   import {PAGE_SIZE} from '#lib/limits.ts'
+  import {appOf} from '#lib/links.ts'
   import {m} from '#lib/paraglide/messages.js'
   import type {Entry, Line} from '#lib/trace.ts'
   import TraceLine from './TraceLine.svelte'
 
-  // `began`: the start of the trace.
-  let {entry, began}: {entry: Entry; began: number} = $props()
+  interface Props {
+    entry: Entry
+    /** The start of the trace. */
+    began: number
+    /** They say where their code is. */
+    applications: Application[]
+  }
+  let {entry, began, applications}: Props = $props()
   let summary = $derived(entry.summary)
   let shown = $state(PAGE_SIZE)
   /** The repeated queries whose runs are shown one by one. */
@@ -26,8 +36,11 @@
     {const [name, rest] = $derived(nameAndRest(summary))}
     <div class="panel">
       <strong class="red"><ErrorIcon /> {name}</strong>
-      <p>{rest}</p>
-      {#if summary.stack}<Stack text={summary.stack} />{/if}
+      {#if rest}<p>{rest}</p>{/if}
+      {#if summary.stack}<Stack
+          text={summary.stack}
+          address={codeOf(applications, appOf(page.url), summary.release)?.lineOf}
+        />{/if}
     </div>
   {/if}
   <table class="flow">

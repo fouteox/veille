@@ -31,7 +31,8 @@ Traces that you export with the `OTEL_*` variables still reach your exporter. Th
 own, `veille:announce-schedule`, which tells Veille when the others must run.
 
 If your application stays on 0.5 or 0.6, `cargo update` can bring 0.7 next to it for this crate. The build then fails
-and asks for a database driver, even if you have one. Give both the same version again, here 0.5.0:
+and asks for a database driver, even if you have one. Give both the same version again, here 0.5.0. The next
+`cargo update` forgets this choice, so run this command after each one:
 
 ```bash
 cargo update --package laravel-rust@0.7.0 --precise 0.5.0
@@ -65,7 +66,8 @@ debug = "limited"
 debug = false
 ```
 
-With `"line-tables-only"`, the async functions lose their names, and their errors look new each time their line moves.
+Do not set `strip = true`: the functions would lose their names. With `"line-tables-only"`, the async functions lose
+their names, and their errors look new each time their line moves.
 
 At its first error, the process loads what it needs to name the functions, and keeps it. A new application then goes
 from about 60 to 80 MB of memory, and to about 95 MB with this profile. The lines of the dependencies would add over

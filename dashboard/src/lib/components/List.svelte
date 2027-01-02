@@ -114,7 +114,9 @@
       </thead>
       <tbody>
         {#each matching.slice(0, shown) as row (key(row))}
-          <tr class={{chosen: row === chosen}}>{@render cells(row)}</tr>
+          <tr class={{chosen: row === chosen}}>
+            {@render cells(row)}
+          </tr>
         {/each}
       </tbody>
     </table>

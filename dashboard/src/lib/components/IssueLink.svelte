@@ -8,6 +8,10 @@
   let {id, children}: {id: number | null; children: Snippet} = $props()
 </script>
 
-{#if id === null}{@render children()}{:else}<a href={link(page.url, `/issues/${id}`, {period: periodOf(page.url)})}>
+{#if id === null}
+  {@render children()}
+{:else}
+  <a href={link(page.url, `/issues/${id}`, {period: periodOf(page.url)})}>
     {@render children()}
-  </a>{/if}
+  </a>
+{/if}

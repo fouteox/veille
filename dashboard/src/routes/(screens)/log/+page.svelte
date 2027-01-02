@@ -101,7 +101,11 @@
     <div class="table">
       <table>
         <thead>
-          <tr><th>{m.logs_time()}</th><th>{m.logs_level()}</th><th>{m.logs_message()}</th></tr>
+          <tr>
+            <th>{m.logs_time()}</th>
+            <th>{m.logs_level()}</th>
+            <th>{m.logs_message()}</th>
+          </tr>
         </thead>
         <tbody bind:this={list}>
           {#each lines as line (line)}
@@ -121,11 +125,15 @@
     </div>
   {/if}
   <div role="status">
-    {#if failure}<p>{failure}</p>
+    {#if failure}
+      <p>{failure}</p>
     {:else if last.next !== null && !last.lines.length && last.reached_us !== null}
       <p>{m.logs_reached({at: m.date_minute({at: last.reached_us / 1000})})}</p>
-    {:else if last.any && !lines.length}<p>{m.logs_no_match()}</p>
-    {:else if lines.length}<span class="hidden">{m.list_rows({count: lines.length})}</span>{/if}
+    {:else if last.any && !lines.length}
+      <p>{m.logs_no_match()}</p>
+    {:else if lines.length}
+      <span class="hidden">{m.list_rows({count: lines.length})}</span>
+    {/if}
   </div>
   {#if last.next !== null}
     <button class="more" bind:this={button} aria-disabled={reading} onclick={older}>

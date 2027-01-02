@@ -48,7 +48,7 @@
   <p>{told.text}</p>
   {#if told.level !== null}
     <ol>
-      {#each levels as { name }, index (index)}
+      {#each levels as {name}, index (index)}
         <li aria-current={index === told.level ? 'true' : undefined}>{name()}</li>
       {/each}
     </ol>

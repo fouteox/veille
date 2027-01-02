@@ -50,9 +50,14 @@
 {#snippet cells(occurrence: Occurrence)}
   <td class="text">
     <span class="when">{m.date_second({at: occurrence.occurred_at})}</span>
-    {#if occurrence.kind === 'request'}<RequestName label={occurrence.label} />{:else}<em>
+    {#if occurrence.kind === 'request'}
+      <RequestName label={occurrence.label} />
+    {:else}
+      <em>
         {kindName[occurrence.kind]()}
-      </em> <code>{occurrence.label}</code>{/if}
+      </em>
+      <code>{occurrence.label}</code>
+    {/if}
     {#if occurrence.message !== issue.message}<p>{occurrence.message}</p>{/if}
     <small>{origin(occurrence).join(SEPARATOR)}</small>
   </td>
@@ -84,7 +89,9 @@
       {#if reason(issue)}<p>{reason(issue)}</p>{/if}
       <p>{m.issue_last_in()} <code>{issue.label}</code></p>
     {/if}
-    {#if issue.query}<div class="query"><Sql text={issue.query} /></div>{/if}
+    {#if issue.query}
+      <div class="query"><Sql text={issue.query} /></div>
+    {/if}
     {#if issue.exception_class && issue.stack}
       <Stack text={issue.stack} address={code?.lineOf} />
     {:else if issue.query_location}

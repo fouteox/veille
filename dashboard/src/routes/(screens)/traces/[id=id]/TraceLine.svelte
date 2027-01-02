@@ -69,7 +69,7 @@
       <span class={['outcome', {red: isRed(event)}]}>{outcome(event)}</span><small>{about}</small>
       {#if event.issues.length}
         <div class="issues">
-          {#each event.issues as { id, type } (id)}
+          {#each event.issues as {id, type} (id)}
             <IssueLink {id}>
               {m.trace_issue({type: typeName({type, exception_class: event.exception_class})})}
             </IssueLink>
@@ -90,9 +90,11 @@
         </mark>
         {#if count > 1}
           <button class="link" aria-expanded={open} onclick={ontoggle}>
-            {#if open}{m.text_less()}{:else}{entry.missing
-                ? m.trace_runs_received({count})
-                : m.trace_runs({count})}{/if}
+            {#if open}
+              {m.text_less()}
+            {:else}
+              {entry.missing ? m.trace_runs_received({count}) : m.trace_runs({count})}
+            {/if}
           </button>
         {/if}
       </span>

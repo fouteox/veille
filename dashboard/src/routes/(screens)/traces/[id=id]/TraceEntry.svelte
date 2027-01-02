@@ -37,10 +37,9 @@
     <div class="panel">
       <strong class="red"><ErrorIcon /> {name}</strong>
       {#if rest}<p>{rest}</p>{/if}
-      {#if summary.stack}<Stack
-          text={summary.stack}
-          address={codeOf(applications, appOf(page.url), summary.release)?.lineOf}
-        />{/if}
+      {#if summary.stack}
+        <Stack text={summary.stack} address={codeOf(applications, appOf(page.url), summary.release)?.lineOf} />
+      {/if}
     </div>
   {/if}
   <table class="flow">

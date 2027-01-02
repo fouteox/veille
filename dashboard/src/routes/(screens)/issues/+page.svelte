@@ -51,13 +51,19 @@
   }
 </script>
 
-{#snippet release(name: string)}{#if name}<small>{m.origin_release({release: name})}</small>{/if}{/snippet}
+{#snippet release(name: string)}
+  {#if name}<small>{m.origin_release({release: name})}</small>{/if}
+{/snippet}
 {#snippet cells(issue: ListedIssue)}
   <td class="text">
     <a href={link(page.url, `/issues/${issue.id}`, {period: ISSUE_PERIOD})}>
-      {#if issue.exception_class}<strong>{title(issue)}</strong>{:else}<code>
+      {#if issue.exception_class}
+        <strong>{title(issue)}</strong>
+      {:else}
+        <code>
           {issue.type === 'n_plus_one' ? issue.query || m.sql_missing() : issue.label}
-        </code>{/if}
+        </code>
+      {/if}
     </a>
     <p>{line(issue)}</p>
   </td>
@@ -67,12 +73,14 @@
   </td>
   <td><TimeAgo at={issue.first_seen} />{@render release(issue.first_release)}</td>
   <td>
-    {#if issue.trace_id === null}<TimeAgo at={issue.last_seen} />{:else}<a
-        href={link(page.url, `/traces/${issue.trace_id}`, {period: ISSUE_PERIOD})}
-      >
+    {#if issue.trace_id === null}
+      <TimeAgo at={issue.last_seen} />
+    {:else}
+      <a href={link(page.url, `/traces/${issue.trace_id}`, {period: ISSUE_PERIOD})}>
         <span class="hidden">{m.issue_trace()}</span>
         <TimeAgo at={issue.last_seen} />
-      </a>{/if}{@render release(issue.last_release)}
+      </a>
+    {/if}{@render release(issue.last_release)}
   </td>
   <td><IssueActions {issue} readAt={data.readAt} /></td>
 {/snippet}

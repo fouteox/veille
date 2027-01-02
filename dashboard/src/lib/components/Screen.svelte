@@ -83,7 +83,9 @@
         tabs={PERIODS.map(name => ({text: periodName[name](), changes: {period: name}, current: name === period}))}
       />
     </div>
-  {:else if about}<span class="end">{about}</span>{/if}
+  {:else if about}
+    <span class="end">{about}</span>
+  {/if}
   <button class="plain" title={m.refresh()} aria-disabled={busy} onclick={() => busy || refresh()}>
     <RefreshCw /><span class="hidden">{m.refresh()}</span>
   </button>

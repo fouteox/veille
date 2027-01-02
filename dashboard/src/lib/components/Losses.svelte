@@ -54,7 +54,7 @@
         {m.losses_period({period: periodName[period]()})}
       </summary>
       <dl>
-        {#each losses as { reason, events, last_seen } (reason)}
+        {#each losses as {reason, events, last_seen} (reason)}
           <dt>{reasons[reason]?.title() ?? reason}<span>{number(events)}</span></dt>
           <dd>{reasons[reason]?.help()} {m.losses_last()} <TimeAgo at={last_seen} /></dd>
         {/each}

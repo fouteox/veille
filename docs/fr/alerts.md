@@ -1,4 +1,4 @@
-<!-- Translated from docs/alerts.md, git blob 1cb3d9610b9746e722ab8b7028d75b0e4c3d02b5 -->
+<!-- Translated from docs/alerts.md, git blob da58799e45faa8de0c9587c251743cc7c65eb65a -->
 
 # Alertes
 
@@ -55,7 +55,8 @@ adresse.
 ## Résoudre un problème
 
 Quand un problème est corrigé, cliquez sur « Résoudre ». S'il se reproduit, il revient dans la liste, avec une alerte si
-c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon.
+c'est une erreur ou une tâche non lancée. « Ignorer » arrête ses alertes pour de bon. « Effacer », sur sa page, le
+retire avec [tout ce qu'il a laissé](personal-data.md#répondre-à-une-demande).
 
 Si la correction n'est pas encore en ligne, ouvrez le problème et cliquez sur « Résoudre au prochain déploiement ». Il
 ne revient alors que s'il se produit dans une version que Veille n'avait pas vue avant votre clic. Ni un ancien serveur

@@ -1,4 +1,4 @@
-//! What the dashboard reads, and its only action: telling where an issue stands.
+//! What the dashboard reads, and what it does to an issue: telling where it stands, or erasing it.
 use super::{
     at_most,
     repositories::{Repositories, Repository},
@@ -67,7 +67,7 @@ pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Ro
         .with_state((applications.clone(), Arc::new(repositories)));
     let reads = Router::new()
         .route("/issues", get(issues))
-        .route("/issues/{id}", get(issue).merge(choice))
+        .route("/issues/{id}", get(issue).delete(erase).merge(choice))
         .route("/log", get(log))
         .route("/runs/{kind}/{key}", get(runs))
         .route("/charts/{curve}", get(chart))
@@ -164,7 +164,16 @@ async fn choose(
     Path(id): Path<u32>,
     Json(chosen): Json<Chosen>,
 ) -> StatusCode {
-    match stored(storage.choose(id, chosen.state).await) {
+    changed(storage.choose(id, chosen.state).await)
+}
+
+async fn erase(Store(storage): Store, Path(id): Path<u32>) -> StatusCode {
+    changed(storage.erase(id).await)
+}
+
+/// `found`: whether the issue to change exists.
+fn changed(found: Result<bool>) -> StatusCode {
+    match stored(found) {
         Ok(true) => StatusCode::NO_CONTENT,
         Ok(false) => StatusCode::NOT_FOUND,
         Err(status) => status,

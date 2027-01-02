@@ -163,7 +163,7 @@ test('the other issues say what they are about', async ({page, api}) => {
   }
   await page.goto('/issues/6')
   await expect(page.getByRole('heading', {name: 'N+1 in GET /a', level: 1})).toBeVisible()
-  await expect(panel(page).locator('p')).toHaveText('12 times in the last request')
+  await expect(panel(page).locator('> p')).toHaveText('12 times in the last request')
   await expect(panel(page)).toContainText('select 9')
   await expect(panel(page).locator('.stack')).toHaveText('app/Blog.php:14')
   await expect(rows(page).first()).toContainText('12 times')
@@ -172,7 +172,7 @@ test('the other issues say what they are about', async ({page, api}) => {
   const refused = {...issues.exception, cause_host: 'api.test', cause_status: 503}
   api.answers['issues/3'] = {issue: refused, occurrences: [], log: []}
   await page.goto('/issues/3')
-  await expect(panel(page).locator('p')).toHaveText(['balance', 'api.test answered 503', 'Last seen in GET /a'])
+  await expect(panel(page).locator('> p')).toHaveText(['balance', 'api.test answered 503', 'Last seen in GET /a'])
 })
 
 test('an issue that is no longer to do says so', async ({page, api}) => {
@@ -208,6 +208,65 @@ test('an issue can be resolved at the next deployment, once its version is known
   api.answers['issues/3'] = {issue: {...issues.exception, last_release: ''}, occurrences: [], log: []}
   await page.goto('/issues/3?period=7d')
   await expect(buttons).toHaveText(['Resolve', 'Ignore'])
+})
+
+test('an issue is erased once the reader confirms it', async ({page, api}) => {
+  const dialog = page.getByRole('dialog', {name: 'Erase this issue for good?'})
+  const erase = panel(page).getByRole('button', {name: 'Erase', exact: true}).first()
+  await page.goto('/issues?app=2&period=1h')
+  await page.getByRole('link', {name: 'Refusal'}).click()
+  await erase.click()
+  await expect(dialog.getByRole('button', {name: 'Cancel'})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(erase).toBeFocused()
+  expect(api.erased).toEqual([])
+
+  api.failures['issues/3'] = 500
+  await erase.click()
+  await dialog.getByRole('button', {name: 'Erase'}).click()
+  await expect(dialog.getByRole('status')).toContainText('The storage does not answer.')
+  await expect(page).toHaveURL(/\/issues\/3\?/)
+  delete api.failures['issues/3']
+  await dialog.getByRole('button', {name: 'Erase'}).click()
+  await expect(page).toHaveURL('/issues?app=2&period=1h')
+  expect(api.erased).toEqual(['issues/3?app=2', 'issues/3?app=2'])
+  // The page of what is gone is not behind the button of the browser.
+  await page.goBack()
+  await expect(page).toHaveURL('/issues?app=2&period=1h')
+})
+
+test('a long erasure is asked once, tells its failure even once closed, and never goes back to a trace', async ({
+  page,
+  api
+}) => {
+  const dialog = page.getByRole('dialog')
+  const confirm = dialog.getByRole('button', {name: 'Erase'})
+  const answers: (() => void)[] = []
+  await page.route('**/api/issues/3', async route => {
+    if (route.request().method() === 'DELETE') await new Promise<void>(resolve => answers.push(resolve))
+    await route.fallback()
+  })
+  await page.goto('/traces/8')
+  await page.getByRole('main').locator('a[href*="/issues/3"]').first().click()
+  await panel(page).getByRole('button', {name: 'Erase'}).click()
+  api.failures['issues/3'] = 500
+  await confirm.click()
+  await expect(confirm).toHaveAttribute('aria-disabled', 'true')
+  await confirm.click({force: true})
+  await dialog.getByRole('button', {name: 'Cancel'}).click()
+  await expect(dialog).toBeHidden()
+  answers.pop()?.()
+  await expect(dialog.getByRole('status')).toContainText('The storage does not answer.')
+  expect(api.erased).toEqual(['issues/3'])
+
+  delete api.failures['issues/3']
+  const counted = api.asked.filter(path => path === 'traffic').length
+  await confirm.click()
+  await expect.poll(() => answers.length).toBe(1)
+  answers.pop()?.()
+  await expect(page).toHaveURL('/issues')
+  await expect.poll(() => api.asked.filter(path => path === 'traffic').length).toBeGreaterThan(counted)
 })
 
 test('with a repository, an issue leads to its code and to the form of a new issue', async ({page, api}) => {

@@ -226,6 +226,10 @@ fn an_issue_only_changes_from_the_dashboard_itself() {
             "{other}"
         );
     }
+    let erase = || veille.request(Method::DELETE, "/api/issues/1");
+    assert_eq!(status(erase().header(ORIGIN, &origin)), known);
+    assert_eq!(status(erase().header(&site, "cross-site")), refused);
+    assert_eq!(status(erase().header(ORIGIN, "null")), refused);
     let body = veille
         .request(Method::PATCH, "/api/issues/1")
         .body("{\"state\":\"resolved\"}");

@@ -5,6 +5,7 @@
   import {codeOf} from '#lib/code.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import CopyButton from '#lib/components/CopyButton.svelte'
+  import EraseIssue from '#lib/components/EraseIssue.svelte'
   import Figure from '#lib/components/Figure.svelte'
   import IssueActions from '#lib/components/IssueActions.svelte'
   import IssueType from '#lib/components/IssueType.svelte'
@@ -83,6 +84,7 @@
         </a>
       {/if}
       <IssueActions {issue} {readAt} alone />
+      <EraseIssue id={issue.id} />
     </div>
     {#if said}<p>{said}</p>{/if}
     {#if issue.exception_class}
@@ -142,6 +144,10 @@
   }
   .issue :global(.actions [role='status']:not(:empty)) {
     margin-left: 20px;
+  }
+  /* Without a word, it would still take a line of its own before the next button. */
+  .issue :global(.actions [role='status']:empty) {
+    position: absolute;
   }
   .issue p {
     margin: 0;

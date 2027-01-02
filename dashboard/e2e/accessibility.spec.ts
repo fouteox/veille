@@ -52,6 +52,8 @@ test('what opens, what fails and what is under the mouse stay accessible', async
   await page.getByRole('button', {name: 'Show the stack'}).click()
   await expect(page.getByRole('textbox')).toBeVisible()
   await checkAccessibility(page)
+  await page.getByRole('button', {name: 'Erase'}).click()
+  await checkAccessibility(page)
 
   api.failures['charts'] = 502
   api.failures['losses'] = 502

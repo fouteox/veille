@@ -1,4 +1,4 @@
-<!-- Translated from docs/limits.md, git blob 5c0545d6a640f6bb68bef9fe2022efb8d706fed5 -->
+<!-- Translated from docs/limits.md, git blob f6fdd8deb583bdc4b040c9637d61a6c3bd6eaea9 -->
 
 # Limites connues
 
@@ -30,7 +30,8 @@ Go](laravel-go.md#ce-qui-nest-pas-enregistré), [Laravel for Rust](laravel-rust.
 - Si Veille est tuée, la dernière seconde d'événements est perdue, ou jusqu'à quatre minutes si son disque refusait les
   écritures. Un relais tué perd ce qu'il garde en mémoire.
 - Les pertes sont comptées pour toutes les applications ensemble. Certaines ne le sont pas : quand Veille est tuée,
-  avant son premier démarrage, après 262 144 échecs d'affilée et, sous macOS, au moment où Veille s'arrête.
+  avant son premier démarrage, après 262 144 échecs d'affilée, quand le disque est complètement plein et, sous macOS, au
+  moment où Veille s'arrête.
 - Veille cesse d'écrire les événements quand il reste moins de 5 % d'espace libre sur son volume, ou moins de 1 Gio sur
   un grand volume. Le tableau de bord répond toujours. Si ce sont ses données qui prennent la place, baissez
   `VEILLE_RETENTION_DAYS` et redémarrez Veille. Si le disque est complètement plein, Veille ne démarre pas : libérez

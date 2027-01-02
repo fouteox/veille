@@ -1,4 +1,4 @@
-<!-- Translated from docs/laravel.md, git blob 2e596924742fe2d0fe3e79f49961edb7c22baee0 -->
+<!-- Translated from docs/laravel.md, git blob a00ec3024af490aaeb3db76767d39f524ba74d35 -->
 
 # Laravel for PHP
 
@@ -129,6 +129,8 @@ En plus de [ce qu'aucun paquet n'enregistre](limits.md#ce-quaucun-paquet-nenregi
 - Ce qui arrive avant le démarrage du paquet : une erreur dans la configuration ou dans la méthode `register()` d'un
   fournisseur de services, et une commande quand l'application ne peut pas démarrer.
 - La ligne d'une erreur dans une vue Blade. Le problème ne nomme que la vue.
+- Une tâche prévue entre 2 h et 3 h du matin, que Laravel saute au passage à l'heure d'été si `app.schedule_timezone`
+  est réglé.
 - La page de Laravel Folio visitée : toutes partagent une seule route.
 - Une ligne écrite avec `Log::getLogger()`, qui ne passe pas par les événements de Laravel.
 

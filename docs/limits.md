@@ -27,7 +27,8 @@ package does not record.
 - If Veille is killed, the last second of events is lost, or up to four minutes if its disk was refusing writes. A relay
   that is killed loses what it holds in memory.
 - The losses are counted for all the applications together. Some are not counted: when Veille is killed, before its
-  first start, after 262,144 failures in a row and, on macOS, at the moment when Veille stops.
+  first start, after 262,144 failures in a row, when the disk is completely full and, on macOS, at the moment when
+  Veille stops.
 - Veille stops writing events when less than 5% of its volume is free, or less than 1 GiB on a large one. The dashboard
   still answers. If its own data takes the room, lower `VEILLE_RETENTION_DAYS` and restart Veille. If the disk is
   completely full, Veille does not start: free some space first.

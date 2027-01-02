@@ -7,22 +7,23 @@
 use super::{Storage, issues, writer::Part};
 use crate::{
     alerts::{Message, Outbox, Place},
-    ingest::{BatchStore, Group},
-    protocol::Share,
+    ingest::{BatchStore, Group, LeftOut},
+    protocol::{SLOW_WRITE, STORAGE_RETRY, Share},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Error, Result};
 use futures_util::{
     FutureExt,
-    future::{BoxFuture, join_all, try_join_all},
+    future::{BoxFuture, join_all},
 };
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Once, PoisonError, RwLock},
+    sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock},
+    time::Duration,
 };
-use tokio::{sync::Semaphore, task::spawn_blocking};
+use tokio::{sync::Semaphore, task::spawn_blocking, time::Instant};
 use tracing::error;
 
 const FOLDER: &str = "applications";
@@ -31,6 +32,10 @@ pub const FIRST: u32 = 1;
 const MAX_APPLICATIONS: usize = 50;
 /// Reads at the same time, all applications together. A read that its client gave up keeps its place until its end.
 const READERS: usize = 2;
+/// How long the others wait for an application that cannot be written.
+const APPLICATION_RETRY: Duration = Duration::from_secs(180);
+/// The age at which a batch waits for no application any more: one attempt at least remains before it is abandoned.
+const LAST_CHANCE: Duration = STORAGE_RETRY.saturating_sub(SLOW_WRITE.saturating_mul(3));
 
 /// An application, as the dashboard offers it.
 #[derive(Debug, PartialEq, Serialize)]
@@ -44,6 +49,19 @@ pub struct Application {
     pub received: bool,
 }
 
+/// An application that a write could not reach.
+struct Failure {
+    id: u32,
+    names: Vec<Arc<str>>,
+    error: Error,
+}
+
+/// An application that fails while the others work.
+struct Failing {
+    since: Instant,
+    last: Instant,
+}
+
 pub struct Applications {
     folder: PathBuf,
     retention_days: u64,
@@ -53,6 +71,8 @@ pub struct Applications {
     others: RwLock<BTreeMap<u32, Arc<Storage>>>,
     /// Said once: the dashboard counts what is refused.
     refusal: Once,
+    /// By number. All those that cannot be created share the next one.
+    failing: Mutex<BTreeMap<u32, Failing>>,
 }
 
 impl Applications {
@@ -80,6 +100,7 @@ impl Applications {
             first: Arc::new(first),
             others: RwLock::new(others),
             refusal: Once::new(),
+            failing: Mutex::default(),
         })
     }
 
@@ -118,25 +139,29 @@ impl Applications {
         join_all(applications).await
     }
 
-    /// Where to store the events of this application, seen for the first time or not. Nowhere beyond the limit.
+    /// The number that a new application would take.
+    fn next(&self) -> u32 {
+        let others = self.others.read().unwrap_or_else(PoisonError::into_inner);
+        others.last_key_value().map_or(FIRST, |(id, _)| *id) + 1
+    }
+
+    /// The one that receives the events under this name. The first one also keeps those without any name.
+    fn find(&self, name: &str) -> Option<Arc<Storage>> {
+        let known = |storage: &Arc<Storage>| *storage.name() == *name || name.is_empty();
+        self.all().into_iter().find(known)
+    }
+
+    /// For a name seen for the first time. Nowhere beyond the limit.
     /// Only the writer calls it, so two calls never create the same one.
-    async fn place(&self, name: &Arc<str>) -> Result<Option<Arc<Storage>>> {
-        if name.is_empty() {
-            return Ok(Some(self.first.clone()));
-        }
-        let known = self.all();
-        if let Some(storage) = known.iter().find(|storage| storage.name() == *name) {
-            return Ok(Some(storage.clone()));
-        }
+    async fn create(&self, name: &Arc<str>) -> Result<Option<Arc<Storage>>> {
         if self.first.name().is_empty() {
             self.first.rename(name.clone()).await?;
             return Ok(Some(self.first.clone()));
         }
-        if known.len() >= MAX_APPLICATIONS {
+        if self.all().len() >= MAX_APPLICATIONS {
             return Ok(None);
         }
-        let last = known.iter().map(|storage| storage.id).max();
-        let id = last.unwrap_or(FIRST) + 1;
+        let id = self.next();
         let (path, days, readers) = (
             path(&self.folder, id),
             self.retention_days,
@@ -150,26 +175,42 @@ impl Applications {
         Ok(Some(storage))
     }
 
-    /// Gives the number of events that come from an application beyond the limit.
-    async fn write(&self, batches: Group) -> Result<u64> {
+    /// What each application keeps of these batches: the first one, the others, then those that cannot be created.
+    async fn distribute(
+        &self,
+        batches: &Group,
+    ) -> (Part, BTreeMap<u32, (Arc<Storage>, Part)>, Vec<Failure>) {
         let mut names = Vec::new();
         for share in batches.iter().flat_map(|batch| &batch.envelope.shares) {
             if !names.contains(&share.application) {
                 names.push(share.application.clone());
             }
         }
-        let mut first = Part::default();
+        let mut first = Part {
+            is_first: true,
+            ..Part::default()
+        };
         let mut others = BTreeMap::<u32, (Arc<Storage>, Part)>::new();
+        let mut failures = Vec::<Failure>::new();
         for name in names {
-            match self.place(&name).await? {
-                Some(storage) if storage.id == FIRST => first.names.push(name),
-                Some(storage) => {
+            let storage = match self.find(&name) {
+                // What stops one creation stops the next ones, and each attempt can be slow.
+                None if let Some(failure) = failures.first_mut() => {
+                    failure.names.push(name);
+                    continue;
+                }
+                None => self.create(&name).await,
+                known => Ok(known),
+            };
+            match storage {
+                Ok(Some(storage)) if storage.id == FIRST => first.names.push(name),
+                Ok(Some(storage)) => {
                     let (_, part) = others
                         .entry(storage.id)
                         .or_insert_with(|| (storage, Part::default()));
                     part.names.push(name);
                 }
-                None => {
+                Ok(None) => {
                     self.refusal.call_once(|| {
                         error!(
                             "events refused: Veille already follows {MAX_APPLICATIONS} applications"
@@ -177,20 +218,108 @@ impl Applications {
                     });
                     first.refused.push(name);
                 }
+                Err(error) => failures.push(Failure {
+                    id: self.next(),
+                    names: vec![name],
+                    error,
+                }),
             }
         }
-        let others = others.into_values();
-        try_join_all(
-            others.map(async |(storage, part)| storage.write(batches.clone(), part).await),
-        )
-        .await?;
+        (first, others, failures)
+    }
+
+    /// Every application waits for the one that fails, but not for too long: then only its own events are left out.
+    async fn write(&self, batches: Group) -> Result<LeftOut> {
+        let (first, others, mut failures) = self.distribute(&batches).await;
+        let writes = others.into_values().map(async |(storage, part)| {
+            let names = part.names.clone();
+            let written = storage.write(batches.clone(), part).await;
+            (storage.id, names, written)
+        });
+        let mut written = Vec::new();
+        for (id, names, result) in join_all(writes).await {
+            match result {
+                Ok(()) => written.push(id),
+                Err(error) => failures.push(Failure { id, names, error }),
+            }
+        }
+        let now = Instant::now();
+        let is_last_chance = batches.iter().any(|batch| batch.is_late(LAST_CHANCE, now));
+        let broken = self.broken(now);
+        let is_broken = |failure: &Failure| broken.contains(&failure.id);
+        let waits = |failure: &Failure| !is_last_chance && !is_broken(failure);
+        let mut refused = first.refused.clone();
         // The last one: a relay forgets a batch once this file knows it.
-        first.is_first = true;
-        let shares = batches.iter().flat_map(|batch| &batch.envelope.shares);
-        let refused = shares.filter(|share| first.refused.contains(&share.application));
-        let refused = refused.map(Share::event_count).sum::<usize>() as u64;
-        self.first.write(batches.clone(), first).await?;
-        Ok(refused)
+        if !failures.iter().any(waits) {
+            let mut names = first.names.clone();
+            match self.first.write(batches.clone(), first).await {
+                Ok(()) => written.push(FIRST),
+                Err(error) => {
+                    // This file counts them too.
+                    names.append(&mut refused);
+                    let id = FIRST;
+                    failures.push(Failure { id, names, error });
+                }
+            }
+        }
+        // When nothing is written, the disk is the cause rather than an application.
+        let is_outage = written.is_empty() && !failures.iter().all(is_broken);
+        let waits = |failure: &Failure| is_outage || waits(failure);
+        let awaited = failures.iter().position(waits);
+        let is_failing = self.follow(&written, &failures);
+        if let Some(awaited) = awaited {
+            return Err(failures.swap_remove(awaited).error);
+        }
+        let count = |names: &[Arc<str>]| {
+            let shares = batches.iter().flat_map(|batch| &batch.envelope.shares);
+            let shares = shares.filter(|share| names.contains(&share.application));
+            shares.map(Share::event_count).sum::<usize>() as u64
+        };
+        Ok(LeftOut {
+            refused: count(&refused),
+            abandoned: failures.iter().map(|failure| count(&failure.names)).sum(),
+            losses: !written.contains(&FIRST),
+            is_failing,
+        })
+    }
+
+    fn failing(&self) -> MutexGuard<'_, BTreeMap<u32, Failing>> {
+        self.failing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The others have waited long enough for these ones.
+    fn broken(&self, now: Instant) -> Vec<u32> {
+        let failing = self.failing();
+        let long = failing
+            .iter()
+            .filter(|(_, failing)| now >= failing.since + APPLICATION_RETRY);
+        long.map(|(id, _)| *id).collect()
+    }
+
+    /// Remembers which applications fail while another one is written. True when there are some.
+    fn follow(&self, written: &[u32], failures: &[Failure]) -> bool {
+        let now = Instant::now();
+        let mut failing = self.failing();
+        failing.retain(|id, _| !written.contains(id));
+        for Failure { id, .. } in failures {
+            if let Some(known) = failing.get_mut(id) {
+                known.last = now;
+            } else if !written.is_empty() {
+                let alone = Failing {
+                    since: now,
+                    last: now,
+                };
+                failing.insert(*id, alone);
+            }
+        }
+        // Tried last, the first one joins them: they fail together, and can recover one after the other.
+        if failures.iter().any(|failure| failure.id == FIRST) && !failing.contains_key(&FIRST) {
+            failing.clear();
+        }
+        // One that sends nothing any more loses nothing either.
+        failing
+            .values()
+            .any(|failing| failing.last.elapsed() < STORAGE_RETRY)
     }
 }
 
@@ -212,7 +341,7 @@ fn numbers(folder: &Path) -> Result<BTreeSet<u32>> {
 }
 
 impl BatchStore for Applications {
-    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<u64>> {
+    fn insert(&self, batches: Group) -> BoxFuture<'_, Result<LeftOut>> {
         self.write(batches).boxed()
     }
 

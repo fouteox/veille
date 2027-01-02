@@ -32,6 +32,11 @@ impl QueuedBatch {
             _room: None,
         }
     }
+
+    /// Whether its events have waited this long at this instant. Losses alone have no age.
+    pub fn is_late(&self, limit: Duration, at: Instant) -> bool {
+        self.envelope.event_count() > 0 && at >= self.arrived + limit
+    }
 }
 
 /// Bounded in bytes: a batch can hold one small request or a thousand long stacks.

@@ -7,10 +7,11 @@ use crate::{
     alerts::{Outbox, Place},
     clock::{now, now_us},
     ingest::{Admission, BatchStore, Intake},
-    protocol::Loss,
+    protocol::{Loss, Losses, STORAGE_RETRY},
 };
 use rusqlite::Connection;
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
+use tokio::time::sleep;
 
 fn open(folder: &Path) -> Applications {
     Applications::open(folder.into(), RETENTION_DAYS).unwrap()
@@ -41,6 +42,76 @@ fn failing(application: &str) -> Share {
 async fn send(applications: &Applications, sequence: u64, shares: Vec<Share>) {
     let batches = vec![batch(sequence, shares)];
     applications.insert(batches).await.unwrap();
+}
+
+/// The file of the day of this application refuses every write, until `REPAIR`.
+fn break_down(folder: &Path, id: u32) -> Connection {
+    let folder = match id {
+        1 => folder.to_owned(),
+        _ => folder.join(format!("applications/{id}")),
+    };
+    let day = Connection::open(folder.join(format!("days/{}.db", now() / DAY))).unwrap();
+    let refuse =
+        "CREATE TRIGGER refuse BEFORE INSERT ON sender BEGIN SELECT RAISE(ABORT, 'no'); END;
+         CREATE TRIGGER refuse_loss BEFORE INSERT ON loss BEGIN SELECT RAISE(ABORT, 'no'); END";
+    day.execute_batch(refuse).unwrap();
+    day
+}
+
+const REPAIR: &str = "DROP TRIGGER refuse; DROP TRIGGER refuse_loss";
+
+/// A request of each of these applications.
+fn visits(names: &[&str]) -> Vec<Share> {
+    let visit = |name: &&str| share(name, vec![entry(now(), 7)]);
+    names.iter().map(visit).collect()
+}
+
+/// A relay that sends a batch every five seconds to a Veille that runs.
+struct Relay {
+    intake: Intake,
+    sequence: u64,
+}
+
+impl Relay {
+    async fn start(applications: &Arc<Applications>) -> Self {
+        let (intake, writer) = Intake::with_writer(applications.clone(), 1);
+        tokio::spawn(writer);
+        intake.recognize(3).await.unwrap();
+        let sequence = applications.last_batch(3).await.unwrap();
+        Self { intake, sequence }
+    }
+
+    async fn admit(&mut self, shares: Vec<Share>, losses: Losses) {
+        self.sequence += 1;
+        let envelope = Envelope {
+            sender: 3,
+            sequence: self.sequence,
+            losses,
+            shares,
+        };
+        assert_eq!(self.intake.admit(envelope), Ok(Admission::Admitted));
+        sleep(Duration::from_secs(5)).await;
+    }
+
+    /// Each batch holds a request of each application.
+    async fn send_for(&mut self, seconds: u64, names: &[&str]) {
+        for _ in 0..seconds / 5 {
+            self.admit(visits(names), vec![]).await;
+        }
+    }
+
+    /// Stored, then lost.
+    async fn totals(&self) -> (u64, u64) {
+        sleep(Duration::from_secs(20)).await;
+        let totals = *self.intake.counters.borrow();
+        (totals.stored, totals.failed)
+    }
+}
+
+/// Each reason of the losses, with its events.
+async fn losses(applications: &Applications) -> Vec<serde_json::Value> {
+    let losses = applications.first().list(List::Losses, Period::Day).await;
+    pick_all(&to_rows(losses.unwrap()), ["reason", "events"])
 }
 
 /// The number and the name of each application, with the requests that it received.
@@ -155,30 +226,107 @@ async fn the_data_of_a_version_that_followed_one_application_is_kept() {
 async fn a_write_that_failed_for_one_application_is_finished_without_doubling_the_others() {
     let folder = tempfile::tempdir().unwrap();
     let applications = open(folder.path());
-    let visits = || {
-        let names = ["Shop", "Blog", "Admin"];
-        names
-            .map(|name| share(name, vec![entry(now(), 7)]))
-            .to_vec()
-    };
-    send(&applications, 1, visits()).await;
-    let days = folder.path().join("applications/3/days");
-    let admin = Connection::open(days.join(format!("{}.db", now() / DAY))).unwrap();
-    let refuse =
-        "CREATE TRIGGER refuse BEFORE INSERT ON sender BEGIN SELECT RAISE(ABORT, 'no'); END";
-    admin.execute_batch(refuse).unwrap();
-    let write = async || applications.insert(vec![batch(2, visits())]).await;
+    send(&applications, 1, visits(&NAMES)).await;
+    let admin = break_down(folder.path(), 3);
+    let write = async || applications.insert(vec![batch(2, visits(&NAMES))]).await;
     let error = format!("{:#}", write().await.unwrap_err());
     assert!(error.contains("applications/3: no"), "{error}");
     // A relay keeps this batch until every application has its share.
     assert_eq!(applications.last_batch(3).await.unwrap(), 1);
-    admin.execute_batch("DROP TRIGGER refuse").unwrap();
+    admin.execute_batch(REPAIR).unwrap();
     for _ in 0..2 {
         write().await.unwrap();
     }
     assert_eq!(applications.last_batch(3).await.unwrap(), 2);
     let all = expected(&[(1, "Shop", 2), (2, "Blog", 2), (3, "Admin", 2)]);
     assert_eq!(received(&applications).await, all);
+}
+
+const NAMES: [&str; 3] = ["Shop", "Blog", "Admin"];
+
+#[tokio::test(start_paused = true)]
+async fn an_application_that_cannot_be_written_takes_nothing_from_the_others() {
+    for broken in [1, 2] {
+        let folder = tempfile::tempdir().unwrap();
+        let applications = Arc::new(open(folder.path()));
+        send(&applications, 1, visits(&NAMES)).await;
+        let day = break_down(folder.path(), broken);
+        let mut relay = Relay::start(&applications).await;
+        let others = [NAMES[2 - broken as usize], "Admin"];
+        // Ten minutes. Some batches only hold events of the broken one, or nothing from it.
+        for n in 0..120 {
+            let names = match n % 4 {
+                0 => &NAMES,
+                1 => &NAMES[broken as usize - 1..][..1],
+                _ => &others[..],
+            };
+            let lost = (n == 60).then_some((Loss::Agent, 7));
+            relay.admit(visits(names), lost.into_iter().collect()).await;
+            assert!(n == 0 || relay.intake.counters.borrow().is_failing, "{n}");
+        }
+        // Nothing waits behind it any more.
+        assert_eq!(relay.totals().await, (180, 60), "{broken}");
+        day.execute_batch(REPAIR).unwrap();
+        relay.admit(visits(&NAMES), vec![]).await;
+        assert_eq!(relay.totals().await, (183, 60), "{broken}");
+        assert!(!relay.intake.counters.borrow().is_failing);
+        let hits = |id| if id == broken { 2 } else { 92 };
+        let all = [(1, "Shop", hits(1)), (2, "Blog", hits(2)), (3, "Admin", 92)];
+        assert_eq!(received(&applications).await, expected(&all));
+        let lost = [json!(["storage", 60]), json!(["agent", 7])];
+        assert_eq!(losses(&applications).await, lost);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_application_that_cannot_be_created_takes_nothing_from_the_others() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = Arc::new(open(folder.path()));
+    let mut relay = Relay::start(&applications).await;
+    let obstacle = folder.path().join("applications");
+    fs::write(&obstacle, "").unwrap();
+    relay.send_for(450, &NAMES).await;
+    assert_eq!(relay.totals().await, (90, 180));
+    fs::remove_file(obstacle).unwrap();
+    relay.send_for(5, &NAMES).await;
+    assert_eq!(relay.totals().await, (93, 180));
+    let all = [(1, "Shop", 91), (2, "Blog", 1), (3, "Admin", 1)];
+    assert_eq!(received(&applications).await, expected(&all));
+    assert_eq!(losses(&applications).await, [json!(["storage", 180])]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn applications_that_fail_together_lose_nothing_when_one_recovers_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = Arc::new(open(folder.path()));
+    send(&applications, 1, visits(&NAMES)).await;
+    let days = [1, 2, 3].map(|id| break_down(folder.path(), id));
+    let mut relay = Relay::start(&applications).await;
+    relay.send_for(190, &NAMES).await;
+    for day in days {
+        day.execute_batch(REPAIR).unwrap();
+        relay.send_for(5, &NAMES).await;
+    }
+    assert_eq!(relay.totals().await, (123, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_short_failure_loses_nothing_next_to_a_long_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = Arc::new(open(folder.path()));
+    send(&applications, 1, visits(&NAMES)).await;
+    let _blog = break_down(folder.path(), 2);
+    let mut relay = Relay::start(&applications).await;
+    relay.send_for(170, &NAMES).await;
+    let admin = break_down(folder.path(), 3);
+    relay.send_for(20, &NAMES).await;
+    admin.execute_batch(REPAIR).unwrap();
+    relay.send_for(60, &NAMES).await;
+    assert_eq!(relay.totals().await, (100, 50));
+    assert!(relay.intake.counters.borrow().is_failing);
+    // It sends nothing any more, so nothing is lost any more.
+    sleep(STORAGE_RETRY).await;
+    assert!(!relay.intake.counters.borrow().is_failing);
 }
 
 #[tokio::test]
@@ -217,9 +365,7 @@ async fn beyond_the_limit_the_events_of_a_new_application_are_counted_as_lost() 
     let again = Arc::new(QueuedBatch::new(envelope));
     applications.insert(vec![again]).await.unwrap();
     assert_eq!(applications.all().len(), 50);
-    let losses = applications.first().list(List::Losses, Period::Day).await;
-    let losses = pick_all(&to_rows(losses.unwrap()), ["reason", "events"]);
-    assert_eq!(losses, [json!(["refused", 9])]);
+    assert_eq!(losses(&applications).await, [json!(["refused", 9])]);
 }
 
 #[tokio::test]

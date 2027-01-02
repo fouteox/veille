@@ -82,7 +82,10 @@ async fn write(
     let mut failures = 0_u64;
     loop {
         if held.is_empty() {
-            let next = receive(waiting, held, !abandoned.unreported.is_empty());
+            // Without new events, only an attempt tells that an application no longer fails.
+            let is_urgent =
+                !abandoned.unreported.is_empty() || abandoned.counters.borrow().is_failing;
+            let next = receive(waiting, held, is_urgent);
             let Some(Some(())) = given_up.run_until_cancelled(next).await else {
                 return;
             };
@@ -96,16 +99,23 @@ async fn write(
         }
         held.append(&mut abandoned.unreported);
         match store.insert(held.clone()).await {
-            Ok(refused) => {
+            Ok(left_out) => {
                 (failures, wait) = (0, FIRST_WAIT);
-                settle(&abandoned.senders, held);
-                let stored = event_count(held) - refused;
-                held.clear();
+                let stored = event_count(held) - left_out.refused - left_out.abandoned;
                 abandoned.counters.send_modify(|totals| {
                     totals.stored += stored;
-                    totals.failed += refused;
-                    totals.is_failing = false;
+                    totals.failed += left_out.refused;
+                    totals.is_failing = left_out.is_failing;
                 });
+                if left_out.losses {
+                    abandoned.keep_losses(held);
+                } else {
+                    settle(&abandoned.senders, held);
+                    held.clear();
+                }
+                if left_out.abandoned > 0 {
+                    abandoned.report(left_out.abandoned);
+                }
             }
             Err(error) => {
                 let fails = |totals: &mut Counters| !mem::replace(&mut totals.is_failing, true);
@@ -129,9 +139,9 @@ async fn write(
     }
 }
 
-/// Holds the next batches. None when losses have waited long enough. Gives nothing when the queue is closed.
-async fn receive(waiting: &mut Batches, held: &mut Group, losses: bool) -> Option<()> {
-    let first = if losses {
+/// Holds the next batches. None when something else has waited long enough. Gives nothing when the queue is closed.
+async fn receive(waiting: &mut Batches, held: &mut Group, is_urgent: bool) -> Option<()> {
+    let first = if is_urgent {
         match timeout(LOSS_WAIT, waiting.recv()).await {
             Ok(first) => first?,
             Err(_) => return Some(()),
@@ -170,11 +180,9 @@ struct Abandoned {
 
 impl Abandoned {
     /// Abandons the batches that will have passed their age limit at this instant, because the relay will soon
-    /// count them as lost. Losses alone have no age.
+    /// count them as lost.
     fn keep_young(&mut self, batches: &mut Group, at: Instant) {
-        let is_late = |batch: &mut Arc<QueuedBatch>| {
-            batch.envelope.event_count() > 0 && at >= batch.arrived + STORAGE_RETRY
-        };
+        let is_late = |batch: &mut Arc<QueuedBatch>| batch.is_late(STORAGE_RETRY, at);
         let mut late = batches.extract_if(.., is_late).collect::<Group>();
         if !late.is_empty() {
             let lost = event_count(&late);

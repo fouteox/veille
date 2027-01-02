@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp/syntax"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -56,7 +57,8 @@ func TestEveryKeyWordHoldsOneOfTheParts(t *testing.T) {
 		secrets + "|" + numberWords:  hasKeyWord,
 		sessions + "|" + numberWords: hasSecretName,
 	} {
-		pattern, err := syntax.Parse(`(?i)`+words, syntax.Perl)
+		// Package regexp does not look behind.
+		pattern, err := syntax.Parse(`(?i)`+strings.ReplaceAll(words, `(?<!\p{L})`, ""), syntax.Perl)
 		if err != nil {
 			t.Fatal(err)
 		}

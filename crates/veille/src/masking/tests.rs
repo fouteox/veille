@@ -317,6 +317,46 @@ fn what_laravel_copies_in_a_message_is_masked() {
 }
 
 #[test]
+fn what_a_service_answers_is_masked() {
+    for (raw, masked) in [
+        (
+            "Resend rejected the email with HTTP 422: no account for Smith",
+            "Resend rejected the email with HTTP 422",
+        ),
+        (
+            "GitHub refused the token exchange with HTTP 400 and `invalid_grant`: Smith left",
+            "GitHub refused the token exchange with HTTP 400 and ?",
+        ),
+        (
+            "AI provider `openai` rate limited the request: Smith asked too much",
+            "AI provider ? rate limited the request",
+        ),
+        (
+            "AI provider `openai` is overloaded: Smith",
+            "AI provider ? is overloaded",
+        ),
+        (
+            "AI provider `openai` has insufficient credits: account of Smith",
+            "AI provider ? has insufficient credits",
+        ),
+        (
+            "AI provider `openai` returned an error: Smith is ill",
+            "AI provider ? returned an error",
+        ),
+        (
+            "the model refused the request: I can't tell where Smith lives",
+            "the model refused the request",
+        ),
+        (
+            "structured output failed validation: Smith is not a number",
+            "structured output failed validation",
+        ),
+    ] {
+        assert_eq!(message(raw, "").value, masked);
+    }
+}
+
+#[test]
 fn a_message_is_read_then_sent_within_limits() {
     let long = message(&"word ".repeat(300), "");
     assert_eq!((long.value.len(), long.is_cut), (1024, true));
@@ -428,6 +468,14 @@ fn a_field_that_a_value_follows_is_masked_with_it() {
             "{line}"
         );
     }
+}
+
+#[test]
+fn json_that_may_be_cut_is_hidden_with_what_follows() {
+    let body = "x".repeat(message::MAX_BYTES);
+    let raw = format!(r#"Sent {{"session":91234567,"body":"{body}"}} to ada@example.test"#);
+    let line = log::line(readable_message(&raw), &[], "");
+    assert_eq!((&*line.value, line.is_cut), ("Sent {?}", true));
 }
 
 #[test]

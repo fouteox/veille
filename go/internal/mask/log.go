@@ -66,9 +66,13 @@ const (
 	numberWords = `(?:t?otp|pin)(?:[ _-]?code)?|last[ _-]?(?:4|four)(?:[ _-]digits)?|cvv2?|cvc2?|csc|iban|account[ _-]?number|ssn|tel|t[ée]l[ée]phone|(?:cell)?phone|msisdn|whatsapp|mobile|portable|fax|card|carte|cb|passcode` +
 		`|(?:verif(?:ication|y)|validation|activation|recovery|backup|sms|confirmation|security|login|access|auth|reset|one[ _-]?time|two[ _-]?factor|2fa|mfa)[ _-]?code|code[ _]de[ _](?:v[ée]rification|validation|s[ée]curit[ée]|confirmation|connexion)` +
 		`|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode`
-	// privateNumbers are the names of a private number, even a short one, also at the end of "userPhone". That of a
-	// record stays: "card_id".
-	privateNumbers = `(?:(?<![\p{L}\d])(?-i:[a-z][a-z\d]*(?:[A-Z][a-z\d]*)*?(?=[A-Z]))?|(?<=%5B))(?:` + numberWords + `)(?:s|numbers?)?(?!\p{L}|[ _-]?ids?(?!\p{L}))`
+	// word is where a key word starts: also at the end of "userPhone", even encoded. The "2" is for "2fa", and this is
+	// faster to know first.
+	word = `(?=[\p{L}2])(?:(?<!\p{L})|(?<=%5B))(?:(?<!\d)(?-i:[a-z][a-z\d]*(?:[A-Z][a-z\d]*)*?(?=[A-Z])))?`
+	// numberEnd ends the name of a private number. That of a record stays: "card_id".
+	numberEnd = `(?:s|numbers?)?(?!\p{L}|[ _-]?ids?(?!\p{L}))`
+	// privateNumbers are the names of a private number, even a short one.
+	privateNumbers = word + `(?:` + numberWords + `)` + numberEnd
 	// sessions are what only the name of a value tells.
 	sessions = `authorization|cookie|session|signature|csrf`
 	// index is what a form adds to the name of a field: "user[phone]", "otp[]", "phones.0", even encoded.
@@ -116,6 +120,7 @@ var logPatterns = sync.OnceValue(func() linePatterns {
 		plain:     newPattern(`\A(?:-?\d{1,8}(?:\.\d{1,4})?|` + date + `|` + reference + `)\z`),
 		// A line is read to follow an order or a user: numbers up to eight digits stay.
 		rules: slices.Concat([]rule{
+			answers,
 			// Several secrets under one name.
 			newRule(`(?is)((?:`+secret+`|`+privateNumbers+`)(?:[_-](?!ids?\b)(?>[\w-]{0,64}))?`+index+`[\\"'`+"`"+`]{0,2}\]?\s*(?:=>|[:=;])\s*(?:a:\d+:)?)`+group, "$1?", all(has(":=;"), has("{[("), hasKeyWord)),
 			// The name of a secret is about to disappear with its quotes, and its number would stay.
@@ -123,15 +128,16 @@ var logPatterns = sync.OnceValue(func() linePatterns {
 			newRule(`(?s)(?<keep>(?:"\d{1,8}"|'\d{1,8}'|`+"`"+`\d{1,8}`+"`"+`)(?![\p{L}\p{N}]))|`+quotes, "?", hasQuote),
 		}, addressesAndSecrets, []rule{
 			newRule(`(?i)(?<keep>(?-i:`+reference+`))|`+longMixes, "[token]", hasLongMix),
-			newRule(`(?i)((?:`+privateNumbers+`|(?:(?<!\p{L})|(?<=%5B))(?:`+secret+`)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-](?>[\w-]{0,64}))?`+index+`(?:["'`+"`"+`]?\s*(?:=>|[:=#])|\s+(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\p{L})){0,3}\s*["'`+"`"+`]?(?:(?:Some|Ok)?\(|&?\[){0,3})\+?\d(?>(?:[\t\p{Zs}./()-]{0,3}\d)*)`, "$1?", all(hasDigit, hasKeyWord)),
+			newRule(`(?i)((?:`+word+`(?:(?:`+numberWords+`)`+numberEnd+`|`+secret+`)|\bcode(?=\s(?:is|est)\s\d{4}))(?:[_-](?>[\w-]{0,64}))?`+index+`(?:["'`+"`"+`]?\s*(?:=>|[:=#])|\s+(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\p{L})){0,3}\s*["'`+"`"+`]?(?:(?:Some|Ok)?\(|&?\[){0,3})[+-]?\d(?>(?:[\t\p{Zs}./()-]{0,3}\d)*)`, "$1?", all(hasDigit, hasKeyWord)),
 			// "OTP for user 5: 482913", then an element of XML, then the end of a card.
 			newRule(`(?i)((?:`+privateNumbers+`|`+wordSecret+`(?!\p{L}))\s+(?:for|to|of|sent|generated|pour|de|envoyé)\s[^:=\r\n]{0,80}?[\d?\])]\s?[:=]\s*)\d{3,8}(?!\d)`, "$1?", all(hasDigit, hasSign, hasKeyWord)),
-			newRule(`(?i)(<(?:[\w.-]{1,64}:)?`+privateNumbers+`(?>[^<>]*)>(?>\s*))[^<\s][^<]*`, "$1?", hasText("<")),
+			newRule(`(?i)(<[\w:.-]{0,64}?`+privateNumbers+`(?>[^<>]*)>(?>\s*))[^<\s][^<]*`, "$1?", hasText("<")),
 			newRule(`((?:(?<![*•])(?>[*•]{2,})|(?<!\p{L})(?>[xX]{4,}))[\t\p{Zs}-]?)\d{4}(?!\d)`, "$1?", all(hasDigit, has("*•x"))),
 			newRule(`(?<=[\p{L}\p{N}_\]?])((?>\s*)=)(?![=>])(?!\s*(?:-?\d{1,8}(?:\.\d{1,4})?|true|false|null)(?:[\s,;&)]|\.?(?:\s|\z)))\s*[^\s,;&)]+`, "$1?", hasText("=")),
 			ipv6,
 			// As in an error, except for what is short, and joined to no other number: the end of a phone number is short too.
 			newRule(`(?<keep>`+date+`|`+reference+`|(?<![\d+])\d{1,8}(?:\.\d{1,4})?(?!\d|[\t\p{Zs}./-]\d))|`+ipv4+`|`+phoneNumbers, "?", hasLongNumber),
+			joinedSecrets,
 		}),
 	}
 })
@@ -153,20 +159,30 @@ func LogLine(message string, fields []Field, root string) (string, bool) {
 
 // logMessage reads JSON as data: quotes would hide its names.
 func logMessage(message, root string) (string, bool) {
-	end := strings.LastIndexAny(message, "]}") + 1
-	start := jsonStart.FindStringIndex(message[:end])
+	var start []int
+	// Most messages have none, and this is much faster to know.
+	if strings.ContainsAny(message, "{[") {
+		start = jsonStart.FindStringIndex(message)
+	}
 	if start == nil {
 		return masked(message, root, logPatterns().rules)
 	}
-	fields, err := parse(message[start[0]:end])
-	if err != nil {
-		return masked(message, root, logPatterns().rules)
+	before, shown, after := message[:start[0]], "{?}", ""
+	// A long message may be cut anywhere in its JSON, or in the word that ends it.
+	isLong := len(message) > MaxMessageRead
+	if !isLong {
+		end := max(start[0], strings.LastIndexAny(message, "]}")+1)
+		fields, err := parse(message[start[0]:end])
+		if err != nil {
+			return masked(message, root, logPatterns().rules)
+		}
+		shown, after = "{"+pairs(fields)+"}", message[end:]
 	}
 	// In one piece: what comes before may announce a secret, or open a quote, that ends after.
-	around, isCut := masked(message[:start[0]]+place+message[end:], root, logPatterns().rules)
-	line, cut := Line(strings.TrimSpace(strings.ReplaceAll(around, place, "{"+pairs(fields)+"}")), MaxMessage)
+	around, isCut := masked(before+place+after, root, logPatterns().rules)
+	line, cut := Line(strings.TrimSpace(strings.ReplaceAll(around, place, shown)), MaxMessage)
 
-	return line, cut || isCut
+	return line, cut || isCut || isLong
 }
 
 // parse returns the values of a list or an object, in their order, which a map would lose.

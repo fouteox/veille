@@ -37,6 +37,9 @@ final class LogMasker
     /** @var array<string, bool> by name: a loop writes the same ones in each line */
     private static array $secretPlaceholders = [];
 
+    /** What comes before JSON. */
+    private const string LONG_JSON = '~\A(?>.*?(?=\{\s*+"|\[\s*+[\[{"]))~s';
+
     /** Everything from the first brace, or bracket before a text or a brace, to the last one. */
     private const string JSON = '~\A(?<before>(?>.*?(?=\{\s*+"|\[\s*+[\[{"])))(?<json>(?:\{\s*+"|\[\s*+[\[{"]).*[}\]])(?<after>[^}\]]*+)\z~s';
 
@@ -82,9 +85,12 @@ final class LogMasker
         return implode(' ', $pairs);
     }
 
-    /** JSON in a message is read as a context: quotes would hide the names of its keys. */
+    /** JSON in a message is read as a context: quotes would hide the names of its keys. In a long message, it may be cut anywhere, and so is what follows. */
     private static function message(string $message, string $root): Text
     {
+        if (strlen($message) > MessageMasker::MAX_BYTES && preg_match(self::LONG_JSON, $message, $before) === 1) {
+            return new Text(str_replace(self::PLACE, '{?}', MessageMasker::logLine($before[0].self::PLACE, $root)->value), true);
+        }
         $values = str_contains($message, '"') && preg_match(self::JSON, $message, $parts) === 1 ? json_decode($parts['json'], true) : null;
         if (! is_array($values)) {
             return MessageMasker::logLine($message, $root);

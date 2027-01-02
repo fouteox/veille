@@ -9,7 +9,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use veille_protocol::{MASKED_MESSAGE, MAX_MESSAGE};
 
 /// Bytes of a message that are read, far more than what is sent.
-const MAX_BYTES: usize = 8192;
+pub(super) const MAX_BYTES: usize = 8192;
 
 /// What Laravel copies in its messages, without quotes that would tell it.
 pub(super) static COPIES: LazyLock<Patterns> = LazyLock::new(|| {
@@ -87,14 +87,20 @@ fn with_kept_names(text: &str) -> Option<String> {
 }
 
 /// Key words that announce a secret, in English and in French.
-pub(super) const SECRETS: &str = "pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential";
+pub(super) const SECRETS: &str = r"pass(?:word|wd|phrase)?|mot[ _-]?de[ _-]?passe|(?-i:(?<!\pL)mdp|Mdp|MDP)|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential";
+
+/// In each of them, and much faster to find.
+pub(super) const SECRET_HINTS: &str =
+    "pass|mdp|pwd|secret|token|jeton|(?:api|access|private)[ _-]?key|clé|credential";
 
 /// An apostrophe inside a word does not open a quote, but scripts without upper and lower case may put no space before
 /// it. Without an end, everything that follows is masked.
 pub(super) const QUOTES: &str = r#"(?<quote>["`])(?:\\.|[^\\])*?(?:\k<quote>(?![\pL\pN])|\\?\z)|(?<![\p{Lu}\p{Ll}\pN])'(?:\\.|[^\\])*?(?:'(?![\pL\pN])|\\?\z)|[«“„‘].*?(?:[»”“’](?![\pL\pN])|\z)|「[^」]*(?:」|\z)|『[^』]*(?:』|\z)"#;
 
-/// Mixes of letters and digits.
-pub(super) const LONG_MIXES: &str = r"(?<![\w\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?!\\)";
+/// Mixes of letters and digits. After a backslash, or before one, a capital letter tells the name of a class: a token may
+/// touch the "\\n" of a text that was escaped.
+pub(super) const LONG_MIXES: &str =
+    r"(?<![\w-])(?-i:(?<!\\)|(?![A-Z]))(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}+(?-i:(?!\\++[A-Z]))";
 
 /// Known by its "::" or its eight groups. A time or a path of Rust is not one.
 pub(super) const IP_V6: &str = r"(?i)(?<![a-z\d_:])(?=[a-f:]*+\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})[\da-f:]++(?:(?:\.\d{1,3}){3})?(?:%\w++)?";
@@ -119,8 +125,11 @@ pub(super) fn has_sign(text: &str) -> bool {
 }
 
 fn announces_secret(text: &str) -> bool {
-    static WORDS: LazyLock<Regex> =
-        LazyLock::new(|| pattern(&format!("(?i){SECRETS}|authorization|cookie|bearer|basic")));
+    static WORDS: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(&format!(
+            "(?i){SECRET_HINTS}|authorization|cookie|bearer|basic"
+        ))
+    });
     is_found(&WORDS, text)
 }
 
@@ -132,6 +141,18 @@ pub(super) fn has_long_mix(text: &str) -> bool {
 
 pub(super) fn has_ip_v6(text: &str) -> bool {
     text.contains("::") || text.matches(':').count() >= 7
+}
+
+/// What the services that Laravel writes to, signs in with or asks for an answer say of a refusal.
+pub(super) fn answers() -> (String, &'static str, Hint) {
+    (
+        r"(?s)(\bwith HTTP \d{3}(?: and `[^`]*+`)?|\bAI provider `[^`]*+` (?:rate limited the request|is overloaded|has insufficient credits|returned an error)|\bthe model refused the request|\bstructured output failed validation): .*+".to_owned(),
+        "$1",
+        |text| {
+            let words = ["with HTTP ", "AI provider `", "the model refused", "structured output"];
+            words.iter().any(|words| text.contains(words))
+        },
+    )
 }
 
 /// What the errors and the lines of the log hide in the same way, once the quotes are gone.
@@ -160,7 +181,7 @@ pub(super) fn addresses_and_secrets() -> impl Iterator<Item = (String, &'static 
         // An account and its password without a scheme, as some drivers write them. Without a limit, a text made of many
         // of them would be read again and again.
         (
-            r"(?<=[\pL\pN_.-]):(?![/:])(?:[^\s@]{0,256}+@){1,8}(?=[\w(\[])".to_owned(),
+            r"(?<=[\pL\pN_.-]):(?![/:])(?:[^\s@]{0,256}+@){1,8}(?=[\w(\[/])".to_owned(),
             ":?@",
             |text| text.contains('@'),
         ),
@@ -213,8 +234,21 @@ pub(super) fn addresses_and_secrets() -> impl Iterator<Item = (String, &'static 
     .into_iter()
 }
 
+/// `passwordConfirmation` and `password2`, but not `TokenMismatchException` nor `TokenGuard::user`. Last, as in
+/// `PasswordReset: token: a` the other patterns must find the name of the value. The names of the code are read in ASCII:
+/// 64 times every letter of Unicode takes eight megabytes.
+pub(super) fn joined_secrets() -> (String, &'static str, Hint) {
+    (
+        format!(
+            r"(?i)((?:{SECRETS})s?(?-i:(?=[A-Z\d?]))(?![A-Za-z0-9_]{{0,64}}(?:::|(?:Exception|Error)\b))[\w?-]{{0,64}}+\s*+(?:=>|[:=]))\s*+\S++"
+        ),
+        "$1 ?",
+        |text| has_sign(text) && announces_secret(text),
+    )
+}
+
 pub(super) static DATA: LazyLock<Patterns> = LazyLock::new(|| {
-    let first = [(format!("(?s){QUOTES}"), "?", has_quote as Hint)];
+    let first = [answers(), (format!("(?s){QUOTES}"), "?", has_quote as Hint)];
     let last = [
         (
             r"(?<=[\pL\pN_\]])(\s*+=)(?![=>])\s*+[^\s,;&)]++".to_owned(),
@@ -225,6 +259,7 @@ pub(super) static DATA: LazyLock<Patterns> = LazyLock::new(|| {
         (IP_V6.to_owned(), "?", has_ip_v6),
         // Then long numbers.
         (format!(r"{IP_V4}|{PHONE_NUMBERS}|\d{{5,}}"), "?", has_digit),
+        joined_secrets(),
     ];
     Patterns::new(first.into_iter().chain(addresses_and_secrets()).chain(last))
 });

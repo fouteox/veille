@@ -22,7 +22,7 @@ const (
 )
 
 // secrets are the key words that announce a secret, in English and in French.
-const secrets = `pass(?:word|wd|phrase)?|mot de passe|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential`
+const secrets = `pass(?:word|wd|phrase)?|mot[ _-]?de[ _-]?passe|(?-i:(?<!\p{L})mdp|Mdp|MDP)|pwd|secret(?:[ _-]?key)?|token|jeton|(?:api|access|private)[ _-]?key|clé|credential`
 
 // A rule replaces what its pattern finds, except what the group "keep" holds. The patterns look around what they
 // replace, which package regexp cannot do.
@@ -170,8 +170,9 @@ const (
 	quotes = `(["` + "`" + `])(?:\\.|[^\\])*?(?:\1(?![\p{L}\p{N}])|\\?\z)|(?<![\p{Lu}\p{Ll}\p{N}])'(?:\\.|[^\\])*?(?:'(?![\p{L}\p{N}])|\\?\z)|[«“„‘].*?(?:[»”“’](?![\p{L}\p{N}])|\z)|「[^」]*(?:」|\z)|『[^』]*(?:』|\z)`
 	// printedKey is the name of a value that PHP prints, after its bracket.
 	printedKey = `[^\[\]\r\n]*\]\s*=>`
-	// longMixes finds mixes of letters and digits.
-	longMixes    = `(?<![\w\\-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?>[\w-]{16,})(?!\\)`
+	// longMixes finds mixes of letters and digits. After a backslash, or before one, a capital letter tells the name of a
+	// class: a token may touch the "\n" of a text that was escaped.
+	longMixes    = `(?<![\w-])(?-i:(?<!\\)|(?![A-Z]))(?=[\w-]*\d)(?=[\w-]*[a-z])(?>[\w-]{16,})(?-i:(?!\\+[A-Z]))`
 	ipv4         = `(?<![A-Za-z\d_])\d{1,3}(?:\.\d{1,3}){3}(?![A-Za-z\d_])`
 	phoneNumbers = `\d(?:[\p{Zs}\t./-]?\d){6,}`
 )
@@ -179,8 +180,12 @@ const (
 var (
 	hasQuote  = has("\"'`«“„‘「『")
 	hasSign   = has("=:")
-	hasSecret = hasPart("pass", "pwd", "secret", "token", "jeton", "key", "clé", "credential")
+	hasSecret = oneOf(hasPart("pass", "pwd", "mdp", "secret", "token", "jeton", "clé", "credential"), all(hasPart("key"), hasPart("api", "access", "private")))
 )
+
+// answers are what the services that Laravel writes to, signs in with or asks for an answer say of a refusal.
+var answers = newRule(`(?s)(\bwith HTTP \d{3}(?: and [^\s:]+)?|'s token response is invalid|\bai: (?:provider "[^"]*" (?:failed(?: with status \d+)?|rate limited|overloaded|has insufficient credits)(?: \([^)]*\))?|invalid structured output)): .*`,
+	"$1", oneOf(hasText("with http "), hasText("token response is invalid"), hasText("ai: ")))
 
 // addressesAndSecrets are what the errors and the lines of the log hide in the same way, once the quotes are gone.
 var addressesAndSecrets = []rule{
@@ -191,7 +196,7 @@ var addressesAndSecrets = []rule{
 	newRule(`(?>[^\s<>()\[\],;:=@]+)@[\p{L}\p{N}.-]+\.\p{L}{2,}`, "[email]", hasText("@")),
 	// An account and its password without a scheme, as some drivers write them. Without a limit, a text made of many of
 	// them would be read again and again.
-	newRule(`(?<=[\p{L}\p{N}_.-]):(?![/:])(?:(?>[^\s@]{0,256})@){1,8}(?=[\w(\[])`, ":?@", hasText("@")),
+	newRule(`(?<=[\p{L}\p{N}_.-]):(?![/:])(?:(?>[^\s@]{0,256})@){1,8}(?=[\w(\[/])`, ":?@", hasText("@")),
 	// A header goes to the end of its line.
 	newRule(`(?i)((?:authorization|cookie)s?\s*(?:=>|[:=]))[^\r\n]+`, "$1 ?", all(hasSign, hasPart("authorization", "cookie"))),
 	// A value that PHP prints goes to the next key.
@@ -205,16 +210,21 @@ var addressesAndSecrets = []rule{
 	newRule(`(?<![A-Za-z\d_+/])(?![A-Za-z\d+/]*?/[A-Z]?[a-z]{3,}/)(?=(?:[A-Za-z+/]*\d){2})(?=[A-Z\d+/]*[a-z])(?=[a-z\d+/]*[A-Z])(?>[A-Za-z\d+/]{32,})={0,2}`, "[token]", hasLongMix),
 }
 
+// joinedSecrets are "passwordConfirmation" and "password2", but not "TokenMismatchException" nor "TokenGuard::user". Last,
+// as in "PasswordReset: token: a" the other rules must find the name of the value.
+var joinedSecrets = newRule(`(?i)((?:`+secrets+`)s?(?-i:(?=[A-Z\d?]))(?!\w{0,64}(?:::|(?:Exception|Error)\b))(?>[\w?-]{0,64})\s*(?:=>|[:=]))\s*\S+`, "$1 ?", all(hasSign, hasSecret))
+
 // ipv6 is known by its "::" or its eight groups. A time or Type::method is not one.
 var ipv6 = newRule(`(?i)(?<![a-z\d_:])(?=[a-f:]*\d)(?=[\da-f:]*?::|(?:[\da-f]{1,4}:){7})(?>[\da-f:]+)(?:(?:\.\d{1,3}){3})?(?:%\w+)?`, "?", hasIPv6)
 
 // rules apply in this order: each one reads what the previous ones left.
-var rules = slices.Concat([]rule{newRule(`(?s)`+quotes, "?", hasQuote)}, addressesAndSecrets, []rule{
+var rules = slices.Concat([]rule{answers, newRule(`(?s)`+quotes, "?", hasQuote)}, addressesAndSecrets, []rule{
 	newRule(`(?<=[\p{L}\p{N}_\]])(\s*=)(?![=>])\s*[^\s,;&)]+`, "$1?", hasText("=")),
 	newRule(`(?i)`+longMixes, "[token]", hasLongMix),
 	ipv6,
 	// Then long numbers, but not the code of a database error.
 	newRule(ipv4+`|`+phoneNumbers+`|(?<!SQLSTATE[\[ ]|Error \d{4} \()\d{5,}`, "?", hasDigit),
+	joinedSecrets,
 })
 
 func apply(rules []rule, text string) string {

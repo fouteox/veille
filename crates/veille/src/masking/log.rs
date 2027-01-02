@@ -2,9 +2,9 @@
 //! Any other text of the data becomes "?": nothing tells a status from the name of a customer.
 use super::{
     message::{
-        Hint, IP_V4, IP_V6, LONG_MIXES, PHONE_NUMBERS, Patterns, QUOTES, SECRETS,
-        addresses_and_secrets, has_digit, has_ip_v6, has_long_mix, has_quote, has_sign, is_found,
-        masked,
+        Hint, IP_V4, IP_V6, LONG_MIXES, MAX_BYTES, PHONE_NUMBERS, Patterns, QUOTES, SECRET_HINTS,
+        SECRETS, addresses_and_secrets, answers, has_digit, has_ip_v6, has_long_mix, has_quote,
+        has_sign, is_found, joined_secrets, masked,
     },
     pattern,
     text::Text,
@@ -129,18 +129,23 @@ const NUMBER_WORDS: &str = concat!(
     r"|birth(?:day|[ _-]?date)?|dob|lat(?:itude)?|lng|lon(?:gitude)?|zip(?:code)?|postal(?:code)?|postcode",
 );
 
-/// The name of a private number, even a short one, also at the end of "userPhone". That of a record stays: "`card_id`".
-static PRIVATE_NUMBERS: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        r"(?:(?:(?<![\pL\d])(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z]))?|(?<=%5B))(?:{NUMBER_WORDS})(?:s|numbers?)?(?!\pL|[ _-]?ids?(?!\pL)))"
-    )
-});
+/// Where a key word starts: also at the end of "userPhone", even encoded. The "2" is for "2fa", and this is faster to know
+/// first.
+const WORD: &str =
+    r"(?=[\pL2])(?:(?<!\pL)|(?<=%5B))(?:(?<!\d)(?-i:[a-z][a-z\d]*+(?:[A-Z][a-z\d]*+)*?(?=[A-Z])))?";
+
+/// Ends the name of a private number. That of a record stays: "`card_id`".
+const NUMBER_END: &str = r"(?:s|numbers?)?(?!\pL|[ _-]?ids?(?!\pL))";
+
+/// The name of a private number, even a short one.
+static PRIVATE_NUMBERS: LazyLock<String> =
+    LazyLock::new(|| format!("(?:{WORD}(?:{NUMBER_WORDS}){NUMBER_END})"));
 
 /// Without looking around, which is much faster than the patterns that these words start.
 fn has_key_word(text: &str) -> bool {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
         pattern(&format!(
-            r"(?i){SECRETS}|(?:{NUMBER_WORDS})(?:s|numbers?)?(?:\PL|\z)|code\s(?:is|est)\s\d"
+            r"(?i){SECRET_HINTS}|(?:{NUMBER_WORDS})(?:s|numbers?)?(?:\PL|\z)|code\s(?:is|est)\s\d"
         ))
     });
     is_found(&WORDS, text)
@@ -195,6 +200,7 @@ pub(super) static LINE: LazyLock<Patterns> = LazyLock::new(|| {
     let private_numbers = &*PRIVATE_NUMBERS;
     let secret = format!(r"(?:{SECRETS})s?(?!\pL)");
     let first = [
+        answers(),
         // Several secrets under one name.
         (
             format!(
@@ -229,7 +235,7 @@ pub(super) static LINE: LazyLock<Patterns> = LazyLock::new(|| {
         ),
         (
             format!(
-                r#"(?i)((?:{private_numbers}|(?:(?<!\pL)|(?<=%5B)){secret}|\bcode(?=\s(?:is|est)\s\d{{4}}))(?:[_-][\w-]{{0,64}}+)?{INDEX}(?:["'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){{0,3}}\s*+["'`]?(?:(?:Some|Ok)?\(|&?\[){{0,3}})\+?\d(?:[\t\p{{Zs}}./()-]{{0,3}}\d)*+"#
+                r#"(?i)((?:{WORD}(?:(?:{NUMBER_WORDS}){NUMBER_END}|{secret})|\bcode(?=\s(?:is|est)\s\d{{4}}))(?:[_-][\w-]{{0,64}}+)?{INDEX}(?:["'`]?\s*+(?:=>|[:=#])|\s++(?:is|est|was|number|num[ée]ro|no|n°|ending|in)(?!\pL)){{0,3}}\s*+["'`]?(?:(?:Some|Ok)?\(|&?\[){{0,3}})[+-]?\d(?:[\t\p{{Zs}}./()-]{{0,3}}\d)*+"#
             ),
             "$1?",
             |text| has_digit(text) && has_key_word(text),
@@ -243,7 +249,7 @@ pub(super) static LINE: LazyLock<Patterns> = LazyLock::new(|| {
             |text| has_digit(text) && has_sign(text) && has_key_word(text),
         ),
         (
-            format!(r"(?i)(<(?:[\w.-]{{1,64}}:)?{private_numbers}[^<>]*+>\s*+)[^<\s][^<]*+"),
+            format!(r"(?i)(<[\w:.-]{{0,64}}?{private_numbers}[^<>]*+>\s*+)[^<\s][^<]*+"),
             "$1?",
             |text| text.contains('<'),
         ),
@@ -267,6 +273,7 @@ pub(super) static LINE: LazyLock<Patterns> = LazyLock::new(|| {
             "?",
             has_long_number,
         ),
+        joined_secrets(),
     ];
     Patterns::new(first.into_iter().chain(addresses_and_secrets()).chain(last))
 });
@@ -291,19 +298,27 @@ fn cut(line: &str, is_cut: bool) -> Text {
 
 /// JSON is read as data: quotes would hide its names.
 fn message(raw: &str, root: &str) -> Text {
-    let Some((before, fields, after)) = json(raw) else {
+    let Some(start) = json_start(raw) else {
+        return masked(raw, root, &LINE);
+    };
+    // A long message may be cut anywhere in its JSON, or in the word that ends it.
+    let is_cut = raw.len() > MAX_BYTES;
+    let (before, json) = raw.split_at(start);
+    let (shown, after) = if is_cut {
+        ("{?}".to_owned(), "")
+    } else if let Some((fields, after)) = read_json(json) {
+        (format!("{{{}}}", pairs(&fields)), after)
+    } else {
         return masked(raw, root, &LINE);
     };
     // In one piece: what comes before may announce a secret, or open a quote, that ends after.
     let around = masked(&format!("{before}{PLACE}{after}"), root, &LINE);
-    let line = around
-        .value
-        .replace(PLACE, &format!("{{{}}}", pairs(&fields)));
-    cut(line.trim(), around.is_cut)
+    let line = around.value.replace(PLACE, &shown);
+    cut(line.trim(), is_cut || around.is_cut)
 }
 
-/// The JSON of a message, between what surrounds it.
-fn json(raw: &str) -> Option<(&str, Vec<Field>, &str)> {
+/// Where a message may hold JSON.
+fn json_start(raw: &str) -> Option<usize> {
     let starts = |(index, opening): (usize, char)| {
         let next = raw.get(index + 1..)?.trim_ascii_start();
         let is_json = match opening {
@@ -315,10 +330,14 @@ fn json(raw: &str) -> Option<(&str, Vec<Field>, &str)> {
     let mut openings = raw
         .char_indices()
         .filter(|(_, char)| matches!(char, '{' | '['));
-    let start = openings.find_map(starts)?;
-    let end = raw.rfind(['}', ']'])? + 1;
-    match serde_json::from_str(raw.get(start..end)?).ok()? {
-        Value::Fields(fields) => Some((raw.get(..start)?, fields, raw.get(end..)?)),
+    openings.find_map(starts)
+}
+
+/// The values of a list or an object, and what follows it.
+fn read_json(raw: &str) -> Option<(Vec<Field>, &str)> {
+    let (json, after) = raw.split_at(raw.rfind(['}', ']'])? + 1);
+    match serde_json::from_str(json).ok()? {
+        Value::Fields(fields) => Some((fields, after)),
         _ => None,
     }
 }
@@ -361,7 +380,7 @@ fn is_secret(key: &str) -> bool {
     static WORDS: LazyLock<Regex> = LazyLock::new(|| pattern("([a-z0-9])([A-Z])"));
     // Most names have none, and this is much faster to know.
     static HINT: LazyLock<Regex> =
-        LazyLock::new(|| pattern(&format!("(?i){SECRETS}|{SESSIONS}|{NUMBER_WORDS}")));
+        LazyLock::new(|| pattern(&format!("(?i){SECRET_HINTS}|{SESSIONS}|{NUMBER_WORDS}")));
     let key = WORDS.replace_all(key, "${1}_$2");
     is_found(&HINT, &key) && is_found(&SECRET_KEY, &key)
 }

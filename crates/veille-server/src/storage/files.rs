@@ -140,7 +140,10 @@ impl Files {
     }
 
     pub fn write_durable(&self) -> Result<Connection> {
-        write(&self.durable())
+        let db = write(&self.durable())?;
+        // Unlike that of a day, this file is never removed: what is deleted from it is overwritten.
+        db.pragma_update(None, "secure_delete", true)?;
+        Ok(db)
     }
 
     pub fn read_day(&self, day: u64) -> Result<Connection> {

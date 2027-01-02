@@ -8,6 +8,7 @@ use Illuminate\Foundation\Auth\User;
 use Veille\Entries\EntryKind;
 use Veille\Masking\LogMasker;
 use Veille\Masking\MessageMasker;
+use Veille\Masking\Text;
 use Veille\Tests\Support\MaskingVectors;
 
 test('a line keeps the numbers that lead to an order or a user', function (string $raw, string $masked) {
@@ -112,3 +113,9 @@ test('a message gives the values of its context, as masked as in the context', f
     // A message that is not in UTF-8 is still written.
     'another encoding' => ["Caf\xe9 {id}", "Caf\xe9 1204"],
 ]);
+
+it('hides the JSON of a long message, and what follows', function () {
+    $line = 'Payload {"session": 91234567, "order": "'.str_repeat('x', MessageMasker::MAX_BYTES - 40).'"} refused for marie.canary@example.test';
+
+    expect(LogMasker::line(substr($line, 0, MessageMasker::MAX_BYTES + 1)))->toEqual(new Text('Payload {?}', true));
+});

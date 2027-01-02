@@ -3,6 +3,7 @@ use super::{
     super::{catch_up, issues},
     *,
 };
+use std::time::{Duration, Instant};
 
 const SHOWN: [&str; 4] = ["type", "label", "hits", "reopened"];
 
@@ -743,6 +744,36 @@ fn a_failed_request_explains_a_failure_that_says_nothing_else() {
 }
 
 #[test]
+fn each_entry_of_a_trace_has_its_own_cause_which_explains_its_failure_only() {
+    let mut store = Store::new();
+    let failed = |event| Event {
+        status: 502,
+        trace_id: 8,
+        ..event
+    };
+    let next = |event: Event| Event {
+        entry_id: event.entry_id + 1,
+        ..event
+    };
+    let others = vec![
+        http(8, "stock.test", 503),
+        next(failed(entry(NOW, 9))),
+        next(http(8, "payment.test", 504)),
+    ];
+    store.receive([vec![failed(repeated(NOW)); 5], others].concat());
+    let mut issues = pick_all(&store.issues(State::Todo), ["label", "type", "cause_host"]);
+    issues.sort_by_key(Value::to_string);
+    assert_eq!(
+        issues,
+        [
+            json!(["GET /7", "failure", "stock.test"]),
+            json!(["GET /7", "n_plus_one", ""]),
+            json!(["GET /9", "failure", "payment.test"]),
+        ]
+    );
+}
+
+#[test]
 fn an_error_after_the_response_is_an_issue_but_not_another_request() {
     let mut store = Store::new();
     let request = Event {
@@ -818,4 +849,34 @@ fn the_cause_of_an_issue_is_looked_for_in_a_thousand_details_at_most() {
     store.receive(events);
     let issues = store.issues(State::Todo);
     assert_eq!(pick(&issues[0], ["cause_host"]), json!(["last.test"]));
+}
+
+/// A detail takes 25 bytes, and a thousand of them one block: an entry can hold a million.
+#[test]
+fn the_details_of_an_entry_are_read_once_for_all_its_issues() {
+    let mut store = Store::new();
+    for _ in 0..100 {
+        store.receive(vec![http(8, "slow.test", 503); 1024]);
+    }
+    let silent = |key| Event {
+        status: 502,
+        trace_id: 8,
+        ..entry(NOW, key)
+    };
+    let failures = (1..=1000).map(|key| Event {
+        entry_id: http(8, "", 503).entry_id,
+        ..silent(key)
+    });
+    store.insert(failures.collect());
+    let start = Instant::now();
+    store.track();
+    // Less than a second here, and more than a minute when each issue reads them.
+    assert!(start.elapsed() < Duration::from_secs(20));
+    let issues = store.issues(State::Todo);
+    assert_eq!(issues.len(), 1000);
+    assert!(
+        issues
+            .iter()
+            .all(|issue| issue["cause_host"] == "slow.test")
+    );
 }

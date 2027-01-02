@@ -11,5 +11,6 @@
 
 <span class={['type', slowdown ? 'warned' : 'red']}>
   {#if slowdown}<TriangleAlert />{:else}<ErrorIcon />{/if}
-  {typeName(issue)}{#if issue.reopened}<mark>{m.issue_came_back()}</mark>{/if}
+  {typeName(issue)}
+  {#if issue.reopened}<mark>{m.issue_came_back()}</mark>{/if}
 </span>

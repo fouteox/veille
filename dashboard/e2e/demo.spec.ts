@@ -20,7 +20,7 @@ test.afterEach(() => expect(problems).toEqual([]))
 /** Addresses opened for each screen: its periods, its orders, then some of its lines. api.test.ts goes through them all. */
 const ALIKE = 2
 
-for (const app of ['1', '2', '3']) {
+for (const app of ['1', '2', '3', '4']) {
   test(`the links of application ${app} lead to screens that have something to show`, async ({page}) => {
     const waiting = [`/demo/issues?app=${app}`]
     const seen = new Map<string, number>()

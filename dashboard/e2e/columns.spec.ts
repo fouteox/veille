@@ -23,7 +23,7 @@ const lists: List[] = [
       Error: 'Alpha refused Last of 21 different messages app/Alpha.php:1 Show the stack, 2 lines',
       Occurrences: '4,321 321 users',
       'Last seen': '12h ago',
-      Trace: 'View →'
+      'Latest trace': 'View →'
     },
     links: ['/issues/3?period=7d', '/traces/7?period=7d'],
     asked: ['charts/exceptions?period=7d', 'exceptions?period=7d']
@@ -57,7 +57,7 @@ const lists: List[] = [
   },
   {
     path: '/slow-requests?period=7d',
-    cells: {Request: 'GET /slow', Time: '12h ago', Status: '500', Duration: '1.54s', Trace: 'View →'},
+    cells: {Request: 'GET /slow', When: '12h ago', Status: '500', Duration: '1.54s', Trace: 'View →'},
     red: ['Status'],
     links: ['/traces/7?period=7d'],
     asked: ['charts/slow-requests?period=7d', 'slow-requests?period=7d']
@@ -138,7 +138,7 @@ test('each column of the issues, of the queues and of a trace says what its titl
   expect(await firstRow(page.getByRole('table'))).toEqual({
     Issue: 'Refusal GET /a · balance',
     Type: 'Error Came back',
-    Times: '1,234 more than 100 users',
+    Occurrences: '1,234 more than 100 users',
     First: '2d ago version v1',
     Last: 'View the trace, 12h ago version v2',
     State: 'ResolveIgnore'

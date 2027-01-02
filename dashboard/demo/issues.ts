@@ -39,7 +39,11 @@ export function issueOf(source: Source, now: number, choice?: Decision): Issue |
   const first = missed ? undefined : source.firstTrouble(now)
   if (!missed && !(last && first)) return undefined
   const hits = missed ? 1 : source.troubles(ever)
-  const cause = failure?.error ? undefined : failure?.details.find(({kind, status}) => kind === 'http' && status >= 500)
+  // An exception explains itself, unlike a line of the log.
+  const cause =
+    failure?.error && !failure.error.name.startsWith('Log::')
+      ? undefined
+      : failure?.details.find(({kind, status}) => kind === 'http' && status >= 500)
   return {
     id: source.id,
     type,

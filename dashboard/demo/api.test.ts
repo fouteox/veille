@@ -27,7 +27,7 @@ const ask = (path: string, init?: RequestInit) => api.answer(new Request(`https:
 const read = async <Schema extends v.GenericSchema>(schema: Schema, path: string): Promise<v.InferOutput<Schema>> =>
   v.parse(schema, await (await ask(path)).json())
 
-const APPS = ['1', '2', '3']
+const APPS = applications.map((_, index) => String(index + 1))
 const add = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0)
 
 test('a list and its chart count the same runs, over each period', async () => {
@@ -158,7 +158,7 @@ test('an error and a repeated query lead to their issue', async () => {
 })
 
 test('an unknown address has no answer', async () => {
-  const unknown = ['nothing', 'issues/99', 'issues/1x', 'runs/job/99', 'charts/nothing', 'issues?app=4']
+  const unknown = ['nothing', 'issues/99', 'issues/1x', 'runs/job/99', 'charts/nothing', 'issues?app=5']
   for (const path of unknown) expect((await ask(path)).status, path).toBe(404)
 })
 
@@ -197,6 +197,9 @@ test('every kind of issue has its example, with what explains it', async () => {
   const issues = await every(async app => (await read(Issues, `issues?app=${app}`)).issues)
   const of = (type: string) => issues.find(issue => issue.type === type)
   expect(of('failure')).toMatchObject({status: 502, cause_host: 'payments.example', cause_status: 503})
+  // What was only written to the log does not hide the call that failed, unlike an exception.
+  const logged = issues.find(({exception_class}) => exception_class.startsWith('Log::'))
+  expect(logged).toMatchObject({type: 'exception', cause_host: 'antivirus.example'})
   expect(of('failure')?.last_release).toBe(of('failure')?.newest_release)
   expect(of('slow_request')).toMatchObject({limit: 1_000_000})
   expect(of('n_plus_one')).toMatchObject({limit: 5})

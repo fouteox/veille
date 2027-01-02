@@ -2,7 +2,7 @@
   import CircleDot from '@lucide/svelte/icons/circle-dot'
   import {page} from '$app/state'
   import type {Occurrence} from '#lib/api/schemas.ts'
-  import {codeLinks} from '#lib/code.ts'
+  import {codeOf} from '#lib/code.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import CopyButton from '#lib/components/CopyButton.svelte'
   import Figure from '#lib/components/Figure.svelte'
@@ -37,9 +37,8 @@
   // The line to fix has its own place, below the query.
   let said = $derived(summary({...issue, query_location: ''}))
 
-  let repository = $derived(data.applications.find(({id}) => String(id) === app)?.repository)
   // What is shown of the code comes from the last occurrence.
-  let code = $derived(repository && codeLinks(repository, issue.last_release))
+  let code = $derived(codeOf(data.applications, app, issue.last_release))
 </script>
 
 {#snippet seen(name: string, at: string, release: string)}
@@ -100,7 +99,7 @@
     {/if}
     {#if log.length}<Log lines={log} />{/if}
     <dl class="figures">
-      <Figure title={m.issue_hits()}>
+      <Figure title={m.issue_occurrences()}>
         {number(issue.hits)}
         {#if issue.users}<small>{users(issue.users, USERS_LIMIT)}</small>{/if}
       </Figure>
@@ -171,5 +170,11 @@
     display: inline-block;
     min-width: 118px;
     padding-right: 6px;
+  }
+  @media (max-width: 640px) {
+    .issue > div:first-child,
+    .issue :global(.actions) {
+      gap: 8px;
+    }
   }
 </style>

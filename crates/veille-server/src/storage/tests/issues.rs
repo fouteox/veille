@@ -544,7 +544,7 @@ fn the_number_of_an_issue_that_is_gone_is_never_given_again() {
     let failure = |class| error(NOW, [class, "no", "app/A.php:1"]);
     store.receive(["A", "B", "C"].map(failure).to_vec());
     assert_eq!(store.numbers(), [1, 2, 3]);
-    // The last two are erased by hand, as docs/personal-data.md says.
+    // The last two are erased, and the file is written again.
     let erase = "DELETE FROM issue WHERE id > 1; VACUUM";
     store
         .files

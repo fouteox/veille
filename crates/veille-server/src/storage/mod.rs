@@ -260,7 +260,8 @@ impl Storage {
 
     /// Erases an issue and its occurrences. False when it does not exist.
     pub async fn erase(&self, id: u32) -> Result<bool> {
-        // An occurrence can report other issues, which must know it before it goes.
+        // An occurrence can report other issues, which must know it before it goes. This also keeps the number of the last
+        // issue, for no other one to take it.
         self.track_issues().await?;
         let application = self.id;
         self.run(move |inner| {

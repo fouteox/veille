@@ -11,7 +11,7 @@ still reach it. This page says which, where it goes and how to erase it. It is n
 | The message of an error, [masked](configuration.md#masking-of-messages): a name without quotes stays visible | Unless `VEILLE_MASK_MESSAGES=true` | With the error, the retention. With an issue, 90 days after its last occurrence |
 | The last 20 lines of the log before an error, masked in the same way | Unless `VEILLE_MASK_MESSAGES=true` | The retention |
 | [The whole log](configuration.md#the-whole-log), where numbers up to eight digits, such as that of a user, also stay visible | With `VEILLE_LOGS=true` | The retention |
-| The name of the server, and those of the routes, queues, commands and tasks, which your code chooses | Always | Up to 90 days after their last use |
+| The name of the server, and those of the routes, queues, commands and tasks, which your code chooses | Always | Up to 90 days after their last use, or after the last date when a task was due |
 
 The retention is `VEILLE_RETENTION_DAYS`, 7 days by default, and the current day. Your [backups](maintenance.md#back-up)
 keep their own copy.

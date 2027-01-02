@@ -18,11 +18,6 @@ pub fn refresh(files: &Files, now: u64, retention_days: u64) -> Result<u64> {
     // Only the oldest: a clock that is ahead for a moment must not erase the whole history.
     if let Some(day) = files.days()?.into_iter().find(expired) {
         files.remove(day)?;
-        // A query with a variable text leaves a label each time: once a day is enough.
-        files.write_durable()?.execute(
-            "DELETE FROM label WHERE key NOT IN (SELECT key FROM hour)",
-            [],
-        )?;
     }
     closed
 }
@@ -55,13 +50,31 @@ pub fn close_hours(files: &Files, now: u64) -> Result<u64> {
     for (hour, (_, days)) in hours {
         save_hour(files, &mut db, hour, &days)?;
     }
+    remove_hours(&mut db, oldest)?;
+    Ok(closed)
+}
+
+/// Removes the hours before this one, and the labels that only they had: together, or a stop in between would leave
+/// these labels for long.
+fn remove_hours(db: &mut Connection, oldest: u64) -> Result<()> {
+    let tx = db.transaction()?;
+    let mut removed = 0;
     for kind in kinds() {
-        db.execute(
+        removed += tx.execute(
             "DELETE FROM hour WHERE kind = ?1 AND start < ?2",
             params![kind, oldest],
         )?;
     }
-    Ok(closed)
+    // Hours leave by whole days: the labels, which are long to compare, are only read once a day. An older Veille may
+    // have left some without any hour.
+    let is_empty = "SELECT NOT EXISTS (SELECT 1 FROM hour)";
+    if removed > 0 || tx.query_row(is_empty, [], |row| row.get(0))? {
+        tx.execute(
+            "DELETE FROM label WHERE key NOT IN (SELECT key FROM hour)",
+            [],
+        )?;
+    }
+    Ok(tx.commit()?)
 }
 
 /// The hours that the minutes of a day cover, with their number of events.
@@ -96,7 +109,7 @@ fn save_hour(files: &Files, db: &mut Connection, hour: u64, days: &[u64]) -> Res
         let mut sums = tx.prepare(&format!(
             "INSERT OR REPLACE INTO hour
              SELECT ?1, ?2, key, sum(calls), sum(errors), sum(est_calls), sum(est_errors), sum(est_us),
-                 coalesce(max(nullif(trace_id, 0)), 0), merge_sketches(durations)
+                 arg_max(trace_id, iif(trace_id, start, NULL)), merge_sketches(durations)
              FROM ({minutes}) GROUP BY key"
         ))?;
         let mut names = tx.prepare(&format!("INSERT OR IGNORE INTO main.label {labels}"))?;

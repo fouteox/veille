@@ -8,12 +8,15 @@ export const UNKNOWN = '—'
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+/** The packages stop there, and a longer run has this exact duration. In microseconds. */
+const LONGEST = 2 ** 32 - 1
 
 export const number = (value: number): string => m.number({value})
 
 /** Three digits: a p95 is only known within 1%. The unit changes as soon as rounding would show 1,000, or 60. */
 export function duration(us: number | null): string {
   if (us === null) return UNKNOWN
+  if (us === LONGEST) return m.duration_longest()
   const seconds = Math.round(us / 1e6)
   const minutes = Math.round(us / 1e6 / MINUTE)
   if (seconds >= HOUR) return m.duration_h({hours: Math.floor(minutes / 60), minutes: minutes % 60})

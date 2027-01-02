@@ -322,6 +322,10 @@ impl<S> Recorder<S> {
             ("laravel::schedule", "scheduled_task") if field("task") != schedule::ANNOUNCEMENT => {
                 Some(Entry::new(Kind::Task, schedule::UNNAMED.to_owned(), trace))
             }
+            ("laravel::workflow", "workflow") => {
+                parent?.update(|entry| entry.advance(&field("workflow.name")));
+                None
+            }
             _ => None,
         }
     }

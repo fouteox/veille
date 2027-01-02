@@ -19,6 +19,7 @@ use laravel::{
     queue::{Attempt, Queueable, job},
     routing::Params,
     testing::{MakesConsoleRequests, MakesHttpRequests},
+    workflow::{Run, workflow},
 };
 use std::{
     fmt,
@@ -159,6 +160,39 @@ impl Publish {
     }
 }
 
+#[derive(Queueable)]
+struct ImportCatalog;
+
+#[workflow(name = "catalog:import", queue = "catalogs")]
+impl ImportCatalog {
+    async fn handle(self, run: &Run) -> laravel::Result<()> {
+        read_catalog(run).await
+    }
+}
+
+#[derive(Queueable)]
+struct ExportCatalog;
+
+#[workflow(name = "catalog:export", queue = "catalogs")]
+impl ExportCatalog {
+    async fn handle(self, run: &Run) -> laravel::Result<()> {
+        read_catalog(run).await
+    }
+}
+
+/// Fails at each of its two attempts.
+async fn read_catalog(run: &Run) -> laravel::Result<()> {
+    let read = async {
+        db::query!("select 9").select().await?;
+        tracing::info!("Reading the catalog");
+        Err(std::io::Error::other("no catalog").into())
+    };
+    run.step("read", read)
+        .tries(2)
+        .backoff([Duration::ZERO])
+        .await
+}
+
 #[laravel::console::command("reports:send")]
 async fn send_reports(#[arg(long)] key: Option<String>) -> laravel::Result<()> {
     db::query!("select 8 where 'x' = {key}").select().await?;
@@ -191,6 +225,10 @@ impl std::error::Error for OutOfStock {}
 
 mod tables {
     laravel::queue::tables!();
+}
+
+mod workflow_tables {
+    laravel::workflow::tables!();
 }
 
 struct Harness {
@@ -265,7 +303,13 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
             routing.web(routes);
         })
         .create();
-    let migrate = app.scope(async || db::transaction(async |tx| tables::migrate(tx).await).await);
+    let migrate = app.scope(async || {
+        db::transaction(async |tx| {
+            tables::migrate(tx).await?;
+            workflow_tables::migrate(tx).await
+        })
+        .await
+    });
     runtime.block_on(migrate).unwrap();
     // One for all the tests, which run at the same time: only the last fake answers.
     let services = app.scope(async || {
@@ -287,6 +331,12 @@ static HARNESS: LazyLock<Harness> = LazyLock::new(|| {
 async fn stopped_import() -> &'static str {
     tracing::error!(error = "no route to 10.0.0.1", "The import stopped");
     "shown"
+}
+
+async fn start_catalogs(Params(connection): Params<String>) -> laravel::Result<&'static str> {
+    ImportCatalog.start().on_connection(&*connection).await?;
+    ExportCatalog.start().on_connection(connection).await?;
+    Ok("started")
 }
 
 fn routes(route: &mut laravel::routing::Router) {
@@ -385,6 +435,7 @@ fn routes(route: &mut laravel::routing::Router) {
         Publish.dispatch().await?;
         Ok::<_, laravel::Error>("published")
     });
+    route.get("/catalogs/{connection}", start_catalogs);
     route.get("/resize", async || {
         Resize.dispatch().on_connection("sync").await?;
         Ok::<_, laravel::Error>("resized")
@@ -696,6 +747,44 @@ fn a_job_run_by_another_job_is_an_entry_of_the_same_trace() {
                 .event(|event| event.label.ends_with(job) && event.trace_id == request.trace_id);
             assert_eq!((job.kind, job.status), (Kind::Job, status));
         }
+    });
+}
+
+#[test]
+fn the_job_that_advances_a_workflow_has_its_name() {
+    run(async |app, received| {
+        for (connection, queue) in [("database", "catalogs"), ("sync", "")] {
+            app.get(format!("/catalogs/{connection}")).await.assert_ok();
+            app.command("queue:work --queue=catalogs --stop-when-empty")
+                .await
+                .assert_successful();
+            let problems = ["import", "export"].map(|workflow| {
+                let job = received.event(|event| {
+                    event.label == format!("workflow catalog:{workflow}")
+                        && event.queue == queue
+                        && !event.message.is_empty()
+                });
+                received.event(|event| {
+                    event.label == "GET /catalogs/{connection}" && event.trace_id == job.trace_id
+                });
+                assert_eq!(job.kind, Kind::Job);
+                assert_eq!(job.message, "the step ? failed: no catalog");
+                let has = |kind, label| {
+                    received.event(|event| {
+                        (event.entry_id, event.kind, &*event.label) == (job.entry_id, kind, label)
+                    });
+                };
+                has(Kind::Query, "select ?");
+                has(Kind::Log, "Reading the catalog");
+                // Without a line of the application, Veille gathers the errors by this line and its function.
+                let mut stack = job.stack.lines().map(str::to_owned);
+                (job.exception_class, stack.next(), stack.next())
+            });
+            assert_ne!(problems[0], problems[1]);
+        }
+        received
+            .has_none(app, &["laravel.workflow.advance.v1"])
+            .await;
     });
 }
 

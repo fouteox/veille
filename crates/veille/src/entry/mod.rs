@@ -35,6 +35,8 @@ use veille_protocol::{ERROR_ONLY, FAILED, Kind, MAX_DETAILS, SLOW, flag, key};
 const MAX_SQL_BYTES: usize = 1 << 20;
 /// Errors sent on their own for the same execution. A loop must not send thousands.
 pub(crate) const MAX_FOLLOW_UPS: usize = 10;
+const ADVANCE: &str = "laravel.workflow.advance.v1";
+const WORKFLOW: &str = "workflow ";
 
 pub(crate) struct Entry {
     pub kind: Kind,
@@ -258,6 +260,18 @@ impl Entry {
 
     pub fn has_failed(&self) -> bool {
         !self.failures.is_empty()
+    }
+
+    /// Gives the job that advances a workflow, the same for all of them, the name of this workflow.
+    pub fn advance(&mut self, workflow: &str) {
+        if self.kind == Kind::Job && self.label == ADVANCE {
+            self.label = format!("{WORKFLOW}{workflow}");
+        }
+    }
+
+    fn workflow(&self) -> Option<&str> {
+        let is_workflow = self.kind == Kind::Job && self.label.starts_with(WORKFLOW);
+        is_workflow.then_some(&self.label)
     }
 
     /// `None` when it is not worth sending.

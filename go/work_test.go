@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
+	"go.laravel.com/workflow"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -571,5 +573,75 @@ func TestTheTasksThatHaveTheSameNameTakeTheirSchedule(t *testing.T) {
 	slices.Sort(labels)
 	if want := []string{"cleanup", "cleanup", "export (" + due + ")", "export (" + due + ")", "orders:import (" + due + ")", "prune"}; !slices.Equal(labels, want) {
 		t.Errorf("got the tasks %q, want %q", labels, want)
+	}
+}
+
+type (
+	importCatalog struct{}
+	exportCatalog struct{}
+)
+
+func (importCatalog) Handle(run *workflow.Run) error { return readCatalog(run) }
+func (exportCatalog) Handle(run *workflow.Run) error { return readCatalog(run) }
+
+// readCatalog fails at each of its two attempts.
+func readCatalog(run *workflow.Run) error {
+	_, err := run.Step("read", func(ctx context.Context) (int, error) {
+		slog.WarnContext(ctx, "Reading the catalog")
+		if _, err := db.Exec(ctx, "delete from orders"); err != nil {
+			return 0, err
+		}
+
+		return 0, errors.New("no catalog")
+	}, workflow.Tries(2), workflow.Backoff(0))
+
+	return err
+}
+
+func TestTheJobThatAdvancesAWorkflowHasItsName(t *testing.T) {
+	options := writingTheLogs(t, laravel.Options{
+		Workflows: []any{importCatalog{}, exportCatalog{}},
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/catalogs", func(r *web.Request) *web.Response {
+				for _, started := range []any{importCatalog{}, exportCatalog{}} {
+					if _, err := workflow.Start(r, started); err != nil {
+						return web.Fail(err)
+					}
+				}
+
+				return web.NoContent()
+			})
+		}},
+	})
+	for connection, queue := range map[string]string{"database": "default", "sync": ""} {
+		t.Run(connection, func(t *testing.T) {
+			app := monitor(t, options, map[string]string{"QUEUE_CONNECTION": connection})
+			app.Get("/catalogs").AssertNoContent()
+			app.Command("queue:work --stop-when-empty").AssertSuccessful()
+
+			frames := app.received()
+			request := only(t, frames, "request")
+			tries, stacks := map[string]int{}, map[string]bool{}
+			for _, job := range entries(frames, "job") {
+				name, ok := strings.CutPrefix(job.text("label"), "workflow github.com/fouteox/veille/go_test.")
+				// Each job runs one attempt of the step, with its query.
+				if !ok || job.number("trace_id") != request.number("trace_id") || job.text("queue") != queue || job.number("query_count") == 0 {
+					t.Errorf("got %v", job)
+				}
+				tries[name]++
+				if job.text("message") == "" {
+					continue
+				}
+				stacks[job.text("stack")] = true
+				equal(t, linesOf(frames, job), []string{"300 Reading the catalog"})
+			}
+			if want := map[string]int{"importCatalog": 2, "exportCatalog": 2}; !maps.Equal(tries, want) {
+				t.Errorf("got %v tries, want %v", tries, want)
+			}
+			// Veille gathers the errors by their class and their function.
+			if len(stacks) != 2 {
+				t.Errorf("two workflows do not give two problems: %v", stacks)
+			}
+		})
 	}
 }

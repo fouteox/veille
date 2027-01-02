@@ -16,6 +16,9 @@ import (
 	"github.com/fouteox/veille/go/internal/stack"
 )
 
+// advance is the job that advances a workflow, whichever it is.
+const advance = "laravel.workflow.advance"
+
 // maxResultDelay is how long an attempt waits for its result once its span has ended. Laravel gives it at once, except
 // when it could not delete or release the job.
 const maxResultDelay = time.Second
@@ -81,6 +84,15 @@ func (r *recorder) beginJob(name string, trace traceContext, attributes []attrib
 	}
 
 	return e
+}
+
+// advances names the job that advances a workflow after this workflow, which is known only once it is read.
+func (e *entry) advances(workflow string) {
+	e.update(func() {
+		if e.kind == protocol.Job && e.label == advance {
+			e.label = workflow
+		}
+	})
 }
 
 // waitForResult keeps the entry until [recorder.jobProcessed].

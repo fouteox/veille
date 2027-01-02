@@ -79,6 +79,7 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 		"labels": {s.Labels, map[string]string{
 			"unmatched_route": protocol.UnmatchedRoute, "masked_message": mask.Masked, "logged_error": protocol.LoggedError,
 		}},
+		"frame":  {s.Stream["max_event_bytes"], float64(protocol.MaxFrameBytes)},
 		"socket": {s.Stream["default_socket"], protocol.DefaultSocket},
 		"losses": {"." + s.Stream["losses_extension"].(string), protocol.LossesSuffix},
 	} {
@@ -88,7 +89,8 @@ func TestConstantsAreThoseOfTheProtocol(t *testing.T) {
 	}
 	for field, limit := range map[string]int{
 		"label": protocol.MaxLabel, "exception_class": protocol.MaxShortText, "message": mask.MaxMessage,
-		"stack": protocol.MaxStack, "queue": protocol.MaxShortText, "repeat_location": protocol.MaxShortText,
+		"stack": protocol.MaxStack, "queue": protocol.MaxShortText, "server": protocol.MaxShortText,
+		"release": protocol.MaxShortText, "repeat_location": protocol.MaxShortText, "application": protocol.MaxShortText,
 	} {
 		var bounds []any
 		if err := json.Unmarshal(s.Fields[field], &bounds); err != nil {

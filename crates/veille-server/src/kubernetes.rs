@@ -12,12 +12,19 @@ use tracing::warn;
 /// Mounted by Kubernetes: the identity of this pod, and the certificate authority of the API.
 const ACCOUNT: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
 const RETRY: Duration = Duration::from_secs(5);
+/// A tool that puts the manifest back, such as Argo CD, can empty the secret.
+const REPEAT: Duration = Duration::from_secs(60);
 
-/// Tries until the secret is written.
+/// Keeps the secret filled. Kubernetes changes nothing when it already is.
 pub async fn share_access(secret: String, access: [(&str, SecretString); 2]) {
-    while let Err(error) = write(&secret, &access).await {
-        warn!("VEILLE_RELAY_SECRET: {error:#}");
-        sleep(RETRY).await;
+    loop {
+        let pause = if let Err(error) = write(&secret, &access).await {
+            warn!("VEILLE_RELAY_SECRET: {error:#}");
+            RETRY
+        } else {
+            REPEAT
+        };
+        sleep(pause).await;
     }
 }
 

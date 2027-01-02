@@ -10,7 +10,7 @@ use rmp::{
 use rmp_serde::decode::{Deserializer, Error};
 use serde::{
     Deserialize, Serialize,
-    de::{Error as _, SeqAccess, Visitor, value::SeqAccessDeserializer},
+    de::{Error as _, IgnoredAny, SeqAccess, Visitor, value::SeqAccessDeserializer},
 };
 use std::{
     fmt::{self, Formatter},
@@ -20,7 +20,10 @@ use std::{
 const VERSION: u8 = 1;
 /// The array, the version and the type of a frame, in their longest form.
 const HEADER: usize = 5;
-/// The type of a frame, and the size of its array.
+/// Arrays inside each other. Ours take three. The fields of a later version may have any type, and reading deeper ones
+/// would overflow the stack.
+const MAX_DEPTH: usize = 8;
+/// The type of a frame, and the size of its array. A later version may add fields at the end.
 const ENTRY: (u8, u8) = (1, 28);
 const DETAIL: (u8, u8) = (2, 12);
 const SCHEDULE: (u8, u8) = (3, 4);
@@ -30,7 +33,7 @@ const APPLICATION: (u8, u8) = (4, 3);
 const LIFETIME: RangeInclusive<u64> = 1..=u32::MAX as u64 * 1_000_000;
 
 /// An entry (request, job, command, task) or one of its details (query, outgoing HTTP request, line of the log).
-/// The fields are in the order of the protocol. A detail only has the first ones, up to its label.
+/// The fields are in the order of the protocol. A detail only has the first ones, up to its label: see [`Detail`].
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Event {
@@ -67,6 +70,28 @@ pub struct Event {
     pub release: String,
     /// Line of the application that repeats this query, empty when unknown.
     pub repeat_location: String,
+}
+
+/// The fields of a detail. Read as an [`Event`], it would give its later fields to those of an entry.
+#[derive(Deserialize)]
+struct Detail(u16, u32, u64, u64, u64, Kind, u64, u8, u8, String);
+
+impl From<Detail> for Event {
+    fn from(detail: Detail) -> Self {
+        Self {
+            status: detail.0,
+            duration_us: detail.1,
+            trace_id: detail.2,
+            entry_id: detail.3,
+            start_us: detail.4,
+            kind: detail.5,
+            key: detail.6,
+            sample_percent: detail.7,
+            flags: detail.8,
+            label: detail.9,
+            ..Self::default()
+        }
+    }
 }
 
 /// A run of the scheduler.
@@ -222,33 +247,36 @@ impl<'de> Visitor<'de> for FrameVisitor {
 
     /// The fields share the array of the version and the type, which announce them.
     fn visit_seq<A: SeqAccess<'de>>(self, mut fields: A) -> Result<Frame, A::Error> {
-        let count = fields.size_hint().and_then(|count| count.try_into().ok());
+        let count = fields.size_hint().unwrap_or_default();
         let version: Option<u8> = fields.next_element()?;
         let frame_type: Option<u8> = fields.next_element()?;
-        let fields = SeqAccessDeserializer::new(fields);
-        let (frame, valid) = match (version, frame_type.zip(count)) {
-            (Some(VERSION), Some(ENTRY)) => {
-                let entry = Event::deserialize(fields)?;
+        let is = |(known, size): (u8, u8)| frame_type == Some(known) && count >= size.into();
+        let known = SeqAccessDeserializer::new(&mut fields);
+        let (frame, valid) = match version {
+            Some(VERSION) if is(ENTRY) => {
+                let entry = Event::deserialize(known)?;
                 let valid = entry.is_valid_entry();
                 (Frame::Event(entry.into()), valid)
             }
-            (Some(VERSION), Some(DETAIL)) => {
-                let detail = Event::deserialize(fields)?;
+            Some(VERSION) if is(DETAIL) => {
+                let detail = Event::from(Detail::deserialize(known)?);
                 let valid = detail.is_valid_detail();
                 (Frame::Event(detail.into()), valid)
             }
-            (Some(VERSION), Some(SCHEDULE)) => {
-                let schedule = Schedule::deserialize(fields)?;
+            Some(VERSION) if is(SCHEDULE) => {
+                let schedule = Schedule::deserialize(known)?;
                 let valid = schedule.is_valid();
                 (Frame::Schedule(schedule), valid)
             }
-            (Some(VERSION), Some(APPLICATION)) => {
-                let (name,) = <(String,)>::deserialize(fields)?;
+            Some(VERSION) if is(APPLICATION) && count == usize::from(APPLICATION.1) => {
+                let (name,) = <(String,)>::deserialize(known)?;
                 let valid = !name.is_empty() && printable(&name, MAX_NAME);
                 (Frame::Application(name), valid)
             }
             _ => return Err(A::Error::custom("unknown frame")),
         };
+        // Those of a later version.
+        while fields.next_element::<IgnoredAny>()?.is_some() {}
         if valid {
             Ok(frame)
         } else {
@@ -261,6 +289,7 @@ impl<'de> Visitor<'de> for FrameVisitor {
 /// the last one.
 pub fn read_frames(data: &[u8], count: usize, mut each: impl FnMut(Frame)) -> Option<()> {
     let mut frames = Deserializer::from_read_ref(data);
+    frames.set_max_depth(MAX_DEPTH);
     for _ in 0..count {
         each(Frame::deserialize(&mut frames).ok()?);
     }

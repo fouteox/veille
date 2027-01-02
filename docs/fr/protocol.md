@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob fed078c9bf51ac48948b4c5ff13cc2b2984d9b0e -->
+<!-- Translated from docs/protocol.md, git blob f59a723579de8e5470dc44af279d42faafd06a06 -->
 
 # Protocole
 
@@ -69,6 +69,13 @@ Veille refuse une trame qui enfreint une de ces règles, et la compte comme perd
   seule une tâche planifiée a le drapeau 64.
 - `repeat_max` ne dépasse pas `query_count`. Quand il vaut 0, `repeat_key` vaut 0 et `repeat_location` est vide.
 - Un détail a les drapeaux 1 et 2, et aucun autre que 16.
+
+### Ce qu'ajoute une version suivante
+
+Une version suivante peut ajouter des champs à la fin d'une entrée, d'un détail ou d'une planification. Veille et ses
+relais ignorent ceux qu'ils ne connaissent pas, et un relais les transmet. Ils refusent une trame, et la comptent comme
+perdue, quand son type, son genre ou la version à son début est inconnu, ou quand ses tableaux sont imbriqués sur plus
+de huit niveaux.
 
 ### Pile
 

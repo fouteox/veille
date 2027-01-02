@@ -302,6 +302,34 @@ fn every_value_of_a_vector_is_read_under_its_name_in_the_schema() {
     }
 }
 
+/// The package of an application is often updated before Veille.
+#[test]
+fn the_fields_that_a_later_version_adds_are_ignored() {
+    let schema = vectors();
+    for (name, vector) in schema["stream_vectors"].as_object().unwrap() {
+        let known = frame(vector);
+        let mut values: Vec<Value> = rmp_serde::from_slice(&known).unwrap();
+        values.extend([json!(7), json!("new"), json!([["a", 1], null])]);
+        let later = rmp_serde::to_vec(&values).unwrap();
+        // The size of this one is what recognizes it without reading it.
+        let expected = parse_frame(&known).filter(|_| name != "application");
+        assert_eq!(parse_frame(&later), expected, "{name}");
+        // They are read all the same: a frame does not hide another one, nor ends before its last field.
+        assert!(!is_valid(&later[..later.len() - 1]), "{name}");
+        assert!(!is_valid(&[&later[..], b"x"].concat()), "{name}");
+    }
+}
+
+#[test]
+fn an_ignored_field_cannot_overflow_the_stack() {
+    let mut nested = sample_event(200, 1).encode().unwrap();
+    // The array says its size on the last of its three first bytes.
+    assert_eq!(nested[..3], [0xdc, 0, 28]);
+    nested[2] += 1;
+    nested.resize(MAX_EVENT, 0x91);
+    assert!(!is_valid(&nested));
+}
+
 /// A vector of any type, with this value in this field, is still a frame.
 fn accepts(schema: &Value, field: &str, value: u64) -> bool {
     let vectors = schema["stream_vectors"].as_object().unwrap();

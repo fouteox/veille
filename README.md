@@ -130,6 +130,7 @@ The full documentation is on [veille.fadogen.app](https://veille.fadogen.app/doc
   application on another machine
 - [Update, back up, uninstall](https://veille.fadogen.app/docs/maintenance/) and
   [known limits](https://veille.fadogen.app/docs/limits/)
+- [Personal data](https://veille.fadogen.app/docs/personal-data/): what Veille keeps, and how to erase it
 - [Architecture](https://veille.fadogen.app/docs/architecture/), [protocol](https://veille.fadogen.app/docs/protocol/)
   and [benchmarking](https://veille.fadogen.app/docs/benchmarking/)
 

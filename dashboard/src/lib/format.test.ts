@@ -1,4 +1,5 @@
 import {expect, test} from 'vite-plus/test'
+import {fields} from '../../../protocol/v1.json' with {type: 'json'}
 import {ago, duration, number, percent, users} from './format.ts'
 import {m} from './paraglide/messages.js'
 import {plain} from './testing.ts'
@@ -39,6 +40,14 @@ test('beyond a minute, a duration has two units', () => {
   ])
   expect(plain(m.duration_min({minutes: 1, seconds: 2}, inFrench))).toBe('1 min 2 s')
   expect(plain(m.duration_h({hours: 1, minutes: 5}, inFrench))).toBe('1 h 5 min')
+})
+
+test('the longest duration that a package sends says that it may be longer', () => {
+  const longest = Number(fields.duration_us[2])
+  expect(duration(longest)).toBe('1h 11m or more')
+  expect(plain(m.duration_longest({}, inFrench))).toBe('1 h 11 min ou plus')
+  // A total or a wait has no such limit.
+  expect([longest - 1, longest + 1, 2 * longest].map(duration)).toEqual(['1h 12m', '1h 12m', '2h 23m'])
 })
 
 test('numbers are grouped by thousands', () => {

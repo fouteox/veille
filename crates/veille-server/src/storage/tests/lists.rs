@@ -391,6 +391,40 @@ fn a_kept_trace_stays_reachable_among_minutes_without_one() {
 }
 
 #[test]
+fn the_last_trace_stays_the_same_once_its_hour_is_computed() {
+    let mut store = Store::new();
+    // The number of a trace says nothing of its time. The last minute has none.
+    for (minute, trace_id, flags) in [(1, 900, KEPT), (55, 100, KEPT), (58, 800, 0)] {
+        let at = THIS_HOUR - HOUR + minute * MINUTE;
+        let events = [
+            entry(at, 7),
+            job(entry(at, 5)),
+            query(at, 9),
+            http(0, "api.test", 200),
+        ];
+        let events = events.map(|event| Event {
+            start_us: at * SECOND,
+            trace_id,
+            flags: event.flags & !KEPT | flags,
+            ..event
+        });
+        store.insert(events.into());
+    }
+    for _ in 0..2 {
+        for list in [
+            List::Routes,
+            List::Jobs,
+            List::Queries,
+            List::OutgoingRequests,
+        ] {
+            let rows = pick_all(&store.list(list), ["hits", "trace_id"]);
+            assert_eq!(rows, [json!([3, "100"])], "{list:?}");
+        }
+        store.refresh();
+    }
+}
+
+#[test]
 fn refused_and_sampled_queries_do_not_distort_costs() {
     let mut store = Store::new();
     let at = THIS_HOUR - HOUR / 2;

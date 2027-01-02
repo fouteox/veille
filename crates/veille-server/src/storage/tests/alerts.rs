@@ -552,6 +552,22 @@ fn a_stopped_scheduler_is_told_once_a_task_is_late() {
     assert!(messages[0].body.starts_with(start), "{}", messages[0].body);
 }
 
+/// Laravel for Go and Symfony announce nothing between two tasks.
+#[test]
+fn a_task_of_every_quarter_is_still_expected_after_ninety_days() {
+    let mut store = Store::new();
+    let due = NOW + 92 * DAY;
+    store.schedule(&[(NOW, &[("report", due)])]);
+    for now in [NOW, due] {
+        store.now = now;
+        store.track();
+        assert!(store.alerts().is_empty());
+    }
+    store.now = due + 300;
+    store.track();
+    assert_eq!(store.messages(0)[0].subject, "the scheduler is stopped");
+}
+
 #[test]
 fn an_alert_that_comes_and_goes_starts_once_in_five_minutes() {
     let mut store = Store::new();

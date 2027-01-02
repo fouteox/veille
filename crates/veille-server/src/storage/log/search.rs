@@ -4,9 +4,7 @@ use super::{
     filter,
 };
 use memchr::memmem::Finder;
-
-/// Beyond, the next words are left out.
-const MAX_WORDS: usize = 16;
+use std::cmp::Reverse;
 
 struct Word(Finder<'static>);
 
@@ -45,8 +43,10 @@ pub struct Words {
 impl Words {
     pub fn new(query: &str) -> Self {
         let query = filter::fold(query);
-        let mut words = query.split_whitespace().take(MAX_WORDS).collect::<Vec<_>>();
-        words.sort_by_key(|word| std::cmp::Reverse(word.len()));
+        let mut words = query.split_whitespace().collect::<Vec<_>>();
+        // Nothing limits their number but the length of an address: search each one once.
+        words.sort_unstable_by_key(|word| (Reverse(word.len()), *word));
+        words.dedup();
         Self {
             tokens: words.iter().copied().flat_map(filter::tokens).collect(),
             words: words.into_iter().map(Word::new).collect(),
@@ -127,8 +127,11 @@ mod tests {
         assert_eq!(search("İstanbul"), [4]);
         assert_eq!(search("τυπος"), [5]);
         assert_eq!(search("order missing"), [] as [usize; 0]);
-        // Too many words: the last ones are left out.
-        assert_eq!(search(&("paid ".repeat(15) + "4821 missing")), [0]);
+        // However many words, none is left out.
+        assert_eq!(search(&("paid ".repeat(15) + "4821 order")), [0]);
+        let words = "o r d e or rd de er ord rde der orde rder order pa ai id";
+        assert_eq!(search(&format!("{words} 4821")), [0]);
+        assert_eq!(search(&format!("{words} 4822")), [] as [usize; 0]);
     }
 
     #[test]

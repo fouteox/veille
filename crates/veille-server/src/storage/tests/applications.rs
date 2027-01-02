@@ -437,7 +437,13 @@ async fn the_number_of_an_application_that_is_gone_is_never_given_again() {
     // Removed by hand, as docs/maintenance.md says.
     fs::remove_dir_all(other(3)).unwrap();
     let applications = open(folder.path());
-    send(&applications, 2, vec![failing("Wiki")]).await;
+    // The number of the new one cannot be kept at first: the previous one stays.
+    let obstacle = folder.path().join("applications/last.tmp");
+    fs::create_dir(&obstacle).unwrap();
+    let wiki = || vec![batch(2, vec![failing("Wiki")])];
+    applications.insert(wiki()).await.unwrap_err();
+    fs::remove_dir(obstacle).unwrap();
+    applications.insert(wiki()).await.unwrap();
     drop(applications);
     assert!(!other(3).exists() && other(4).exists());
     // Veille 0.8 did not keep the last number, and nothing is left of this application at the next start.

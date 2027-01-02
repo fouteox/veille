@@ -366,8 +366,12 @@ fn last_number(folder: &Path) -> u32 {
     last.ok().and_then(|id| id.parse().ok()).unwrap_or(FIRST)
 }
 
+/// The previous number stays until this one is written.
 fn keep_last_number(folder: &Path, id: u32) -> io::Result<()> {
-    fs::write(folder.join(FOLDER).join(LAST), id.to_string())
+    let last = folder.join(FOLDER).join(LAST);
+    let draft = last.with_extension("tmp");
+    fs::write(&draft, id.to_string())?;
+    fs::rename(draft, last)
 }
 
 /// The folders of the other applications.

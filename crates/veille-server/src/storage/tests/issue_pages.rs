@@ -253,20 +253,21 @@ fn the_lines_before_an_error_show_their_data_when_the_whole_log_is_sent() {
 }
 
 #[test]
-fn the_lines_of_a_job_that_fails_days_later_show_their_data() {
+fn the_lines_that_arrive_another_day_than_their_error_show_their_data() {
     let mut store = Store::new();
+    // A job that fails days later, and a last line that arrives after midnight.
     let times = [NOW - 3 * DAY, NOW - DAY, NOW - 1];
+    let arrivals = [NOW - 3 * DAY, NOW - DAY, NOW + DAY];
     let of_one = |event| Event {
         entry_id: 1,
         ..event
     };
-    for at in times {
-        store.now = at;
-        store.insert(vec![of_one(logged(at, NOW, level::INFO, "Paid order=1"))]);
-    }
-    store.now = NOW;
     let lines = times.map(|at| of_one(line(at, NOW, level::INFO, "Paid")));
     store.receive([vec![of_one(refusal(NOW))], lines.into()].concat());
+    for (at, arrival) in times.into_iter().zip(arrivals) {
+        store.now = arrival;
+        store.insert(vec![of_one(logged(at, NOW, level::INFO, "Paid order=1"))]);
+    }
     let page = store.page(1, Period::Hour).unwrap();
     let lines = page["log"].as_array().unwrap().iter();
     let lines = lines.map(|line| &line["whole"]["message"]);

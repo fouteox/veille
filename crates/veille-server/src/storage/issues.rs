@@ -365,8 +365,9 @@ impl Reader<'_> {
         let times = first.line.start_us..=last.line.start_us;
         let starts = log.iter().map(|before| (before.line.start_us, Vec::new()));
         let mut found = starts.collect::<HashMap<_, Vec<LogLine>>>();
-        // A line is in the file of the day when it arrived, and a job can fail days later.
-        let days = (times.start() / SECOND / DAY).min(day)..=day;
+        // A line is in the file of the day when it arrived. A job can fail days later, and the lines leave after the
+        // error: midnight can come in between.
+        let days = (times.start() / SECOND / DAY).min(day)..=day + 1;
         for day in self
             .files
             .days()?

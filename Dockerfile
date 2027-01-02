@@ -8,7 +8,7 @@ COPY dashboard ./
 COPY protocol ../protocol
 RUN npm run build
 
-FROM rust:1.100-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS toolchain
+FROM rust:1.101-slim-trixie@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS toolchain
 # Debian removes the old versions of its packages: a pinned one would soon be missing.
 # hadolint ignore=DL3008
 RUN apt-get update \

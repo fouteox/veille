@@ -10,7 +10,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: end-to-end
-          image: php:8.4-cli-alpine
+          image: php:8.6-cli-alpine
           command: [php, vendor/bin/pest, --testsuite=EndToEnd]
           workingDir: /veille
           env:

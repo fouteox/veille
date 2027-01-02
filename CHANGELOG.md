@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.9.0](https://github.com/fouteox/veille/compare/v0.8.0...v0.9.0) (2027-01-02)
+
+
+### Features
+
+* erase a user from their trace ([#126](https://github.com/fouteox/veille/issues/126)) ([e28709c](https://github.com/fouteox/veille/commit/e28709cff5fdd9f282d6bd447d5fb2b439dd75bf))
+* erase an issue and everything it left ([#122](https://github.com/fouteox/veille/issues/122)) ([b14e88d](https://github.com/fouteox/veille/commit/b14e88d22581d394f1f191ea70a171d9da333485))
+
+
+### Bug Fixes
+
+* names kept too long, last traces, long runs and searches of many words ([#124](https://github.com/fouteox/veille/issues/124)) ([f26a5db](https://github.com/fouteox/veille/commit/f26a5db599da120d294da9fafcc20132c3995b3f))
+* **server:** never give the number of a removed issue or application again ([#123](https://github.com/fouteox/veille/issues/123)) ([a8ad439](https://github.com/fouteox/veille/commit/a8ad439851979866bd50c3228c0f5ed293d0e359))
+* **server:** show a trace while one of its errors is erased ([#127](https://github.com/fouteox/veille/issues/127)) ([88548f0](https://github.com/fouteox/veille/commit/88548f032430f11f99e51e4310ca505282e71966))
+
 ## [0.8.0](https://github.com/fouteox/veille/compare/v0.7.1...v0.8.0) (2027-01-02)
 
 

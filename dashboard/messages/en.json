@@ -31,6 +31,7 @@
   "duration_s": "{value: number style=unit unit=second unitDisplay=narrow maximumSignificantDigits=3}",
   "duration_min": "{minutes: number style=unit unit=minute unitDisplay=narrow} {seconds: number style=unit unit=second unitDisplay=narrow}",
   "duration_h": "{hours: number style=unit unit=hour unitDisplay=narrow} {minutes: number style=unit unit=minute unitDisplay=narrow}",
+  "duration_longest": "1h 11m or more",
   "length_minutes": "{value: number style=unit unit=minute unitDisplay=long}",
   "length_hours": "{value: number style=unit unit=hour unitDisplay=long}",
   "length_days": "{value: number style=unit unit=day unitDisplay=long}",

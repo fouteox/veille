@@ -211,6 +211,30 @@ fn a_label_leaves_with_its_last_hour() {
 }
 
 #[test]
+fn nothing_keeps_the_names_of_an_application_that_went_silent() {
+    let mut store = Store::new();
+    store.insert(vec![entry(THIS_HOUR - 60, 7)]);
+    store.schedule(&[(NOW, &[("report", NOW + 60)])]);
+    let names = |store: &mut Store| -> (u64, u64) {
+        store.refresh();
+        store.track();
+        let db = store.files.read_durable().unwrap();
+        let count = "SELECT (SELECT count(*) FROM label), (SELECT count(*) FROM schedule)";
+        db.query_row(count, [], |row| row.try_into()).unwrap()
+    };
+    for (days, left) in [(0, (1, 1)), (8, (1, 1)), (90, (1, 1)), (91, (0, 0))] {
+        store.now = NOW + days * DAY;
+        assert_eq!(names(&mut store), left, "{days}");
+    }
+    // Those that an older Veille left behind, once it had no hour any more.
+    let db = store.files.write_durable().unwrap();
+    db.execute("INSERT INTO label VALUES (7, 'GET /7')", [])
+        .unwrap();
+    drop(db);
+    assert_eq!(names(&mut store), (0, 0));
+}
+
+#[test]
 fn a_stuck_clock_does_not_stop_the_hours() {
     let mut store = Store::new();
     for day in 0..40 {

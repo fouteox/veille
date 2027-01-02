@@ -17,8 +17,12 @@ const REPEAT: Duration = Duration::from_secs(60);
 
 /// Keeps the secret filled. Kubernetes changes nothing when it already is.
 pub async fn share_access(secret: String, access: [(&str, SecretString); 2]) {
+    repeat(|| write(&secret, &access)).await;
+}
+
+async fn repeat<F: Future<Output = Result<()>>>(write: impl Fn() -> F) {
     loop {
-        let pause = if let Err(error) = write(&secret, &access).await {
+        let pause = if let Err(error) = write().await {
             warn!("VEILLE_RELAY_SECRET: {error:#}");
             RETRY
         } else {
@@ -56,7 +60,27 @@ fn fill(request: RequestBuilder, access: &[(&str, SecretString)]) -> RequestBuil
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::bail;
     use serde_json::Value;
+    use std::cell::RefCell;
+    use tokio::time::{Instant, timeout};
+
+    #[tokio::test(start_paused = true)]
+    async fn the_secret_is_filled_again_for_as_long_as_veille_runs() {
+        let start = Instant::now();
+        let writes = RefCell::new(Vec::new());
+        let write = async || {
+            let mut writes = writes.borrow_mut();
+            writes.push(start.elapsed().as_secs());
+            if writes.len() == 2 {
+                bail!("Kubernetes answered 500");
+            }
+            Ok(())
+        };
+        let ended = timeout(Duration::from_secs(130), repeat(write)).await;
+        assert!(ended.is_err());
+        assert_eq!(*writes.borrow(), [0, 60, 65, 125]);
+    }
 
     #[test]
     fn a_patch_only_names_the_access_of_the_relays() {

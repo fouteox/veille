@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.8.0](https://github.com/fouteox/veille/compare/v0.7.1...v0.8.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* in Go and Rust, what an email, sign-in or AI service answers is no longer shown after its status, as in `Resend rejected the email with HTTP 422`.
+* in Go and Rust, the open issues of workflows come back once, as new, under the name of their workflow. Resolve the former ones.
+* scheduled tasks that run the same command at different times now have their schedule in their name. Their history stays under the former name, and their issues start again under the new one. Resolve the former ones.
+
+### Features
+
+* add their schedule to the scheduled tasks that have the same name ([#112](https://github.com/fouteox/veille/issues/112)) ([9d9f0ff](https://github.com/fouteox/veille/commit/9d9f0ff8d2481179feb562d5c5653841c69df486))
+* **dashboard:** name the columns after what they hold, and link a trace to its code ([#107](https://github.com/fouteox/veille/issues/107)) ([a4143f9](https://github.com/fouteox/veille/commit/a4143f96437a05eaf5f1734dd6f27c9b99f6e267))
+* keep the names of classes, tables and columns in the message of an error ([#109](https://github.com/fouteox/veille/issues/109)) ([94b347c](https://github.com/fouteox/veille/commit/94b347cd4ffb42ffeebb4cbb45ab5f54f0fca77d))
+* name the jobs of Laravel for Go and Rust that advance a workflow after it ([#114](https://github.com/fouteox/veille/issues/114)) ([b29d618](https://github.com/fouteox/veille/commit/b29d61872a9d248bd9a189d27b663e7e357b4699))
+* show the data of the log on the page of an error ([#115](https://github.com/fouteox/veille/issues/115)) ([8a03ff7](https://github.com/fouteox/veille/commit/8a03ff7cdc31605ac41cdd6732c660302a1dd67c))
+
+
+### Bug Fixes
+
+* **chart:** give Veille its token under any service account, and update the development tools ([#102](https://github.com/fouteox/veille/issues/102)) ([dc43d7f](https://github.com/fouteox/veille/commit/dc43d7f451a710da125ac459bfa76a9dce3ec73a))
+* **dashboard:** keep what is typed in the log, and find French words on the site ([#104](https://github.com/fouteox/veille/issues/104)) ([bd87882](https://github.com/fouteox/veille/commit/bd87882760fd05612ec19cd374b126813956b556))
+* keep a full stream to Veille instead of opening another ([#110](https://github.com/fouteox/veille/issues/110)) ([2b3a251](https://github.com/fouteox/veille/commit/2b3a2511f931c5c7912a4f8ef00e2cd36346c7e3))
+* recognize more names and forms of private values ([#117](https://github.com/fouteox/veille/issues/117)) ([bc42b2e](https://github.com/fouteox/veille/commit/bc42b2e7204aefaa7994f588d97f41fe51839703))
+* record the late errors of Go and the debug spans of Rust, and read dotted names in SQLite ([#101](https://github.com/fouteox/veille/issues/101)) ([c08822b](https://github.com/fouteox/veille/commit/c08822b829afac85c9e2e4188d8d1c29e48b025d))
+* **server:** compare a choice with the errors of the same second ([#93](https://github.com/fouteox/veille/issues/93)) ([13489dd](https://github.com/fouteox/veille/commit/13489ddae9b725bbe92d8db694ad375a07da32df))
+* **server:** one application that cannot be written keeps its losses to itself ([#118](https://github.com/fouteox/veille/issues/118)) ([3ccc55f](https://github.com/fouteox/veille/commit/3ccc55fb2ac1bc709df6514db047154d59e683a0))
+* **symfony:** keep the data out of the cache, and record what Symfony 7.4 hid ([#103](https://github.com/fouteox/veille/issues/103)) ([f7aacbc](https://github.com/fouteox/veille/commit/f7aacbc29a5a2aeefdc32d0ef1fd4f0ce5f1fa49))
+
 ## [0.7.1](https://github.com/fouteox/veille/compare/v0.7.0...v0.7.1) (2026-12-31)
 
 

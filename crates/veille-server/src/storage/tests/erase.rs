@@ -215,6 +215,8 @@ fn an_error_that_arrives_after_an_erasure_is_an_issue_again() {
     // The next one does not take the number of an erased one, which the tracking of the issues already knows.
     store.receive(vec![refusal(NOW)]);
     assert_eq!(store.todo(), [json!(["exception", "GET /1", 1, false])]);
+    // Nor does its issue: a screen left open would erase it.
+    assert_eq!(store.issue_of("Refused"), 2);
 }
 
 #[test]

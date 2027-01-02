@@ -318,7 +318,10 @@ fn read_texts(found: &mut Found) -> Result<()> {
     if let Some(id) = found.failure {
         (event.exception_class, event.message, event.stack) = db
             .prepare_cached("SELECT class, message, stack FROM failure WHERE id = ?1")?
-            .query_row([id], |row| row.try_into())?;
+            .query_row([id], |row| row.try_into())
+            // Erased since the trace was found.
+            .optional()?
+            .unwrap_or_default();
     }
     Ok(())
 }

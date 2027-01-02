@@ -483,6 +483,17 @@ fn a_trace_shows_without_the_text_of_a_line_erased_elsewhere() {
 }
 
 #[test]
+fn a_trace_shows_while_its_error_is_erased() {
+    let mut store = Store::new();
+    store.receive(vec![refusal(NOW)]);
+    // As the trace sees it, once it has found the entry.
+    let day = store.files.write_day(NOW / DAY).unwrap();
+    day.execute_batch("DELETE FROM failure").unwrap();
+    let event = pick_all(&store.trace(NOW), ["label", "status", "exception_class"]);
+    assert_eq!(event, [json!(["GET /1", 500, ""])]);
+}
+
+#[test]
 fn an_interrupted_erasure_starts_again() {
     let mut store = Store::new();
     store.receive(vec![refusal(NOW)]);

@@ -7,6 +7,7 @@ namespace Veille\Tests\Support;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
+use OutOfBoundsException;
 use Override;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
@@ -18,7 +19,6 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Component\Security\Core\User\InMemoryUser;
-use Veille\Symfony\Recorders\SafeTracker;
 use Veille\VeilleBundle;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
@@ -37,7 +37,8 @@ final class SymfonyKernel extends Kernel
     #[Override]
     public function registerBundles(): iterable
     {
-        return [new FrameworkBundle, new SecurityBundle, new TwigBundle, new MonologBundle, new DoctrineBundle, new VeilleBundle];
+        // Veille must not need to come after those that it completes.
+        return [new VeilleBundle, new FrameworkBundle, new SecurityBundle, new TwigBundle, new MonologBundle, new DoctrineBundle];
     }
 
     #[Override]
@@ -58,7 +59,10 @@ final class SymfonyKernel extends Kernel
             'secret' => '%env(APP_SECRET)%',
             'router' => ['utf8' => true],
             'session' => ['storage_factory_id' => 'session.storage.factory.mock_file'],
-            'exceptions' => [Unavailable::class => ['status_code' => 503]],
+            'exceptions' => [
+                Unavailable::class => ['status_code' => 503],
+                OutOfBoundsException::class => ['status_code' => 404, 'log_level' => 'error', 'log_channel' => 'payment'],
+            ],
             'messenger' => [
                 'failure_transport' => 'failed',
                 'transports' => ['failed' => 'queue://', 'async' => [
@@ -87,7 +91,7 @@ final class SymfonyKernel extends Kernel
             ->set(TestHandler::class)->public()->args([Level::Debug, false])
             ->set(RemoteService::class)->public()
             ->set('clock', MockClock::class)->public()->args(['2027-03-10 02:59:30'])
-            ->alias('test.tracker', SafeTracker::class)->public()
+            ->alias('test.tracker', 'veille.tracker')->public()
             ->alias('test.retried', 'retried')->public()
             ->set(SymfonyApplication::class)->public()->autowire()->autoconfigure()->tag('controller.service_arguments')
             ->set(SymfonySchedule::class)->public()->autoconfigure()

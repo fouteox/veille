@@ -12,6 +12,12 @@ it('connects to Veille', function () {
         ->and(str_contains($output, 'root ignores permissions'))->toBe(posix_geteuid() === 0);
 });
 
+it('names the server to which a relay sends', function () {
+    $this->start(['VEILLE_SERVER' => 'veille.example.com']);
+
+    expect($this->command('veille:check')[1])->toContain('whether it reaches veille.example.com');
+});
+
 it('says why nothing is recorded', function (string $environment, ?string $socket, string $explanation) {
     unset($_SERVER['VEILLE_SOCKET']);
     $this->start($socket === null ? [] : ['VEILLE_SOCKET' => $socket], $environment);
@@ -62,6 +68,17 @@ it('says why the binary does not start', function () {
 
     expect($code)->toBe(1)
         ->and($output)->toContain('/no/such/veille: No such file or directory');
+});
+
+it('fails when the system does not stop Veille', function () {
+    mkdir($directory = $this->kernel->getShareDir().'/veille', recursive: true);
+    // As the binary, whose process is not there any more.
+    $lock = new SplFileObject("$directory/events.sock.pid", 'w');
+    $lock->flock(LOCK_EX);
+    $lock->fwrite('999999999');
+    $this->start(['VEILLE_BINARY' => '/srv/veille']);
+
+    expect($this->command('veille:restart'))->toBe([1, '[ERROR] Veille was not stopped. Process 999999999: No such process']);
 });
 
 it('has nothing to stop when Veille never started here', function () {

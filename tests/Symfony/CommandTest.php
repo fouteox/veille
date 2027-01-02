@@ -2,14 +2,20 @@
 
 declare(strict_types=1);
 
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\Console\Event\ConsoleCommandEvent;
 use Symfony\Component\Console\Event\ConsoleErrorEvent;
+use Symfony\Component\Console\Event\ConsoleTerminateEvent;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Veille\Entries\EntryKind;
 use Veille\Recorders\EntryTracker;
+use Veille\Symfony\Recorders\CommandRecorder;
 use Veille\Tests\Support\SymfonyApplication;
 
 /** What PHP does when the process of a command ends. */
@@ -73,6 +79,34 @@ it('sends a command of the application whose name begins as those of Symfony', f
     ($this->run)('cache:refresh-prices');
 
     expect($this->frames()->entries()->rows('label', 'status'))->toBe([['console cache:refresh-prices', 200]]);
+});
+
+it('sends only the errors of a command that a signal stops', function (Closure $work, array $entries) {
+    $command = new Command('app:watch');
+    $input = new ArrayInput([]);
+    $recorder = new CommandRecorder($this->tracker());
+
+    $recorder->starting(new ConsoleCommandEvent($command, $input, new NullOutput));
+    $this->tracker()->record($work);
+    $recorder->finished(new ConsoleTerminateEvent($command, $input, new NullOutput, 143, 15));
+    $this->tracker()->record(static fn (EntryTracker $tracker) => $tracker->processEnded());
+
+    expect($this->frames()->entries()->rows('label', 'status', 'exception_class'))->toBe($entries);
+})->with([
+    'without any' => [static fn () => null, []],
+    'with one' => [static fn (EntryTracker $tracker) => $tracker->report(new LogicException), [['console app:watch', 200, 'LogicException']]],
+]);
+
+it('sends the failure of a command that reaches its own time limit', function () {
+    $command = new Command('app:import');
+    $input = new ArrayInput([]);
+    $recorder = new CommandRecorder($this->tracker());
+
+    $recorder->starting(new ConsoleCommandEvent($command, $input, new NullOutput));
+    $recorder->finished(new ConsoleTerminateEvent($command, $input, new NullOutput, 142, SIGALRM));
+    $this->tracker()->record(static fn (EntryTracker $tracker) => $tracker->processEnded());
+
+    expect($this->frames()->entries()->rows('label', 'status'))->toBe([['console app:import', 500]]);
 });
 
 it('leaves an error that the application forgives', function () {

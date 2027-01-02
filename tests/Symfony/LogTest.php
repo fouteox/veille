@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
+use Monolog\Logger;
+use Symfony\Component\DependencyInjection\ChildDefinition;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Veille\Entries\EntryKind;
+use Veille\Symfony\LogPass;
 use Veille\Tests\Support\SymfonyApplication;
 
 /** What an application writes while it answers a request. */
@@ -65,13 +71,30 @@ it('counts an exception once when the application logs it and lets it through', 
 
 it('leaves the refusals and the deprecations, that no one can count', function () {
     $this->start(['VEILLE_LOGS' => 'true']);
-    $this->application()->work = static fn () => trigger_deprecation('acme/shop', '1.0', 'Too old');
+    // As the error handler of Symfony does.
+    $this->application()->work = static fn (SymfonyApplication $app) => $app->deprecationLogger->info('Too old');
 
     $this->visit('/missing');
     $this->visit('/orders/42');
 
     expect($this->frames()->details())->toBeEmpty()
         ->and($this->frames()->entries()->rows('exception_class'))->toBe([[''], ['']]);
+});
+
+it('keeps a refusal that the application logs itself', function () {
+    $this->start(['VEILLE_LOGS' => 'true']);
+    $this->application()->work = static fn (SymfonyApplication $app) => $app->logger->warning('Order unknown', ['exception' => new NotFoundHttpException]);
+
+    $this->visit('/orders/42');
+
+    expect($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Order unknown']]);
+});
+
+it('leaves a refusal that the application logs in a channel of its own', function () {
+    $this->application()->work = static fn () => throw new OutOfBoundsException('Unknown order');
+
+    expect($this->visit('/orders/42')->getStatusCode())->toBe(404)
+        ->and($this->frames()->entries()->rows('exception_class'))->toBe([['']]);
 });
 
 it('masks every message when the setting asks for it', function () {
@@ -106,4 +129,15 @@ it('receives the warnings of Symfony, not its messages', function () {
     $this->visit('/orders/42');
 
     expect($this->frames()->details(EntryKind::Line)->rows('label'))->toBe([['Too many attempts']]);
+});
+
+it('finds the channels that MonologBundle 3.10 does not tag', function () {
+    $container = new ContainerBuilder;
+    $container->setDefinition('monolog.logger_prototype', new Definition(Logger::class)->setAbstract(true));
+    $container->setDefinition('monolog.logger.payment', new ChildDefinition('monolog.logger_prototype'));
+
+    new LogPass()->process($container);
+
+    expect($container->getDefinition('monolog.logger.payment')->hasMethodCall('pushHandler'))->toBeTrue()
+        ->and($container->getDefinition('monolog.logger_prototype')->hasMethodCall('pushHandler'))->toBeFalse();
 });

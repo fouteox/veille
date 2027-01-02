@@ -13,3 +13,4 @@ if ($path === '/moved') {
 if ($path === '/broken') {
     http_response_code(503);
 }
+echo 'the content';

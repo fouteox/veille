@@ -66,12 +66,24 @@ test('lines written outside any entry are read together, until they are sent', f
     expect($ids[0])->toBe($ids[1])->not->toBe($ids[2]);
 });
 
+test('a worker that logs between its jobs sends these lines at the same pace', function () {
+    $this->journal->write(null, 'info', 'a', []);
+    Clock::advance(1_000_001);
+    expect($this->veille->bytes())->toBe('');
+    $this->journal->write(null, 'info', 'b', []);
+
+    expect($this->veille->frames()->rows('label'))->toBe([['a'], ['b']]);
+});
+
 test('a long entry sends its lines before its end', function (int $lines, string $message, int $gapUs, array $context = []) {
     for ($i = 0; $i < $lines - 1; $i++) {
         $this->journal->write($this->entry, 'info', $message, $context);
     }
     expect($this->veille->bytes())->toBe('');
     Clock::advance($gapUs);
+    $this->journal->write($this->entry, 'info', $message, $context);
+    expect($this->veille->frames())->toHaveCount($lines);
+    // The next ones wait again.
     $this->journal->write($this->entry, 'info', $message, $context);
     expect($this->veille->frames())->toHaveCount($lines);
 })->with([

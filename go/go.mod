@@ -3,7 +3,7 @@ module github.com/fouteox/veille/go
 go 1.27
 
 require (
-	github.com/dlclark/regexp2/v2 v2.16.0
+	github.com/dlclark/regexp2/v2 v2.16.2
 	github.com/gofrs/flock v0.13.2
 	github.com/google/go-cmp v0.7.0
 	github.com/tinylib/msgp v1.6.5

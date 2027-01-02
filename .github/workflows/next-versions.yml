@@ -1,8 +1,8 @@
 name: Next versions
 
-# Runs the tests of the packages with the next Laravel and the next Symfony, before anyone can install them, and with the
-# latest Laravel for Go and Laravel for Rust, which the CI of a change does not follow. GitHub writes to the last person
-# who changed the schedule, only when it fails.
+# Runs the tests of the packages with the next Laravel and the next Symfony, before anyone can install them, and with
+# the latest Laravel for Go and Laravel for Rust, which the CI of a change does not follow. GitHub writes to the last
+# person who changed the schedule, only when it fails.
 on:
   schedule:
     - cron: '23 4 * * *'
@@ -28,8 +28,8 @@ jobs:
           php-version: '8.6'
           extensions: pcntl, posix, pdo_sqlite
           coverage: none
-      # The development branch of the major version that composer.json accepts. The next major one waits for the tools of
-      # the tests, such as Testbench, to accept it: this job would fail for weeks before.
+      # The development branch of the major version that composer.json accepts. The next major one waits for the tools
+      # of the tests, such as Testbench, to accept it: this job would fail for weeks before.
       - run: |
           composer config minimum-stability dev
           composer config prefer-stable false

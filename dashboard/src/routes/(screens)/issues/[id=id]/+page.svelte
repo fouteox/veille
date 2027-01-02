@@ -5,7 +5,7 @@
   import {codeOf} from '#lib/code.ts'
   import ChartPanel from '#lib/components/ChartPanel.svelte'
   import CopyButton from '#lib/components/CopyButton.svelte'
-  import EraseIssue from '#lib/components/EraseIssue.svelte'
+  import Erase from '#lib/components/Erase.svelte'
   import Figure from '#lib/components/Figure.svelte'
   import IssueActions from '#lib/components/IssueActions.svelte'
   import IssueType from '#lib/components/IssueType.svelte'
@@ -84,7 +84,7 @@
         </a>
       {/if}
       <IssueActions {issue} {readAt} alone />
-      <EraseIssue id={issue.id} />
+      <Erase what="issues/{issue.id}" title={m.issue_erase_title()} about={m.issue_erase_about()} next={trail.issues} />
     </div>
     {#if said}<p>{said}</p>{/if}
     {#if issue.exception_class}

@@ -1,4 +1,4 @@
-//! What the dashboard reads, and what it does to an issue: telling where it stands, or erasing it.
+//! What the dashboard reads, and what it does: telling where an issue stands, erasing it, or erasing a user.
 use super::{
     at_most,
     repositories::{Repositories, Repository},
@@ -15,7 +15,7 @@ use axum::{
     Json, Router,
     extract::{FromRequestParts, Path, Query, State},
     http::{StatusCode, request::Parts},
-    routing::{get, patch},
+    routing::{delete, get, patch},
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -67,7 +67,8 @@ pub fn router(applications: Arc<Applications>, repositories: Repositories) -> Ro
         .with_state((applications.clone(), Arc::new(repositories)));
     let reads = Router::new()
         .route("/issues", get(issues))
-        .route("/issues/{id}", get(issue).delete(erase).merge(choice))
+        .route("/issues/{id}", get(issue).delete(erase_issue).merge(choice))
+        .route("/users/{fingerprint}", delete(erase_user))
         .route("/log", get(log))
         .route("/runs/{kind}/{key}", get(runs))
         .route("/charts/{curve}", get(chart))
@@ -167,11 +168,19 @@ async fn choose(
     changed(storage.choose(id, chosen.state).await)
 }
 
-async fn erase(Store(storage): Store, Path(id): Path<u32>) -> StatusCode {
-    changed(storage.erase(id).await)
+async fn erase_issue(Store(storage): Store, Path(id): Path<u32>) -> StatusCode {
+    changed(storage.erase_issue(id).await)
 }
 
-/// `found`: whether the issue to change exists.
+/// The fingerprint is written as a trace shows it. Zero is that of everyone who is not signed in.
+async fn erase_user(Store(storage): Store, Path(fingerprint): Path<String>) -> StatusCode {
+    match u64::from_str_radix(&fingerprint, 16) {
+        Ok(user) if user != 0 => changed(storage.erase_user(user).await),
+        _ => StatusCode::BAD_REQUEST,
+    }
+}
+
+/// `found`: whether what to change exists.
 fn changed(found: Result<bool>) -> StatusCode {
     match stored(found) {
         Ok(true) => StatusCode::NO_CONTENT,

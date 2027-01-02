@@ -38,33 +38,38 @@ Go, if you set a propagator of OpenTelemetry, it leaves in the `tracestate` head
 
 ## Answer a request
 
-To find what concerns a person, search their number in the Log screen if `VEILLE_LOGS=true`, then look for their name in
-the messages of the issues, including those that are resolved or ignored. An issue shows the message of its last
-occurrence, and its page the last 20: the name can also be in an older one.
+If the person leaves your application, delete their account first, and let their waiting jobs finish: otherwise, Veille
+records them again. Then find one of their traces. Search their number in the Log screen if `VEILLE_LOGS=true`, or look
+for their name in the messages of the issues, including those that are resolved or ignored. An issue shows the message of
+its last occurrence, and its page the last 20 of the chosen period: the name can also be in an older one.
 
-Open each of these issues, then choose "Erase". Veille erases it with all its occurrences, whoever they are about:
-their messages, stack traces, details, fingerprints and lines of the log. This cannot be undone. If the same error
-happens again, it is a new issue. "Resolve" and "Ignore" erase nothing.
+1. **Erase the person.** A trace shows the fingerprint of its user: choose "Erase" next to it. All their requests and
+   jobs leave every day that Veille keeps, with their errors, details and lines of the log. Their fingerprint leaves every
+   issue, even one older than the traces. An issue that they met stays, with the message of somebody else, or none. The
+   same person has another fingerprint in another application, or after a change of its key.
+2. **Erase the issues that still name them**, such as the failure of a nightly task. Open each of them, then choose
+   "Erase". Veille erases it with all its occurrences, whoever they are about: their messages, stack traces, details,
+   fingerprints and lines of the log. If the same error happens again, it is a new issue.
 
-An alert about issues that was still waiting to be sent goes as well, and Veille tells the other issues again without
-this one.
+Neither can be undone. "Resolve" and "Ignore" erase nothing.
+
+An alert about issues that was still waiting to be sent goes as well, and Veille tells again those that are left.
 
 The text also leaves the files, which Veille writes again one by one. Beyond [what it always leaves
-free](limits.md#lost-events), this takes twice the size of the largest one on the disk. Without this room, or if a
-long read uses a file, the issue leaves the screens, but Veille writes `an erasure is not over` in its log and tries
+free](limits.md#lost-events), this takes twice the size of the largest one on the disk. Without this room, or if a long
+read uses a file, what you erased leaves the screens, but Veille writes `an erasure is not over` in its log and tries
 again until it succeeds.
 
 What stays:
 
-- **The numbers** of requests, jobs and errors, which are about nobody.
-- **What the other requests and jobs of this person left**, including the jobs that an erased request sent: their
-  fingerprint and, with `VEILLE_LOGS=true`, their lines of the log. They go at the end of the retention, or [with their
-  day](#erase-a-day).
-- **The other issues of this person**, with their message and their fingerprint, until 90 days after the last
-  occurrence. A single request can have several: an error and a repeated query, for example.
-- **What your application sends during the erasure or later**: the same error then makes a new issue.
-- **What already left Veille**: the alerts, the issues created on GitHub or GitLab, and your backups. Write down which
-  issues you erase, without naming the person, to do it again if you restore a backup.
+- **The numbers** of requests, jobs, errors and affected users, which are about nobody.
+- **What the person did without being signed in**, and what the requests of others say about them. It goes at the end of
+  the retention, or [with its day](#erase-a-day).
+- **The fingerprint of a person whose trace you cannot find.** It goes at the end of the retention, and from an issue 90
+  days after its last occurrence.
+- **What your application sends during the erasure or after**: the same error is then a new issue.
+- **What already left Veille**: the alerts, the issues created on GitHub or GitLab, and your backups. Write down the
+  fingerprints and the issues that you erase, without naming the person, to do it again if you restore a backup.
 - **The [`.damaged` files](limits.md#lost-events)**, which Veille no longer reads: delete them yourself.
 
 ### Erase a day

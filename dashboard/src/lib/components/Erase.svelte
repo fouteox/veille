@@ -4,9 +4,16 @@
   import {advice} from '#lib/api/advice.ts'
   import {erase} from '#lib/api/client.ts'
   import {m} from '#lib/paraglide/messages.js'
-  import {trail} from '#lib/trail.svelte.ts'
 
-  let {id}: {id: number} = $props()
+  interface Props {
+    /** Its address in the API. */
+    what: string
+    title: string
+    about: string
+    /** The screen to go to once it is gone. */
+    next: string
+  }
+  let {what, title, about, next}: Props = $props()
   const uid = $props.id()
   let dialog = $state<HTMLDialogElement>()
   let busy = $state(false)
@@ -22,9 +29,9 @@
     busy = true
     failure = ''
     try {
-      await erase(url, id)
+      await erase(url, what)
       // The reader may have left in the meantime. Nothing goes back to what is gone.
-      if (page.url.pathname === url.pathname) await goto(trail.issues, {replaceState: true})
+      if (page.url.pathname === url.pathname) await goto(next, {replaceState: true})
       // The menu counts the issues to do.
       void invalidate('app:traffic')
     } catch (cause) {
@@ -37,15 +44,15 @@
   }
 </script>
 
-<button class="plain" aria-haspopup="dialog" onclick={ask}>{m.issue_erase()}</button>
+<button class="plain" aria-haspopup="dialog" onclick={ask}>{m.erase()}</button>
 <dialog bind:this={dialog} aria-labelledby="{uid}-title" aria-describedby="{uid}-about">
-  <h2 id="{uid}-title">{m.issue_erase_title()}</h2>
-  <p id="{uid}-about">{m.issue_erase_about()}</p>
+  <h2 id="{uid}-title">{title}</h2>
+  <p id="{uid}-about">{about}</p>
   <p role="status">{failure}</p>
   <form method="dialog">
-    <button>{m.issue_erase_cancel()}</button>
+    <button>{m.erase_cancel()}</button>
     <button type="button" class="erase" aria-disabled={busy} onclick={() => busy || confirm()}>
-      {m.issue_erase()}
+      {m.erase()}
     </button>
   </form>
 </dialog>

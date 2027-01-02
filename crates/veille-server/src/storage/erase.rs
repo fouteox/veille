@@ -4,8 +4,11 @@
 use super::{alert_rules, details, files, files::Files, log};
 use crate::{clock::DAY, protocol::Kind};
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior};
-use std::collections::HashSet;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 /// The trace and the number of each entry.
 type Entries = HashSet<(u64, u64)>;
@@ -18,31 +21,131 @@ pub fn erase_issue(files: &Files, now: u64, id: u32) -> Result<bool> {
     if known.optional()?.is_none() {
         return Ok(false);
     }
-    let mut entries = occurrences(files, id)?;
+    let occurrences = || occurrences(files, id);
+    erase_until_now(files, now, occurrences, |tx| {
+        // A slow request or an N+1 also holds the last error of its entry, but not which issue it is. It can do without.
+        tx.execute(
+            "UPDATE issue SET message = '', stack = '' WHERE type IN (3, 4) AND message || stack <> ''",
+            [],
+        )?;
+        tx.execute("DELETE FROM issue WHERE id = ?1", [id])?;
+        alert_rules::forget_issues(tx)?;
+        files::to_clean(tx)
+    })?;
+    Ok(true)
+}
+
+/// Erases what a user did, known by their fingerprint, and takes them out of the issues of everyone. False when no file
+/// knows them. `Files::clean` must follow, even after a failure.
+pub fn erase_user(files: &Files, now: u64, user: u64) -> Result<bool> {
+    let user = user.cast_signed();
+    let mut durable = files.write_durable()?;
+    // The issues come first: after an interruption, the entries still tell which ones are left.
+    let tx = durable.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let has_issues = forget(files, &tx, user)?;
+    tx.commit()?;
+    let entries = || entries_of(files, user);
+    if !has_issues && entries()?.is_empty() {
+        return Ok(false);
+    }
+    erase_until_now(files, now, entries, |tx| {
+        forget(files, tx, user)?;
+        Ok(())
+    })?;
+    Ok(true)
+}
+
+/// Erases the entries that `find` gives, even those that arrive in the meantime. `end`: what changes with the last ones.
+fn erase_until_now(
+    files: &Files,
+    now: u64,
+    find: impl Fn() -> Result<Entries>,
+    end: impl FnOnce(&Transaction) -> Result<()>,
+) -> Result<()> {
+    let mut entries = find()?;
     erase_entries(files, &entries, 0)?;
-    // What arrived in the meantime goes as well. It is in the files received since then, or in the one before when the
-    // day has just begun.
+    // What arrived since then is in the files received in the meantime, or in the one before when the day has just begun.
     let recent = (now / DAY).saturating_sub(1);
-    let more = occurrences(files, id)?;
+    let more = find()?;
     erase_entries(files, &more, recent)?;
     entries.extend(more);
     let mut durable = files.write_durable()?;
     // For the last ones, the tracking of the issues waits: it would file more of them under an issue that leaves.
     let tx = durable.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let last = occurrences(files, id)?;
+    let last = find()?;
+    end(&tx)?;
     erase_entries(files, &last, recent)?;
     entries.extend(last);
-    // A slow request or an N+1 also holds the last error of its entry, but not which issue it is. It can do without.
-    tx.execute(
-        "UPDATE issue SET message = '', stack = '' WHERE type IN (3, 4) AND message || stack <> ''",
-        [],
-    )?;
-    tx.execute("DELETE FROM issue WHERE id = ?1", [id])?;
-    alert_rules::forget_issues(&tx)?;
-    files::to_clean(&tx)?;
     tx.commit()?;
     // Lines and details can arrive after their entry, and nothing else knows it any more.
-    erase_entries(files, &entries, recent)?;
+    erase_entries(files, &entries, recent)
+}
+
+fn entries_of(files: &Files, user: i64) -> Result<Entries> {
+    let mut found = Entries::new();
+    for day in files.days()? {
+        let select = format!("SELECT trace_id, entry_id FROM entry WHERE user = {user}");
+        found.extend(read_rows::<(i64, i64)>(&files.read_day(day)?, &select)?.map(unsigned));
+    }
+    Ok(found)
+}
+
+/// Takes this user out of the issues that they met. The number of users stays, but what the last occurrence said gives
+/// way to what the last one of somebody else did, or to nothing: it may be about them. False when they met none.
+fn forget(files: &Files, tx: &Transaction, user: i64) -> Result<bool> {
+    let met = format!(
+        "SELECT id FROM issue WHERE EXISTS (SELECT 1 FROM json_each(users) WHERE value = {user})"
+    );
+    let mut met = read_rows::<(i64,)>(tx, &met)?
+        .map(|(issue,)| issue)
+        .collect::<HashSet<_>>();
+    let mut others = HashMap::new();
+    for day in files.days()?.into_iter().rev() {
+        let db = files.read_day(day)?;
+        files.attach_durable(&db)?;
+        // Once for all the issues: one by one, each would read every error of the day again. An issue stops writing down
+        // its users after a hundred, so the entries tell those of this one.
+        let seen = format!(
+            "SELECT issue.id, met, last FROM (
+                 SELECT type, entry_kind, entry_key, query_key, class, location, max(user = {user}) AS met,
+                     arg_max(id, iif(user <> {user} AND flags & 1, start_us, NULL)) AS last
+                 FROM main.symptom GROUP BY type, entry_kind, entry_key, query_key, class, location
+             ) JOIN durable.issue USING (type, entry_kind, entry_key, query_key, class, location)"
+        );
+        let db = Rc::new(db);
+        for (issue, is_met, last) in read_rows::<(i64, bool, i64)>(&db, &seen)? {
+            if is_met {
+                met.insert(issue);
+            }
+            if last != 0 {
+                others
+                    .entry(issue)
+                    .or_insert_with(|| (day, db.clone(), last));
+            }
+        }
+    }
+    if met.is_empty() {
+        return Ok(false);
+    }
+    for issue in met {
+        let last = others.get(&issue).map(|(day, db, entry)| {
+            db.prepare_cached(
+                "SELECT coalesce(message, ''), coalesce(stack, ''), trace_id, ?2
+                 FROM entry LEFT JOIN failure ON failure.id = entry.failure WHERE entry.id = ?1",
+            )?
+            .query_row(params![entry, day], |row| row.try_into())
+        });
+        let (message, stack, trace, day): (String, String, i64, i64) =
+            last.transpose()?.unwrap_or_default();
+        tx.execute(
+            "UPDATE issue SET message = ?3, stack = ?4, trace_id = ?5, trace_day = ?6, users = (
+                 SELECT json_group_array(iif(value = ?2, random(), value)) FROM json_each(users)
+             ) WHERE id = ?1",
+            params![issue, user, message, stack, trace, day],
+        )?;
+    }
+    alert_rules::forget_issues(tx)?;
+    files::to_clean(tx)?;
     Ok(true)
 }
 

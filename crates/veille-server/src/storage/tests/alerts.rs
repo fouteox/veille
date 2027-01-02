@@ -2,6 +2,7 @@
 use super::{
     super::{
         alert_rules::{self, Subject},
+        erase::erase_user,
         outbox,
     },
     issues::repeated,
@@ -668,6 +669,22 @@ fn an_erased_issue_leaves_the_messages_that_wait() {
         "{}",
         messages[0].body
     );
+}
+
+#[test]
+fn an_erased_user_leaves_the_messages_that_wait() {
+    let mut store = Store::new();
+    let named = Event {
+        user: 9,
+        ..error(NOW, ["Refused", "Ana Smith", "app/A.php:1"])
+    };
+    store.receive(vec![named]);
+    let about = Subject::default();
+    assert!(alert_rules::write_alerts(&store.files, store.now, 0, &["test"], &about).unwrap());
+    assert!(!store.files_with("Ana Smith").is_empty());
+    assert!(erase_user(&store.files, store.now, 9).unwrap());
+    store.files.clean().unwrap();
+    assert!(store.files_with("Ana Smith").is_empty());
 }
 
 #[test]

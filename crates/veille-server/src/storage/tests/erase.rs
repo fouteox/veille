@@ -1,6 +1,6 @@
 //! What erasing an issue removes, and what it leaves.
 use super::{
-    super::erase::erase_issue,
+    super::erase::{erase_issue, erase_user},
     files::holds,
     issues::{TIMEOUT, other_job, repeated},
     log::found,
@@ -553,5 +553,227 @@ fn the_checkpoints_of_the_reception_do_not_keep_an_erased_text() {
         is_over.store(true, Ordering::Relaxed);
         cleaned.unwrap();
     });
+    assert_eq!(store.files_with(CUSTOMER), NOWHERE);
+}
+
+const PERSON: u64 = 0xfeed_beef_0123_4567;
+
+/// What this user did.
+fn by(user: u64, events: Vec<Event>) -> Vec<Event> {
+    let signed = |event: Event| Event {
+        user: if event.is_detail() || event.kind == Kind::Line {
+            0
+        } else {
+            user
+        },
+        ..event
+    };
+    events.into_iter().map(signed).collect()
+}
+
+impl Store {
+    fn erase_person(&self) -> bool {
+        {
+            let erased = erase_user(&self.files, self.now, PERSON).unwrap();
+            self.files.clean().unwrap();
+            erased
+        }
+    }
+
+    /// The files that hold this fingerprint, as a number or as a text.
+    fn files_about(&self, user: u64) -> Vec<PathBuf> {
+        let number = user.to_be_bytes();
+        let text = user.cast_signed().to_string();
+        let mut files = self.every_file();
+        files.retain(|path| {
+            let file = std::fs::read(path).unwrap();
+            file.windows(8).any(|bytes| bytes == number) || holds(path, &text)
+        });
+        files
+    }
+}
+
+#[test]
+fn an_erased_user_leaves_nothing_in_any_file() {
+    let mut store = Store::new();
+    store.now -= DAY;
+    let order = |at: u64, user, text: &str| {
+        let request = vec![
+            Event {
+                trace_id: at,
+                ..entry(at, 7)
+            },
+            logged(at, at, level::INFO, text),
+        ];
+        by(user, request)
+    };
+    store.receive(
+        [
+            by(PERSON, named(store.now - 9)),
+            order(store.now - 8, PERSON, CUSTOMER),
+            order(store.now - 7, 2, "Order of somebody else"),
+        ]
+        .concat(),
+    );
+    store.now += DAY;
+    store.receive(by(PERSON, named(store.now)));
+    assert!(store.files_about(PERSON).len() >= 3);
+
+    assert!(store.erase_person());
+    assert_eq!(store.files_about(PERSON), NOWHERE);
+    assert_eq!(store.files_with(CUSTOMER), NOWHERE);
+    assert_eq!(store.log_of(""), ["Order of somebody else"]);
+    assert!(store.trace(NOW).is_empty());
+    assert_eq!(store.trace(NOW - DAY - 7).len(), 2);
+    // What was counted stays.
+    assert_eq!(store.total(Curve::Routes, None, Period::Week), 4);
+    assert!(!store.erase_person());
+}
+
+#[test]
+fn an_issue_of_everyone_forgets_one_user_and_what_they_made_it_say() {
+    let mut store = Store::new();
+    let met = |at, user, text: &str| {
+        let refusal = error(at, ["Refused", text, &format!("app/A.php:1 {text}")]);
+        by(user, vec![refusal])
+    };
+    store.now -= DAY;
+    store.receive(
+        [
+            met(store.now, 2, "Order of Bo"),
+            met(store.now - 5, 3, "Order of Cy"),
+        ]
+        .concat(),
+    );
+    let first = store.now;
+    store.now += DAY;
+    store.receive(met(NOW, PERSON, CUSTOMER));
+    let names = ["message", "stack", "trace_id", "hits", "users"];
+    let issue = |store: &Store| {
+        let page = store.page(store.issue_of("Refused").into(), Period::Week);
+        let page = page.unwrap();
+        let occurrences = page["occurrences"].as_array().unwrap().len();
+        (pick(&page["issue"], names), occurrences)
+    };
+    assert_eq!(issue(&store).0[0], CUSTOMER);
+
+    assert!(store.erase_person());
+    let trace = first.to_string();
+    let left = json!(["Order of Bo", "app/A.php:1 Order of Bo", trace, 3, 3]);
+    assert_eq!(issue(&store), (left, 2));
+    assert_eq!(store.files_about(PERSON), NOWHERE);
+    assert_eq!(store.files_with(CUSTOMER), NOWHERE);
+    // The next occurrence speaks again for the issue, and its user is one more.
+    store.receive(met(NOW + 1, 4, "Order of Di"));
+    assert_eq!(issue(&store).0[0], "Order of Di");
+    assert_eq!(issue(&store).0[4], 4);
+}
+
+#[test]
+fn an_issue_older_than_its_traces_forgets_a_user() {
+    let mut store = Store::new();
+    store.receive(by(PERSON, named(NOW)));
+    store.now += 30 * DAY;
+    store.refresh();
+    assert!(store.erase_person());
+    assert_eq!(store.files_about(PERSON), NOWHERE);
+    assert_eq!(store.files_with(CUSTOMER), NOWHERE);
+    let names = ["message", "trace_id", "users"];
+    assert_eq!(
+        pick_all(&store.issues(State::Todo), names),
+        [json!(["", null, 1])]
+    );
+}
+
+#[test]
+fn an_issue_that_no_longer_writes_down_its_users_forgets_what_one_of_them_did() {
+    let mut store = Store::new();
+    let met = |at, user| by(user, vec![refusal(at)]);
+    store.receive((1..=299).flat_map(|user| met(NOW - 9, user)).collect());
+    // The list has the lowest numbers: this one is not among them.
+    let refusal = error(NOW, ["Refused", CUSTOMER, "app/A.php:1"]);
+    store.receive(by(300, vec![refusal]));
+    assert!(erase_user(&store.files, store.now, 300).unwrap());
+    store.files.clean().unwrap();
+    assert_eq!(store.files_with(CUSTOMER), NOWHERE);
+    let names = ["message", "users", "hits"];
+    let left = [json!(["no", 101, 300])];
+    assert_eq!(pick_all(&store.issues(State::Todo), names), left);
+}
+
+#[test]
+fn an_issue_shows_the_last_kept_trace_of_somebody_else() {
+    let mut store = Store::new();
+    let met = |at, user, text| by(user, vec![error(at, ["Refused", text, "app/A.php:1"])]);
+    let days = [
+        met(NOW - 3 * DAY, 2, "the oldest"),
+        [
+            met(NOW - 2 * DAY - 9, 2, "the one before"),
+            met(NOW - 2 * DAY, 3, "the last"),
+        ]
+        .concat(),
+        met(NOW - DAY, 4, "without its trace"),
+        met(NOW, PERSON, CUSTOMER),
+    ];
+    for (ago, mut events) in (0..4).rev().zip(days) {
+        store.now = NOW - ago * DAY;
+        if ago == 1 {
+            events[0].flags &= !KEPT;
+        }
+        store.receive(events);
+    }
+    assert!(store.erase_person());
+    let trace = (NOW - 2 * DAY).to_string();
+    let names = ["message", "trace_id"];
+    let left = [json!(["the last", trace])];
+    assert_eq!(pick_all(&store.issues(State::Todo), names), left);
+}
+
+#[test]
+fn the_trace_of_a_clock_ahead_gives_way_to_the_next_one() {
+    let mut store = Store::new();
+    let ahead = error(NOW + 3 * DAY, ["Refused", "ahead", "app/A.php:1"]);
+    store.receive([by(2, vec![ahead]), by(PERSON, vec![refusal(NOW)])].concat());
+    assert!(store.erase_person());
+    store.receive(by(2, vec![refusal(NOW)]));
+    let trace = NOW.to_string();
+    let left = [json!([trace])];
+    assert_eq!(pick_all(&store.issues(State::Todo), ["trace_id"]), left);
+}
+
+#[test]
+fn a_repeated_query_forgets_a_user() {
+    let mut store = Store::new();
+    let seen = |at, user| {
+        let request = Event {
+            trace_id: at,
+            ..repeated(at)
+        };
+        by(user, vec![request])
+    };
+    store.receive(
+        (1..=5)
+            .flat_map(|n| seen(NOW - n, 2))
+            .chain(seen(NOW, PERSON))
+            .collect(),
+    );
+    assert!(store.erase_person());
+    assert_eq!(store.files_about(PERSON), NOWHERE);
+    let names = ["type", "trace_id", "hits", "users"];
+    let trace = (NOW - 1).to_string();
+    let left = [json!(["n_plus_one", trace, 6, 2])];
+    assert_eq!(pick_all(&store.issues(State::Todo), names), left);
+}
+
+#[test]
+fn an_interrupted_erasure_of_a_user_starts_again() {
+    let mut store = Store::new();
+    store.receive(by(PERSON, named(NOW)));
+    let held = store.files.write_day(NOW / DAY).unwrap();
+    held.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(erase_user(&store.files, store.now, PERSON).is_err());
+    held.execute_batch("ROLLBACK").unwrap();
+    assert!(store.erase_person());
+    assert_eq!(store.files_about(PERSON), NOWHERE);
     assert_eq!(store.files_with(CUSTOMER), NOWHERE);
 }

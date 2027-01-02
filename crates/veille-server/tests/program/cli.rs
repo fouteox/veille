@@ -574,6 +574,24 @@ fn an_error_becomes_an_issue_and_an_alert() {
 }
 
 #[test]
+fn a_user_is_erased_by_the_fingerprint_that_their_trace_shows() {
+    let veille = Installation::new();
+    let _running = veille.start();
+    let values = json!({"user": u64::MAX - 1, "trace_id": 7});
+    veille.agent().send_with("GET /orders", &values);
+    let trace = || veille.json("/api/traces/7");
+    wait("no trace is written", 10, || trace() != json!([]));
+    let trace_shows = trace();
+    let mut entries = trace_shows.as_array().unwrap().iter();
+    let user = entries.find_map(|entry| entry["user"].as_str()).unwrap();
+    let path = format!("/api/users/{user}");
+    let erase = || veille.request(Method::DELETE, &path).send().unwrap();
+    assert_eq!(erase().status(), StatusCode::NO_CONTENT);
+    assert_eq!(trace(), json!([]));
+    assert_eq!(erase().status(), StatusCode::NOT_FOUND);
+}
+
+#[test]
 fn a_monitoring_service_hears_that_veille_works() {
     let service = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/ping", service.local_addr().unwrap());

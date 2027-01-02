@@ -1,4 +1,4 @@
-<!-- Translated from docs/configuration.md, git blob 6c7ece12d873afc1fddd1b9b420331836f41aa40 -->
+<!-- Translated from docs/configuration.md, git blob 4d556f1d8aca80277ecd02edc74f2b3a9a861609 -->
 
 # Configuration
 
@@ -134,8 +134,16 @@ Les valeurs SQL sont toujours masquées. Dans le message d'une erreur, le paquet
 - le mot qui suit `=`, ou `password:`, `token:` et d'autres mots semblables ;
 - les mots de passe dans une adresse, et ce qui suit l'hôte dans une URL.
 
-Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`. Avec `VEILLE_MASK_MESSAGES=true`,
-rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`, pas `on` ni `off`.
+Le reste est visible, comme un nom sans guillemets ou la fin de `password: deux mots`.
+
+Les noms de votre code le restent aussi, même entre guillemets, dans les erreurs courantes seulement : une classe, une
+interface ou un trait introuvable, une constante non définie, une propriété lue sur null, et la table ou la colonne dans
+les erreurs de MySQL, de MariaDB et de PostgreSQL, comme `Unknown column 'colour' in 'field list'`. La base ou le schéma
+placé devant une table reste masqué. Dans du SQL écrit à la main, une valeur sans guillemets que la base prend pour une
+colonne peut donc apparaître.
+
+Avec `VEILLE_MASK_MESSAGES=true`, rien du message n'est envoyé, ni aucune ligne du journal. Écrivez `true` ou `false`,
+pas `on` ni `off`.
 
 Pour compter les utilisateurs touchés par un problème, le paquet envoie aussi une empreinte de l'utilisateur connecté,
 jamais son identifiant ni son nom. En Rust, il le fait [si vous le

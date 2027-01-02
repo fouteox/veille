@@ -1,4 +1,4 @@
-<!-- Translated from docs/protocol.md, git blob bcd069094ff04d2f5b37424bae2a879754884ae0 -->
+<!-- Translated from docs/protocol.md, git blob 7be3f2d64aeaa6c5fce67ab47c5315ce0356ad50 -->
 
 # Protocole
 
@@ -95,7 +95,8 @@ Tout paquet qui met en œuvre ce protocole doit masquer les données avant qu'el
   qui ne peut pas être analysée est masquée en entier.
 - Une erreur est envoyée avec sa classe, son message et sa pile. Dans le message, les valeurs entre guillemets, les
   e-mails, les adresses IP, les jetons, les longs nombres et tout ce qui suit l'hôte dans une URL sont masqués, et la
-  pile n'a pas d'arguments.
+  pile n'a pas d'arguments. Le nom d'une classe, d'une constante, d'une propriété, d'une table ou d'une colonne peut
+  rester, là où un message connu du langage ou de la base en place un.
 - Une ligne du journal qui précède une erreur est masquée comme le message d'une erreur. Les données qui l'accompagnent
   ne sont pas lues, sauf l'erreur qu'elle porte. Quand une erreur se répète dans la même entrée, ses lignes sont celles
   qui précèdent sa dernière occurrence. En PHP, la même exception signalée de nouveau n'est pas une nouvelle occurrence.

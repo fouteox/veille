@@ -17,8 +17,8 @@ use futures_util::{
 };
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
+    collections::{BTreeMap, BTreeSet, HashSet},
+    fs, mem,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, Once, PoisonError, RwLock},
     time::Duration,
@@ -73,6 +73,8 @@ pub struct Applications {
     refusal: Once,
     /// By number. All those that cannot be created share the next one.
     failing: Mutex<BTreeMap<u32, Failing>>,
+    /// Sender, number and application of what is already written from the batches that wait for another application.
+    ahead: Mutex<HashSet<(u64, u64, Arc<str>)>>,
 }
 
 impl Applications {
@@ -101,6 +103,7 @@ impl Applications {
             others: RwLock::new(others),
             refusal: Once::new(),
             failing: Mutex::default(),
+            ahead: Mutex::default(),
         })
     }
 
@@ -236,10 +239,13 @@ impl Applications {
             let written = storage.write(batches.clone(), part).await;
             (storage.id, names, written)
         });
-        let mut written = Vec::new();
+        let (mut written, mut written_names) = (Vec::new(), Vec::new());
         for (id, names, result) in join_all(writes).await {
             match result {
-                Ok(()) => written.push(id),
+                Ok(()) => {
+                    written.push(id);
+                    written_names.extend(names);
+                }
                 Err(error) => failures.push(Failure { id, names, error }),
             }
         }
@@ -267,13 +273,29 @@ impl Applications {
         let waits = |failure: &Failure| is_outage || waits(failure);
         let awaited = failures.iter().position(waits);
         let is_failing = self.follow(&written, &failures);
+        // What tells each share apart, and its events.
+        let shares = |names: &[Arc<str>]| {
+            let mut shares = Vec::new();
+            for batch in batches.iter().map(|batch| &batch.envelope) {
+                for share in &batch.shares {
+                    if names.contains(&share.application) {
+                        let key = (batch.sender, batch.sequence, share.application.clone());
+                        shares.push((key, share.event_count() as u64));
+                    }
+                }
+            }
+            shares
+        };
+        let mut ahead = self.ahead.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(awaited) = awaited {
+            ahead.extend(shares(&written_names).into_iter().map(|(key, _)| key));
             return Err(failures.swap_remove(awaited).error);
         }
+        let ahead = mem::take(&mut *ahead);
         let count = |names: &[Arc<str>]| {
-            let shares = batches.iter().flat_map(|batch| &batch.envelope.shares);
-            let shares = shares.filter(|share| names.contains(&share.application));
-            shares.map(Share::event_count).sum::<usize>() as u64
+            let shares = shares(names).into_iter();
+            let missing = shares.filter(|(key, _)| !ahead.contains(key));
+            missing.map(|(_, events)| events).sum::<u64>()
         };
         Ok(LeftOut {
             refused: count(&refused),
@@ -289,7 +311,9 @@ impl Applications {
 
     /// The others have waited long enough for these ones.
     fn broken(&self, now: Instant) -> Vec<u32> {
-        let failing = self.failing();
+        let mut failing = self.failing();
+        // One that sends nothing any more loses nothing either. Later, it deserves a new wait.
+        failing.retain(|_, failing| now < failing.last + STORAGE_RETRY);
         let long = failing
             .iter()
             .filter(|(_, failing)| now >= failing.since + APPLICATION_RETRY);
@@ -316,10 +340,7 @@ impl Applications {
         if failures.iter().any(|failure| failure.id == FIRST) && !failing.contains_key(&FIRST) {
             failing.clear();
         }
-        // One that sends nothing any more loses nothing either.
-        failing
-            .values()
-            .any(|failing| failing.last.elapsed() < STORAGE_RETRY)
+        !failing.is_empty()
     }
 }
 

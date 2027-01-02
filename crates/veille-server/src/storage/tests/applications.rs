@@ -315,7 +315,7 @@ async fn a_short_failure_loses_nothing_next_to_a_long_one() {
     let folder = tempfile::tempdir().unwrap();
     let applications = Arc::new(open(folder.path()));
     send(&applications, 1, visits(&NAMES)).await;
-    let _blog = break_down(folder.path(), 2);
+    let blog = break_down(folder.path(), 2);
     let mut relay = Relay::start(&applications).await;
     relay.send_for(170, &NAMES).await;
     let admin = break_down(folder.path(), 3);
@@ -327,6 +327,24 @@ async fn a_short_failure_loses_nothing_next_to_a_long_one() {
     // It sends nothing any more, so nothing is lost any more.
     sleep(STORAGE_RETRY).await;
     assert!(!relay.intake.counters.borrow().is_failing);
+    // Later, the others wait for it again.
+    relay.send_for(60, &NAMES).await;
+    blog.execute_batch(REPAIR).unwrap();
+    assert_eq!(relay.totals().await, (136, 50));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_is_written_before_a_failure_is_not_counted_as_lost() {
+    let folder = tempfile::tempdir().unwrap();
+    let applications = Arc::new(open(folder.path()));
+    send(&applications, 1, visits(&NAMES)).await;
+    let _blog = break_down(folder.path(), 2);
+    let mut relay = Relay::start(&applications).await;
+    relay.send_for(5, &NAMES).await;
+    // It already has its share of the batch that waits for the other one.
+    let _admin = break_down(folder.path(), 3);
+    sleep(STORAGE_RETRY).await;
+    assert_eq!(relay.totals().await, (2, 1));
 }
 
 #[tokio::test]

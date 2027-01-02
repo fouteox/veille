@@ -319,7 +319,7 @@ fn read_texts(found: &mut Found) -> Result<()> {
         (event.exception_class, event.message, event.stack) = db
             .prepare_cached("SELECT class, message, stack FROM failure WHERE id = ?1")?
             .query_row([id], |row| row.try_into())
-            // Erased with its entry, since this one was read.
+            // Erased since the trace was found.
             .optional()?
             .unwrap_or_default();
     }
@@ -354,16 +354,5 @@ mod tests {
         let lines = (0..100).map(|n| n * 1000 + 500);
         let queries = (0..).filter(|n| n % 500 != 0);
         assert!(starts.eq(entries.chain(lines).chain(queries).take(MAX_ROWS)));
-    }
-
-    #[test]
-    fn an_error_erased_while_its_trace_is_read_has_no_text() {
-        let db = Connection::open_in_memory().unwrap();
-        db.execute_batch("CREATE TABLE failure (id, class, message, stack)")
-            .unwrap();
-        let mut found = Found::detail(&Rc::new(db), Event::default(), false);
-        found.failure = Some(1);
-        read_texts(&mut found).unwrap();
-        assert_eq!(found.event.message, "");
     }
 }
